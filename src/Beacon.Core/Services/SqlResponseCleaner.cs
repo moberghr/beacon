@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace Beacon.Core.Services;
 
 /// <summary>
@@ -6,7 +8,11 @@ namespace Beacon.Core.Services;
 /// </summary>
 internal static class SqlResponseCleaner
 {
-    private static readonly string[] Keywords = ["SELECT ", "WITH ", "EXPLAIN "];
+    // A whole keyword followed by any whitespace: models often put SELECT or WITH alone on its line, and a search for the
+    // keyword and a space would then miss it, or find a subquery's SELECT instead. Linear-time engine, so no timeout.
+    private static readonly Regex Keyword = new(
+        @"\b(?:SELECT|WITH|EXPLAIN)\s",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
 
     /// <param name="content">The model's response.</param>
     /// <param name="foundSql">False when the response has neither a code fence nor a SELECT, WITH or EXPLAIN keyword, so what comes back is only the trimmed text.</param>
@@ -30,20 +36,11 @@ internal static class SqlResponseCleaner
         }
         else
         {
-            var bestIdx = -1;
-            foreach (var keyword in Keywords)
+            var keyword = Keyword.Match(sql);
+            foundSql = keyword.Success;
+            if (keyword.Index > 0)
             {
-                var idx = sql.IndexOf(keyword, StringComparison.OrdinalIgnoreCase);
-                if (idx >= 0 && (bestIdx < 0 || idx < bestIdx))
-                {
-                    bestIdx = idx;
-                }
-            }
-
-            foundSql = bestIdx >= 0;
-            if (bestIdx > 0)
-            {
-                sql = sql[bestIdx..].Trim();
+                sql = sql[keyword.Index..].Trim();
             }
         }
 
