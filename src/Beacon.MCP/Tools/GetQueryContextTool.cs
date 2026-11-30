@@ -177,8 +177,10 @@ internal sealed class GetQueryContextTool(
     }
 
     // Cuts the context to the budget at the LAST section boundary ("\n## ") inside it, so a
-    // partially-cut section is dropped rather than served looking complete. Falls back to the last
-    // line boundary, then to a hard cut.
+    // partially-cut section is dropped rather than served looking complete. A tables section is the
+    // exception: without it the context is useless, so it is cut at its last whole table ("\n### ")
+    // instead, or at the last line when not even its first table fits. Falls back to the last line
+    // boundary, then to a hard cut.
     private static (string Text, bool Truncated) TrimToBudget(string context, int maxChars)
     {
         if (context.Length <= maxChars)
@@ -188,6 +190,22 @@ internal sealed class GetQueryContextTool(
 
         var window = context[..maxChars];
         var sectionBoundary = window.LastIndexOf("\n## ", StringComparison.Ordinal);
+        if (sectionBoundary >= 0 && IsTablesSection(context, sectionBoundary + 1))
+        {
+            var tableBoundary = window.LastIndexOf("\n### ", StringComparison.Ordinal);
+            var firstTable = window.IndexOf("\n### ", sectionBoundary, StringComparison.Ordinal);
+            if (tableBoundary > firstTable)
+            {
+                return (window[..tableBoundary], true);
+            }
+
+            var lastLine = window.LastIndexOf('\n');
+            if (firstTable >= 0 && lastLine > firstTable)
+            {
+                return (window[..lastLine], true);
+            }
+        }
+
         if (sectionBoundary > 0)
         {
             return (window[..sectionBoundary], true);
@@ -210,4 +228,9 @@ internal sealed class GetQueryContextTool(
 
         return (window, true);
     }
+
+    // The headings KnowledgeGraphService gives the two table sections of the ask context.
+    private static bool IsTablesSection(string context, int headingStart) =>
+        string.CompareOrdinal(context, headingStart, "## Relevant Tables", 0, "## Relevant Tables".Length) == 0
+        || string.CompareOrdinal(context, headingStart, "## Other Tables", 0, "## Other Tables".Length) == 0;
 }

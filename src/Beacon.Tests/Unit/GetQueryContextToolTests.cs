@@ -223,6 +223,69 @@ public class GetQueryContextToolTests
     }
 
     [Test]
+    public async Task TablesSectionOverBudget_KeepsTheWholeTablesThatFit()
+    {
+        var oversized =
+            "# Data Source: warehouse (PostgreSQL)\nTotal tables: 3\n\n" +
+            "## Relevant Tables (full schema)\n\n" +
+            "### public.loan\n" + new string('a', 300) + "\n" +
+            "### public.loan_installment\n" + new string('b', 300) + "\n" +
+            "### public.customer\n" + new string('c', 600) + "\n" +
+            "## Join Paths (verified)\n- loan.id -> loan_installment.loan_id\n";
+        SetupSmartContext(oversized);
+
+        var result = await CallAsync(CreateTool(multiSource: false), x => x.ExecuteAsync(
+            question: Question, max_chars: 1000, cancellationToken: CancellationToken.None));
+
+        var text = GetText(result);
+        text.Should().Contain("## Relevant Tables (full schema)");
+        text.Should().Contain("### public.loan\n" + new string('a', 300));
+        text.Should().Contain("### public.loan_installment\n" + new string('b', 300));
+        text.Should().NotContain("public.customer", "a table that does not fit whole is left out");
+        text.Should().Contain("_Truncated at 1000 chars.");
+        result.StructuredContent!.Value.GetProperty("truncated").GetBoolean().Should().BeTrue();
+    }
+
+    [Test]
+    public async Task FirstTableOverBudget_IsCutAtALine_NotDropped()
+    {
+        var oversized =
+            "# Data Source: warehouse (PostgreSQL)\nTotal tables: 1\n\n" +
+            "## Relevant Tables (full schema)\n\n" +
+            "### public.loan\n" +
+            string.Concat(Enumerable.Range(0, 100).Select(x => $"- column_{x:000}: integer\n"));
+        SetupSmartContext(oversized);
+
+        var result = await CallAsync(CreateTool(multiSource: false), x => x.ExecuteAsync(
+            question: Question, max_chars: 1000, cancellationToken: CancellationToken.None));
+
+        var text = GetText(result);
+        text.Should().Contain("### public.loan");
+        text.Should().Contain("- column_000: integer");
+        text.Should().NotContain("- column_099: integer");
+        text.Should().MatchRegex(@"- column_\d{3}: integer\n\n_Truncated at 1000 chars\.", "the cut falls on a line end");
+    }
+
+    [Test]
+    public async Task SectionAfterTheTablesOverBudget_IsStillDroppedWhole()
+    {
+        var oversized =
+            "# Data Source: warehouse (PostgreSQL)\nTotal tables: 1\n\n" +
+            "## Relevant Tables (full schema)\n\n" +
+            "### public.loan\n" + new string('a', 300) + "\n" +
+            "## Learned Patterns (from usage)\n\n### Known Corrections\n" + new string('b', 300) + "\n" +
+            "### Join Patterns\n" + new string('c', 600) + "\n";
+        SetupSmartContext(oversized);
+
+        var result = await CallAsync(CreateTool(multiSource: false), x => x.ExecuteAsync(
+            question: Question, max_chars: 1000, cancellationToken: CancellationToken.None));
+
+        var text = GetText(result);
+        text.Should().Contain("### public.loan\n" + new string('a', 300));
+        text.Should().NotContain("Learned Patterns");
+    }
+
+    [Test]
     public async Task HardCutTruncation_NeverSplitsASurrogatePair()
     {
         // No newline in the first 1000 chars, so TrimToBudget falls through the section and line
