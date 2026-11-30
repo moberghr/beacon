@@ -6,6 +6,7 @@ using Moq;
 using NUnit.Framework;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Entities;
+using Beacon.Core.Data.Entities.Projects;
 using Beacon.Core.Handlers.McpAudit;
 using Beacon.Core.Telemetry;
 using Beacon.Tests.Common;
@@ -126,6 +127,20 @@ public class GetMcpAuditLogsHandlerTests
     }
 
     [Test]
+    public async Task ARow_NamesItsProjectAndLabelsItsUser_AndARowWithoutThemNamesNeither()
+    {
+        var result = await HandleOverDoublesAsync(Query(From, From.AddDays(30), page: 1, pageSize: 100), []);
+
+        var named = result.Items.Single(x => x.Id == 5);
+        named.ProjectName.Should().Be("Lending");
+        named.UserLabel.Should().Be("Ana Horvat");
+
+        var bare = result.Items.Single(x => x.Id == 1);
+        bare.ProjectName.Should().BeNull();
+        bare.UserLabel.Should().BeNull();
+    }
+
+    [Test]
     public async Task EachRow_CarriesItsContentHashAndItsStatementsInTheOrderTheyRan()
     {
         var result = await HandleOverDoublesAsync(Query(From, From.AddDays(30), page: 1, pageSize: 100), []);
@@ -212,6 +227,20 @@ public class GetMcpAuditLogsHandlerTests
                 return (DbSet<TEntity>)(object)BuildSet(Seed());
             }
 
+            if (typeof(TEntity) == typeof(Project))
+            {
+                return (DbSet<TEntity>)(object)BuildSet(new List<Project> { new() { Id = 2, Name = "Lending" } });
+            }
+
+            if (typeof(TEntity) == typeof(BeaconUser))
+            {
+                return (DbSet<TEntity>)(object)BuildSet(new List<BeaconUser>
+                {
+                    new() { Id = 7, DisplayName = "Ana Horvat" },
+                    new() { Id = 8 }
+                });
+            }
+
             return base.Set<TEntity>();
         }
 
@@ -221,7 +250,7 @@ public class GetMcpAuditLogsHandlerTests
             Row(2, new DateTime(2026, 1, 4, 0, 0, 0, DateTimeKind.Utc), CallerHash),
             Row(3, new DateTime(2026, 1, 4, 0, 0, 0, DateTimeKind.Utc), CallerHash),
             Ask(4, new DateTime(2026, 1, 5, 0, 0, 0, DateTimeKind.Utc)),
-            Row(5, new DateTime(2026, 1, 6, 0, 0, 0, DateTimeKind.Utc), CallerHash),
+            Named(5, new DateTime(2026, 1, 6, 0, 0, 0, DateTimeKind.Utc), projectId: 2, userId: 7),
             Row(6, new DateTime(2026, 1, 3, 0, 0, 0, DateTimeKind.Utc), "another-caller")
         ];
 
@@ -232,6 +261,17 @@ public class GetMcpAuditLogsHandlerTests
                 CreatedTime = createdTime,
                 Tool = "project_query",
                 CallerHash = callerHash
+            };
+
+        private static McpAuditLog Named(int id, DateTime createdTime, int projectId, int userId) =>
+            new()
+            {
+                Id = id,
+                CreatedTime = createdTime,
+                Tool = "project_query",
+                CallerHash = CallerHash,
+                ProjectId = projectId,
+                UserId = userId
             };
 
         // An ask that probed a value, ran its first statement into an error and a repair that returned three rows; the

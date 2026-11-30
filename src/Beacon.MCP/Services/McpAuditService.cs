@@ -32,11 +32,15 @@ internal sealed partial class McpAuditService(
     ILoggerFactory loggerFactory,
     McpContentHasher contentHasher,
     IMcpStatementLog statementLog,
-    IMcpAuditSealSchema? sealSchema = null)
+    IMcpAuditSealSchema? sealSchema = null,
+    McpCallClient? callClient = null)
 {
     internal const string McpSessionIdHeader = "Mcp-Session-Id";
     internal static readonly EventId ToolAuditedEvent = new(9100, "McpToolAudited");
     private const int MaxHeaderIdLength = 128;
+    private const int MaxCallerNameLength = 200;
+    private const int MaxClientNameLength = 100;
+    private const int MaxClientVersionLength = 50;
     private const int MaxContentLength = 4000;
     private const int MaxTablesJsonLength = 4000;
     private const int MaxPurposeLength = 32;
@@ -45,9 +49,13 @@ internal sealed partial class McpAuditService(
 
     private readonly ILogger _auditLogger = loggerFactory.CreateLogger(BeaconTelemetry.AuditLogCategory);
 
+    /// <summary>
+    /// Writes the call's audit row (§1.7). <paramref name="httpStatusCode"/> and <paramref name="responseBytes"/> are a host
+    /// endpoint tool's answer, given only when its endpoint was dispatched and answered.
+    /// </summary>
     public async Task LogToolCallAsync(int? userId, string tool, string? parameters,
         int? dataSourceId, int? projectId, int executionTimeMs, int? resultRowCount, string? errorMessage,
-        IReadOnlyList<string>? tables = null, CancellationToken ct = default)
+        IReadOnlyList<string>? tables = null, CancellationToken ct = default, int? httpStatusCode = null, int? responseBytes = null)
     {
         var retainContent = false;
 
@@ -103,6 +111,11 @@ internal sealed partial class McpAuditService(
             var caller = httpContextAccessor.HttpContext?.User;
             var callerKind = caller?.FindFirst(McpCallerClaimTypes.CallerKind)?.Value;
             var callerHash = caller?.FindFirst(McpCallerClaimTypes.CallerHash)?.Value;
+
+            // A configured system's name only: a user caller's name may be a person's, and the user is on the row already.
+            var callerName = callerKind == nameof(McpCallerKind.System)
+                ? Bounded(NullIfEmpty(caller?.FindFirst(McpCallerClaimTypes.CallerName)?.Value), MaxCallerNameLength)
+                : null;
             var apiKeyId = int.TryParse(caller?.FindFirst(McpCallerClaimTypes.ApiKeyId)?.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var parsedApiKeyId)
                 ? parsedApiKeyId
                 : (int?)null;
@@ -133,6 +146,11 @@ internal sealed partial class McpAuditService(
                 McpSessionId = mcpSessionId,
                 UpstreamRequestId = upstreamRequestId,
                 ApiKeyId = apiKeyId,
+                CallerName = callerName,
+                ClientName = SanitizeClientInfo(callClient?.Name, MaxClientNameLength, ClientNamePattern()),
+                ClientVersion = SanitizeClientInfo(callClient?.Version, MaxClientVersionLength, ClientVersionPattern()),
+                HttpStatusCode = httpStatusCode,
+                ResponseBytes = responseBytes,
 
                 // Always written: calls with the same input can be matched whether or not the input itself is kept.
                 ContentHash = contentHasher.Hash(parameters),
@@ -168,7 +186,9 @@ internal sealed partial class McpAuditService(
     }
 
     // After a failed write: when the database has the MCP audit table but not the seal columns (new code before the
-    // migration), the row and its statements are written without the seal, as unsealed rows, and the row is kept.
+    // migration), the row and its statements are written without the seal, as unsealed rows, and the row is kept. When it
+    // has the seal columns but not the call-info columns, the row is written without its call info, sealed under the first
+    // seal version, which does not cover it.
     private async Task<bool> WrittenWithoutSealAsync(McpAuditLog entry, Exception failure, string tool, CancellationToken ct)
     {
         if (sealSchema == null || failure is not (DbUpdateException or System.Data.Common.DbException))
@@ -178,14 +198,25 @@ internal sealed partial class McpAuditService(
 
         try
         {
-            if (await sealSchema.SealColumnsMissingAsync(ct) != true)
+            if (await sealSchema.SealColumnsMissingAsync(ct) == true)
+            {
+                entry.Id = await sealSchema.WriteWithoutSealAsync(entry, ct);
+                logger.LogWarning(
+                    "MCP audit row {AuditId} for tool {Tool} was written without its seal: the database lacks the seal columns; apply the Beacon migrations",
+                    entry.Id,
+                    BoundedToolName(tool));
+
+                return true;
+            }
+
+            if (await sealSchema.CallInfoColumnsMissingAsync(ct) != true)
             {
                 return false;
             }
 
-            entry.Id = await sealSchema.WriteWithoutSealAsync(entry, ct);
+            entry.Id = await sealSchema.WriteWithoutCallInfoAsync(entry, ct);
             logger.LogWarning(
-                "MCP audit row {AuditId} for tool {Tool} was written without its seal: the database lacks the seal columns; apply the Beacon migrations",
+                "MCP audit row {AuditId} for tool {Tool} was written without its call info: the database lacks the call-info columns; apply the Beacon migrations",
                 entry.Id,
                 BoundedToolName(tool));
 
@@ -261,6 +292,9 @@ internal sealed partial class McpAuditService(
 
     private static string? Bounded(string? value, int maxLength) =>
         value?.Length > maxLength ? value[..maxLength] : value;
+
+    private static string? NullIfEmpty(string? value) =>
+        string.IsNullOrEmpty(value) ? null : value;
 
     private async Task<bool> RetainsContentAsync(int? projectId, CancellationToken ct)
     {
@@ -439,6 +473,13 @@ internal sealed partial class McpAuditService(
             ? value
             : null;
 
+    // §1.11 — the client names itself: its name and version reach the table only when short and in a safe charset, and are
+    // dropped otherwise, as a caller-supplied header id is.
+    private static string? SanitizeClientInfo(string? value, int maxLength, Regex pattern) =>
+        value is { Length: > 0 } && value.Length <= maxLength && IsMatchOrFalse(pattern, value)
+            ? value
+            : null;
+
     // A match timeout must never short-circuit the audit (§1.7): the value is treated as invalid.
     private static bool IsMatchOrFalse(Regex pattern, string value)
     {
@@ -457,4 +498,12 @@ internal sealed partial class McpAuditService(
 
     [GeneratedRegex(@"^[A-Za-z0-9_.:\-]{1,200}\z", RegexOptions.None, matchTimeoutMilliseconds: 250)]
     private static partial Regex ToolNamePattern();
+
+    // Letters, digits, spaces and the punctuation client names use ("Claude Code", "@scope/agent", "vscode-mcp (insiders)").
+    [GeneratedRegex(@"^[A-Za-z0-9 ._:/@+()\-]+\z", RegexOptions.None, matchTimeoutMilliseconds: 250)]
+    private static partial Regex ClientNamePattern();
+
+    // A version as clients write it ("1.2.3", "0.9.0-beta.1+build.5", "2026.11").
+    [GeneratedRegex(@"^[A-Za-z0-9._+\-]+\z", RegexOptions.None, matchTimeoutMilliseconds: 250)]
+    private static partial Regex ClientVersionPattern();
 }

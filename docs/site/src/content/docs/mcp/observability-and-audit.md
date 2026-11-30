@@ -67,8 +67,11 @@ project's retention decision) parameters/error:
 | `UpstreamRequestId` | Supplied by the caller and not verified: use `CorrelationId` as the identifier Beacon vouches for. The header named by `Beacon:Mcp:Audit:RequestIdHeader`, accepted only when it is at most 128 characters of `[A-Za-z0-9._:-]`; anything else is dropped, which blocks log injection. |
 | `ApiKeyId` | The `api_key_id` claim of an API-key caller. No foreign key: the audit must outlive a deleted key. |
 | `CallerKind` / `CallerHash` | Set for a mapped [Entra ID caller](/mcp/entra-callers/); `null` for API keys and cookie sessions. |
+| `CallerName` | The configured name of a system caller (`Beacon:Mcp:Callers:Systems`), at most 200 characters. `null` for every other caller: a user caller's name may be a person's, and the row already names the user by id. |
+| `ClientName` / `ClientVersion` | The MCP client's `clientInfo`, as it sent it at `initialize` (or with the request, for a stateless client). Supplied by the client and not verified. Kept only when short and in a safe character set (name: at most 100 characters of letters, digits, spaces and `._:/@+()-`; version: at most 50 of letters, digits and `._+-`); anything else is dropped, never cut. `null` outside an MCP request. |
+| `HttpStatusCode` / `ResponseBytes` | For a [host endpoint tool](/mcp/host-endpoint-tools/) whose endpoint was dispatched and answered: its HTTP status (a non-2xx answer included) and the size of its response body. `null` for a call that was refused, timed out or answered too much, and for every other tool. |
 | `ContentHash` | A keyed hash of the call's parameters as received, written **whether or not** the parameters themselves are kept, so calls with the same input can be matched (and a disclosed input checked against the trail) without keeping it. See [Keyed hashes](#keyed-hashes). |
-| `DataSourceId`, `ResultRowCount` | For `ask`: the data source and final row count of a single-source answer; `null` for a cross-source answer, whose sources and row counts are on its statements. |
+| `DataSourceId`, `ResultRowCount` | For `ask`: the data source and final row count of a single-source answer; `null` for a cross-source answer, whose sources and row counts are on its statements. For a host endpoint tool (`api_<name>`): the length of the list a successful JSON answer returns (a top-level array, or the one array of a paged answer whose other properties are numbers, booleans or `null`); `null` for any other answer. |
 
 ### The statements a call ran
 
@@ -119,6 +122,12 @@ Every row is sealed as it is saved: an HMAC-SHA256 over its fields and the state
 checks the rows written since its last run, checks again a rolling slice of the rows it checked before, and counts the
 rows up to its checkpoint, reporting changed and deleted ones at Error (9111) and writing a checkpoint (9112).
 Rows written before seals were introduced are reported as unsealed.
+
+The seal's field list is versioned (`SealVersion`). Version 2 adds `CallerName`, `ClientName`, `ClientVersion`,
+`HttpStatusCode` and `ResponseBytes`; a row sealed under version 1 keeps verifying with the fields it was sealed with,
+and one that later gains a value in a version 2 field is reported as changed. Until the migration
+`AddMcpAuditCallInfo` is applied, a row is written without those five values and sealed under version 1 (a Warning
+names the row), and reading the audit fails: apply the migration with the upgrade.
 
 ## The `Beacon.Audit` log event catalogue
 
@@ -449,10 +458,14 @@ cannot be written; 9103 (above) follows on the log stream.
 
 Each row carries its `contentHash` and its `statements` (`id`, `purpose`, `dataSourceId`, `rowCount`, `durationMs`,
 `errorClass`, `sqlHash`, and `sql`, which is `null` unless the call's project retained query content), in the order they
-ran.
+ran. Two fields are not stored on the row but read with it: `projectName` and `userLabel` (the user's display name, or
+"User {id}"), also for an archived project or user; both are `null` when the row has no project or user.
 
 Any other caller gets `403`. An invalid range or paging parameter gets `400`. The **MCP Audit** page
 (`/beacon/mcp-audit`, shown to Auditors and Admins) reads it, and the generated TypeScript client exposes it as
-`getMcpAuditLogs`.
+`getMcpAuditLogs`. The page shows each call's time to the second, with the project and user by name; selecting a call
+opens everything the row holds: its identifiers (caller hash, API key, MCP session, trace and span ids, upstream request
+id, parameters hash), its parameters and its statements. A caller configured as a system has no Beacon user, so its
+calls show none.
 Security-relevant actions other than tool calls (sign-ins, users, keys, settings and the rest) are in the separate
 [security audit trail](/security/audit-trail/).

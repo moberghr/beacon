@@ -187,9 +187,11 @@ internal sealed class HostEndpointTestHost : IAsyncDisposable
         new(McpCallerKind.User, "Ada Lovelace", CallerHash, 11, projects ?? [ProjectId], McpCallerScope.Execute, hostClaims);
 
     /// <summary>The MCP request's principal as <c>JwtBearerAuthMiddleware</c> mints it for a mapped caller.</summary>
+    // As Beacon's bearer authentication mints it: the caller's name claim for a system caller only.
     public static ClaimsPrincipal McpPrincipal(McpCaller caller) =>
         new(new ClaimsIdentity(
             [
+                .. caller.Kind == McpCallerKind.System ? [new Claim(McpCallerClaimTypes.CallerName, caller.Name)] : Array.Empty<Claim>(),
                 new Claim(ClaimTypes.NameIdentifier, caller.BeaconUserId?.ToString() ?? caller.SubjectHash),
                 new Claim(ClaimTypes.Name, caller.Name),
                 new Claim(ClaimTypes.Email, "ada@example.com"),

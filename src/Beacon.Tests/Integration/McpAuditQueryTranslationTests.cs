@@ -43,13 +43,17 @@ public class McpAuditQueryTranslationTests : QueryTranslationTestBase
     public void ProjectionWithStatements_Translates()
     {
         var sql = GetMcpAuditLogsHandler
-            .Project(GetMcpAuditLogsHandler.Filtered(Context.McpAuditLogs, BaseQuery))
+            .Project(GetMcpAuditLogsHandler.Filtered(Context.McpAuditLogs, BaseQuery), Context.Projects.IgnoreQueryFilters(), Context.Users.IgnoreQueryFilters())
             .Skip(0)
             .Take(100)
             .ToQueryString();
 
         sql.Should().Contain("content_hash").And.Contain("beacon.mcp_audit_statements")
             .And.Contain("sql_hash").And.Contain("error_class").And.Contain("duration_ms");
+        sql.Should().Contain("beacon.projects").And.Contain("beacon.users").And.Contain("display_name");
+        sql.Should().Contain("caller_name").And.Contain("client_name").And.Contain("client_version")
+            .And.Contain("http_status_code").And.Contain("response_bytes");
+        sql.Should().NotContain("archived_time", "an archived project or user still names its audit rows");
     }
 
     [Test]
@@ -58,20 +62,22 @@ public class McpAuditQueryTranslationTests : QueryTranslationTestBase
         using var context = SqlServerTestContext.Create();
 
         var sql = GetMcpAuditLogsHandler
-            .Project(GetMcpAuditLogsHandler.Filtered(context.McpAuditLogs, BaseQuery))
+            .Project(GetMcpAuditLogsHandler.Filtered(context.McpAuditLogs, BaseQuery), context.Projects.IgnoreQueryFilters(), context.Users.IgnoreQueryFilters())
             .Skip(0)
             .Take(100)
             .ToQueryString();
 
         sql.Should().Contain("[beacon].[McpAuditStatements]").And.Contain("[ContentHash]")
             .And.Contain("[SqlHash]").And.Contain("[ErrorClass]").And.Contain("[DurationMs]").And.Contain("[Purpose]");
+        sql.Should().Contain("[CallerName]").And.Contain("[ClientName]").And.Contain("[ClientVersion]")
+            .And.Contain("[HttpStatusCode]").And.Contain("[ResponseBytes]");
     }
 
     [Test]
     public void ProjectionWithPaging_Translates()
     {
         AssertQueryTranslates(context => GetMcpAuditLogsHandler
-            .Project(GetMcpAuditLogsHandler.Filtered(context.McpAuditLogs, BaseQuery))
+            .Project(GetMcpAuditLogsHandler.Filtered(context.McpAuditLogs, BaseQuery), context.Projects.IgnoreQueryFilters(), context.Users.IgnoreQueryFilters())
             .Skip(0)
             .Take(100));
     }

@@ -13,7 +13,8 @@ namespace Beacon.MCP.Services;
 /// revoked membership, a disabled user) applies to the next call of the same session. When the access could not be
 /// determined (<see cref="IProjectContext.AccessUndetermined"/>), a <c>tools/list</c> fails instead of listing fewer
 /// tools, and a <c>tools/call</c> that passed the scope check is answered with a retry message and audited
-/// (<see cref="CreateUndeterminedAccessCallToolFilter"/>).
+/// (<see cref="CreateUndeterminedAccessCallToolFilter"/>). A <c>tools/call</c> also notes the client's <c>clientInfo</c>
+/// for its audit row (<see cref="McpCallClient"/>), as the request's server gives it.
 /// </summary>
 internal static class McpProjectContextFilter
 {
@@ -23,6 +24,13 @@ internal static class McpProjectContextFilter
         {
             if (request.Services != null)
             {
+                var client = request.Services.GetService<McpCallClient>();
+                if (client != null)
+                {
+                    client.Name = request.Server?.ClientInfo?.Name;
+                    client.Version = request.Server?.ClientInfo?.Version;
+                }
+
                 await ProjectContextFactory.PopulateAsync(request.Services, cancellationToken);
             }
 

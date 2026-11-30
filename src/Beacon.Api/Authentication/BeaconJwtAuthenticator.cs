@@ -243,5 +243,11 @@ internal sealed class BeaconJwtAuthenticator(JwtAuthenticationOptions options, I
         claims.Add(new Claim(McpCallerClaimTypes.Scope, caller.Scope.ToString()));
         claims.Add(new Claim(McpCallerClaimTypes.CallerKind, caller.Kind.ToString()));
         claims.Add(new Claim(McpCallerClaimTypes.CallerHash, caller.SubjectHash));
+
+        // A system's configured name, for the audit; a user caller's name may be a person's and is never minted.
+        if (caller.Kind == McpCallerKind.System && !string.IsNullOrEmpty(caller.Name))
+        {
+            claims.Add(new Claim(McpCallerClaimTypes.CallerName, caller.Name));
+        }
     }
 }

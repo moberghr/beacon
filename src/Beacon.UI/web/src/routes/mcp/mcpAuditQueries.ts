@@ -3,9 +3,18 @@ import { beaconApi } from '@/api/client';
 import { unwrap } from '@/lib/api';
 import { usePagedList } from '@/lib/usePagedList';
 import { windowOf } from '../security-audit/queries';
-import type { GetMcpAuditLogsResult, McpAuditLogItem } from '@/api/generated/beacon-api';
+import type { GetMcpAuditLogsResult, McpAuditLogItem as GeneratedMcpAuditLogItem } from '@/api/generated/beacon-api';
 
-export type { McpAuditLogItem };
+/** The generated row plus the fields the server added since (not in the generated client until it is regenerated). */
+export type McpAuditLogItem = GeneratedMcpAuditLogItem & {
+  projectName?: string | null;
+  userLabel?: string | null;
+  callerName?: string | null;
+  clientName?: string | null;
+  clientVersion?: string | null;
+  httpStatusCode?: number | null;
+  responseBytes?: number | null;
+};
 
 export interface McpAuditFilters extends Record<string, string> {
   from: string;
@@ -22,11 +31,18 @@ export function toExportRow(x: McpAuditLogItem) {
     createdTime: x.createdTime,
     tool: x.tool,
     projectId: x.projectId,
+    projectName: x.projectName ?? null,
     callerKind: x.callerKind,
     callerHash: x.callerHash,
+    callerName: x.callerName ?? null,
+    clientName: x.clientName ?? null,
+    clientVersion: x.clientVersion ?? null,
     userId: x.userId,
+    userLabel: x.userLabel ?? null,
     executionTimeMs: x.executionTimeMs,
     resultRowCount: x.resultRowCount,
+    httpStatusCode: x.httpStatusCode ?? null,
+    responseBytes: x.responseBytes ?? null,
     errorMessage: x.errorMessage,
   };
 }

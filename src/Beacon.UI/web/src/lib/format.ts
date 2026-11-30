@@ -9,6 +9,17 @@ export function formatDate(value: string | Date | null | undefined): string {
   return Number.isNaN(d.getTime()) ? '—' : SHORT_DATE.format(d);
 }
 
+const DATE_TIME_SECONDS = new Intl.DateTimeFormat(undefined, {
+  year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit',
+});
+
+/** As formatDateTime, to the second: for logs, where several entries share a minute. */
+export function formatDateTimeSeconds(value: string | Date | null | undefined): string {
+  if (value == null) return '—';
+  const d = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(d.getTime()) ? '—' : DATE_TIME_SECONDS.format(d);
+}
+
 export function formatDateTime(value: string | Date | null | undefined): string {
   if (value == null) return '—';
   const d = value instanceof Date ? value : new Date(value);

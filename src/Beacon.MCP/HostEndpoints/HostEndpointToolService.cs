@@ -243,7 +243,18 @@ internal sealed class HostEndpointToolService(
         }
 
         var (toolResult, auditError) = MapResult(tool, result, options.MaxResponseBytes, options.RequestTimeout);
-        await AuditAsync(auditTool, arguments, access.ProjectId, sw, auditError);
+
+        // The endpoint's own answer, non-2xx included: only a dispatched call that completed has one.
+        var answered = result.Outcome == HostEndpointDispatchOutcome.Completed;
+        await AuditAsync(
+            auditTool,
+            arguments,
+            access.ProjectId,
+            sw,
+            auditError,
+            RowCountOf(toolResult),
+            answered ? result.StatusCode : null,
+            answered ? result.Body.Length : null);
 
         return toolResult;
     }
@@ -484,7 +495,15 @@ internal sealed class HostEndpointToolService(
         return new HostEndpointAccess(projectId, caller, httpContext.User, null);
     }
 
-    private Task AuditAsync(string toolName, IDictionary<string, JsonElement>? arguments, int? projectId, Stopwatch sw, string? error)
+    private Task AuditAsync(
+        string toolName,
+        IDictionary<string, JsonElement>? arguments,
+        int? projectId,
+        Stopwatch sw,
+        string? error,
+        int? resultRowCount = null,
+        int? httpStatusCode = null,
+        int? responseBytes = null)
     {
         sw.Stop();
 
@@ -499,9 +518,41 @@ internal sealed class HostEndpointToolService(
             null,
             projectId,
             (int)sw.ElapsedMilliseconds,
-            null,
+            resultRowCount,
             error,
-            ct: CancellationToken.None);
+            ct: CancellationToken.None,
+            httpStatusCode: httpStatusCode,
+            responseBytes: responseBytes);
+    }
+
+    /// <summary>
+    /// The rows a successful JSON answer carries, for the audit: the length of a top-level array, or of the one array of a
+    /// paged answer (an object whose other properties are numbers, booleans or null, such as a total and a page). Null
+    /// for anything else: one record with a list in it is not a list of rows.
+    /// </summary>
+    internal static int? RowCountOf(CallToolResult result)
+    {
+        if (result.IsError == true || result.StructuredContent is not { ValueKind: JsonValueKind.Object } structured)
+        {
+            return null;
+        }
+
+        int? rows = null;
+        foreach (var property in structured.EnumerateObject())
+        {
+            switch (property.Value.ValueKind)
+            {
+                case JsonValueKind.Array when rows == null:
+                    rows = property.Value.GetArrayLength();
+                    break;
+                case JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False or JsonValueKind.Null:
+                    break;
+                default:
+                    return null;
+            }
+        }
+
+        return rows;
     }
 
     private string SearchDescription(int total, int writes) =>

@@ -80,7 +80,8 @@ describe('MCP audit export', () => {
     await waitFor(() => expect(downloadJson).toHaveBeenCalledTimes(1));
     const rows = vi.mocked(downloadJson).mock.calls[0][1] as Record<string, unknown>[];
     expect(Object.keys(rows[0]).sort()).toEqual([
-      'callerHash', 'callerKind', 'createdTime', 'errorMessage', 'executionTimeMs', 'projectId', 'resultRowCount', 'tool', 'userId',
+      'callerHash', 'callerKind', 'callerName', 'clientName', 'clientVersion', 'createdTime', 'errorMessage', 'executionTimeMs',
+      'httpStatusCode', 'projectId', 'projectName', 'responseBytes', 'resultRowCount', 'tool', 'userId', 'userLabel',
     ]);
   });
 
