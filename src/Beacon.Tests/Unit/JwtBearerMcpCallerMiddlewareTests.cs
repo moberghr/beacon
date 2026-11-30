@@ -62,6 +62,7 @@ public class JwtBearerMcpCallerMiddlewareTests
             new Claim("allowed_projects", "[99]"),
             new Claim("scope", "Admin"),
             new Claim("caller_kind", "User"),
+            new Claim("caller_name", "forged-runner"),
             new Claim("api_key_id", "5"));
 
         var (context, user) = await RunAsync("/beacon/mcp", token);
@@ -69,6 +70,7 @@ public class JwtBearerMcpCallerMiddlewareTests
         user.FindAll("allowed_projects").Select(x => x.Value).Should().Equal("[7]");
         user.FindAll("scope").Select(x => x.Value).Should().Equal("Read");
         user.FindAll("caller_kind").Select(x => x.Value).Should().Equal("System");
+        user.FindAll("caller_name").Select(x => x.Value).Should().Equal(["aiproxy"], "the configured system's name, never the token's");
         user.FindAll("auth_method").Select(x => x.Value).Should().Equal("mcp_caller");
         user.FindFirst("api_key_id").Should().BeNull();
         var expectedHash = Hasher.Hash(TenantId, "sp-oid");
@@ -115,6 +117,7 @@ public class JwtBearerMcpCallerMiddlewareTests
 
         user.FindFirst(ClaimTypes.NameIdentifier)!.Value.Should().Be("17");
         user.FindFirst("caller_kind")!.Value.Should().Be("User");
+        user.FindFirst("caller_name").Should().BeNull("a user caller's name may be a person's: never minted for the audit");
         (await AuthorizeExecuteAsync(user)).Should().BeTrue();
 
         var projectContext = await CreateProjectContextAsync(context);

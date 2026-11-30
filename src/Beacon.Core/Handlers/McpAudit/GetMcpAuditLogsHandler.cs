@@ -148,7 +148,12 @@ internal sealed class GetMcpAuditLogsHandler(
                 users
                     .Where(y => y.Id == x.UserId)
                     .Select(UserLabel.OfUser)
-                    .FirstOrDefault()));
+                    .FirstOrDefault(),
+                x.CallerName,
+                x.ClientName,
+                x.ClientVersion,
+                x.HttpStatusCode,
+                x.ResponseBytes));
 
     /// <summary>Unspecified is taken as UTC (the storage kind); Local is converted.</summary>
     internal static DateTime ToUtc(DateTime value) =>
@@ -247,7 +252,12 @@ public record McpAuditLogItem(
     string? ContentHash,
     IReadOnlyList<McpAuditStatementItem> Statements,
     string? ProjectName,
-    string? UserLabel);
+    string? UserLabel,
+    string? CallerName,
+    string? ClientName,
+    string? ClientVersion,
+    int? HttpStatusCode,
+    int? ResponseBytes);
 
 /// <summary>
 /// One statement an audited call ran on a data source. <paramref name="Purpose"/> is <c>initial</c>, <c>repair</c>,

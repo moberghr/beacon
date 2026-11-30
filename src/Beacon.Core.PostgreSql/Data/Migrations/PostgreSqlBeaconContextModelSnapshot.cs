@@ -2201,6 +2201,21 @@ namespace Beacon.Core.PostgreSql.Data.Migrations
                         .HasColumnType("character varying(16)")
                         .HasColumnName("caller_kind");
 
+                    b.Property<string>("CallerName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("caller_name");
+
+                    b.Property<string>("ClientName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("client_name");
+
+                    b.Property<string>("ClientVersion")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("client_version");
+
                     b.Property<string>("ContentHash")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)")
@@ -2238,6 +2253,10 @@ namespace Beacon.Core.PostgreSql.Data.Migrations
                         .HasColumnType("character varying(32)")
                         .HasColumnName("hmac_key_id");
 
+                    b.Property<int?>("HttpStatusCode")
+                        .HasColumnType("integer")
+                        .HasColumnName("http_status_code");
+
                     b.Property<string>("McpSessionId")
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)")
@@ -2251,6 +2270,10 @@ namespace Beacon.Core.PostgreSql.Data.Migrations
                     b.Property<int?>("ProjectId")
                         .HasColumnType("integer")
                         .HasColumnName("project_id");
+
+                    b.Property<int?>("ResponseBytes")
+                        .HasColumnType("integer")
+                        .HasColumnName("response_bytes");
 
                     b.Property<int?>("ResultRowCount")
                         .HasColumnType("integer")

@@ -52,6 +52,36 @@ public class McpAuditLog : BaseEntity
     public string? ContentHash { get; set; }
 
     /// <summary>
+    /// The configured system's name (<c>McpCaller.Name</c>) for a caller of kind <c>System</c>: a configuration name, not
+    /// personal data. Always null for a user caller (the user is <see cref="UserId"/>), for API keys and cookie sessions, and
+    /// on rows written before it existed.
+    /// </summary>
+    public string? CallerName { get; set; }
+
+    /// <summary>
+    /// The MCP client's <c>clientInfo</c> name: sent at <c>initialize</c> by a session client, or with each request by a
+    /// stateless one. Supplied by the client and not verified, so sanitised as a caller-supplied header id is: kept only
+    /// when it is at most 100 characters of ASCII letters, digits, spaces and <c>. _ : / @ + ( ) -</c>, otherwise dropped
+    /// (null), never cut.
+    /// </summary>
+    public string? ClientName { get; set; }
+
+    /// <summary>
+    /// The MCP client's <c>clientInfo</c> version, as <see cref="ClientName"/>: supplied by the client and not verified;
+    /// kept only when it is at most 50 characters of ASCII letters, digits and <c>. _ + -</c>, otherwise dropped (null).
+    /// </summary>
+    public string? ClientVersion { get; set; }
+
+    /// <summary>
+    /// The HTTP status a host endpoint tool's endpoint answered with, when it was dispatched and answered (a non-2xx answer
+    /// included); null for a refused, timed-out or failed call and for every other tool.
+    /// </summary>
+    public int? HttpStatusCode { get; set; }
+
+    /// <summary>The size in bytes of that answer's body, set with <see cref="HttpStatusCode"/>.</summary>
+    public int? ResponseBytes { get; set; }
+
+    /// <summary>
     /// The row's own id within the seal, unique across the table, so a sealed row cannot be copied into a second one. Null
     /// on rows written before rows were sealed.
     /// </summary>

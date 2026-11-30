@@ -51,8 +51,11 @@ export function McpAuditDetailModal({ call, onClose }: { call: McpAuditLogItem; 
           <Fact label="Rows">{formatNumber(call.resultRowCount)}</Fact>
           <Fact label="Project">{call.projectId === null ? '—' : `${call.projectName ?? 'Project'} #${call.projectId}`}</Fact>
           <Fact label="Data source">{call.dataSourceId === null ? '—' : `#${call.dataSourceId}`}</Fact>
-          <Fact label="Caller">{call.callerKind ?? '—'}</Fact>
+          <Fact label="Caller">{call.callerName ? `${call.callerName} (${call.callerKind})` : (call.callerKind ?? '—')}</Fact>
           <Fact label="User">{call.userId === null ? '—' : `${call.userLabel ?? 'User'} #${call.userId}`}</Fact>
+          <Fact label="Client">{call.clientName ? [call.clientName, call.clientVersion].filter(Boolean).join(' ') : '—'}</Fact>
+          <Fact label="HTTP status">{call.httpStatusCode ?? '—'}</Fact>
+          <Fact label="Response size">{call.responseBytes == null ? '—' : `${formatNumber(call.responseBytes)} bytes`}</Fact>
         </div>
 
         {call.errorMessage && <ContentBlock label="Error" text={call.errorMessage} />}

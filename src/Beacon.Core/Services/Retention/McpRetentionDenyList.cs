@@ -69,6 +69,11 @@ public static class McpRetentionDenyList
         Rule<McpAuditLog>(nameof(McpAuditLog.McpSessionId), RetentionKind.Structural),
         Rule<McpAuditLog>(nameof(McpAuditLog.UpstreamRequestId), RetentionKind.Structural),
 
+        // Who called, as configured (a system's name, never a user's) and as the client named itself: not what it asked.
+        Rule<McpAuditLog>(nameof(McpAuditLog.CallerName), RetentionKind.Structural),
+        Rule<McpAuditLog>(nameof(McpAuditLog.ClientName), RetentionKind.Structural),
+        Rule<McpAuditLog>(nameof(McpAuditLog.ClientVersion), RetentionKind.Structural),
+
         // A keyed hash of the parameters: kept whatever the lock, so calls with the same input still match.
         Rule<McpAuditLog>(nameof(McpAuditLog.ContentHash), RetentionKind.Structural),
         Rule<McpAuditLog>(nameof(McpAuditLog.HmacKeyId), RetentionKind.Structural),

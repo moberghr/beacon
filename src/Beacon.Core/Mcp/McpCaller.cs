@@ -55,6 +55,13 @@ public static class McpCallerClaimTypes
     public const string Scope = "scope";
     public const string CallerKind = "caller_kind";
     public const string CallerHash = "caller_hash";
+
+    /// <summary>
+    /// The configured system's name (<see cref="McpCaller.Name"/>), minted for a caller of kind
+    /// <see cref="McpCallerKind.System"/> only: never for a user caller, whose name may be a person's.
+    /// </summary>
+    public const string CallerName = "caller_name";
+
     public const string ApiKeyId = "api_key_id";
     public const string ApiKeyName = "api_key_name";
 
@@ -104,6 +111,7 @@ public static class McpCallerClaimTypes
         Scope,
         CallerKind,
         CallerHash,
+        CallerName,
         ApiKeyId,
         ApiKeyName,
         EmbedGrantId

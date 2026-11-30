@@ -1728,6 +1728,18 @@ namespace Beacon.Core.SqlServer.Data.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("nvarchar(16)");
 
+                    b.Property<string>("CallerName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("ClientName")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("ClientVersion")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
                     b.Property<string>("ContentHash")
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
@@ -1757,6 +1769,9 @@ namespace Beacon.Core.SqlServer.Data.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("nvarchar(32)");
 
+                    b.Property<int?>("HttpStatusCode")
+                        .HasColumnType("int");
+
                     b.Property<string>("McpSessionId")
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
@@ -1766,6 +1781,9 @@ namespace Beacon.Core.SqlServer.Data.Migrations
                         .HasColumnType("nvarchar(4000)");
 
                     b.Property<int?>("ProjectId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ResponseBytes")
                         .HasColumnType("int");
 
                     b.Property<int?>("ResultRowCount")

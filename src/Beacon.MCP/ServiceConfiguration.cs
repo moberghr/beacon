@@ -127,6 +127,7 @@ public static class ServiceConfiguration
         // Audit & Learning
         services.TryAddTransient<McpAuditService>();
         services.TryAddScoped<McpAuditOutcome>();
+        services.TryAddScoped<McpCallClient>();
         services.TryAddScoped<McpToolCallRecorder>();
         services.TryAddTransient<McpSignalService>();
 

@@ -302,7 +302,10 @@ public class HostEndpointDispatchTests
 
         result.IsError.Should().BeTrue();
         Text(result).Should().StartWith("The host endpoint returned HTTP 404 Not Found.").And.Contain("no such thing");
-        _host.AuditLogs.Should().ContainSingle().Which.ErrorMessage.Should().Be("HTTP 404 Not Found");
+        var row = _host.AuditLogs.Should().ContainSingle().Subject;
+        row.ErrorMessage.Should().Be("HTTP 404 Not Found");
+        row.HttpStatusCode.Should().Be(404, "the endpoint answered: its status is kept, non-2xx included");
+        row.ResponseBytes.Should().BeGreaterThan(0);
     }
 
     [Test]
@@ -325,6 +328,7 @@ public class HostEndpointDispatchTests
         Text(unknown).Should().Contain("unknown argument(s) bogus");
         Text(missing).Should().Contain("missing required argument(s) id");
         _host.AuditLogs.Should().HaveCount(2).And.OnlyContain(x => x.ErrorMessage!.StartsWith("Invalid arguments"));
+        _host.AuditLogs.Should().OnlyContain(x => x.HttpStatusCode == null && x.ResponseBytes == null, "nothing was dispatched");
     }
 
     [Test]
@@ -345,8 +349,14 @@ public class HostEndpointDispatchTests
         success.CallerHash.Should().Be(HostEndpointTestHost.CallerHash);
         success.ErrorMessage.Should().BeNull();
         success.Parameters.Should().Contain("owner", "content is retained when the project allows it");
+        success.CallerName.Should().Be("routine-runner", "a system caller's configured name");
+        success.HttpStatusCode.Should().Be(200);
+        success.ResponseBytes.Should().BeGreaterThan(0);
 
-        _host.AuditLogs[1].ErrorMessage.Should().StartWith("Forbidden");
+        var forbidden = _host.AuditLogs[1];
+        forbidden.ErrorMessage.Should().StartWith("Forbidden");
+        forbidden.HttpStatusCode.Should().BeNull("the host's authorization refused the call before the endpoint ran");
+        forbidden.ResponseBytes.Should().BeNull();
     }
 
     [Test]
@@ -373,6 +383,7 @@ public class HostEndpointDispatchTests
 
         result.IsError.Should().BeTrue();
         Text(result).Should().Contain("exceeded the 1024 byte limit");
+        host.AuditLogs.Should().ContainSingle().Which.Should().BeEquivalentTo(new { HttpStatusCode = (int?)null, ResponseBytes = (int?)null });
     }
 
     [Test]
@@ -388,7 +399,10 @@ public class HostEndpointDispatchTests
         result.IsError.Should().BeTrue();
         Text(result).Should().Contain("timed out");
         sw.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(2.5));
-        host.AuditLogs.Should().ContainSingle().Which.ErrorMessage.Should().Contain("timed out");
+        var row = host.AuditLogs.Should().ContainSingle().Subject;
+        row.ErrorMessage.Should().Contain("timed out");
+        row.HttpStatusCode.Should().BeNull("a timed-out endpoint gave no answer");
+        row.ResponseBytes.Should().BeNull();
     }
 
     [Test]

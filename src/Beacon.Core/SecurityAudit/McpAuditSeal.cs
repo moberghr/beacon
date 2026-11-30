@@ -18,11 +18,20 @@ internal static class McpAuditSeal
     internal const string Store = "mcp_audit";
 
     /// <summary>
-    /// The field list new rows are sealed with. A field added to the row later (the server-minted correlation id, for one)
-    /// is sealed by raising this version and writing that field for it only, in <see cref="Canonical"/>; rows sealed under
-    /// an earlier version keep verifying with the fields they were sealed with.
+    /// The field list new rows are sealed with. A field added to the row later is sealed by raising this version and writing
+    /// that field for it only, in <see cref="Canonical"/>; rows sealed under an earlier version keep verifying with the
+    /// fields they were sealed with, and must not carry a value in a field their version does not cover.
     /// </summary>
-    internal const int CurrentVersion = 1;
+    internal const int CurrentVersion = CallInfoVersion;
+
+    /// <summary>The first field list: every field of the row up to its content hash.</summary>
+    internal const int FirstVersion = 1;
+
+    /// <summary>
+    /// The version that adds the call's caller name, client name and version, and the host endpoint's HTTP status and
+    /// response size (<see cref="HasCallInfo"/>).
+    /// </summary>
+    internal const int CallInfoVersion = 2;
 
     private const byte NullTag = 0;
     private const byte TextTag = 1;
@@ -35,6 +44,26 @@ internal static class McpAuditSeal
     /// </summary>
     public static void Seal(McpAuditLog row, SecurityAuditIntegrity integrity)
     {
+        Seal(row, integrity, CurrentVersion);
+    }
+
+    /// <summary>
+    /// Seals <paramref name="row"/> under <paramref name="version"/>: the current one, or <see cref="FirstVersion"/> for a row
+    /// written to a schema that has no place for the call info yet (<see cref="IMcpAuditSealSchema"/>), which then carries
+    /// none.
+    /// </summary>
+    internal static void Seal(McpAuditLog row, SecurityAuditIntegrity integrity, int version)
+    {
+        if (version is < FirstVersion or > CurrentVersion)
+        {
+            throw new ArgumentOutOfRangeException(nameof(version), version, "Not a seal version this node writes.");
+        }
+
+        if (version < CallInfoVersion && HasCallInfo(row))
+        {
+            throw new InvalidOperationException("A row sealed under the first seal version carries no call info.");
+        }
+
         row.CreatedTime = SecurityAuditIntegrity.StoredTime(row.CreatedTime);
         foreach (var statement in row.Statements)
         {
@@ -42,7 +71,7 @@ internal static class McpAuditSeal
         }
 
         row.AuditGuid ??= Guid.NewGuid();
-        row.SealVersion = CurrentVersion;
+        row.SealVersion = version;
         row.HmacKeyId = integrity.CurrentKeyId;
         row.Hmac = integrity.SealRecord(Store, Canonical(row, row.Statements)).Hmac;
     }
@@ -51,7 +80,8 @@ internal static class McpAuditSeal
     /// How <paramref name="row"/>, read back with <paramref name="statements"/>, verifies: <see cref="McpAuditVerdicts.Unsealed"/>
     /// when it carries no seal at all (written before rows were sealed), <see cref="McpAuditVerdicts.UnknownVersion"/> when its
     /// seal names the next version (a node already on a later version, during an upgrade), else intact, changed (also a seal
-    /// that is only partly there or names any other version) or under a key Beacon does not hold.
+    /// that is only partly there or names any other version, and a row of an earlier version with a value in a field that
+    /// version does not cover) or under a key Beacon does not hold.
     /// </summary>
     public static string Verify(McpAuditLog row, IReadOnlyCollection<McpAuditStatement> statements, SecurityAuditIntegrity integrity)
     {
@@ -65,7 +95,13 @@ internal static class McpAuditSeal
             return McpAuditVerdicts.UnknownVersion;
         }
 
-        if (row.AuditGuid == null || row.SealVersion != CurrentVersion || row.HmacKeyId == null || row.Hmac == null)
+        if (row.AuditGuid == null || row.SealVersion is not (>= FirstVersion and <= CurrentVersion) || row.HmacKeyId == null || row.Hmac == null)
+        {
+            return SecurityAuditVerdicts.Modified;
+        }
+
+        // A field the row's version does not cover was empty when it was sealed: a value there was written after the seal.
+        if (row.SealVersion < CallInfoVersion && HasCallInfo(row))
         {
             return SecurityAuditVerdicts.Modified;
         }
@@ -78,8 +114,17 @@ internal static class McpAuditSeal
         };
     }
 
+    /// <summary>True when the row holds a value in a field <see cref="CallInfoVersion"/> added.</summary>
+    internal static bool HasCallInfo(McpAuditLog row) =>
+        row.CallerName != null
+        || row.ClientName != null
+        || row.ClientVersion != null
+        || row.HttpStatusCode != null
+        || row.ResponseBytes != null;
+
     // Version 1: every field of the row but its database id, in a fixed order, then its statements in a fixed order of
-    // their own encodings (the order they are stored or read in does not matter).
+    // their own encodings (the order they are stored or read in does not matter). Version 2: the same, with the call info
+    // written after the content hash.
     private static byte[] Canonical(McpAuditLog row, IEnumerable<McpAuditStatement> statements)
     {
         using var stream = new MemoryStream();
@@ -105,6 +150,15 @@ internal static class McpAuditSeal
         Text(writer, row.UpstreamRequestId);
         Int(writer, row.ApiKeyId);
         Text(writer, row.ContentHash);
+        if (row.SealVersion >= CallInfoVersion)
+        {
+            Text(writer, row.CallerName);
+            Text(writer, row.ClientName);
+            Text(writer, row.ClientVersion);
+            Int(writer, row.HttpStatusCode);
+            Int(writer, row.ResponseBytes);
+        }
+
         Text(writer, row.HmacKeyId);
 
         var encoded = statements

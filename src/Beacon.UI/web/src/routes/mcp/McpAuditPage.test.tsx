@@ -124,6 +124,25 @@ describe('McpAuditPage', () => {
     expect(within(dialog).getByText('This call ran no statement on a data source.')).toBeInTheDocument();
   });
 
+  it('names a system caller and shows the client, HTTP status and response size of a call', async () => {
+    serveAudit([
+      row({
+        id: 1, tool: 'api_orders', userId: null, callerKind: 'System', callerName: 'aiproxy',
+        clientName: 'Claude Code', clientVersion: '2.1.0', httpStatusCode: 404, responseBytes: 1532,
+      }),
+    ]);
+
+    renderWithProviders(<McpAuditPage />);
+    expect(await screen.findByText('aiproxy')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('api_orders'));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Tool call' });
+    expect(within(dialog).getByText('aiproxy (System)')).toBeInTheDocument();
+    expect(within(dialog).getByText('Claude Code 2.1.0')).toBeInTheDocument();
+    expect(within(dialog).getByText('404')).toBeInTheDocument();
+    expect(within(dialog).getByText(/bytes$/)).toBeInTheDocument();
+  });
+
   it('says so when nothing was recorded', async () => {
     serveAudit([]);
 

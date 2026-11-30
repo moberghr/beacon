@@ -26,8 +26,10 @@ namespace Beacon.Tests.Unit.SecurityAudit;
 /// what it strips, under the security audit trail's current key; a change to any field of the row or of a statement, a
 /// statement removed, added or moved to another row, a seal only partly there and an unknown seal version fail; a row with
 /// no seal at all is unsealed, never changed; a row sealed under an earlier key verifies once that key is a previous one;
-/// text no encoder accepts seals. The change tracker refuses changes to stored rows and statements, and statements saved
-/// without their row. Both providers run the content retention lock before the seal.
+/// text no encoder accepts seals. A row sealed under the first seal version still verifies byte for byte as it did, and
+/// fails once it carries call info that version does not cover; the current version covers the call info. The change
+/// tracker refuses changes to stored rows and statements, and statements saved without their row. Both providers run the
+/// content retention lock before the seal.
 /// </summary>
 [TestFixture]
 public class McpAuditSealTests
@@ -64,6 +66,13 @@ public class McpAuditSealTests
     [TestCase("statementAdded")]
     [TestCase("keyId")]
     [TestCase("hmac")]
+    [TestCase("callerName")]
+    [TestCase("callerNameCleared")]
+    [TestCase("clientName")]
+    [TestCase("clientVersion")]
+    [TestCase("httpStatusCode")]
+    [TestCase("httpStatusCodeCleared")]
+    [TestCase("responseBytes")]
     public void AChangeToTheRowOrAStatement_FailsVerification(string change)
     {
         var row = SealedRow();
@@ -109,6 +118,27 @@ public class McpAuditSealTests
                 break;
             case "hmac":
                 row.Hmac = new string('a', 64);
+                break;
+            case "callerName":
+                row.CallerName = "other-runner";
+                break;
+            case "callerNameCleared":
+                row.CallerName = null;
+                break;
+            case "clientName":
+                row.ClientName = "Other Client";
+                break;
+            case "clientVersion":
+                row.ClientVersion = "9.9.9";
+                break;
+            case "httpStatusCode":
+                row.HttpStatusCode = 404;
+                break;
+            case "httpStatusCodeCleared":
+                row.HttpStatusCode = null;
+                break;
+            case "responseBytes":
+                row.ResponseBytes = 513;
                 break;
         }
 
@@ -169,7 +199,7 @@ public class McpAuditSealTests
         var skipped = SealedRow();
         skipped.SealVersion = McpAuditSeal.CurrentVersion + 2;
         var below = SealedRow();
-        below.SealVersion = McpAuditSeal.CurrentVersion - 1;
+        below.SealVersion = McpAuditSeal.FirstVersion - 1;
 
         McpAuditSeal.Verify(unsealed, Read(unsealed), SecurityAuditTestKit.Integrity).Should().Be(McpAuditVerdicts.Unsealed);
         McpAuditSeal.Verify(partial, Read(partial), SecurityAuditTestKit.Integrity).Should().Be(SecurityAuditVerdicts.Modified);
@@ -189,6 +219,98 @@ public class McpAuditSealTests
 
         McpAuditSeal.Verify(next, Read(next), SecurityAuditTestKit.Integrity).Should().Be(McpAuditVerdicts.UnknownVersion);
         McpAuditSeal.Verify(partial, Read(partial), SecurityAuditTestKit.Integrity).Should().Be(SecurityAuditVerdicts.Modified);
+    }
+
+    // Pinned bytes: the first version's seal of a fixed row, as rows were sealed before the call info was added. A change to
+    // how version 1 is written would turn every stored row into a changed one.
+    [Test]
+    public void ARowSealedUnderTheFirstVersion_StillSealsAndVerifiesAsBefore()
+    {
+        var row = FirstVersionRow();
+
+        McpAuditSeal.Seal(row, SecurityAuditTestKit.Integrity, McpAuditSeal.FirstVersion);
+
+        row.SealVersion.Should().Be(1);
+        row.HmacKeyId.Should().Be("k1-3ff57a97bb721226");
+        row.Hmac.Should().Be("f7a92861a263a3010ba34a4aba131d0b3e365bb6be76c2a8e814c49a5a14c76a", "version 1 is written as it always was");
+        McpAuditSeal.Verify(row, Read(row), SecurityAuditTestKit.Integrity).Should().Be(SecurityAuditVerdicts.Intact);
+    }
+
+    [TestCase("callerName")]
+    [TestCase("clientName")]
+    [TestCase("clientVersion")]
+    [TestCase("httpStatusCode")]
+    [TestCase("responseBytes")]
+    public void AFirstVersionRow_ThatGainsCallInfo_IsChanged(string field)
+    {
+        var row = FirstVersionRow();
+        McpAuditSeal.Seal(row, SecurityAuditTestKit.Integrity, McpAuditSeal.FirstVersion);
+
+        switch (field)
+        {
+            case "callerName":
+                row.CallerName = "routine-runner";
+                break;
+            case "clientName":
+                row.ClientName = "Claude Code";
+                break;
+            case "clientVersion":
+                row.ClientVersion = "2.1.0";
+                break;
+            case "httpStatusCode":
+                row.HttpStatusCode = 200;
+                break;
+            case "responseBytes":
+                row.ResponseBytes = 512;
+                break;
+        }
+
+        McpAuditSeal.Verify(row, Read(row), SecurityAuditTestKit.Integrity)
+            .Should().Be(SecurityAuditVerdicts.Modified, "version 1 does not cover the call info, so a value there came after the seal");
+    }
+
+    [Test]
+    public void ACurrentRowWithCallInfo_VerifiesIntact_AndRelabelledAsTheFirstVersionIsChanged()
+    {
+        var row = SealedRow();
+
+        row.SealVersion.Should().Be(McpAuditSeal.CallInfoVersion);
+        McpAuditSeal.HasCallInfo(row).Should().BeTrue();
+        McpAuditSeal.Verify(row, Read(row), SecurityAuditTestKit.Integrity).Should().Be(SecurityAuditVerdicts.Intact);
+
+        row.SealVersion = McpAuditSeal.FirstVersion;
+        McpAuditSeal.Verify(row, Read(row), SecurityAuditTestKit.Integrity).Should().Be(SecurityAuditVerdicts.Modified);
+    }
+
+    [Test]
+    public void TheCurrentVersion_SealsAWithoutCallInfoRowDifferentlyFromTheFirst()
+    {
+        var first = FirstVersionRow();
+        var current = FirstVersionRow();
+
+        McpAuditSeal.Seal(first, SecurityAuditTestKit.Integrity, McpAuditSeal.FirstVersion);
+        McpAuditSeal.Seal(current, SecurityAuditTestKit.Integrity);
+
+        current.Hmac.Should().NotBe(first.Hmac, "the version is sealed with the row");
+        McpAuditSeal.Verify(current, Read(current), SecurityAuditTestKit.Integrity).Should().Be(SecurityAuditVerdicts.Intact);
+        current.SealVersion = McpAuditSeal.FirstVersion;
+        McpAuditSeal.Verify(current, Read(current), SecurityAuditTestKit.Integrity).Should().Be(SecurityAuditVerdicts.Modified);
+    }
+
+    [Test]
+    public void SealingUnderTheFirstVersion_RefusesARowWithCallInfo_AndNoNodeSealsUnderAVersionItDoesNotWrite()
+    {
+        var withCallInfo = Row();
+        var plain = FirstVersionRow();
+
+        FluentActions.Invoking(() => McpAuditSeal.Seal(withCallInfo, SecurityAuditTestKit.Integrity, McpAuditSeal.FirstVersion))
+            .Should().Throw<InvalidOperationException>();
+        FluentActions.Invoking(() => McpAuditSeal.Seal(plain, SecurityAuditTestKit.Integrity, McpAuditSeal.CurrentVersion + 1))
+            .Should().Throw<ArgumentOutOfRangeException>();
+        FluentActions.Invoking(() => McpAuditSeal.Seal(plain, SecurityAuditTestKit.Integrity, 0))
+            .Should().Throw<ArgumentOutOfRangeException>();
+        withCallInfo.Hmac.Should().BeNull();
+        plain.Hmac.Should().BeNull();
     }
 
     [Test]
@@ -347,10 +469,46 @@ public class McpAuditSealTests
             SpanId = new string('2', 16),
             ApiKeyId = 8,
             ContentHash = new string('d', 64),
+            CallerName = "routine-runner",
+            ClientName = "Claude Code",
+            ClientVersion = "2.1.0",
+            HttpStatusCode = 200,
+            ResponseBytes = 512,
             Statements =
             [
                 new McpAuditStatement { ProjectId = 42, DataSourceId = 2, Purpose = McpStatementPurposes.Initial, SqlHash = new string('e', 64), Sql = "SELECT 1", TablesJson = "[\"public.users\"]", RowCount = 1, DurationMs = 10 },
                 new McpAuditStatement { ProjectId = 42, DataSourceId = 2, Purpose = McpStatementPurposes.Repair, SqlHash = new string('f', 64), Sql = "SELECT 1 FROM t", RowCount = 4, DurationMs = 5, ErrorClass = "timeout" }
+            ]
+        };
+    }
+
+    // A fixed row without call info, as rows were written before it: every value, its time and guid included, pinned.
+    private static McpAuditLog FirstVersionRow()
+    {
+        var time = new DateTime(2026, 11, 1, 8, 30, 0, DateTimeKind.Utc);
+
+        return new McpAuditLog
+        {
+            CreatedTime = time,
+            AuditGuid = Guid.Parse("6f1c2b0e-3d4a-4b5c-9e8f-0a1b2c3d4e5f"),
+            UserId = 3,
+            Tool = "query",
+            Parameters = "{\"sql\":\"SELECT 1\"}",
+            DataSourceId = 2,
+            ProjectId = 42,
+            ExecutionTimeMs = 15,
+            ResultRowCount = 1,
+            ErrorMessage = "timeout",
+            CallerKind = "User",
+            CallerHash = new string('c', 64),
+            CorrelationId = new string('3', 32),
+            TraceId = new string('1', 32),
+            SpanId = new string('2', 16),
+            ApiKeyId = 8,
+            ContentHash = new string('d', 64),
+            Statements =
+            [
+                new McpAuditStatement { CreatedTime = time, ProjectId = 42, DataSourceId = 2, Purpose = McpStatementPurposes.Initial, SqlHash = new string('e', 64), Sql = "SELECT 1", TablesJson = "[\"public.users\"]", RowCount = 1, DurationMs = 10 }
             ]
         };
     }

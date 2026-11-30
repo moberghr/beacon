@@ -63,7 +63,9 @@ function McpAuditView() {
       header: 'Caller',
       render: x => (
         <div className="flex flex-col min-w-0">
-          <span className="text-text truncate">{x.callerKind ?? '—'}</span>
+          <span className="text-text truncate" title={x.callerName ? `${x.callerName} (${x.callerKind})` : undefined}>
+            {x.callerName ?? x.callerKind ?? '—'}
+          </span>
           {x.callerHash && <span className="mono text-2xs text-text-subtle truncate" title={x.callerHash}>{x.callerHash}</span>}
         </div>
       ),

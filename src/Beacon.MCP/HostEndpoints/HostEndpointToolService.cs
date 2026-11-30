@@ -243,7 +243,18 @@ internal sealed class HostEndpointToolService(
         }
 
         var (toolResult, auditError) = MapResult(tool, result, options.MaxResponseBytes, options.RequestTimeout);
-        await AuditAsync(auditTool, arguments, access.ProjectId, sw, auditError, RowCountOf(toolResult));
+
+        // The endpoint's own answer, non-2xx included: only a dispatched call that completed has one.
+        var answered = result.Outcome == HostEndpointDispatchOutcome.Completed;
+        await AuditAsync(
+            auditTool,
+            arguments,
+            access.ProjectId,
+            sw,
+            auditError,
+            RowCountOf(toolResult),
+            answered ? result.StatusCode : null,
+            answered ? result.Body.Length : null);
 
         return toolResult;
     }
@@ -485,7 +496,14 @@ internal sealed class HostEndpointToolService(
     }
 
     private Task AuditAsync(
-        string toolName, IDictionary<string, JsonElement>? arguments, int? projectId, Stopwatch sw, string? error, int? resultRowCount = null)
+        string toolName,
+        IDictionary<string, JsonElement>? arguments,
+        int? projectId,
+        Stopwatch sw,
+        string? error,
+        int? resultRowCount = null,
+        int? httpStatusCode = null,
+        int? responseBytes = null)
     {
         sw.Stop();
 
@@ -502,7 +520,9 @@ internal sealed class HostEndpointToolService(
             (int)sw.ElapsedMilliseconds,
             resultRowCount,
             error,
-            ct: CancellationToken.None);
+            ct: CancellationToken.None,
+            httpStatusCode: httpStatusCode,
+            responseBytes: responseBytes);
     }
 
     /// <summary>

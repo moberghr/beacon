@@ -31,6 +31,9 @@ public abstract partial class BeaconContext
             entity.Property(e => e.McpSessionId).HasMaxLength(128);
             entity.Property(e => e.UpstreamRequestId).HasMaxLength(128);
             entity.Property(e => e.ContentHash).HasMaxLength(64);
+            entity.Property(e => e.CallerName).HasMaxLength(200);
+            entity.Property(e => e.ClientName).HasMaxLength(100);
+            entity.Property(e => e.ClientVersion).HasMaxLength(50);
             entity.Property(e => e.HmacKeyId).HasMaxLength(32);
             entity.Property(e => e.Hmac).HasMaxLength(64);
 
