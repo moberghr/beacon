@@ -3,9 +3,11 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Entities;
+using Beacon.Core.Data.Entities.Projects;
 using Beacon.Core.SecurityAudit;
 using Beacon.Core.Telemetry;
 using Beacon.Core.Authorization;
+using Beacon.Core.Helpers;
 
 namespace Beacon.Core.Handlers.McpAudit;
 
@@ -57,7 +59,7 @@ internal sealed class GetMcpAuditLogsHandler(
 
         var totalCount = await filtered.CountAsync(cancellationToken);
 
-        var items = await Project(filtered)
+        var items = await Project(filtered, context.Projects.IgnoreQueryFilters(), context.Users.IgnoreQueryFilters())
             .Skip((request.Page - 1) * request.PageSize)
             .Take(request.PageSize)
             .ToListAsync(cancellationToken);
@@ -102,8 +104,10 @@ internal sealed class GetMcpAuditLogsHandler(
     /// <summary>
     /// No <c>.Include()</c> alongside this projection (§0.5) — every column the caller sees is selected here, the call's
     /// statements included (in the order they ran; a statement's text is null unless its project retained query content).
+    /// The project's name and the user's label are read with the row, archived ones included: the audit outlives both.
     /// </summary>
-    internal static IQueryable<McpAuditLogItem> Project(IQueryable<McpAuditLog> source) =>
+    internal static IQueryable<McpAuditLogItem> Project(
+        IQueryable<McpAuditLog> source, IQueryable<Project> projects, IQueryable<BeaconUser> users) =>
         source.Select(x =>
             new McpAuditLogItem(
                 x.Id,
@@ -136,7 +140,15 @@ internal sealed class GetMcpAuditLogsHandler(
                             y.ErrorClass,
                             y.SqlHash,
                             y.Sql))
-                    .ToList()));
+                    .ToList(),
+                projects
+                    .Where(y => y.Id == x.ProjectId)
+                    .Select(y => y.Name)
+                    .FirstOrDefault(),
+                users
+                    .Where(y => y.Id == x.UserId)
+                    .Select(UserLabel.OfUser)
+                    .FirstOrDefault()));
 
     /// <summary>Unspecified is taken as UTC (the storage kind); Local is converted.</summary>
     internal static DateTime ToUtc(DateTime value) =>
@@ -233,7 +245,9 @@ public record McpAuditLogItem(
     string? UpstreamRequestId,
     int? ApiKeyId,
     string? ContentHash,
-    IReadOnlyList<McpAuditStatementItem> Statements);
+    IReadOnlyList<McpAuditStatementItem> Statements,
+    string? ProjectName,
+    string? UserLabel);
 
 /// <summary>
 /// One statement an audited call ran on a data source. <paramref name="Purpose"/> is <c>initial</c>, <c>repair</c>,

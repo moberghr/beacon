@@ -1,16 +1,19 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { AlertTriangle, RotateCcw, ScrollText } from 'lucide-react';
 import { DataTable, type Column } from '@/components/data/DataTable';
 import { EmptyState } from '@/components/data/EmptyState';
 import { Banner, Button, Card, CardActions, CardBody, CardHead, CardSub, CardTitle, Field, Input, PageHeader, Pill } from '@/components/beacon';
 import { useRequirePermission } from '@/auth/useRequirePermission';
-import { formatDateTime, formatNumber } from '@/lib/format';
+import { formatDateTimeSeconds, formatNumber } from '@/lib/format';
 import { useSearchFilter } from '@/lib/usePagedList';
 import { MAX_WINDOW_DAYS, defaultWindow } from '../security-audit/queries';
 import { AuditExportButton } from '../security-audit/AuditExportButton';
+import { McpAuditDetailModal } from './McpAuditDetailModal';
 import { useMcpAuditList, type McpAuditLogItem } from './mcpAuditQueries';
 
-const GRID_TEMPLATE = '1.2fr 1.2fr 0.6fr 1.4fr 0.6fr 0.7fr 0.6fr 1.4fr';
+// minmax(0, …): a long tool or project name is cut in its own column instead of running into the next one.
+const GRID_TEMPLATE =
+  'minmax(0, 1.3fr) minmax(0, 1.4fr) minmax(0, 0.9fr) minmax(0, 1.3fr) minmax(0, 0.9fr) minmax(0, 0.7fr) minmax(0, 0.5fr) minmax(0, 1.2fr)';
 
 /** For an Auditor (an Admin holds the permission); the server refuses everyone else. */
 export default function McpAuditPage() {
@@ -39,14 +42,21 @@ function McpAuditView() {
   const [projectInput, setProjectInput] = useSearchFilter(filters.projectId, value => setFilter('projectId', value));
   const [userInput, setUserInput] = useSearchFilter(filters.userId, value => setFilter('userId', value));
   const [callerInput, setCallerInput] = useSearchFilter(filters.callerHash, value => setFilter('callerHash', value));
+  const [opened, setOpened] = useState<McpAuditLogItem | null>(null);
 
   const columns: Column<McpAuditLogItem>[] = [
-    { key: 'time', header: 'Time', render: x => <span className="text-text-muted">{formatDateTime(x.createdTime)}</span> },
-    { key: 'tool', header: 'Tool', render: x => <span className="mono text-xs text-text truncate">{x.tool}</span> },
+    { key: 'time', header: 'Time', render: x => <span className="text-text-muted">{formatDateTimeSeconds(x.createdTime)}</span> },
+    { key: 'tool', header: 'Tool', render: x => <span className="mono text-xs text-text truncate block" title={x.tool}>{x.tool}</span> },
     {
       key: 'project',
       header: 'Project',
-      render: x => x.projectId != null ? <span className="mono text-xs">#{x.projectId}</span> : <span className="text-text-muted">—</span>,
+      render: x => x.projectId != null
+        ? (
+          <span className="truncate block" title={`${x.projectName ?? 'Project'} #${x.projectId}`}>
+            {x.projectName ?? <span className="mono text-xs">#{x.projectId}</span>}
+          </span>
+        )
+        : <span className="text-text-muted">—</span>,
     },
     {
       key: 'caller',
@@ -61,7 +71,13 @@ function McpAuditView() {
     {
       key: 'user',
       header: 'User',
-      render: x => x.userId != null ? <span className="mono text-xs">#{x.userId}</span> : <span className="text-text-muted">—</span>,
+      render: x => x.userId != null
+        ? (
+          <span className="truncate block" title={`${x.userLabel ?? 'User'} #${x.userId}`}>
+            {x.userLabel ?? <span className="mono text-xs">#{x.userId}</span>}
+          </span>
+        )
+        : <span className="text-text-muted">—</span>,
     },
     { key: 'duration', header: 'Duration', render: x => <span className="mono text-xs">{formatNumber(x.executionTimeMs)} ms</span> },
     { key: 'rows', header: 'Rows', render: x => <span className="mono text-xs">{formatNumber(x.resultRowCount)}</span> },
@@ -172,6 +188,7 @@ function McpAuditView() {
               paging={list.paging}
               loading={list.loading}
               rowKey={x => x.id}
+              onRowClick={setOpened}
               gridTemplate={GRID_TEMPLATE}
               empty={
                 <EmptyState
@@ -183,6 +200,8 @@ function McpAuditView() {
             />
           )}
       </Card>
+
+      {opened && <McpAuditDetailModal call={opened} onClose={() => setOpened(null)} />}
     </div>
   );
 }

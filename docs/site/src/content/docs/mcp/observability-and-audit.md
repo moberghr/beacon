@@ -68,7 +68,7 @@ project's retention decision) parameters/error:
 | `ApiKeyId` | The `api_key_id` claim of an API-key caller. No foreign key: the audit must outlive a deleted key. |
 | `CallerKind` / `CallerHash` | Set for a mapped [Entra ID caller](/mcp/entra-callers/); `null` for API keys and cookie sessions. |
 | `ContentHash` | A keyed hash of the call's parameters as received, written **whether or not** the parameters themselves are kept, so calls with the same input can be matched (and a disclosed input checked against the trail) without keeping it. See [Keyed hashes](#keyed-hashes). |
-| `DataSourceId`, `ResultRowCount` | For `ask`: the data source and final row count of a single-source answer; `null` for a cross-source answer, whose sources and row counts are on its statements. |
+| `DataSourceId`, `ResultRowCount` | For `ask`: the data source and final row count of a single-source answer; `null` for a cross-source answer, whose sources and row counts are on its statements. For a host endpoint tool (`api_<name>`): the length of the list a successful JSON answer returns (a top-level array, or the one array of a paged answer whose other properties are numbers, booleans or `null`); `null` for any other answer. |
 
 ### The statements a call ran
 
@@ -449,10 +449,14 @@ cannot be written; 9103 (above) follows on the log stream.
 
 Each row carries its `contentHash` and its `statements` (`id`, `purpose`, `dataSourceId`, `rowCount`, `durationMs`,
 `errorClass`, `sqlHash`, and `sql`, which is `null` unless the call's project retained query content), in the order they
-ran.
+ran. Two fields are not stored on the row but read with it: `projectName` and `userLabel` (the user's display name, or
+"User {id}"), also for an archived project or user; both are `null` when the row has no project or user.
 
 Any other caller gets `403`. An invalid range or paging parameter gets `400`. The **MCP Audit** page
 (`/beacon/mcp-audit`, shown to Auditors and Admins) reads it, and the generated TypeScript client exposes it as
-`getMcpAuditLogs`.
+`getMcpAuditLogs`. The page shows each call's time to the second, with the project and user by name; selecting a call
+opens everything the row holds: its identifiers (caller hash, API key, MCP session, trace and span ids, upstream request
+id, parameters hash), its parameters and its statements. A caller configured as a system has no Beacon user, so its
+calls show none.
 Security-relevant actions other than tool calls (sign-ins, users, keys, settings and the rest) are in the separate
 [security audit trail](/security/audit-trail/).

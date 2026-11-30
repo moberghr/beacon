@@ -202,6 +202,7 @@ public class HostEndpointDispatchTests
         result.IsError.Should().NotBe(true, Text(result));
         var items = result.StructuredContent!.Value.GetProperty("items");
         items.EnumerateArray().Select(x => x.GetProperty("name").GetString()).Should().Equal("Beacon");
+        _host.AuditLogs.Should().ContainSingle().Which.ResultRowCount.Should().Be(1, "the audit counts the rows of a list answer");
     }
 
     [Test]
