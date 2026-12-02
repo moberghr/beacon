@@ -68,6 +68,15 @@ internal sealed record HostEndpointToolDescriptor(
 {
     public const string ToolNamePrefix = "api_";
 
+    /// <summary>The name a client shows a person for the tool (<c>IBeaconToolMetadata.Title</c>); null shows <see cref="Name"/>.</summary>
+    public string? Title { get; init; }
+
+    /// <summary>
+    /// The JSON schema of a successful call's structured content, when the host asked for it
+    /// (<c>HostEndpointToolOptions.DescribeResults</c>) and the endpoint declares what it returns; null otherwise.
+    /// </summary>
+    public JsonElement? OutputSchema { get; init; }
+
     /// <summary>The arguments the call carries from the caller rather than from the agent; not in <see cref="Parameters"/>.</summary>
     public IReadOnlyList<HostEndpointCallerBinding> CallerBindings { get; init; } = [];
 
@@ -93,9 +102,10 @@ internal sealed record HostEndpointToolDescriptor(
         new()
         {
             Name = ToolName,
-            Title = Name,
+            Title = string.IsNullOrWhiteSpace(Title) ? Name : Title.Trim(),
             Description = Description,
             InputSchema = InputSchema,
+            OutputSchema = OutputSchema,
             Annotations = ToAnnotations()
         };
 

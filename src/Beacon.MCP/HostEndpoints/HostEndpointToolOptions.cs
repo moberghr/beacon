@@ -88,6 +88,19 @@ public sealed class HostEndpointToolOptions
     /// </summary>
     public Func<HostEndpointToolNote, string?>? DescriptionNote { get; set; }
 
+    /// <summary>
+    /// Give each tool an MCP <c>outputSchema</c>: the JSON schema of what a successful call returns, taken from the
+    /// endpoint's declared 2xx response type (<c>ActionResult&lt;T&gt;</c>, <c>[ProducesResponseType]</c>,
+    /// <c>.Produces&lt;T&gt;()</c>, a typed minimal API or handler result) and exported with the host's own JSON options,
+    /// so property names and enums read as the endpoint writes them. A top-level array is described as
+    /// <c>{ "items": [...] }</c>, the shape its structured content has. An endpoint that declares no type, or one that is
+    /// neither an object nor an array, gets no schema. Off by default, because a client may refuse a result that does not
+    /// match the schema: turn it on only when the declared types are what the endpoints really return — a 204, a
+    /// <c>null</c> body or a property that is null despite a non-nullable declaration would then fail the call on a
+    /// strict client. Schemas are sent with every tool listing, so they also cost the agent context. Default false.
+    /// </summary>
+    public bool DescribeResults { get; set; }
+
     private readonly Dictionary<string, Func<ClaimsPrincipal, string?>> _callerBindings = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The arguments filled from the caller (<see cref="BindFromCaller(string, string)"/>), by name.</summary>

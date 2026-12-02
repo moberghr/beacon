@@ -209,6 +209,41 @@ public class McpToolListingTests
     }
 
     [Test]
+    public void Apply_HostDescription_ReplacesBeacons_AndAnAdminOverrideStillWins()
+    {
+        var tools = AllTools();
+        var host = new Dictionary<string, string>
+        {
+            ["search"] = "Search the application's documents.",
+            ["get_context"] = "The application's overview."
+        };
+
+        McpToolDescriptionOverrides.Apply(tools, new McpSettingsData { GetContextDescription = "Admin override for get_context." }, host);
+
+        tools.Single(x => x.Name == "search").Description.Should().Be("Search the application's documents.");
+        tools.Single(x => x.Name == "get_context").Description.Should().Be("Admin override for get_context.");
+        tools.Single(x => x.Name == "get_documentation").Description.Should().Be(CompiledDescription);
+    }
+
+    [Test]
+    public async Task ListToolsFilter_HostDescriptions_ApplyWithoutASettingsProvider_AndWhenItsReadFails()
+    {
+        var options = new Beacon.MCP.BeaconMcpOptions();
+        options.ToolDescriptions["search"] = "Search the application's documents.";
+
+        var without = await InvokeListToolsFilterAsync(new ServiceCollection().AddSingleton(options).BuildServiceProvider());
+
+        var failing = SettingsProviderMock.Create();
+        failing.Setup(x => x.GetSettingsAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("settings are down"));
+        var withFailure = await InvokeListToolsFilterAsync(
+            new ServiceCollection().AddSingleton(options).AddSingleton(failing.Object).BuildServiceProvider());
+
+        without.Tools.Single(x => x.Name == "search").Description.Should().Be("Search the application's documents.");
+        withFailure.Tools.Single(x => x.Name == "search").Description.Should().Be("Search the application's documents.");
+        withFailure.Tools.Single(x => x.Name == "get_context").Description.Should().Be(CompiledDescription);
+    }
+
+    [Test]
     public async Task ListToolsFilter_OperationCanceled_Propagates()
     {
         var settingsProvider = SettingsProviderMock.Create();

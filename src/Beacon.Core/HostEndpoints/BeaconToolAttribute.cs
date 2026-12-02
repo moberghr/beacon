@@ -15,6 +15,12 @@ public interface IBeaconToolMetadata
     string? Description { get; }
 
     /// <summary>
+    /// The name a client shows a person for the tool ("My leave requests"), MCP's <c>title</c>. Null shows
+    /// <see cref="Name"/>. A default member, so existing implementations keep compiling and loading unchanged.
+    /// </summary>
+    string? Title => null;
+
+    /// <summary>
     /// The declared read-only flag. <c>true</c>: the endpoint changes nothing. <c>false</c>: a write tool, exposed only
     /// when the host opts in with <c>HostEndpointToolOptions.AllowWriteTools</c> (startup fails otherwise).
     /// </summary>
@@ -71,6 +77,9 @@ public sealed class BeaconToolAttribute(string name) : Attribute, IBeaconToolMet
 
     public string? Description { get; set; }
 
+    /// <inheritdoc />
+    public string? Title { get; set; }
+
     public bool ReadOnly
     {
         get => _readOnly;
@@ -96,6 +105,9 @@ public sealed class BeaconToolMetadata(string name, string? description, bool re
     public string Name { get; } = name;
 
     public string? Description { get; } = description;
+
+    /// <inheritdoc />
+    public string? Title { get; init; }
 
     public bool ReadOnly { get; } = readOnly;
 
