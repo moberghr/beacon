@@ -144,6 +144,10 @@ public static class BeaconMcpGatewayServiceCollectionExtensions
             x.SavedQueryTools = false;
             x.ServerInstructions = options.ServerInstructions;
             x.ServerDescription = options.ServerDescription;
+            foreach (var description in options.ToolDescriptions.Where(y => options.BuiltInTools.Contains(y.Key)))
+            {
+                x.ToolDescriptions[description.Key] = description.Value;
+            }
         });
         services.AddHostEndpointTools(x =>
         {

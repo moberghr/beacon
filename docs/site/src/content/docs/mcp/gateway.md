@@ -122,7 +122,10 @@ What you get, and what you do not have to write:
 - **Tools:** your marked endpoints as `api_<name>`, plus `get_context`, `search` and `get_documentation` for your docs. No
   SQL tools, no saved-query tools, no data sources. Each tool's description ends with a note that it runs with the
   caller's permissions in your application; when your endpoints run with less (self-service only, say), word it yourself
-  with `y.DescriptionNote` in `x.Tools(...)` (see [Host endpoint tools](/mcp/host-endpoint-tools/)).
+  with `y.DescriptionNote` in `x.Tools(...)` (see [Host endpoint tools](/mcp/host-endpoint-tools/)). The three document
+  tools are listed with descriptions written for an application's documents (`BeaconMcpGatewayOptions.DefaultToolDescriptions`),
+  not Beacon's data-source wording; set `x.ToolDescriptions["search"] = "..."` to word one for your own documents, or remove
+  an entry to list Beacon's. A description an administrator sets in the MCP settings still wins.
 - **Locks:** read-only and no content retention are pinned in code (`RetainToolContent = true` keeps call content).
 - **Your session never counts on `/beacon/mcp`,** and a bearer token never counts on your routes. The MCP route answers
   401/403 itself, never your sign-in redirect: you edit no cookie events.

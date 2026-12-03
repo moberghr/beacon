@@ -29,6 +29,24 @@ public sealed class BeaconMcpGatewayOptions
     public const string DefaultServerDescription =
         "The application's MCP server: its own endpoints as tools, run with the signed-in person's permissions, and its documents.";
 
+    /// <summary>
+    /// What the document tools are listed as unless <see cref="ToolDescriptions"/> replaces an entry. Beacon's own
+    /// descriptions speak of data sources, tables and columns, which a gateway host does not have.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> DefaultToolDescriptions { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["get_context"] =
+            "An overview of the application: the tools it serves and the documents it ships, each with its title and path. " +
+            "Start here when it is unclear what the application offers.",
+        ["search"] =
+            "Search the application's documents by keyword. The search matches words, not meaning, so use the words the page " +
+            "would use. Returns matching documents with their path, ordered by relevance; read one with get_documentation " +
+            "document=<path>. Page with max_results and offset.",
+        ["get_documentation"] =
+            "Read one of the application's documents in full: pass document=<path>, as get_context lists it or search " +
+            "returns it. With no document, lists the documents (title and path)."
+    };
+
     private readonly List<Action<HostEndpointToolOptions>> _tools = [];
     private readonly List<Action<HostDocsOptions>> _docs = [];
 
@@ -49,6 +67,13 @@ public sealed class BeaconMcpGatewayOptions
 
     /// <summary>The <c>description</c> of the discovery server card. Default <see cref="DefaultServerDescription"/>.</summary>
     public string ServerDescription { get; set; } = DefaultServerDescription;
+
+    /// <summary>
+    /// The description each built-in tool is listed with, by tool name (see <c>BeaconMcpOptions.ToolDescriptions</c>).
+    /// Starts as <see cref="DefaultToolDescriptions"/>; set an entry to word a tool for the host, or remove it to list
+    /// Beacon's own description. An entry for a tool the host does not serve is ignored.
+    /// </summary>
+    public IDictionary<string, string> ToolDescriptions { get; } = new Dictionary<string, string>(DefaultToolDescriptions, StringComparer.Ordinal);
 
     internal Action<BeaconBuilder>? DatabaseConfiguration { get; private set; }
 

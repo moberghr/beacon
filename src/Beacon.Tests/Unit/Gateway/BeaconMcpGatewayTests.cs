@@ -93,6 +93,29 @@ public class BeaconMcpGatewayTests
     }
 
     [Test]
+    public void TheDocumentTools_AreDescribedForAHostWithoutDataSources_UnlessTheHostWordsThem()
+    {
+        using var defaults = Services().BuildServiceProvider();
+        using var worded = Services(x =>
+        {
+            x.ToolDescriptions["search"] = "Search Inventhor's user guide.";
+            x.ToolDescriptions.Remove("get_context");
+            x.ToolDescriptions["query"] = "Never served by a gateway.";
+        }).BuildServiceProvider();
+
+        var served = defaults.GetRequiredService<Beacon.MCP.BeaconMcpOptions>().ToolDescriptions;
+        served.Keys.Should().BeEquivalentTo("get_context", "search", "get_documentation");
+        served.Values.Should().OnlyContain(x => !x.Contains("data source", StringComparison.OrdinalIgnoreCase)
+            && !x.Contains("table", StringComparison.OrdinalIgnoreCase)
+            && !x.Contains("column", StringComparison.OrdinalIgnoreCase));
+
+        var hosts = worded.GetRequiredService<Beacon.MCP.BeaconMcpOptions>().ToolDescriptions;
+        hosts["search"].Should().Be("Search Inventhor's user guide.");
+        // Removed: Beacon's own description is listed. Not served: the entry is ignored rather than refused.
+        hosts.Keys.Should().BeEquivalentTo("search", "get_documentation");
+    }
+
+    [Test]
     public void RetainingToolContent_LiftsOnlyTheContentLock()
     {
         using var provider = Services(x => x.RetainToolContent = true).BuildServiceProvider();

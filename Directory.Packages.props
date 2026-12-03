@@ -41,7 +41,7 @@
     <PackageVersion Include="Moberg.Warp.Provider.PostgreSql" Version="3.11.0" />
     <PackageVersion Include="Moberg.Warp.UI" Version="3.11.0" />
     <PackageVersion Include="Moberg.Warp.Worker" Version="3.11.0" />
-    <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.3.0" />
+    <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.3.1" />
     <PackageVersion Include="Moq" Version="4.21.0" />
     <PackageVersion Include="MySql.Data" Version="26.10.0" />
     <PackageVersion Include="NUnit" Version="5.0.0" />

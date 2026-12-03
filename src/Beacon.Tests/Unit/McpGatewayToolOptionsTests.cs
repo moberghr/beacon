@@ -60,6 +60,14 @@ public class McpGatewayToolOptionsTests
     }
 
     [Test]
+    public void ADescriptionForAToolBeaconDoesNotHave_FailsTheRegistration()
+    {
+        var act = () => McpServices(x => x.ToolDescriptions["serach"] = "Search the documents.");
+
+        act.Should().Throw<InvalidOperationException>().WithMessage("*ToolDescriptions*serach*");
+    }
+
+    [Test]
     public void SavedQueryTools_CanBeTurnedOff()
     {
         var on = new ServiceCollection();

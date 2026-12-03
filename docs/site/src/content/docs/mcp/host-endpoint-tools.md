@@ -145,6 +145,9 @@ MFA or partner scheme.
       ? $"Self-service endpoint {tool.HttpMethod} {tool.Route}: it sees only your own records."
       : tool.DefaultNote;
   ```
+- **Title**: `Title = "My leave requests"` on the attribute (or `new BeaconToolMetadata(...) { Title = ... }` passed to
+  `.WithBeaconTool(metadata)`) is the name a client shows a person for the tool, MCP's `title`. Without it the client
+  shows the tool's name.
 
 ### Arguments
 
@@ -159,6 +162,16 @@ MFA or partner scheme.
 | `CancellationToken`, `HttpContext`, `[FromServices]`, DI-injected minimal API parameters | not arguments |
 
 Unknown and missing required arguments are rejected before anything is dispatched.
+
+Say what each argument means where it is declared. Beacon reads, in this order: `[Display(Description = ...)]` (MVC
+model metadata), `[Description("...")]` on the parameter or the property, the action's `<param>` XML doc, the property's
+`<summary>` XML doc. `[Description]` works everywhere, including a minimal API's `[AsParameters]` model, a Moberg Warp
+request record and the properties of a JSON body, and needs no XML documentation file.
+
+An enum-typed value is listed with its names. For a string or number that takes a few fixed values, put
+`[AllowedValues("Mine", "All")]` on the parameter or property: the argument's schema then carries them as `enum`, so an
+agent picks one instead of guessing. The endpoint's type and binding do not change, and Beacon does not check the value
+itself; your endpoint still does.
 
 ### Arguments the caller fills
 
@@ -420,6 +433,16 @@ request) must make sure it accepts these requests.
   handler takes is a generic tool error (the message is not returned or logged). Set `UseHostExceptionHandlers = false` to
   always answer the generic error.
 - Over `MaxResponseBytes` → a tool error; narrow the request.
+
+**Describing the result (`DescribeResults`).** Off by default. With `o.DescribeResults = true`, each tool whose endpoint
+declares a 2xx response type (`ActionResult<T>`, `[ProducesResponseType<T>(200)]`, `.Produces<T>()`, a typed minimal API
+or handler result) is listed with an MCP `outputSchema`: the type's JSON schema, exported with your own JSON options (MVC's
+for a controller action, the minimal API ones otherwise), so property names and enums read as your endpoint writes them.
+An array is described as `{ "items": [...] }`, matching the wrapping above. An endpoint that declares no type
+(`IActionResult`, `IResult`), a string or a scalar gets no schema. Turn it on only when the declared types are what the
+endpoints really return: a client may refuse a result that does not match its schema, so a 204, a `null` body or a property
+that is null despite a non-nullable declaration would fail on a strict client. The schemas are sent with every tool
+listing, so they also cost the agent context; they pay off when agents chain your tools or run them from code.
 
 ## Audit and privacy
 
