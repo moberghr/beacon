@@ -13,40 +13,63 @@ internal sealed class KnowledgeItemStatsService(
     IMcpSettingsProvider settingsProvider,
     TimeProvider timeProvider) : IKnowledgeItemStatsService
 {
+    // Signals are read in id order, this many at a time, so memory holds one page plus the tallies.
+    internal const int SignalPageSize = 2000;
+
     public async Task RecomputeAsync(int projectId, CancellationToken ct)
     {
         var now = timeProvider.GetUtcNow().UtcDateTime;
         var cutoff = now.AddDays(-await RetentionDaysAsync(projectId, ct));
 
         await using var context = await contextFactory.CreateDbContextAsync(ct);
-        var signals = await context.McpQuerySignals
-            .Where(x => x.ProjectId == projectId)
-            .Where(x => x.Tool == "ask")
-            .Where(x => x.CreatedTime >= cutoff)
-            .Where(x => x.ContextItems.Any())
-            .Select(x =>
-                new KnowledgeItemSignal
-                {
-                    SignalId = x.Id,
-                    CallerHash = x.CallerHash,
-                    UserId = x.UserId,
-                    Verdict = x.UserVerdict,
-                    FromCurator = x.FeedbackFromCurator,
-                    Succeeded = x.IsSuccessful,
-                    HasEditedRerun = context.McpQuerySignals
-                        .Where(y => y.ParentSignalId == x.Id)
-                        .Where(y => y.ProjectId == projectId)
-                        .Where(y => y.Tool == "query" || y.Tool == "dry_run")
-                        .Where(y => y.IsEditedRerun)
-                        .Any(),
-                    Items = x.ContextItems
-                        .Select(y =>
-                            new KnowledgeItemKey(y.Kind, y.ItemId))
-                        .ToList()
-                })
-            .ToListAsync(ct);
+        var accumulator = new KnowledgeItemStatsCalculator.Accumulator();
+        var lastId = 0;
+        while (true)
+        {
+            var page = await context.McpQuerySignals
+                .Where(x => x.ProjectId == projectId)
+                .Where(x => x.Tool == "ask")
+                .Where(x => x.CreatedTime >= cutoff)
+                .Where(x => x.ContextItems.Any())
+                .Where(x => x.Id > lastId)
+                .OrderBy(x => x.Id)
+                .Take(SignalPageSize)
+                .Select(x =>
+                    new KnowledgeItemSignal
+                    {
+                        SignalId = x.Id,
+                        CallerHash = x.CallerHash,
+                        UserId = x.UserId,
+                        Verdict = x.UserVerdict,
+                        FromCurator = x.FeedbackFromCurator,
+                        Succeeded = x.IsSuccessful,
+                        HasEditedRerun = context.McpQuerySignals
+                            .Where(y => y.ParentSignalId == x.Id)
+                            .Where(y => y.ProjectId == projectId)
+                            .Where(y => y.Tool == "query" || y.Tool == "dry_run")
+                            .Where(y => y.IsEditedRerun)
+                            .Any(),
+                        Items = x.ContextItems
+                            .Select(y =>
+                                new KnowledgeItemKey(y.Kind, y.ItemId))
+                            .ToList()
+                    })
+                .ToListAsync(ct);
 
-        var scores = KnowledgeItemStatsCalculator.Compute(signals);
+            if (page.Count == 0)
+            {
+                break;
+            }
+
+            accumulator.Add(page);
+            lastId = page[^1].SignalId;
+            if (page.Count < SignalPageSize)
+            {
+                break;
+            }
+        }
+
+        var scores = accumulator.Scores();
         var scoredItems = scores
             .Select(x => x.Item)
             .ToHashSet();

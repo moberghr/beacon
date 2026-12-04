@@ -155,6 +155,93 @@ public class KnowledgeItemStatsServiceTests
         row.SignalCount.Should().Be(1, "the re-run is not a signal that carried the item");
     }
 
+    // More than two pages, with signals that carry no item, repeat an item, carry several, and have edited re-runs: the
+    // paged tallies equal the single-list calculation over the same signals.
+    [Test]
+    public async Task Recompute_OverSeveralPages_GivesTheStatsOfTheSingleListCalculation()
+    {
+        var count = KnowledgeItemStatsService.SignalPageSize * 2 + 345;
+        var itemSets = new[] { new[] { Golden }, new[] { Golden, Pattern }, new[] { Term, Term }, new[] { Pattern, Term, Golden } };
+        var expected = new List<KnowledgeItemSignal>();
+        for (var id = 1; id <= count; id++)
+        {
+            var verdict = id % 7 == 0 ? McpUserVerdict.Correct : id % 11 == 0 ? McpUserVerdict.Incorrect : McpUserVerdict.Unset;
+            var items = id % 13 == 0 ? [] : itemSets[id % itemSets.Length];
+            var signal = Ask(id, verdict: verdict, fromCurator: id % 17 == 0, callerHash: $"caller-{id % 5}", items: items);
+            _signals.Add(signal);
+            var edited = id % 3 == 0;
+            if (edited)
+            {
+                _signals.Add(new McpQuerySignal
+                {
+                    Id = count + id,
+                    ProjectId = ProjectId,
+                    Tool = "query",
+                    Question = "select 1",
+                    CreatedTime = Now.UtcDateTime,
+                    ParentSignalId = id,
+                    IsEditedRerun = true,
+                    IsSuccessful = true
+                });
+            }
+
+            if (items.Length > 0)
+            {
+                expected.Add(new KnowledgeItemSignal
+                {
+                    SignalId = id,
+                    CallerHash = signal.CallerHash,
+                    Verdict = verdict,
+                    FromCurator = signal.FeedbackFromCurator,
+                    Succeeded = true,
+                    HasEditedRerun = edited,
+                    Items = items
+                });
+            }
+        }
+
+        await BuildService().RecomputeAsync(ProjectId, CancellationToken.None);
+
+        var scores = KnowledgeItemStatsCalculator.Compute(expected);
+        var rows = AddedRows();
+        rows.Should().HaveCount(scores.Count).And.HaveCount(3);
+        foreach (var score in scores)
+        {
+            var row = rows.Single(x => x.Kind == score.Item.Kind && x.ItemId == score.Item.ItemId);
+            row.HelpfulScore.Should().Be(score.HelpfulScore);
+            row.HarmfulScore.Should().Be(score.HarmfulScore);
+            row.SignalCount.Should().Be(score.SignalCount);
+            row.CallerCount.Should().Be(score.CallerCount);
+        }
+
+        _saves.Should().Be(1);
+    }
+
+    [Test]
+    public void Accumulator_PageByPage_EqualsComputeOverTheWholeList()
+    {
+        var signals = Enumerable.Range(1, 50)
+            .Select(x =>
+                new KnowledgeItemSignal
+                {
+                    SignalId = x,
+                    CallerHash = $"c{x % 4}",
+                    Verdict = x % 5 == 0 ? McpUserVerdict.Incorrect : McpUserVerdict.Unset,
+                    Succeeded = x % 2 == 0,
+                    HasEditedRerun = x % 3 == 0,
+                    Items = x % 9 == 0 ? [] : [Golden, new KnowledgeItemKey(McpKnowledgeItemKind.GlossaryTerm, x % 6)]
+                })
+            .ToList();
+
+        var accumulator = new KnowledgeItemStatsCalculator.Accumulator();
+        foreach (var page in signals.Chunk(7))
+        {
+            accumulator.Add(page);
+        }
+
+        accumulator.Scores().Should().Equal(KnowledgeItemStatsCalculator.Compute(signals));
+    }
+
     [Test]
     public async Task Recompute_UpdatesStoredRows_DeletesRowsOfItemsNoSignalCarried_AndLeavesOtherProjectsRows()
     {
