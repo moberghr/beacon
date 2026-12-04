@@ -8,7 +8,8 @@ namespace Beacon.Api.Security;
 /// The security response headers on Beacon's routes (<see cref="BeaconRequestPaths"/>): <c>X-Content-Type-Options</c>,
 /// <c>X-Frame-Options</c>, <c>Referrer-Policy</c> and <c>Permissions-Policy</c>, and on <c>/beacon</c> the
 /// Content-Security-Policy in the configured mode. A header the response already carries (set by the host or an endpoint)
-/// is kept. Written when the response starts, so error pages and static files served after it carry them too.
+/// is kept. Written when the response starts, so error pages and static files served after it carry them too. The same hook
+/// sets the SPA's cache policy (<see cref="BeaconStaticCachePolicy"/>).
 /// </summary>
 internal sealed class SecurityHeadersMiddleware(RequestDelegate next, IOptions<BeaconHostSecurityOptions> options)
 {
@@ -39,11 +40,12 @@ internal sealed class SecurityHeadersMiddleware(RequestDelegate next, IOptions<B
             context.Response.OnStarting(
                 static state =>
                 {
-                    var (response, mode) = ((HttpResponse, BeaconCspMode))state;
+                    var (response, mode, cacheKind) = ((HttpResponse, BeaconCspMode, BeaconStaticCachePolicy.Kind))state;
                     Apply(response.Headers, mode);
+                    BeaconStaticCachePolicy.Apply(response.Headers, response.StatusCode, cacheKind);
                     return Task.CompletedTask;
                 },
-                (context.Response, cspMode));
+                (context.Response, cspMode, BeaconStaticCachePolicy.Classify(context)));
         }
 
         return next(context);
