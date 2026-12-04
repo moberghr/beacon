@@ -23,28 +23,47 @@ internal static class KnowledgeItemStatsCalculator
     /// <summary>The score of every item the signals carried, ordered by kind and id.</summary>
     public static IReadOnlyList<KnowledgeItemScore> Compute(IEnumerable<KnowledgeItemSignal> signals)
     {
-        var tallies = new Dictionary<KnowledgeItemKey, ItemTally>();
-        foreach (var signal in signals)
-        {
-            var caller = KnowledgeItemCaller.Of(signal.CallerHash, signal.UserId);
-            var outcome = OutcomeOf(signal);
-            foreach (var item in signal.Items)
-            {
-                if (!tallies.TryGetValue(item, out var tally))
-                {
-                    tally = new ItemTally();
-                    tallies.Add(item, tally);
-                }
+        var accumulator = new Accumulator();
+        accumulator.Add(signals);
 
-                tally.Add(signal.SignalId, caller, outcome);
+        return accumulator.Scores();
+    }
+
+    /// <summary>
+    /// The same calculation fed a page of signals at a time: <see cref="Add"/> each page, then <see cref="Scores"/>. A signal
+    /// must be added once (its id is what an item counts it by); the result equals <see cref="Compute"/> over all the signals.
+    /// </summary>
+    internal sealed class Accumulator
+    {
+        private readonly Dictionary<KnowledgeItemKey, ItemTally> _tallies = [];
+
+        public void Add(IEnumerable<KnowledgeItemSignal> signals)
+        {
+            foreach (var signal in signals)
+            {
+                var caller = KnowledgeItemCaller.Of(signal.CallerHash, signal.UserId);
+                var outcome = OutcomeOf(signal);
+                foreach (var item in signal.Items)
+                {
+                    if (!_tallies.TryGetValue(item, out var tally))
+                    {
+                        tally = new ItemTally();
+                        _tallies.Add(item, tally);
+                    }
+
+                    tally.Add(signal.SignalId, caller, outcome);
+                }
             }
         }
 
-        return tallies
-            .OrderBy(x => x.Key.Kind)
-            .ThenBy(x => x.Key.ItemId)
-            .Select(x => x.Value.ScoreOf(x.Key))
-            .ToList();
+        public IReadOnlyList<KnowledgeItemScore> Scores()
+        {
+            return _tallies
+                .OrderBy(x => x.Key.Kind)
+                .ThenBy(x => x.Key.ItemId)
+                .Select(x => x.Value.ScoreOf(x.Key))
+                .ToList();
+        }
     }
 
     private static SignalOutcome OutcomeOf(KnowledgeItemSignal signal)
