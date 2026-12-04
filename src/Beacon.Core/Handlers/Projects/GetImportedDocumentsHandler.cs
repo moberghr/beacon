@@ -20,7 +20,12 @@ internal sealed class GetImportedDocumentsHandler(IDbContextFactory<BeaconContex
     }
 }
 
-/// <summary>The host-imported documents (ExposeDocs) of a project, without their content.</summary>
+/// <summary>
+/// The imported documents of a project — host-shipped (ExposeDocs) and synced from a knowledge source — without their
+/// content. A knowledge source's document also carries its source id, the page link as stored, its version and when it
+/// was last modified there (all null for a host document). It is the reader's view of what agents are served, so a disabled
+/// or removed knowledge source's documents are left out; the Knowledge tab's source list still counts them.
+/// </summary>
 public record GetImportedDocumentsQuery(int ProjectId) : IRequest<GetImportedDocumentsResult>, IProjectAuthorizedRequest
 {
     IEnumerable<ProjectCheck> IProjectAuthorizedRequest.ProjectChecks =>

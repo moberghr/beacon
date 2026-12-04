@@ -170,6 +170,55 @@ public class GroundingProjectFilterTests
         AssertProjectScopedVectorQuery(capture, 0);
     }
 
+    // §1.12: a doc-chunk vector takes a top-k place only while its chunk is served (ImportedDocumentServing.WhereServed): a
+    // removed or disabled knowledge source's vectors are left out by the kNN statement itself, before its LIMIT, with the
+    // owner type bound as a parameter. Generated documentation chunks and host documents' chunks still pass.
+    [Test]
+    public async Task OnPostgreSql_TheDocumentationChunkVectorQuery_ServesOnlyChunksOfHostDocsAndLiveEnabledSources_BeforeItsLimit()
+    {
+        var capture = new SqlCapture();
+        var service = Service(new FakeEmbeddingService(), capture.Factory());
+
+        await service.GetRelevantDocChunksAsync(CallerProjectId, ChunkQuestion, topK: 3);
+
+        var sql = capture.Commands.Should().ContainSingle().Subject;
+        var served = sql.IndexOf("EXISTS (", StringComparison.Ordinal);
+        served.Should().BeGreaterThan(0);
+        served.Should().BeLessThan(sql.IndexOf("ORDER BY embedding", StringComparison.Ordinal), "the condition filters the kNN, not its top-k");
+        sql.Should().Contain("FROM mcp_doc_chunks c")
+            .And.Contain("LEFT JOIN project_imported_documents d ON d.id = c.imported_document_id AND d.archived_time IS NULL")
+            .And.Contain("LEFT JOIN project_knowledge_sources s ON s.id = d.knowledge_source_id AND s.archived_time IS NULL")
+            .And.Contain("WHERE c.id = mcp_embeddings.owner_id")
+            .And.Contain("c.imported_document_id IS NULL", "a generated documentation chunk is served")
+            .And.Contain("d.knowledge_source_id IS NULL", "a host document's chunk is served")
+            .And.Contain("s.id IS NOT NULL AND s.disabled_time IS NULL", "a knowledge source's chunk only while the source is live and enabled");
+        var ownerTypeParameter = System.Text.RegularExpressions.Regex.Match(sql, @"owner_type <> (@\w+)", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(1));
+        ownerTypeParameter.Success.Should().BeTrue("the owner type is bound, never written into the SQL");
+        var parameterName = ownerTypeParameter.Groups[1].Value;
+        var parameters = capture.CommandParameters[0];
+        var bound = parameters.TryGetValue(parameterName, out var value) ? value : parameters[parameterName.TrimStart('@')];
+        bound.Should().Be((int)McpEmbeddingOwnerType.DocChunk);
+    }
+
+    // The provider without pgvector ranks in memory over the same served rule (ImportedDocumentServing.WhereServed), applied
+    // in the statement that streams the vectors.
+    [Test]
+    public async Task OnSqlServer_TheDocumentationChunkVectorScan_ServesOnlyChunksOfHostDocsAndLiveEnabledSources()
+    {
+        var capture = SqlCapture.OnSqlServer();
+        var service = Service(new FakeEmbeddingService(), capture.Factory());
+
+        await service.GetRelevantDocChunksAsync(CallerProjectId, ChunkQuestion, topK: 3);
+
+        var sql = capture.Commands.Should().ContainSingle().Subject;
+        sql.Should().Contain("FROM [beacon].[McpEmbeddings]")
+            .And.Contain("[beacon].[McpDocChunks]")
+            .And.Contain("[beacon].[ProjectImportedDocuments]")
+            .And.Contain("[beacon].[ProjectKnowledgeSources]")
+            .And.Contain("[DisabledTime] IS NULL")
+            .And.Contain("[ImportedDocumentId] IS NULL");
+    }
+
     [Test]
     public async Task OnPostgreSql_TheGlossaryVectorQuery_IsFilteredByTheCallersProject()
     {

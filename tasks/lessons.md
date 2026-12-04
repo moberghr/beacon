@@ -576,3 +576,11 @@ metric tags.
 **Rule:** When that test is the only failure, check `dotnet msbuild <project> -getProperty:SourceRevisionId` before looking for a code defect; a new commit (loose ref) restores the stamp.
 
 **When it applies:** Full test runs in a worktree right after `git gc`, a fetch that packs refs, or a rebase.
+
+## An explicit `ArchivedTime == null` on top of the soft-delete filter translates to `WHERE FALSE` (2026-12-03)
+
+**What happened:** The nightly knowledge source sync selected no sources. Its query added `.Where(x => x.ArchivedTime == null)` to an `ArchivableBaseEntity` set that already carries the global query filter, and the translated SQL had a constant false predicate.
+
+**Rule:** On an `ArchivableBaseEntity`, rely on the global filter for live rows and never repeat `ArchivedTime == null` in the query. Pin the list query with a translation test that asserts the live-row predicate appears once.
+
+**When it applies:** Any new query over an archivable entity, most of all one in a background job, where an empty result looks like "nothing to do".

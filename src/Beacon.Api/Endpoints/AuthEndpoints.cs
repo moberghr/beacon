@@ -103,6 +103,7 @@ internal static class AuthEndpoints
     {
         var migrationsEnabled = httpContext.RequestServices.GetService<IOptions<MigrationOptions>>()?.Value.Enabled == true;
         var embedEnabled = BeaconEmbedPaths.IsEnabled(httpContext.RequestServices);
+        var knowledgeSourcesEnabled = httpContext.RequestServices.GetService<IOptions<KnowledgeSourceOptions>>()?.Value.Enabled == true;
         var canRead = await authorization.HasReadPermissionAsync(cancellationToken);
         var canWrite = await authorization.HasWritePermissionAsync(cancellationToken);
         var accessor = httpContext.RequestServices.GetService<IBeaconPermissionAccessor>();
@@ -120,6 +121,7 @@ internal static class AuthEndpoints
             migrationsEnabled,
             httpContext.RequestServices.GetService<BeaconApiOptions>()?.GatewayMode == true,
             embedEnabled,
+            knowledgeSourcesEnabled,
             BuildInfoResponse.Current);
     }
 }
@@ -155,7 +157,8 @@ internal sealed record ExternalLoginResponse(string LoginUrl, string ReturnUrlPa
 /// <summary>
 /// What the caller may do now: read and write (its global role), whether it is an Admin, the functional permissions it
 /// holds (<see cref="BeaconPermissions"/>; an Admin holds every one), and whether this deployment runs data migrations
-/// (<c>Beacon:Migrations:Enabled</c>; the shell hides the feature when it does not), and the running build
+/// (<c>Beacon:Migrations:Enabled</c>; the shell hides the feature when it does not), whether it imports knowledge sources
+/// (<c>Beacon:KnowledgeSources:Enabled</c>; the shell shows a project's Knowledge tab only then), and the running build
 /// (<see cref="BuildInfoResponse"/>), which is served to signed-in callers only.
 /// </summary>
 internal sealed record CurrentPermissionsResponse(
@@ -166,6 +169,7 @@ internal sealed record CurrentPermissionsResponse(
     bool MigrationsEnabled,
     bool GatewayMode = false,
     bool EmbedEnabled = false,
+    bool KnowledgeSourcesEnabled = false,
     BuildInfoResponse? Build = null);
 
 /// <summary>

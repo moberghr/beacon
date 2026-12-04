@@ -8436,6 +8436,493 @@ export class BeaconApiClient {
   }
 
   /**
+   * @param page (optional)
+   * @param pageSize (optional)
+   * @param sort (optional)
+   * @return OK
+   */
+  getKnowledgeSources(
+    projectId: number,
+    page: number | undefined,
+    pageSize: number | undefined,
+    sort: string | undefined,
+  ): Promise<PagedListOfKnowledgeSourceItem> {
+    let url_ =
+      this.baseUrl + "/beacon/api/projects/{projectId}/knowledge-sources?";
+    if (projectId === undefined || projectId === null)
+      throw new Error("The parameter 'projectId' must be defined.");
+    url_ = url_.replace("{projectId}", encodeURIComponent("" + projectId));
+    if (page === null) throw new Error("The parameter 'page' cannot be null.");
+    else if (page !== undefined)
+      url_ += "Page=" + encodeURIComponent("" + page) + "&";
+    if (pageSize === null)
+      throw new Error("The parameter 'pageSize' cannot be null.");
+    else if (pageSize !== undefined)
+      url_ += "PageSize=" + encodeURIComponent("" + pageSize) + "&";
+    if (sort === null) throw new Error("The parameter 'sort' cannot be null.");
+    else if (sort !== undefined)
+      url_ += "Sort=" + encodeURIComponent("" + sort) + "&";
+    url_ = url_.replace(/[?&]$/, "");
+
+    let options_: RequestInit = {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+      },
+    };
+
+    return this.http.fetch(url_, options_).then((_response: Response) => {
+      return this.processGetKnowledgeSources(_response);
+    });
+  }
+
+  protected processGetKnowledgeSources(
+    response: Response,
+  ): Promise<PagedListOfKnowledgeSourceItem> {
+    const status = response.status;
+    let _headers: any = {};
+    if (response.headers && response.headers.forEach) {
+      response.headers.forEach((v: any, k: any) => (_headers[k] = v));
+    }
+    if (status === 200) {
+      return response.text().then((_responseText) => {
+        let result200: any = null;
+        result200 =
+          _responseText === ""
+            ? null
+            : (JSON.parse(
+                _responseText,
+                this.jsonParseReviver,
+              ) as PagedListOfKnowledgeSourceItem);
+        return result200;
+      });
+    } else if (status !== 200 && status !== 204) {
+      return response.text().then((_responseText) => {
+        return throwException(
+          "An unexpected server error occurred.",
+          status,
+          _responseText,
+          _headers,
+        );
+      });
+    }
+    return Promise.resolve<PagedListOfKnowledgeSourceItem>(null as any);
+  }
+
+  /**
+   * @return OK
+   */
+  createKnowledgeSource(
+    projectId: number,
+    body: KnowledgeSourceBody,
+  ): Promise<CreateKnowledgeSourceResult> {
+    let url_ =
+      this.baseUrl + "/beacon/api/projects/{projectId}/knowledge-sources";
+    if (projectId === undefined || projectId === null)
+      throw new Error("The parameter 'projectId' must be defined.");
+    url_ = url_.replace("{projectId}", encodeURIComponent("" + projectId));
+    url_ = url_.replace(/[?&]$/, "");
+
+    const content_ = JSON.stringify(body);
+
+    let options_: RequestInit = {
+      body: content_,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+    };
+
+    return this.http.fetch(url_, options_).then((_response: Response) => {
+      return this.processCreateKnowledgeSource(_response);
+    });
+  }
+
+  protected processCreateKnowledgeSource(
+    response: Response,
+  ): Promise<CreateKnowledgeSourceResult> {
+    const status = response.status;
+    let _headers: any = {};
+    if (response.headers && response.headers.forEach) {
+      response.headers.forEach((v: any, k: any) => (_headers[k] = v));
+    }
+    if (status === 200) {
+      return response.text().then((_responseText) => {
+        let result200: any = null;
+        result200 =
+          _responseText === ""
+            ? null
+            : (JSON.parse(
+                _responseText,
+                this.jsonParseReviver,
+              ) as CreateKnowledgeSourceResult);
+        return result200;
+      });
+    } else if (status !== 200 && status !== 204) {
+      return response.text().then((_responseText) => {
+        return throwException(
+          "An unexpected server error occurred.",
+          status,
+          _responseText,
+          _headers,
+        );
+      });
+    }
+    return Promise.resolve<CreateKnowledgeSourceResult>(null as any);
+  }
+
+  /**
+   * @return OK
+   */
+  updateKnowledgeSource(
+    id: number,
+    body: KnowledgeSourceBody,
+  ): Promise<UpdateKnowledgeSourceResult> {
+    let url_ = this.baseUrl + "/beacon/api/knowledge-sources/{id}";
+    if (id === undefined || id === null)
+      throw new Error("The parameter 'id' must be defined.");
+    url_ = url_.replace("{id}", encodeURIComponent("" + id));
+    url_ = url_.replace(/[?&]$/, "");
+
+    const content_ = JSON.stringify(body);
+
+    let options_: RequestInit = {
+      body: content_,
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+    };
+
+    return this.http.fetch(url_, options_).then((_response: Response) => {
+      return this.processUpdateKnowledgeSource(_response);
+    });
+  }
+
+  protected processUpdateKnowledgeSource(
+    response: Response,
+  ): Promise<UpdateKnowledgeSourceResult> {
+    const status = response.status;
+    let _headers: any = {};
+    if (response.headers && response.headers.forEach) {
+      response.headers.forEach((v: any, k: any) => (_headers[k] = v));
+    }
+    if (status === 200) {
+      return response.text().then((_responseText) => {
+        let result200: any = null;
+        result200 =
+          _responseText === ""
+            ? null
+            : (JSON.parse(
+                _responseText,
+                this.jsonParseReviver,
+              ) as UpdateKnowledgeSourceResult);
+        return result200;
+      });
+    } else if (status !== 200 && status !== 204) {
+      return response.text().then((_responseText) => {
+        return throwException(
+          "An unexpected server error occurred.",
+          status,
+          _responseText,
+          _headers,
+        );
+      });
+    }
+    return Promise.resolve<UpdateKnowledgeSourceResult>(null as any);
+  }
+
+  /**
+   * @return OK
+   */
+  setKnowledgeSourceState(
+    id: number,
+    body: SetKnowledgeSourceEnabledBody,
+  ): Promise<SetKnowledgeSourceStateResult> {
+    let url_ = this.baseUrl + "/beacon/api/knowledge-sources/{id}/enabled";
+    if (id === undefined || id === null)
+      throw new Error("The parameter 'id' must be defined.");
+    url_ = url_.replace("{id}", encodeURIComponent("" + id));
+    url_ = url_.replace(/[?&]$/, "");
+
+    const content_ = JSON.stringify(body);
+
+    let options_: RequestInit = {
+      body: content_,
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+    };
+
+    return this.http.fetch(url_, options_).then((_response: Response) => {
+      return this.processSetKnowledgeSourceState(_response);
+    });
+  }
+
+  protected processSetKnowledgeSourceState(
+    response: Response,
+  ): Promise<SetKnowledgeSourceStateResult> {
+    const status = response.status;
+    let _headers: any = {};
+    if (response.headers && response.headers.forEach) {
+      response.headers.forEach((v: any, k: any) => (_headers[k] = v));
+    }
+    if (status === 200) {
+      return response.text().then((_responseText) => {
+        let result200: any = null;
+        result200 =
+          _responseText === ""
+            ? null
+            : (JSON.parse(
+                _responseText,
+                this.jsonParseReviver,
+              ) as SetKnowledgeSourceStateResult);
+        return result200;
+      });
+    } else if (status !== 200 && status !== 204) {
+      return response.text().then((_responseText) => {
+        return throwException(
+          "An unexpected server error occurred.",
+          status,
+          _responseText,
+          _headers,
+        );
+      });
+    }
+    return Promise.resolve<SetKnowledgeSourceStateResult>(null as any);
+  }
+
+  /**
+   * @return OK
+   */
+  testKnowledgeSource(
+    id: number,
+    body: TestKnowledgeSourceBody,
+  ): Promise<TestKnowledgeSourceResult> {
+    let url_ = this.baseUrl + "/beacon/api/knowledge-sources/{id}/test";
+    if (id === undefined || id === null)
+      throw new Error("The parameter 'id' must be defined.");
+    url_ = url_.replace("{id}", encodeURIComponent("" + id));
+    url_ = url_.replace(/[?&]$/, "");
+
+    const content_ = JSON.stringify(body);
+
+    let options_: RequestInit = {
+      body: content_,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+    };
+
+    return this.http.fetch(url_, options_).then((_response: Response) => {
+      return this.processTestKnowledgeSource(_response);
+    });
+  }
+
+  protected processTestKnowledgeSource(
+    response: Response,
+  ): Promise<TestKnowledgeSourceResult> {
+    const status = response.status;
+    let _headers: any = {};
+    if (response.headers && response.headers.forEach) {
+      response.headers.forEach((v: any, k: any) => (_headers[k] = v));
+    }
+    if (status === 200) {
+      return response.text().then((_responseText) => {
+        let result200: any = null;
+        result200 =
+          _responseText === ""
+            ? null
+            : (JSON.parse(
+                _responseText,
+                this.jsonParseReviver,
+              ) as TestKnowledgeSourceResult);
+        return result200;
+      });
+    } else if (status !== 200 && status !== 204) {
+      return response.text().then((_responseText) => {
+        return throwException(
+          "An unexpected server error occurred.",
+          status,
+          _responseText,
+          _headers,
+        );
+      });
+    }
+    return Promise.resolve<TestKnowledgeSourceResult>(null as any);
+  }
+
+  /**
+   * @return No Content
+   */
+  deleteKnowledgeSource(id: number): Promise<void> {
+    let url_ = this.baseUrl + "/beacon/api/knowledge-sources/{id}";
+    if (id === undefined || id === null)
+      throw new Error("The parameter 'id' must be defined.");
+    url_ = url_.replace("{id}", encodeURIComponent("" + id));
+    url_ = url_.replace(/[?&]$/, "");
+
+    let options_: RequestInit = {
+      method: "DELETE",
+      headers: {},
+    };
+
+    return this.http.fetch(url_, options_).then((_response: Response) => {
+      return this.processDeleteKnowledgeSource(_response);
+    });
+  }
+
+  protected processDeleteKnowledgeSource(response: Response): Promise<void> {
+    const status = response.status;
+    let _headers: any = {};
+    if (response.headers && response.headers.forEach) {
+      response.headers.forEach((v: any, k: any) => (_headers[k] = v));
+    }
+    if (status === 204) {
+      return response.text().then((_responseText) => {
+        return;
+      });
+    } else if (status !== 200 && status !== 204) {
+      return response.text().then((_responseText) => {
+        return throwException(
+          "An unexpected server error occurred.",
+          status,
+          _responseText,
+          _headers,
+        );
+      });
+    }
+    return Promise.resolve<void>(null as any);
+  }
+
+  /**
+   * @return Accepted
+   */
+  startKnowledgeSourceSync(id: number): Promise<BackgroundTaskTicket> {
+    let url_ = this.baseUrl + "/beacon/api/knowledge-sources/{id}/syncs";
+    if (id === undefined || id === null)
+      throw new Error("The parameter 'id' must be defined.");
+    url_ = url_.replace("{id}", encodeURIComponent("" + id));
+    url_ = url_.replace(/[?&]$/, "");
+
+    let options_: RequestInit = {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+      },
+    };
+
+    return this.http.fetch(url_, options_).then((_response: Response) => {
+      return this.processStartKnowledgeSourceSync(_response);
+    });
+  }
+
+  protected processStartKnowledgeSourceSync(
+    response: Response,
+  ): Promise<BackgroundTaskTicket> {
+    const status = response.status;
+    let _headers: any = {};
+    if (response.headers && response.headers.forEach) {
+      response.headers.forEach((v: any, k: any) => (_headers[k] = v));
+    }
+    if (status === 202) {
+      return response.text().then((_responseText) => {
+        let result202: any = null;
+        result202 =
+          _responseText === ""
+            ? null
+            : (JSON.parse(
+                _responseText,
+                this.jsonParseReviver,
+              ) as BackgroundTaskTicket);
+        return result202;
+      });
+    } else if (status !== 200 && status !== 204) {
+      return response.text().then((_responseText) => {
+        return throwException(
+          "An unexpected server error occurred.",
+          status,
+          _responseText,
+          _headers,
+        );
+      });
+    }
+    return Promise.resolve<BackgroundTaskTicket>(null as any);
+  }
+
+  /**
+   * @return OK
+   */
+  getKnowledgeSourceSync(
+    id: number,
+    taskId: number,
+  ): Promise<BackgroundTaskStatus> {
+    let url_ =
+      this.baseUrl + "/beacon/api/knowledge-sources/{id}/syncs/{taskId}";
+    if (id === undefined || id === null)
+      throw new Error("The parameter 'id' must be defined.");
+    url_ = url_.replace("{id}", encodeURIComponent("" + id));
+    if (taskId === undefined || taskId === null)
+      throw new Error("The parameter 'taskId' must be defined.");
+    url_ = url_.replace("{taskId}", encodeURIComponent("" + taskId));
+    url_ = url_.replace(/[?&]$/, "");
+
+    let options_: RequestInit = {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+      },
+    };
+
+    return this.http.fetch(url_, options_).then((_response: Response) => {
+      return this.processGetKnowledgeSourceSync(_response);
+    });
+  }
+
+  protected processGetKnowledgeSourceSync(
+    response: Response,
+  ): Promise<BackgroundTaskStatus> {
+    const status = response.status;
+    let _headers: any = {};
+    if (response.headers && response.headers.forEach) {
+      response.headers.forEach((v: any, k: any) => (_headers[k] = v));
+    }
+    if (status === 200) {
+      return response.text().then((_responseText) => {
+        let result200: any = null;
+        result200 =
+          _responseText === ""
+            ? null
+            : (JSON.parse(
+                _responseText,
+                this.jsonParseReviver,
+              ) as BackgroundTaskStatus);
+        return result200;
+      });
+    } else if (status === 404) {
+      return response.text().then((_responseText) => {
+        return throwException("Not Found", status, _responseText, _headers);
+      });
+    } else if (status !== 200 && status !== 204) {
+      return response.text().then((_responseText) => {
+        return throwException(
+          "An unexpected server error occurred.",
+          status,
+          _responseText,
+          _headers,
+        );
+      });
+    }
+    return Promise.resolve<BackgroundTaskStatus>(null as any);
+  }
+
+  /**
    * @param search (optional)
    * @param page (optional)
    * @param pageSize (optional)
@@ -18903,6 +19390,12 @@ export interface CreateInternalUserCommand {
   [key: string]: any;
 }
 
+export interface CreateKnowledgeSourceResult {
+  knowledgeSourceId: number;
+
+  [key: string]: any;
+}
+
 export interface CreateMigrationJobCommand {
   name: string;
   description: string;
@@ -19078,6 +19571,7 @@ export interface CurrentPermissionsResponse {
   migrationsEnabled: boolean;
   gatewayMode?: boolean;
   embedEnabled?: boolean;
+  knowledgeSourcesEnabled?: boolean;
   build?: BuildInfoResponse | null;
 
   [key: string]: any;
@@ -19995,6 +20489,10 @@ export interface ImportedDocumentContent {
   content: string;
   frontmatterJson: string | null;
   importedTime: Date;
+  knowledgeSourceId?: number | null;
+  sourceUrl?: string | null;
+  sourceVersion?: string | null;
+  sourceModifiedTime?: Date | null;
 
   [key: string]: any;
 }
@@ -20005,6 +20503,10 @@ export interface ImportedDocumentSummary {
   path: string;
   title: string;
   importedTime: Date;
+  knowledgeSourceId?: number | null;
+  sourceUrl?: string | null;
+  sourceVersion?: string | null;
+  sourceModifiedTime?: Date | null;
 
   [key: string]: any;
 }
@@ -20072,6 +20574,46 @@ export interface JobModel {
   handlerType?: string | null;
 
   [key: string]: any;
+}
+
+export interface KnowledgeSourceBody {
+  name: string;
+  baseUrl: string;
+  spaceKeys: string[];
+  labelFilter?: string[] | null;
+  rootPageId?: string | null;
+  email?: string | null;
+  apiToken?: string | null;
+
+  [key: string]: any;
+}
+
+export interface KnowledgeSourceItem {
+  id: number;
+  type: KnowledgeSourceType;
+  name: string;
+  baseUrl: string;
+  spaceKeys: string[];
+  labelFilter: string[];
+  rootPageId?: string | null;
+  lastSyncedTime?: Date | null;
+  lastFullPassTime?: Date | null;
+  disabledTime?: Date | null;
+  createdTime: Date;
+  documentCount: number;
+  lastSyncTaskId?: number | null;
+  lastSyncState?: BackgroundTaskState | null;
+  lastSyncRequestedTime?: Date | null;
+  lastSyncStartedTime?: Date | null;
+  lastSyncFinishedTime?: Date | null;
+  lastSyncFailureCode?: string | null;
+  lastSyncWarningCount?: number | null;
+
+  [key: string]: any;
+}
+
+export enum KnowledgeSourceType {
+  Confluence = 1,
 }
 
 export interface LearnedPatternEntry {
@@ -20629,6 +21171,14 @@ export interface PagedListOfJobModel {
   totalCount: number;
   pageCount: number;
   items: JobModel[];
+
+  [key: string]: any;
+}
+
+export interface PagedListOfKnowledgeSourceItem {
+  items: KnowledgeSourceItem[];
+  totalCount: number;
+  pageCount: number;
 
   [key: string]: any;
 }
@@ -21627,6 +22177,19 @@ export interface SetDataSourceMigrationWritesBody {
   [key: string]: any;
 }
 
+export interface SetKnowledgeSourceEnabledBody {
+  enabled: boolean;
+
+  [key: string]: any;
+}
+
+export interface SetKnowledgeSourceStateResult {
+  knowledgeSourceId: number;
+  disabledTime: Date | null;
+
+  [key: string]: any;
+}
+
 export interface SetProjectAccessModeRequest {
   requiresMembership: boolean;
 
@@ -22037,6 +22600,22 @@ export interface TestDataSourceConnectionResult {
   [key: string]: any;
 }
 
+export interface TestKnowledgeSourceBody {
+  baseUrl?: string | null;
+  spaceKeys?: string[] | null;
+  email?: string | null;
+  apiToken?: string | null;
+
+  [key: string]: any;
+}
+
+export interface TestKnowledgeSourceResult {
+  success: boolean;
+  status: string;
+
+  [key: string]: any;
+}
+
 export interface TestLlmConnectionCommand {
   llmProvider: AiProvider | null;
   llmModel: string | null;
@@ -22205,6 +22784,13 @@ export interface UpdateGoldenCaseBody {
   goldSql: string | null;
   isActive: boolean | null;
   notes: string | null;
+
+  [key: string]: any;
+}
+
+export interface UpdateKnowledgeSourceResult {
+  knowledgeSourceId: number;
+  changed: boolean;
 
   [key: string]: any;
 }

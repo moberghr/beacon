@@ -53,6 +53,9 @@ internal sealed class ProjectAccessWorld
     /// </summary>
     public SqlCapture Transactions { get; } = new();
 
+    /// <summary>When set, every SaveChanges of the world's contexts throws it (after recording what it added).</summary>
+    public Exception? SaveFailure { get; set; }
+
     private Dictionary<Type, Func<object>> Served { get; } = [];
 
     public IReadOnlyList<McpAuditLog> AuditLogs => Saved
@@ -159,7 +162,7 @@ internal sealed class ProjectAccessWorld
         var factory = new Mock<IDbContextFactory<BeaconContext>>();
         factory
             .Setup(x => x.CreateDbContextAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(() => new RecordingBeaconContext(Sets(), Saved, Transactions));
+            .ReturnsAsync(() => new RecordingBeaconContext(Sets(), Saved, Transactions, ThrowSaveFailure));
 
         return factory.Object;
     }
@@ -202,6 +205,14 @@ internal sealed class ProjectAccessWorld
         services.AddSingleton(Options.Create(new RoleMappingOptions()));
         services.AddSingleton<BeaconPermissionLog>();
         services.AddScoped<IBeaconPermissionAccessor, BeaconPermissionAccessor>();
+    }
+
+    private void ThrowSaveFailure()
+    {
+        if (SaveFailure != null)
+        {
+            throw SaveFailure;
+        }
     }
 
     private Dictionary<Type, object> Sets()

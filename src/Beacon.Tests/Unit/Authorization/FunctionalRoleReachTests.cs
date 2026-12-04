@@ -226,6 +226,18 @@ public class FunctionalRoleReachTests
             .Should().Contain("\"migrationsEnabled\":false");
     }
 
+    [TestCase(true, "\"knowledgeSourcesEnabled\":true")]
+    [TestCase(false, "\"knowledgeSourcesEnabled\":false")]
+    public async Task OverTheApi_ThePermissions_ReportWhetherKnowledgeSourcesAreOn(bool enabled, string expected)
+    {
+        await using var app = await StartAsync(BeaconPermissions.DataSourceAdmin, knowledgeSourcesEnabled: enabled);
+
+        var response = await SendAsync(app, HttpMethod.Get, "/beacon/api/auth/permissions");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await response.Content.ReadAsStringAsync()).Should().Contain(expected);
+    }
+
     [Test]
     public async Task OverTheApi_ARoleClaimWithoutThePermissionNow_IsRefused()
     {
@@ -286,7 +298,7 @@ public class FunctionalRoleReachTests
     // MapBeaconApi over a test server, for a signed-in user with the role claim of <paramref name="permission"/> and no
     // Viewer or Editor role, who holds <paramref name="holds"/> now (default: that permission), on a host that runs data
     // migrations unless <paramref name="migrationsEnabled"/> is false.
-    private static async Task<WebApplication> StartAsync(string permission, string[]? holds = null, bool migrationsEnabled = true, bool embedEnabled = true)
+    private static async Task<WebApplication> StartAsync(string permission, string[]? holds = null, bool migrationsEnabled = true, bool embedEnabled = true, bool knowledgeSourcesEnabled = false)
     {
         var configuration = new BeaconConfiguration();
         configuration.UserManagement.Enabled = true;
@@ -302,6 +314,7 @@ public class FunctionalRoleReachTests
         builder.Services.AddSingleton(new BeaconApiOptions { Realtime = false });
         builder.Services.AddSingleton(Options.Create(new MigrationOptions { Enabled = migrationsEnabled }));
         builder.Services.AddSingleton(Options.Create(new EmbedOptions { Enabled = embedEnabled }));
+        builder.Services.AddSingleton(Options.Create(new KnowledgeSourceOptions { Enabled = knowledgeSourcesEnabled }));
         builder.Services.AddSingleton(Mock.Of<IMediator>());
         builder.Services.AddSingleton(authorization.Object);
         builder.Services.AddSingleton(TestPermissions.Holding(holds ?? [permission]));

@@ -22,8 +22,9 @@ namespace Beacon.Tests.Unit;
 /// migrated): it adds five nullable columns to the MCP audit table (a system caller's name, the client's name and version,
 /// and a host endpoint's status code and response size), without defaults, foreign keys or indexes. It runs no SQL and
 /// backfills nothing: rows from before it keep their first-version seal, which does not cover the new columns. Up is exactly
-/// the difference between the model before it and its target model, Down is exactly the way back, its target model is the
-/// snapshot, the model has no pending changes, and it sorts last.
+/// the difference between the model before it and its target model, Down is exactly the way back, its target model
+/// differs from the next migration's (<c>AddKnowledgeSources</c>) only by that migration, which sorts right after it, and
+/// the model has no pending changes.
 /// </summary>
 [TestFixture]
 public class McpAuditCallInfoMigrationTests
@@ -32,7 +33,7 @@ public class McpAuditCallInfoMigrationTests
 
     [TestCase(false, "integer")]
     [TestCase(true, "int")]
-    public void TheMigration_AddsTheCallInfoColumns_AndIsTheSnapshot(bool sqlServer, string intType)
+    public void TheMigration_AddsTheCallInfoColumns_AndIsTheSnapshotBeforeTheNextOne(bool sqlServer, string intType)
     {
         using var provider = BuildProvider(sqlServer);
         using var context = provider.GetRequiredService<IDbContextFactory<BeaconContext>>().CreateDbContext();
@@ -65,13 +66,18 @@ public class McpAuditCallInfoMigrationTests
             .Should().BeEquivalentTo(Signatures(differ.GetDifferences(before, target)), "Up is exactly the difference from the model before");
         Signatures(migration.DownOperations)
             .Should().BeEquivalentTo(Signatures(differ.GetDifferences(target, before)), "Down removes exactly what Up adds");
-        differ.GetDifferences(target, Initialized(migrations.ModelSnapshot!.Model, initializer).GetRelationalModel())
-            .Should().BeEmpty("the migration's target model is the snapshot");
+        var next = MigrationNamed(context, migrations, "_AddKnowledgeSources");
+        Signatures(differ.GetDifferences(target, Initialized(next.TargetModel!, initializer).GetRelationalModel()))
+            .Should().BeEquivalentTo(
+                Signatures(next.UpOperations),
+                "this migration's target model differs from the next one's only by the next migration");
         context.Database.HasPendingModelChanges().Should().BeFalse("the snapshot matches the model");
         migrations.Migrations.Keys
             .Order(StringComparer.Ordinal)
-            .Last()
-            .Should().EndWith(Suffix, "it sorts after every earlier migration");
+            .SkipWhile(x => !x.EndsWith(Suffix, StringComparison.Ordinal))
+            .Skip(1)
+            .First()
+            .Should().EndWith("_AddKnowledgeSources", "the next migration sorts right after it");
     }
 
     [TestCase(false)]

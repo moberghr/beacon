@@ -8,6 +8,7 @@ using Beacon.Core.Configuration;
 using Beacon.Core.Data.Entities.Base;
 using Beacon.Core.Data.Entities.Projects;
 using Beacon.Core.Helpers;
+using Beacon.Core.HostDocs;
 
 namespace Beacon.AI.Services.Knowledge;
 
@@ -597,10 +598,11 @@ internal sealed class DocChunkIndexingService(
             projectId, terms.Count, newEmbeddings.Count, staleEmbeddings.Count);
     }
 
-    // Imported-document pass: embed "{title}\n\n{chunk}" for every imported chunk of the project whose vector is
-    // missing or was produced by another model/version. The host docs sync deletes a changed document's chunks and
-    // their vectors and writes fresh chunk rows, so "missing" is exactly the changed documents. No contextual blurb:
-    // the document title already situates the chunk. One SaveChanges; the chunk ids already exist.
+    // Imported-document pass: embed "{title}\n\n{chunk}" (a knowledge source's chunk with its space and breadcrumb before
+    // the title, ImportedEmbeddingText) for every imported chunk of the project whose vector is missing or was produced
+    // by another model/version. The imported-document writer deletes a changed document's chunks and their vectors and
+    // writes fresh chunk rows, so "missing" is exactly the changed documents. No contextual blurb: the document title
+    // already situates the chunk. One SaveChanges; the chunk ids already exist.
     private async Task IndexImportedDocChunksAsync(int projectId, CancellationToken ct)
     {
         await using var context = await contextFactory.CreateDbContextAsync(ct);
@@ -645,9 +647,25 @@ internal sealed class DocChunkIndexingService(
         var vectorWrites = new List<(McpEmbedding Row, float[] Vector)>();
         if (pending.Count > 0)
         {
-            var texts = pending
-                .Select(x => BuildEmbeddingText(x.Title, x.ChunkText))
-                .ToList();
+            var unreadablePlaces = 0;
+            var texts = new List<string>(pending.Count);
+            foreach (var chunk in pending)
+            {
+                var place = chunk.KnowledgeSourceId == null ? null : KnowledgeSourcePagePlace.Read(chunk.FrontmatterJson);
+                if (chunk.KnowledgeSourceId != null && place == null)
+                {
+                    unreadablePlaces++;
+                }
+
+                texts.Add(ImportedEmbeddingText(chunk, place));
+            }
+
+            if (unreadablePlaces > 0)
+            {
+                logger.LogWarning(
+                    "Imported-document chunk embedding for project {ProjectId}: the stored frontmatter of {Unreadable} knowledge-source chunk(s) could not be read; they were embedded with their title only.",
+                    projectId, unreadablePlaces);
+            }
 
             var vectors = await embeddingService.EmbedBatchAsync(texts, ct);
             var dimensions = embeddingService.Dimensions;
@@ -705,7 +723,8 @@ internal sealed class DocChunkIndexingService(
             projectId, pending.Count, chunks.Count, newEmbeddings.Count);
     }
 
-    // Internal for translation tests (InternalsVisibleTo Beacon.Tests).
+    // Internal for translation tests (InternalsVisibleTo Beacon.Tests). The frontmatter is loaded for a knowledge source's
+    // document only: a host document's is never part of its embedded text.
     internal static IQueryable<ImportedChunkSource> BuildImportedChunksQuery(BeaconContext context, int projectId)
     {
         return context.McpDocChunks
@@ -713,7 +732,38 @@ internal sealed class DocChunkIndexingService(
             .Where(x => x.ImportedDocumentId != null)
             .OrderBy(x => x.Id)
             .Select(x =>
-                new ImportedChunkSource(x.Id, x.ImportedDocument!.Title, x.ChunkText));
+                new ImportedChunkSource(
+                    x.Id,
+                    x.ImportedDocument!.Title,
+                    x.ChunkText,
+                    x.ImportedDocument.KnowledgeSourceId,
+                    x.ImportedDocument.KnowledgeSourceId != null ? x.ImportedDocument.FrontmatterJson : null));
+    }
+
+    /// <summary>
+    /// The text embedded for an imported chunk: a host document's is "{title}\n\n{chunk}", as it always was; a knowledge
+    /// source's is "{space} › {breadcrumb …} › {title}\n\n{chunk}", read from <paramref name="place"/> (missing parts left
+    /// out, the title only when the frontmatter was unreadable). Each part is external text kept on one line, so the
+    /// prefix stays one line. The stored chunk text is not changed.
+    /// </summary>
+    internal static string ImportedEmbeddingText(ImportedChunkSource chunk, KnowledgeSourcePagePlace? place)
+    {
+        if (chunk.KnowledgeSourceId == null)
+        {
+            return BuildEmbeddingText(chunk.Title, chunk.ChunkText);
+        }
+
+        var parts = new List<string?> { place?.SpaceKey };
+        parts.AddRange(place?.Breadcrumb ?? []);
+        parts.Add(chunk.Title);
+
+        var prefix = string.Join(
+            " › ",
+            parts
+                .Select(x => PromptData.OneLine(x).Trim())
+                .Where(x => x.Length > 0));
+
+        return BuildEmbeddingText(prefix, chunk.ChunkText);
     }
 
     // The rows past the first (lowest id) of each key: what an overlapping run inserted a second time.
@@ -802,7 +852,8 @@ internal sealed class DocChunkIndexingService(
         public string? Synonyms { get; init; }
     }
 
-    internal sealed record ImportedChunkSource(int Id, string Title, string ChunkText);
+    // KnowledgeSourceId is null for a host-shipped document; FrontmatterJson is loaded for a knowledge source's only.
+    internal sealed record ImportedChunkSource(int Id, string Title, string ChunkText, int? KnowledgeSourceId = null, string? FrontmatterJson = null);
 
     private readonly record struct DesiredChunk(int SourceSectionId, int Index, string Text);
 

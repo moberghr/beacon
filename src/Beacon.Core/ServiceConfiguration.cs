@@ -374,13 +374,14 @@ public static class ServiceConfiguration
         services.TryAddTransient(x => ActivatorUtilities.CreateInstance<HostData.HostDataSourceSynchronizer>(x, configuration));
 
         // Host documentation import (ExposeDocs). Paths resolve against the host content root; the doc-chunk
-        // indexer is optional (registered by AddBeaconAI) and only adds embeddings on top of keyword search.
+        // indexer the writer uses is optional (registered by AddBeaconAI) and only adds embeddings on top of keyword search.
+        // The imported-document writer is shared with the knowledge source sync.
+        services.TryAddTransient<HostDocs.IImportedDocumentWriter, HostDocs.ImportedDocumentWriter>();
         services.TryAddTransient(x => new HostDocs.HostDocsSynchronizer(
             x.GetRequiredService<IDbContextFactory<BeaconContext>>(),
             x.GetRequiredService<HostData.IHostProjectResolver>(),
             x.GetServices<HostDocs.HostDocsRegistration>(),
-            x.GetRequiredService<IMcpSettingsProvider>(),
-            x.GetService<IDocChunkIndexingService>(),
+            x.GetRequiredService<HostDocs.IImportedDocumentWriter>(),
             x.GetService<Microsoft.Extensions.Hosting.IHostEnvironment>()?.ContentRootPath ?? AppContext.BaseDirectory,
             x.GetRequiredService<Microsoft.Extensions.Logging.ILogger<HostDocs.HostDocsSynchronizer>>()));
         services.TryAddTransient<HostDocs.IProjectBriefService, HostDocs.ProjectBriefService>();
@@ -458,6 +459,19 @@ public static class ServiceConfiguration
             .ValidateOnStart();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<Configuration.MigrationOptions>, Configuration.MigrationOptionsValidator>());
 
+        // Knowledge sources (Beacon:KnowledgeSources): off unless the host turns them on, the sites they may reach and the
+        // pages one sync imports. ValidateOnStart so a host entry that is not a host name, or a page budget out of range,
+        // fails the host at boot; the regulated profile judges the bound host list.
+        services.AddOptions<Configuration.KnowledgeSourceOptions>()
+            .Bind(configuration.GetSection(Configuration.KnowledgeSourceOptions.SectionName))
+            .ValidateOnStart();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<Configuration.KnowledgeSourceOptions>, Configuration.KnowledgeSourceOptionsValidator>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<Configuration.IRegulatedProfileBoundSettings, Configuration.KnowledgeSourceProfileSettings>());
+        services.TryAddSingleton<KnowledgeSources.IKnowledgeSourceHostPolicy, KnowledgeSources.KnowledgeSourceHostPolicy>();
+        services.TryAddTransient<KnowledgeSources.IConfluenceClient, KnowledgeSources.ConfluenceClient>();
+        services.TryAddTransient<KnowledgeSources.IKnowledgeSourceSyncService, KnowledgeSources.KnowledgeSourceSyncService>();
+        services.TryAddTransient<KnowledgeSources.IKnowledgeSourceScheduledSync, KnowledgeSources.KnowledgeSourceScheduledSync>();
+
         // Request bounds on Beacon's own routes (Beacon:RequestLimits). ValidateOnStart so a negative value fails the host at boot.
         services.AddOptions<Configuration.RequestLimitsOptions>()
             .Bind(configuration.GetSection(Configuration.RequestLimitsOptions.SectionName))
@@ -483,6 +497,7 @@ public static class ServiceConfiguration
         services.TryAddScoped<BackgroundTasks.IBackgroundTaskService, BackgroundTasks.BackgroundTaskService>();
         services.TryAddEnumerable(ServiceDescriptor.Transient<BackgroundTasks.IBackgroundTaskExecutor, Services.Metadata.MetadataRefreshTaskExecutor>());
         services.TryAddEnumerable(ServiceDescriptor.Transient<BackgroundTasks.IBackgroundTaskExecutor, Handlers.DataMigration.MigrationRunTaskExecutor>());
+        services.TryAddEnumerable(ServiceDescriptor.Transient<BackgroundTasks.IBackgroundTaskExecutor, KnowledgeSources.KnowledgeSourceSyncTaskExecutor>());
         services.TryAddScoped<BackgroundTasks.BackgroundTaskRequesterPermissions>();
         services.TryAddTransient<BackgroundTasks.IBackgroundTaskHeartbeat, BackgroundTasks.BackgroundTaskHeartbeat>();
 

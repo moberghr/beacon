@@ -6,6 +6,7 @@ using Beacon.Core.Data;
 using Beacon.Core.Data.Entities;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.HostData;
+using Beacon.Core.KnowledgeSources;
 using Beacon.Core.Notifications;
 
 namespace Beacon.Core.Services;
@@ -13,7 +14,7 @@ namespace Beacon.Core.Services;
 /// <summary>
 /// Moves stored values off the keys listed in <c>Beacon:PreviousEncryptionKeys</c>: every encrypted value at rest
 /// (data-source connection data, repository access tokens, sensitive settings, recipient destinations and headers, staged
-/// LLM connection changes) that only a previous key decrypts is re-encrypted with <c>Beacon:EncryptionKey</c>, and every
+/// LLM connection changes, knowledge-source credentials) that only a previous key decrypts is re-encrypted with <c>Beacon:EncryptionKey</c>, and every
 /// keyed hash of where a governed recipient delivers or of a governed data source's connection definition (approved, or
 /// of a pending change request) that matches the definition it holds only under a previous key is recomputed under the
 /// current key. A run first expires the LLM connection changes that waited past their expiry (wiping what they staged); a
@@ -249,6 +250,26 @@ internal sealed class StoredValueReEncryptionService(
                 .Where(x => x.Id == row.Id)
                 .Where(x => x.EncryptedPayload == row.EncryptedPayload)
                 .ExecuteUpdateAsync(x => x.SetProperty(y => y.EncryptedPayload, value), cancellationToken), cancellationToken);
+        }
+
+        // A removed source holds a placeholder that was never encrypted: nothing to read or move.
+        var knowledgeSources = await context.ProjectKnowledgeSources
+            .IgnoreQueryFilters()
+            .Where(x => x.EncryptedCredentials != KnowledgeSourceRemoval.RemovedCredentials)
+            .Select(x =>
+                new
+                {
+                    x.Id,
+                    x.EncryptedCredentials
+                })
+            .ToListAsync(cancellationToken);
+        foreach (var row in knowledgeSources)
+        {
+            await run.ReEncryptAsync("knowledge source", row.Id, row.EncryptedCredentials, string.Empty, value => context.ProjectKnowledgeSources
+                .IgnoreQueryFilters()
+                .Where(x => x.Id == row.Id)
+                .Where(x => x.EncryptedCredentials == row.EncryptedCredentials)
+                .ExecuteUpdateAsync(x => x.SetProperty(y => y.EncryptedCredentials, value), cancellationToken), cancellationToken);
         }
 
         if (hasher != null)

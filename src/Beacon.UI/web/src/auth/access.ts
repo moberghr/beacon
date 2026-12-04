@@ -25,6 +25,8 @@ export interface CurrentPermissions {
   gatewayMode?: boolean;
   /** Whether this deployment serves embedded query views (`Beacon:Embed:Enabled`, off by default). */
   embedEnabled?: boolean;
+  /** Whether this deployment imports knowledge sources (`Beacon:KnowledgeSources:Enabled`, off by default). */
+  knowledgeSourcesEnabled?: boolean;
   /** The running build, served to signed-in callers only (it is never written into the public bundle). */
   build?: BuildInfo | null;
 }
@@ -59,6 +61,8 @@ export interface Access {
   embedEnabled: boolean;
   /** The embed grants page is open: the deployment serves embeds and the user holds SecurityAdmin (or is an Admin). */
   opensEmbeds: boolean;
+  /** Whether this deployment imports knowledge sources; while it does not, a project shows no Knowledge tab. */
+  knowledgeSourcesEnabled: boolean;
 }
 
 export function accessOf(data: Partial<CurrentPermissions> | undefined, isLoading: boolean): Access {
@@ -83,6 +87,7 @@ export function accessOf(data: Partial<CurrentPermissions> | undefined, isLoadin
     gatewayMode: data?.gatewayMode === true,
     embedEnabled,
     opensEmbeds: embedEnabled && hasPermission('SecurityAdmin'),
+    knowledgeSourcesEnabled: data?.knowledgeSourcesEnabled === true,
   };
 }
 

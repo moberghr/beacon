@@ -68,8 +68,35 @@ public sealed partial class SecretRecordPrintTests
         printed.Should().Contain("Ops channel").And.NotContain(Sentinel);
     }
 
+    [Test]
+    public void KnowledgeSourceRequests_PrintTheSiteUrlTheAccountAndTheTokenRedacted_AndTheirNameAsIs()
+    {
+        const string url = "https://sentinel-site-7d1e.atlassian.net/wiki";
+        const string email = "sentinel-mail-4b2a@example.com";
+        object[] requests =
+        [
+            new Beacon.Core.Handlers.KnowledgeSources.CreateKnowledgeSourceCommand(5, "Runbooks", url, ["ENG"], null, null, email, Sentinel),
+            new Beacon.Core.Handlers.KnowledgeSources.UpdateKnowledgeSourceCommand(4, "Runbooks", url, ["ENG"], null, null, email, Sentinel),
+            new Beacon.Core.Handlers.KnowledgeSources.TestKnowledgeSourceCommand(4, url, ["ENG"], email, Sentinel),
+            new Beacon.Api.Endpoints.KnowledgeSourceBody("Runbooks", url, ["ENG"], null, null, email, Sentinel),
+            new Beacon.Api.Endpoints.TestKnowledgeSourceBody(url, ["ENG"], email, Sentinel)
+        ];
+
+        foreach (var request in requests)
+        {
+            var printed = request.ToString();
+
+            printed.Should().NotContain("sentinel-site-7d1e", "{0} prints the site URL redacted", request.GetType().Name)
+                .And.NotContain("sentinel-mail-4b2a")
+                .And.NotContain(Sentinel)
+                .And.Contain("BaseUrl = ***");
+        }
+
+        requests[0].ToString().Should().Contain("Name = Runbooks");
+    }
+
     [GeneratedRegex(
-        "password|secret|apikey|api_key|accesstoken|sessiontoken|refreshtoken|^token$|plaintextkey|connectionstring|connectiondata|privatekey|headersjson|credential|^destination$|^storeddestination$|^storedheadersjson$|endpoint$|accesskeyid|^headers$|^formfields$|^jsonbody$|^querystring$|bearer|jwt|^otp$|passcode|^pat$|^authorization$",
+        "password|secret|apikey|api_key|apitoken|accesstoken|sessiontoken|refreshtoken|^token$|plaintextkey|connectionstring|connectiondata|privatekey|headersjson|credential|^destination$|^storeddestination$|^storedheadersjson$|endpoint$|accesskeyid|^headers$|^formfields$|^jsonbody$|^querystring$|bearer|jwt|^otp$|passcode|^pat$|^authorization$",
         RegexOptions.IgnoreCase)]
     private static partial Regex SecretName();
 

@@ -148,35 +148,24 @@ internal sealed class BackgroundTaskService(
             return;
         }
 
-        // Work done for a user runs as that user as they are now (§1.13), set before anything in the scope resolves its caller;
-        // in a request (a host without a job runner) the request's caller is the user who started it.
-        if (!requestPrincipal.HasRequest && task.RequestedByUserId != null)
+        // The task is claimed: whatever fails from here on closes it, so it never stays running.
+        bool runsAsRequester;
+        try
         {
-            if (string.IsNullOrEmpty(requestedByExternalId))
-            {
-                logger.LogWarning(
-                    "Background task {TaskId} ({Kind}) skipped: the user who started it ({UserId}) no longer exists.",
-                    taskId,
-                    kind,
-                    task.RequestedByUserId);
-                await SkipAsync(executor, task, BackgroundTaskFailureCodes.Forbidden);
-                return;
-            }
+            runsAsRequester = await RunsAsRequesterAsync(task, kind, requestedByExternalId, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            var code = BackgroundTaskFailureCodes.Of(ex);
+            logger.LogWarning("Background task {TaskId} ({Kind}) failed before it ran: {FailureCode} ({Failure}).", taskId, kind, code, FailureCodes.Describe(ex));
+            await FinishAsync(taskId, BackgroundTaskState.Running, BackgroundTaskState.Failed, code, null);
+            throw;
+        }
 
-            runAs.RunAs(requestedByExternalId);
-
-            // The run resolves its owner by external id; it must be the very user who started the task (by Users.Id), never
-            // another stored user that carries the same external id now.
-            if ((await actorAccessor.GetCurrentAsync(cancellationToken)).BeaconUserId != task.RequestedByUserId)
-            {
-                logger.LogWarning(
-                    "Background task {TaskId} ({Kind}) skipped: the user who started it ({UserId}) no longer resolves to itself.",
-                    taskId,
-                    kind,
-                    task.RequestedByUserId);
-                await SkipAsync(executor, task, BackgroundTaskFailureCodes.Forbidden);
-                return;
-            }
+        if (!runsAsRequester)
+        {
+            await SkipAsync(executor, task, BackgroundTaskFailureCodes.Forbidden);
+            return;
         }
 
         BackgroundTaskOutcome outcome;
@@ -204,11 +193,7 @@ internal sealed class BackgroundTaskService(
 
     public async Task<BackgroundTaskStatus?> GetStatusAsync(BackgroundTaskKind kind, int subjectId, int taskId, CancellationToken cancellationToken)
     {
-        var executor = ExecutorOf(kind);
-        if (executor != null)
-        {
-            await GiveUpAbandonedAsync(kind, subjectId, executor, timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
-        }
+        await ReleaseAbandonedAsync(kind, subjectId, cancellationToken);
 
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 
@@ -230,6 +215,16 @@ internal sealed class BackgroundTaskService(
             .FirstOrDefaultAsync(cancellationToken);
     }
 
+    public async Task<bool> IsActiveAsync(BackgroundTaskKind kind, int subjectId, CancellationToken cancellationToken)
+    {
+        await ReleaseAbandonedAsync(kind, subjectId, cancellationToken);
+
+        await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
+
+        return await UnfinishedOf(context, kind, subjectId)
+            .AnyAsync(cancellationToken);
+    }
+
     // The id the hub addresses the caller by (the same resolver as Beacon.Api's HubUserIdProvider), so the job's
     // JobStatusChanged events reach the user who started it and nobody else; none for an API key or an MCP caller.
     private string? HubUserId()
@@ -239,6 +234,23 @@ internal sealed class BackgroundTaskService(
         return string.IsNullOrWhiteSpace(id) ? null : id;
     }
 
+    // The tasks of the kind on the subject that hold it: queued or running (the unique index's filter).
+    private static IQueryable<BackgroundTask> UnfinishedOf(BeaconContext context, BackgroundTaskKind kind, int subjectId)
+        => context.BackgroundTasks
+            .Where(x => x.Kind == kind)
+            .Where(x => x.SubjectId == subjectId)
+            .Where(x => x.State == BackgroundTaskState.Queued || x.State == BackgroundTaskState.Running);
+
+    // Gives up the subject's abandoned tasks as a start would, when the kind has an executor (none has no limit to judge by).
+    private async Task ReleaseAbandonedAsync(BackgroundTaskKind kind, int subjectId, CancellationToken cancellationToken)
+    {
+        var executor = ExecutorOf(kind);
+        if (executor != null)
+        {
+            await GiveUpAbandonedAsync(kind, subjectId, executor, timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
+        }
+    }
+
     // A task its job runner stopped running would hold the subject forever: give it up once it is past its kind's limit,
     // or, still queued without a job, past LostAfter.
     private async Task GiveUpAbandonedAsync(BackgroundTaskKind kind, int subjectId, IBackgroundTaskExecutor executor, DateTime now, CancellationToken cancellationToken)
@@ -246,10 +258,7 @@ internal sealed class BackgroundTaskService(
         var abandonedBefore = now - executor.AbandonAfter;
         var lostBefore = now - (LostAfter < executor.AbandonAfter ? LostAfter : executor.AbandonAfter);
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
-        await context.BackgroundTasks
-            .Where(x => x.Kind == kind)
-            .Where(x => x.SubjectId == subjectId)
-            .Where(x => x.State == BackgroundTaskState.Queued || x.State == BackgroundTaskState.Running)
+        await UnfinishedOf(context, kind, subjectId)
             .Where(x => (x.HeartbeatTime ?? x.StartedTime ?? x.CreatedTime) < abandonedBefore
                 || (x.State == BackgroundTaskState.Queued && x.JobId == null && x.CreatedTime < lostBefore))
             .ExecuteUpdateAsync(
@@ -351,6 +360,48 @@ internal sealed class BackgroundTaskService(
         var status = await GetStatusAsync(kind, subjectId, taskId, CancellationToken.None);
 
         return new BackgroundTaskTicket(taskId, null, status?.State ?? BackgroundTaskState.Failed);
+    }
+
+    // Work done for a user runs as that user as they are now (§1.13), set before anything in the scope resolves its caller;
+    // in a request (a host without a job runner) the request's caller is the user who started it. False when the run may
+    // not go on as that user. A scope its caller already set to run as someone (the nightly knowledge source sync sets
+    // each source's creator before it starts the task, and runs it in that scope when the host has no job runner) is not
+    // set again, which the scope refuses: the check by Users.Id below still holds whoever it was set to.
+    private async Task<bool> RunsAsRequesterAsync(BackgroundTaskContext task, BackgroundTaskKind kind, string? requestedByExternalId, CancellationToken cancellationToken)
+    {
+        if (requestPrincipal.HasRequest || task.RequestedByUserId == null)
+        {
+            return true;
+        }
+
+        if (string.IsNullOrEmpty(requestedByExternalId))
+        {
+            logger.LogWarning(
+                "Background task {TaskId} ({Kind}) skipped: the user who started it ({UserId}) no longer exists.",
+                task.TaskId,
+                kind,
+                task.RequestedByUserId);
+            return false;
+        }
+
+        if (!runAs.IsSet)
+        {
+            runAs.RunAs(requestedByExternalId);
+        }
+
+        // The run resolves its owner by external id; it must be the very user who started the task (by Users.Id), never
+        // another stored user that carries the same external id now, nor whoever a scope set before was set to.
+        if ((await actorAccessor.GetCurrentAsync(cancellationToken)).BeaconUserId != task.RequestedByUserId)
+        {
+            logger.LogWarning(
+                "Background task {TaskId} ({Kind}) skipped: the user who started it ({UserId}) no longer resolves to itself.",
+                task.TaskId,
+                kind,
+                task.RequestedByUserId);
+            return false;
+        }
+
+        return true;
     }
 
     private async Task<bool> ClaimAsync(int taskId, CancellationToken cancellationToken)

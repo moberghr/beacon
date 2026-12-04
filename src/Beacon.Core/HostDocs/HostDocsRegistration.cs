@@ -1,4 +1,5 @@
 using Beacon.Core.Data.Entities.Projects;
+using Beacon.Core.KnowledgeSources;
 
 namespace Beacon.Core.HostDocs;
 
@@ -30,6 +31,18 @@ internal sealed class HostDocsRegistration
         if (tooLong != null)
         {
             throw new InvalidOperationException($"ExposeDocs: source key '{tooLong}' is longer than {ProjectImportedDocument.MaxSourceKeyLength} characters; use a shorter path or prefix.");
+        }
+
+        // A knowledge source's documents are written under its own source keys; a host source under one of them would
+        // replace and archive them, and they would be taken for the host's.
+        var reserved = options.Sources
+            .Where(x => x.Key.StartsWith(KnowledgeSourceSyncService.SourceKeyPrefix, StringComparison.OrdinalIgnoreCase))
+            .Select(x => x.Key)
+            .FirstOrDefault();
+
+        if (reserved != null)
+        {
+            throw new InvalidOperationException($"ExposeDocs: source key '{reserved}' starts with '{KnowledgeSourceSyncService.SourceKeyPrefix}', which is reserved for knowledge sources.");
         }
 
         var duplicate = options.Sources

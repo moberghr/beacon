@@ -134,6 +134,9 @@ public static class BeaconApiEndpoints
         services.TryAddEnumerable(ServiceDescriptor.Transient<IStartupFilter, RetentionStartupNote>());
         services.TryAddEnumerable(ServiceDescriptor.Transient<IStartupFilter, RetentionScheduleStartupCheck>());
 
+        // Warns at startup when knowledge sources are on with no AllowedHosts list (any https Confluence host is accepted).
+        services.TryAddEnumerable(ServiceDescriptor.Transient<IStartupFilter, KnowledgeSourceStartupWarning>());
+
         // Warns once after startup when every role can create objects in the PostgreSQL public schema Beacon's connections search.
         services.TryAddEnumerable(ServiceDescriptor.Transient<IStartupFilter, PublicSchemaStartupWarning>());
 
@@ -223,6 +226,14 @@ public static class BeaconApiEndpoints
         {
             group.MapEmbedGrantsEndpoints();
             endpoints.MapEmbedEndpoints();
+        }
+
+        // Knowledge sources reach external documentation sites with stored credentials: their routes exist only on a host that
+        // turned them on (Beacon:KnowledgeSources:Enabled, a deployment lock no Admin setting lifts). Unmapped, every
+        // knowledge-source route answers 404.
+        if (endpoints.ServiceProvider.GetService<IOptions<KnowledgeSourceOptions>>()?.Value.Enabled == true)
+        {
+            group.MapKnowledgeSourcesEndpoints();
         }
 
         group.MapRecipientsEndpoints();

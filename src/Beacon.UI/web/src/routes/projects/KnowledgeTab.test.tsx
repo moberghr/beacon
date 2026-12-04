@@ -1,0 +1,720 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { http, HttpResponse } from 'msw';
+import { Route, Routes } from 'react-router-dom';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { toast } from 'sonner';
+import { mswServer } from '../../../vitest.setup';
+import { renderWithProviders } from '@/test/render';
+import { permissionsHandler } from '@/test/permissions';
+import { ProjectMembershipManagement, ProjectRole } from '@/lib/enums';
+import ProjectDetailPage from './ProjectDetailPage';
+import { KnowledgeTab, SYNC_ALREADY_RUNNING, SYNC_PROGRESS_UNKNOWN } from './KnowledgeTab';
+import { ImportedDocumentsSection } from './ImportedDocumentsSection';
+
+vi.mock('sonner', () => ({
+  toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
+}));
+
+const LIST = '*/beacon/api/projects/5/knowledge-sources';
+
+function source(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 31,
+    type: 1,
+    name: 'Engineering wiki',
+    baseUrl: 'https://example.atlassian.net',
+    spaceKeys: ['ENG', 'OPS'],
+    labelFilter: [],
+    rootPageId: null,
+    lastSyncedTime: null,
+    lastFullPassTime: null,
+    disabledTime: null,
+    createdTime: '2026-11-30T10:00:00Z',
+    documentCount: 12,
+    lastSyncTaskId: null,
+    lastSyncState: null,
+    lastSyncRequestedTime: null,
+    lastSyncStartedTime: null,
+    lastSyncFinishedTime: null,
+    lastSyncFailureCode: null,
+    lastSyncWarningCount: null,
+    ...overrides,
+  };
+}
+
+function page(items: unknown[]) {
+  return {
+    items,
+    totalCount: items.length,
+    pageCount: items.length === 0 ? 0 : 1,
+  };
+}
+
+function task(state: number, overrides: Record<string, unknown> = {}) {
+  return {
+    taskId: 77,
+    jobId: 'job-9',
+    state,
+    createdTime: '2026-12-02T09:00:00Z',
+    startedTime: null,
+    finishedTime: null,
+    failureCode: null,
+    warningCount: null,
+    ...overrides,
+  };
+}
+
+const syncStarted = http.post('*/beacon/api/knowledge-sources/31/syncs', () =>
+  HttpResponse.json({ taskId: 77, jobId: 'job-9', state: 0 }, { status: 202 }),
+);
+
+function renderTab(canManage: boolean) {
+  return renderWithProviders(<KnowledgeTab projectId={5} canManage={canManage} />);
+}
+
+beforeEach(() => {
+  vi.mocked(toast.success).mockClear();
+  vi.mocked(toast.error).mockClear();
+  vi.mocked(toast.warning).mockClear();
+});
+
+describe('ProjectDetailPage Knowledge tab', () => {
+  function project(myRole: ProjectRole) {
+    return {
+      project: {
+        id: 5,
+        name: 'Ledger',
+        description: null,
+        totalTables: 0,
+        qualityScore: null,
+        codeReferenceCount: 0,
+        lastScanAt: null,
+        dataSources: [],
+        repositories: [],
+        hasDocumentation: false,
+        requiresMembership: false,
+        myRole,
+        canManageMembers: false,
+        openlyReachableDataSourceIds: [],
+        sharedSourceProjects: [],
+        sharedSourceGuardrails: [],
+        membershipManagement: ProjectMembershipManagement.Beacon,
+      },
+    };
+  }
+
+  function renderPage() {
+    return renderWithProviders(
+      <Routes>
+        <Route path="/projects/:id" element={<ProjectDetailPage />} />
+      </Routes>,
+      { initialEntries: ['/projects/5'] },
+    );
+  }
+
+  it('shows no Knowledge tab while the deployment imports no knowledge sources', async () => {
+    mswServer.use(
+      permissionsHandler({ isAdmin: true, knowledgeSourcesEnabled: false }),
+      http.get('*/beacon/api/projects/5', () => HttpResponse.json(project(ProjectRole.ProjectAdmin))),
+    );
+
+    renderPage();
+
+    expect(await screen.findByRole('tab', { name: /documentation/i })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: /knowledge/i })).not.toBeInTheDocument();
+  });
+
+  it('shows the tab to a reader, without the actions that change a source', async () => {
+    mswServer.use(
+      permissionsHandler({ knowledgeSourcesEnabled: true }),
+      http.get('*/beacon/api/projects/5', () => HttpResponse.json(project(ProjectRole.Viewer))),
+      http.get(LIST, () => HttpResponse.json(page([source()]))),
+    );
+
+    renderPage();
+    fireEvent.click(await screen.findByRole('tab', { name: /knowledge/i }));
+
+    expect(await screen.findByText('Engineering wiki')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /add knowledge source/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /sync engineering wiki now/i })).not.toBeInTheDocument();
+    expect(screen.getByText(/Only a DataSourceAdmin who is a project admin/)).toBeInTheDocument();
+  });
+
+  it('offers the actions to a DataSourceAdmin who is a project admin of the project only', async () => {
+    mswServer.use(
+      permissionsHandler({
+        knowledgeSourcesEnabled: true,
+        permissions: ['DataSourceAdmin'],
+      }),
+      http.get('*/beacon/api/projects/5', () => HttpResponse.json(project(ProjectRole.Editor))),
+      http.get(LIST, () => HttpResponse.json(page([source()]))),
+    );
+
+    const view = renderPage();
+    fireEvent.click(await screen.findByRole('tab', { name: /knowledge/i }));
+    expect(await screen.findByText('Engineering wiki')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /add knowledge source/i })).not.toBeInTheDocument();
+    view.unmount();
+
+    mswServer.use(http.get('*/beacon/api/projects/5', () => HttpResponse.json(project(ProjectRole.ProjectAdmin))));
+    renderPage();
+    fireEvent.click(await screen.findByRole('tab', { name: /knowledge/i }));
+    expect(await screen.findByRole('button', { name: /add knowledge source/i })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /sync engineering wiki now/i })).toBeEnabled();
+  });
+});
+
+describe('KnowledgeTab', () => {
+  it("starts empty, with no rows but the server's", async () => {
+    mswServer.use(http.get(LIST, () => HttpResponse.json(page([]))));
+
+    renderTab(true);
+
+    expect(await screen.findByText('No knowledge sources yet')).toBeInTheDocument();
+    expect(screen.getByText('Add a Confluence site to import its pages into this project.')).toBeInTheDocument();
+    expect(screen.queryByText('Engineering wiki')).not.toBeInTheDocument();
+  });
+
+  it('lists the sources the server returns, a page of 20, with their state', async () => {
+    let requested = null as URL | null;
+    mswServer.use(
+      http.get(LIST, ({ request }) => {
+        requested = new URL(request.url);
+        return HttpResponse.json(
+          page([
+            source({
+              labelFilter: ['runbook'],
+              lastSyncedTime: new Date().toISOString(),
+              rootPageId: '12345',
+            }),
+            source({
+              id: 32,
+              name: 'Old wiki',
+              disabledTime: '2026-12-01T08:00:00Z',
+              documentCount: 0,
+            }),
+          ]),
+        );
+      }),
+    );
+
+    renderTab(true);
+
+    const table = await screen.findByRole('table', {
+      name: 'Knowledge sources',
+    });
+    expect(await within(table).findByText('Engineering wiki')).toBeInTheDocument();
+    expect(within(table).getAllByText('example.atlassian.net')).toHaveLength(2);
+    expect(within(table).getAllByText('ENG, OPS')).toHaveLength(2);
+    expect(within(table).getByText('runbook')).toBeInTheDocument();
+    expect(within(table).getByText('Any')).toBeInTheDocument();
+    expect(within(table).getByText('12345')).toBeInTheDocument();
+    expect(within(table).getAllByText('Never synced')).toHaveLength(2);
+    expect(within(table).queryByText('Last synced')).not.toBeInTheDocument();
+    expect(within(table).getByText('Enabled')).toBeInTheDocument();
+    expect(within(table).getByText('Disabled')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Enable Old wiki' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sync Old wiki now' })).toBeDisabled();
+    expect(requested?.searchParams.get('pageSize')).toBe('20');
+  });
+
+  it('starts a sync, shows its progress, and reads the list again when it finishes', async () => {
+    let reads = 0;
+    let listReads = 0;
+    mswServer.use(
+      http.get(LIST, () => {
+        listReads += 1;
+        return HttpResponse.json(page([source()]));
+      }),
+      syncStarted,
+      http.get('*/beacon/api/knowledge-sources/31/syncs/77', () => {
+        reads += 1;
+        return HttpResponse.json(reads === 1 ? task(1) : task(2, { warningCount: 0 }));
+      }),
+    );
+
+    renderTab(true);
+    fireEvent.click(await screen.findByRole('button', { name: /sync engineering wiki now/i }));
+
+    expect(
+      await screen.findByRole('button', {
+        name: /syncing… engineering wiki|sync queued… engineering wiki/i,
+      }),
+    ).toBeDisabled();
+    const before = listReads;
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Engineering wiki synced'), { timeout: 5000 });
+    await waitFor(() => expect(listReads).toBeGreaterThan(before));
+    expect(await screen.findByRole('button', { name: /sync engineering wiki now/i })).toBeEnabled();
+  });
+
+  it('says when a sync is already running (429) and why a sync did not run', async () => {
+    mswServer.use(
+      http.get(LIST, () => HttpResponse.json(page([source()]))),
+      http.post('*/beacon/api/knowledge-sources/31/syncs', () =>
+        HttpResponse.json({ title: 'Too Many Requests', status: 429, detail: 'busy' }, { status: 429 }),
+      ),
+    );
+
+    const view = renderTab(true);
+    fireEvent.click(await screen.findByRole('button', { name: /sync engineering wiki now/i }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(SYNC_ALREADY_RUNNING));
+    view.unmount();
+
+    mswServer.use(
+      syncStarted,
+      http.get('*/beacon/api/knowledge-sources/31/syncs/77', () =>
+        HttpResponse.json(task(3, { failureCode: 'credentials_unreadable' })),
+      ),
+    );
+    renderTab(true);
+    fireEvent.click(await screen.findByRole('button', { name: /sync engineering wiki now/i }));
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('The stored credentials could not be read')),
+    );
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it('tells an expired token apart when a sync fails with site_unauthorized', async () => {
+    mswServer.use(
+      http.get(LIST, () => HttpResponse.json(page([source()]))),
+      syncStarted,
+      http.get('*/beacon/api/knowledge-sources/31/syncs/77', () =>
+        HttpResponse.json(task(3, { failureCode: 'site_unauthorized' })),
+      ),
+    );
+    renderTab(true);
+    fireEvent.click(await screen.findByRole('button', { name: /sync engineering wiki now/i }));
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('the token may have expired')),
+    );
+  });
+
+  it.each([
+    [1, 'Engineering wiki synced with 1 notice. Some pages were left out'],
+    [3, 'Engineering wiki synced with 3 notices. Some pages were left out'],
+  ])('says a success with %i warnings is not a clean sync', async (count, text) => {
+    mswServer.use(
+      http.get(LIST, () => HttpResponse.json(page([source()]))),
+      syncStarted,
+      http.get('*/beacon/api/knowledge-sources/31/syncs/77', () => HttpResponse.json(task(2, { warningCount: count }))),
+    );
+    renderTab(true);
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: /sync engineering wiki now/i,
+      }),
+    );
+    await waitFor(() => expect(toast.warning).toHaveBeenCalledWith(expect.stringContaining(text)));
+    expect(toast.warning).toHaveBeenCalledWith(expect.stringContaining('Details are in the security audit.'));
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it('retries a failed status read and still ends in the success toast', async () => {
+    let reads = 0;
+    mswServer.use(
+      http.get(LIST, () => HttpResponse.json(page([source()]))),
+      syncStarted,
+      http.get('*/beacon/api/knowledge-sources/31/syncs/77', () => {
+        reads += 1;
+        return reads <= 2
+          ? HttpResponse.json({ title: 'Server error', status: 500 }, { status: 500 })
+          : HttpResponse.json(task(2, { warningCount: 0 }));
+      }),
+    );
+    renderTab(true);
+    fireEvent.click(await screen.findByRole('button', { name: /sync engineering wiki now/i }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Engineering wiki synced'), { timeout: 8000 });
+    expect(reads).toBe(3);
+    expect(toast.error).not.toHaveBeenCalled();
+  }, 12000);
+
+  it('says the sync may still be running once three retries of the status read fail', async () => {
+    let reads = 0;
+    mswServer.use(
+      http.get(LIST, () => HttpResponse.json(page([source()]))),
+      syncStarted,
+      http.get('*/beacon/api/knowledge-sources/31/syncs/77', () => {
+        reads += 1;
+        return HttpResponse.json({ title: 'Server error', status: 500 }, { status: 500 });
+      }),
+    );
+    renderTab(true);
+    fireEvent.click(await screen.findByRole('button', { name: /sync engineering wiki now/i }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(SYNC_PROGRESS_UNKNOWN), { timeout: 8000 });
+    expect(reads).toBe(4);
+    expect(SYNC_PROGRESS_UNKNOWN).toContain('may still be running');
+    expect(toast.success).not.toHaveBeenCalled();
+  }, 12000);
+
+  it("tests a saved source's connection from its row and says what the status means", async () => {
+    let body: unknown = null;
+    mswServer.use(
+      http.get(LIST, () => HttpResponse.json(page([source()]))),
+      http.post('*/beacon/api/knowledge-sources/31/test', async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json({ success: false, status: 'unauthorized' });
+      }),
+    );
+
+    renderTab(true);
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: 'Test connection of Engineering wiki',
+      }),
+    );
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        'Engineering wiki: The site refused the e-mail or API token. Check both, enter them again and save.',
+      ),
+    );
+    expect(body).toEqual({});
+  });
+
+  it('checks the form before adding a source, and sends what was entered', async () => {
+    let body: Record<string, unknown> | null = null;
+    mswServer.use(
+      http.get(LIST, () => HttpResponse.json(page([]))),
+      http.post(LIST, async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({ knowledgeSourceId: 40 });
+      }),
+    );
+
+    renderTab(true);
+    fireEvent.click(await screen.findByRole('button', { name: /add knowledge source/i }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByLabelText(/API token/)).toHaveAttribute('type', 'password');
+    expect(within(dialog).queryByRole('button', { name: /test connection/i })).not.toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add source' }));
+    expect(await within(dialog).findByText('Enter a name.')).toBeInTheDocument();
+    expect(within(dialog).getByText('Enter at least one space key.')).toBeInTheDocument();
+    expect(within(dialog).getByText('Enter the e-mail of the Confluence account.')).toBeInTheDocument();
+    expect(within(dialog).getByText('Enter the API token of the Confluence account.')).toBeInTheDocument();
+
+    fireEvent.change(within(dialog).getByLabelText(/^Name/), {
+      target: { value: 'Engineering wiki' },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/^Site URL/), {
+      target: { value: 'http://example.atlassian.net' },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/^Space keys/), {
+      target: { value: 'ENG, OPS' },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/^Labels/), {
+      target: { value: 'runbook, how to' },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/^Account e-mail/), {
+      target: { value: 'bot@example.com' },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/^API token/), {
+      target: { value: 'tok-123' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add source' }));
+    expect(
+      await within(dialog).findByText(
+        'Enter the site address starting with https://, for example https://example.atlassian.net.',
+      ),
+    ).toBeInTheDocument();
+    expect(body).toBeNull();
+
+    fireEvent.change(within(dialog).getByLabelText(/^Site URL/), {
+      target: { value: 'https://example.atlassian.net' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add source' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(body).toEqual({
+      name: 'Engineering wiki',
+      baseUrl: 'https://example.atlassian.net',
+      spaceKeys: ['ENG', 'OPS'],
+      labelFilter: ['runbook', 'how to'],
+      rootPageId: null,
+      email: 'bot@example.com',
+      apiToken: 'tok-123',
+    });
+  });
+
+  it("shows the server's refusal in the form and keeps it open", async () => {
+    mswServer.use(
+      http.get(LIST, () => HttpResponse.json(page([]))),
+      http.post(LIST, () =>
+        HttpResponse.json(
+          {
+            title: 'Bad Request',
+            status: 400,
+            detail: 'Another knowledge source of this project already has this name.',
+          },
+          {
+            status: 400,
+            headers: { 'Content-Type': 'application/problem+json' },
+          },
+        ),
+      ),
+    );
+
+    renderTab(true);
+    fireEvent.click(await screen.findByRole('button', { name: /add knowledge source/i }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText(/^Name/), {
+      target: { value: 'Engineering wiki' },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/^Site URL/), {
+      target: { value: 'https://example.atlassian.net' },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/^Space keys/), {
+      target: { value: 'ENG' },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/^Account e-mail/), {
+      target: { value: 'bot@example.com' },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/^API token/), {
+      target: { value: 'tok-123' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add source' }));
+
+    expect(
+      await within(dialog).findByText('Another knowledge source of this project already has this name.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('never prefills the credentials on an edit, keeps them when left empty, and tests the values in the form', async () => {
+    let saved: Record<string, unknown> | null = null;
+    let tested: Record<string, unknown> | null = null;
+    mswServer.use(
+      http.get(LIST, () => HttpResponse.json(page([source({ labelFilter: ['runbook'] })]))),
+      http.post('*/beacon/api/knowledge-sources/31/test', async ({ request }) => {
+        tested = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({ success: true, status: 'ok' });
+      }),
+      http.put('*/beacon/api/knowledge-sources/31', async ({ request }) => {
+        saved = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({ knowledgeSourceId: 31, changed: true });
+      }),
+    );
+
+    renderTab(true);
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Engineering wiki' }));
+    const dialog = await screen.findByRole('dialog');
+
+    expect(within(dialog).getByLabelText(/^Name/)).toHaveValue('Engineering wiki');
+    expect(within(dialog).getByLabelText(/^Space keys/)).toHaveValue('ENG, OPS');
+    expect(within(dialog).getByLabelText(/^Account e-mail/)).toHaveValue('');
+    expect(within(dialog).getByLabelText(/^API token/)).toHaveValue('');
+
+    fireEvent.change(within(dialog).getByLabelText(/^Space keys/), {
+      target: { value: 'ENG' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Test connection' }));
+    expect(await within(dialog).findByText('Connected. Beacon signed in and can read the spaces.')).toBeInTheDocument();
+    expect(tested).toEqual({
+      baseUrl: 'https://example.atlassian.net',
+      spaceKeys: ['ENG'],
+      email: null,
+      apiToken: null,
+    });
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(saved).toEqual({
+      name: 'Engineering wiki',
+      baseUrl: 'https://example.atlassian.net',
+      spaceKeys: ['ENG'],
+      labelFilter: ['runbook'],
+      rootPageId: null,
+      email: null,
+      apiToken: null,
+    });
+  });
+
+  it('refuses to replace only one of the credentials', async () => {
+    mswServer.use(http.get(LIST, () => HttpResponse.json(page([source()]))));
+
+    renderTab(true);
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Engineering wiki' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText(/^API token/), {
+      target: { value: 'tok-456' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+
+    expect(await within(dialog).findByText(/Enter both the e-mail and the API token/)).toBeInTheDocument();
+  });
+
+  it('disables and enables a source', async () => {
+    let body: unknown = null;
+    mswServer.use(
+      http.get(LIST, () => HttpResponse.json(page([source()]))),
+      http.put('*/beacon/api/knowledge-sources/31/enabled', async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json({
+          knowledgeSourceId: 31,
+          disabledTime: '2026-12-02T10:00:00Z',
+        });
+      }),
+    );
+
+    renderTab(true);
+    fireEvent.click(await screen.findByRole('button', { name: 'Disable Engineering wiki' }));
+
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Knowledge source disabled'));
+    expect(body).toEqual({ enabled: false });
+  });
+});
+
+describe('KnowledgeTab removal and last sync', () => {
+  const finished = '2026-12-02T09:30:00Z';
+
+  it('removes a source after the confirmation, and the row is gone after the list is read again', async () => {
+    let removed = false;
+    let deleteCalls = 0;
+    mswServer.use(
+      http.get(LIST, () => HttpResponse.json(page(removed ? [] : [source()]))),
+      http.delete('*/beacon/api/knowledge-sources/31', () => {
+        deleteCalls += 1;
+        removed = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+
+    renderTab(true);
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove Engineering wiki' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/This cannot be undone/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/Confluence itself is not changed/)).toBeInTheDocument();
+    expect(deleteCalls).toBe(0);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
+
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Knowledge source removed'));
+    expect(deleteCalls).toBe(1);
+    await waitFor(() => expect(screen.queryByText('Engineering wiki')).not.toBeInTheDocument());
+  });
+
+  it("shows the server's title on a 409 and keeps the row", async () => {
+    const title = 'A sync of this knowledge source is queued or running: remove it once the sync has finished.';
+    mswServer.use(
+      http.get(LIST, () => HttpResponse.json(page([source()]))),
+      http.delete('*/beacon/api/knowledge-sources/31', () =>
+        HttpResponse.json(
+          { title, status: 409 },
+          { status: 409, headers: { 'Content-Type': 'application/problem+json' } },
+        ),
+      ),
+    );
+
+    renderTab(true);
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove Engineering wiki' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove' }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(title));
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(screen.getByText('Engineering wiki')).toBeInTheDocument();
+  });
+
+  it('hides removal without the permission, and disables it while a sync is stored as running', async () => {
+    mswServer.use(http.get(LIST, () => HttpResponse.json(page([source({ lastSyncState: 1 })]))));
+
+    const view = renderTab(false);
+    expect(await screen.findByText('Engineering wiki')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Remove Engineering wiki' })).not.toBeInTheDocument();
+    view.unmount();
+
+    renderTab(true);
+    expect(await screen.findByRole('button', { name: 'Remove Engineering wiki' })).toBeDisabled();
+  });
+
+  it('says a source was never synced', async () => {
+    mswServer.use(http.get(LIST, () => HttpResponse.json(page([source()]))));
+    renderTab(false);
+    expect(await screen.findByText('Never synced')).toBeInTheDocument();
+  });
+
+  it('shows a failed last sync with the message for its code', async () => {
+    mswServer.use(
+      http.get(LIST, () =>
+        HttpResponse.json(
+          page([
+            source({ lastSyncState: 3, lastSyncFailureCode: 'site_unauthorized', lastSyncFinishedTime: finished }),
+          ]),
+        ),
+      ),
+    );
+    renderTab(false);
+    expect(await screen.findByText('Failed')).toBeInTheDocument();
+    expect(screen.getByText(/the token may have expired/)).toBeInTheDocument();
+  });
+
+  it('shows a succeeded last sync with its notices', async () => {
+    mswServer.use(
+      http.get(LIST, () =>
+        HttpResponse.json(
+          page([source({ lastSyncState: 2, lastSyncWarningCount: 2, lastSyncFinishedTime: finished })]),
+        ),
+      ),
+    );
+    renderTab(false);
+    expect(await screen.findByText('Synced with 2 notices')).toBeInTheDocument();
+  });
+
+  it('says a skipped sync was skipped and why when the code is forbidden', async () => {
+    mswServer.use(
+      http.get(LIST, () =>
+        HttpResponse.json(
+          page([source({ lastSyncState: 4, lastSyncFailureCode: 'forbidden', lastSyncFinishedTime: finished })]),
+        ),
+      ),
+    );
+    renderTab(false);
+    expect(await screen.findByText('Skipped')).toBeInTheDocument();
+    expect(screen.getByText(/The sync was skipped: .*single sign-on/)).toBeInTheDocument();
+  });
+});
+
+describe('ImportedDocumentsSection knowledge source documents', () => {
+  const documents = [
+    {
+      id: 1,
+      sourceKey: 'host',
+      path: 'guides/returns.md',
+      title: 'Returns policy',
+      importedTime: '2026-12-01T08:00:00Z',
+    },
+    {
+      id: 2,
+      sourceKey: 'confluence:31',
+      path: 'ENG/Runbook',
+      title: 'Runbook',
+      importedTime: '2026-12-01T08:00:00Z',
+      knowledgeSourceId: 31,
+      sourceUrl: 'https://example.atlassian.net/wiki/spaces/ENG/pages/123',
+      sourceVersion: '7',
+      sourceModifiedTime: '2026-11-30T08:00:00Z',
+    },
+    {
+      id: 3,
+      sourceKey: 'confluence:31',
+      path: 'ENG/Unsafe',
+      title: 'Unsafe link',
+      importedTime: '2026-12-01T08:00:00Z',
+      knowledgeSourceId: 31,
+      sourceUrl: 'javascript:alert(1)',
+      sourceVersion: '2',
+      sourceModifiedTime: null,
+    },
+  ];
+
+  it('links a knowledge source page over https only, in a new tab, and shows its version', () => {
+    renderWithProviders(<ImportedDocumentsSection projectId={5} documents={documents} isError={false} />);
+
+    const links = screen.getAllByRole('link');
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAttribute('href', 'https://example.atlassian.net/wiki/spaces/ENG/pages/123');
+    expect(links[0]).toHaveAttribute('target', '_blank');
+    expect(links[0]).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(screen.getByText('Version 7')).toBeInTheDocument();
+    expect(screen.getByText('Version 2')).toBeInTheDocument();
+    expect(screen.getByText('guides/returns.md')).toBeInTheDocument();
+  });
+});

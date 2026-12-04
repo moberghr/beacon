@@ -16,5 +16,8 @@ public enum BackgroundTaskKind
     RepositoryScan = 4,
 
     /// <summary>A regeneration of a project's documentation; the subject is the project.</summary>
-    DocumentationGeneration = 5
+    DocumentationGeneration = 5,
+
+    /// <summary>A sync of a knowledge source's pages into its project's imported documents; the subject is the knowledge source.</summary>
+    KnowledgeSourceSync = 6
 }

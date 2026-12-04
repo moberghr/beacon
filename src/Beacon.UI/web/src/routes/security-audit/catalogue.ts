@@ -83,6 +83,21 @@ export const SECURITY_AUDIT_CATEGORIES: readonly SecurityAuditCategory[] = [
     ],
   },
   {
+    code: 'knowledge_sources',
+    label: 'Knowledge sources',
+    actions: [
+      'knowledge_sources.source_created',
+      'knowledge_sources.source_updated',
+      'knowledge_sources.source_disabled',
+      'knowledge_sources.source_enabled',
+      'knowledge_sources.source_removed',
+      'knowledge_sources.connection_tested',
+      'knowledge_sources.sync_requested',
+      'knowledge_sources.source_synced',
+      'knowledge_sources.sync_skipped',
+    ],
+  },
+  {
     code: 'delivery',
     label: 'Delivery',
     actions: [
@@ -262,6 +277,7 @@ export const SECURITY_AUDIT_RESOURCE_TYPES: readonly string[] = [
   'row_policy',
   'table_classification',
   'embed_grant',
+  'knowledge_source',
 ];
 
 /** How the actor of an event was authenticated, as the page names it. */

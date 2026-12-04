@@ -60,10 +60,12 @@ internal sealed class DocsStore
 /// </summary>
 internal sealed class DocsTestContext(DocsStore store) : BeaconContext(Options, "beacon"), IObservableSaves
 {
+    // Offline: a transaction (the writer's knowledge-source write) is a stand-in and never opens a connection.
     private static readonly DbContextOptions<DocsTestContext> Options =
         new DbContextOptionsBuilder<DocsTestContext>()
             .UseNpgsql("Host=localhost;Database=unused")
             .UseSnakeCaseNamingConvention()
+            .AddInterceptors(new SqlCapture().OfflineInterceptors())
             .Options;
 
     public override DbSet<TEntity> Set<TEntity>()

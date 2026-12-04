@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using Beacon.Core.Http;
+using Beacon.Core.KnowledgeSources;
 using Beacon.Core.Notifications;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
@@ -10,9 +11,9 @@ using NUnit.Framework;
 namespace Beacon.Tests.Unit.Http;
 
 /// <summary>
-/// The named clients for the JWKS fetch, Databricks and GitHub: no redirects (a credential header must not follow one),
-/// their own timeouts, and a response size cap on the JWKS and Databricks clients. Redirect and size behaviour runs
-/// against a loopback socket server through the real handler chain.
+/// The named clients for the JWKS fetch, Databricks, GitHub and Confluence: no redirects (a credential header must not
+/// follow one), their own timeouts, and a response size cap on the JWKS, Databricks and Confluence clients. Redirect and
+/// size behaviour runs against a loopback socket server through the real handler chain.
 /// </summary>
 [TestFixture]
 public class BeaconOutboundHttpClientTests
@@ -20,6 +21,7 @@ public class BeaconOutboundHttpClientTests
     [TestCase(BeaconHttpClients.Jwks)]
     [TestCase(BeaconHttpClients.Databricks)]
     [TestCase(BeaconHttpClients.GitHub)]
+    [TestCase(BeaconHttpClients.Confluence)]
     public void NamedClient_NeverFollowsRedirectsOrKeepsCookies(string name)
     {
         using var provider = Services();
@@ -58,6 +60,56 @@ public class BeaconOutboundHttpClientTests
         HandlerChain(provider, BeaconHttpClients.Databricks).Should().NotContain(
             x => x is Microsoft.Extensions.Http.Logging.LoggingHttpMessageHandler || x is Microsoft.Extensions.Http.Logging.LoggingScopeHttpMessageHandler,
             "its request URIs name the workspace host, warehouse paths and statement ids");
+    }
+
+    [Test]
+    public void ConfluenceClient_TimesOutAfterSixtySeconds_AndCapsTheBody()
+    {
+        using var provider = Services();
+
+        provider.GetRequiredService<IHttpClientFactory>().CreateClient(BeaconHttpClients.Confluence).Timeout
+            .Should().Be(TimeSpan.FromSeconds(60));
+        HandlerChain(provider, BeaconHttpClients.Confluence).OfType<ResponseSizeLimitHandler>().Should().ContainSingle()
+            .Which.MaxBytes.Should().Be(BeaconHttpClients.ConfluenceMaxResponseBytes);
+    }
+
+    [Test]
+    public void ConfluenceClient_LogsNoRequest()
+    {
+        using var provider = Services();
+
+        HandlerChain(provider, BeaconHttpClients.Confluence).Should().NotContain(
+            x => x is Microsoft.Extensions.Http.Logging.LoggingHttpMessageHandler || x is Microsoft.Extensions.Http.Logging.LoggingScopeHttpMessageHandler,
+            "its request URIs name the site, spaces and page ids");
+    }
+
+    [Test]
+    public async Task ConfluenceClient_RefusesARedirectWithAClearMessage_WithoutRequestingTheTarget()
+    {
+        using var server = new LoopbackServer(_ => Redirect);
+        // The Confluence client reaches a loopback host only on a development host.
+        using var provider = Services(allowLoopbackDataSources: true);
+        var client = provider.GetRequiredService<IHttpClientFactory>().CreateClient(BeaconHttpClients.Confluence);
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Basic", "c2VjcmV0");
+
+        var act = () => client.GetAsync(server.Url("/start"));
+
+        (await act.Should().ThrowAsync<HttpRequestException>())
+            .Which.Message.Should().Contain("redirect to another location").And.Contain("configure the final URL");
+        server.Requests.Should().Equal("/start");
+    }
+
+    [Test]
+    public async Task ConfluenceClient_RefusesALoopbackHost_OutsideDevelopmentHosts_WithoutConnecting()
+    {
+        using var server = new LoopbackServer(_ => Respond("{}"));
+        using var provider = Services();
+        var client = provider.GetRequiredService<IHttpClientFactory>().CreateClient(BeaconHttpClients.Confluence);
+
+        var act = () => client.GetAsync(server.Url("/wiki/rest/api/space"));
+
+        await act.Should().ThrowExactlyAsync<KnowledgeSourceRefusedException>();
+        server.Requests.Should().BeEmpty();
     }
 
     [Test]

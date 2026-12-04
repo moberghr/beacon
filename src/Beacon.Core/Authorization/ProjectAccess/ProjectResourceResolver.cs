@@ -49,6 +49,7 @@ internal sealed class ProjectResourceResolver : IProjectResourceResolver
             ProjectResourceKind.LearnedPattern => await LearnedPatternAsync(context, id, cancellationToken),
             ProjectResourceKind.DocumentationPatch => await DocumentationPatchAsync(context, id, cancellationToken),
             ProjectResourceKind.QuerySignal => await QuerySignalAsync(context, id, cancellationToken),
+            ProjectResourceKind.KnowledgeSource => await KnowledgeSourceAsync(context, id, cancellationToken),
             _ => throw new ArgumentOutOfRangeException(nameof(resource), resource.Kind, "Unknown project resource kind.")
         };
     }
@@ -365,6 +366,17 @@ internal sealed class ProjectResourceResolver : IProjectResourceResolver
         }
 
         return signal.ProjectId == null ? ResolvedProjectResource.AdminOnly : ResolvedProjectResource.InProject(signal.ProjectId.Value);
+    }
+
+    // An archived source is missing (the soft-delete filter), as its handlers treat it.
+    private static async Task<ResolvedProjectResource> KnowledgeSourceAsync(BeaconContext context, int id, CancellationToken cancellationToken)
+    {
+        var projectId = await context.ProjectKnowledgeSources
+            .Where(x => x.Id == id)
+            .Select(x => (int?)x.ProjectId)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return InProject(projectId);
     }
 
     private static ResolvedProjectResource InProject(int? projectId)

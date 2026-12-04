@@ -1,11 +1,7 @@
 using Beacon.Core.Data;
 using Beacon.Core.Data.Entities;
 using Beacon.Core.Data.Entities.Projects;
-using Beacon.Core.Data.Enums;
-using Beacon.Core.Helpers;
 using Beacon.Core.HostData;
-using Beacon.Core.Services;
-using Beacon.Core.Services.Shared;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -23,20 +19,22 @@ internal sealed record HostDocsSyncOutcome(
 
 /// <summary>
 /// Upserts every <c>ExposeDocs</c> document into <see cref="ProjectImportedDocument"/>, keyed by
-/// (ProjectId, SourceKey, Path). An unchanged file (same content hash) is left alone; a file that disappeared is
-/// archived; a new or changed file is re-chunked into <see cref="McpDocChunk"/> so the keyword arm of <c>search</c>
-/// finds it with no embedder. When embeddings are available the project's doc-chunk re-index then embeds the new
-/// chunks. The project comes from <see cref="IHostProjectResolver"/> (by <c>Project.HostManagedKey</c>, never by name).
-/// (SourceKey, Path) is matched case-insensitively, as SQL Server's unique index compares it: a file renamed only by
-/// case updates its row, and two files whose paths differ only by case keep the first and skip the other with a
-/// warning. Called by the host at startup through <c>SyncBeaconHostAsync</c> — deliberately not a hosted service (§2.15).
+/// (ProjectId, SourceKey, Path), through <see cref="IImportedDocumentWriter"/>. An unchanged file (same content hash) is
+/// left alone; a file that disappeared is archived; a new or changed file is re-chunked into <see cref="McpDocChunk"/>
+/// so the keyword arm of <c>search</c> finds it with no embedder. When embeddings are available the project's doc-chunk
+/// re-index then embeds the new chunks. The project comes from <see cref="IHostProjectResolver"/> (by
+/// <c>Project.HostManagedKey</c>, never by name). Every registered source is written as a complete set, and so is every
+/// host source no longer registered (empty, so its documents are archived), all in one write; documents of a knowledge
+/// source are never touched. (SourceKey, Path) is matched case-insensitively, as SQL Server's unique index compares it:
+/// a file renamed only by case updates its row, and two files whose paths differ only by case keep the first and skip
+/// the other with a warning. Called by the host at startup through <c>SyncBeaconHostAsync</c> — deliberately not a
+/// hosted service (§2.15).
 /// </summary>
 internal sealed class HostDocsSynchronizer(
     IDbContextFactory<BeaconContext> contextFactory,
     IHostProjectResolver projectResolver,
     IEnumerable<HostDocsRegistration> registrations,
-    IMcpSettingsProvider settingsProvider,
-    IDocChunkIndexingService? docChunkIndexingService,
+    IImportedDocumentWriter documentWriter,
     string contentRoot,
     ILogger<HostDocsSynchronizer> logger)
 {
@@ -60,7 +58,13 @@ internal sealed class HostDocsSynchronizer(
         IReadOnlyList<HostDocsRegistration> projectRegistrations,
         CancellationToken cancellationToken)
     {
-        var desired = new List<(DiscoveredHostDocument Source, ParsedHostDocument Parsed)>();
+        // Every registered source gets a set, also one that found no files, so its removed files are archived.
+        var documentsByKey = projectRegistrations
+            .SelectMany(x => x.Sources)
+            .Select(x => x.Key)
+            .Distinct(StringComparer.Ordinal)
+            .ToDictionary(x => x, _ => new List<ImportedDocumentInput>(), StringComparer.Ordinal);
+
         var desiredKeys = new HashSet<(string SourceKey, string Path)>(DocumentKeyComparer.Instance);
         var skipped = 0;
         foreach (var registration in projectRegistrations)
@@ -83,192 +87,70 @@ internal sealed class HostDocsSynchronizer(
                     continue;
                 }
 
-                desired.Add((document, HostDocumentParser.Parse(document.Path, document.RawContent)));
-            }
-        }
-
-        var projectId = await projectResolver.EnsureAsync(projectName, null, cancellationToken);
-        var settings = await settingsProvider.GetEffectiveSettingsAsync(projectId, cancellationToken);
-
-        await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
-
-        // Archived rows count as present: the unique (ProjectId, SourceKey, Path) index covers them, so a returning
-        // file is un-archived rather than inserted.
-        var existing = await context.ProjectImportedDocuments
-            .IgnoreQueryFilters()
-            .Where(x => x.ProjectId == projectId)
-            .ToListAsync(cancellationToken);
-
-        // Case-insensitive, like the unique index on SQL Server. Rows that already collide that way (possible on
-        // PostgreSQL, whose index is case-sensitive) keep the first match; the others are archived below.
-        var existingByKey = new Dictionary<(string SourceKey, string Path), ProjectImportedDocument>(DocumentKeyComparer.Instance);
-        foreach (var row in existing.OrderBy(x => x.ArchivedTime == null ? 0 : 1).ThenBy(x => x.Id))
-        {
-            existingByKey.TryAdd((row.SourceKey, row.Path), row);
-        }
-
-        var matchedIds = new HashSet<int>();
-
-        var now = DateTime.UtcNow;
-        var added = new List<ProjectImportedDocument>();
-        var rechunk = new List<ProjectImportedDocument>();
-        var dropChunksFor = new List<int>();
-        var unchanged = 0;
-
-        foreach (var (source, parsed) in desired)
-        {
-            if (!existingByKey.TryGetValue((source.SourceKey, source.Path), out var document))
-            {
-                var created = new ProjectImportedDocument
+                var parsed = HostDocumentParser.Parse(document.Path, document.RawContent);
+                documentsByKey[document.SourceKey].Add(new ImportedDocumentInput(document.Path, parsed.Title, parsed.Body, parsed.FrontmatterJson)
                 {
-                    ProjectId = projectId,
-                    SourceKey = source.SourceKey,
-                    Path = source.Path,
-                    Title = parsed.Title,
-                    ContentHash = source.ContentHash,
-                    Content = parsed.Body,
-                    FrontmatterJson = parsed.FrontmatterJson,
-                    ImportedTime = now
-                };
-                added.Add(created);
-                rechunk.Add(created);
-                continue;
-            }
-
-            matchedIds.Add(document.Id);
-            var renamed = document.SourceKey != source.SourceKey || document.Path != source.Path;
-            if (document.ArchivedTime == null && document.ContentHash == source.ContentHash && !renamed)
-            {
-                unchanged++;
-                continue;
-            }
-
-            document.Unarchive();
-            document.SourceKey = source.SourceKey;
-            document.Path = source.Path;
-            document.Title = parsed.Title;
-            document.ContentHash = source.ContentHash;
-            document.Content = parsed.Body;
-            document.FrontmatterJson = parsed.FrontmatterJson;
-            document.ImportedTime = now;
-            rechunk.Add(document);
-            dropChunksFor.Add(document.Id);
-        }
-
-        var archived = existing
-            .Where(x => x.ArchivedTime == null)
-            .Where(x => !matchedIds.Contains(x.Id))
-            .ToList();
-
-        foreach (var document in archived)
-        {
-            document.Archive();
-            dropChunksFor.Add(document.Id);
-        }
-
-        if (added.Count == 0 && rechunk.Count == 0 && archived.Count == 0)
-        {
-            logger.LogInformation(
-                "Host docs for project {ProjectId} unchanged: {Unchanged} documents, {Skipped} skipped.",
-                projectId,
-                unchanged,
-                skipped);
-
-            return new HostDocsSyncOutcome(projectId, 0, 0, 0, unchanged, skipped, 0);
-        }
-
-        await RemoveChunksAsync(context, projectId, dropChunksFor, cancellationToken);
-
-        var chunks = new List<McpDocChunk>();
-        foreach (var document in rechunk)
-        {
-            var texts = DocumentChunker.Chunk(document.Content, settings.DocChunkWindowSentences, settings.DocChunkOverlapSentences);
-            for (var i = 0; i < texts.Count; i++)
-            {
-                chunks.Add(new McpDocChunk
-                {
-                    ProjectId = projectId,
-                    SourceSectionId = 0,
-                    ImportedDocument = document,
-                    ChunkText = texts[i],
-                    SortOrder = i
+                    ContentHash = document.ContentHash
                 });
             }
         }
 
-        context.ProjectImportedDocuments.AddRange(added);
-        context.McpDocChunks.AddRange(chunks);
+        var projectId = await projectResolver.EnsureAsync(projectName, null, cancellationToken);
 
-        await context.SaveChangesAsync(cancellationToken);
+        var sets = documentsByKey
+            .Select(x => new ImportedDocumentSet(x.Key, x.Value, ImportedDocumentRemoval.CompleteSet))
+            .ToList();
+
+        // A host source that is no longer registered is written as an empty complete set, so its documents are archived
+        // as every unmatched host document always was. Documents of a knowledge source are not host documents.
+        var storedSourceKeys = await ReadStoredHostSourceKeysAsync(projectId, cancellationToken);
+        var registeredSourceKeys = documentsByKey.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var unregisteredSourceKeys = storedSourceKeys
+            .Where(x => !registeredSourceKeys.Contains(x))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        foreach (var sourceKey in unregisteredSourceKeys)
+        {
+            sets.Add(new ImportedDocumentSet(sourceKey, [], ImportedDocumentRemoval.CompleteSet));
+        }
+
+        var result = await documentWriter.WriteAsync(projectId, sets, cancellationToken);
+
+        if (result.Added == 0 && result.Updated == 0 && result.Removed == 0)
+        {
+            logger.LogInformation(
+                "Host docs for project {ProjectId} unchanged: {Unchanged} documents, {Skipped} skipped.",
+                projectId,
+                result.Unchanged,
+                skipped);
+
+            return new HostDocsSyncOutcome(projectId, 0, 0, 0, result.Unchanged, skipped, 0);
+        }
 
         logger.LogInformation(
             "Host docs for project {ProjectId} synced: {Added} added, {Updated} updated, {Archived} archived, {Unchanged} unchanged, {Skipped} skipped, {Chunks} chunks written.",
             projectId,
-            added.Count,
-            rechunk.Count - added.Count,
-            archived.Count,
-            unchanged,
+            result.Added,
+            result.Updated,
+            result.Removed,
+            result.Unchanged,
             skipped,
-            chunks.Count);
+            result.ChunksWritten);
 
-        await ReindexEmbeddingsAsync(projectId, cancellationToken);
-
-        return new HostDocsSyncOutcome(projectId, added.Count, rechunk.Count - added.Count, archived.Count, unchanged, skipped, chunks.Count);
+        return new HostDocsSyncOutcome(projectId, result.Added, result.Updated, result.Removed, result.Unchanged, skipped, result.ChunksWritten);
     }
 
-    private static async Task RemoveChunksAsync(BeaconContext context, int projectId, List<int> documentIds, CancellationToken cancellationToken)
+    private async Task<List<string>> ReadStoredHostSourceKeysAsync(int projectId, CancellationToken cancellationToken)
     {
-        if (documentIds.Count == 0)
-        {
-            return;
-        }
+        await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 
-        var staleChunks = await context.McpDocChunks
+        return await context.ProjectImportedDocuments
             .Where(x => x.ProjectId == projectId)
-            .Where(x => x.ImportedDocumentId != null)
-            .Where(x => documentIds.Contains(x.ImportedDocumentId!.Value))
+            .Where(x => x.KnowledgeSourceId == null)
+            .Select(x => x.SourceKey)
+            .Distinct()
             .ToListAsync(cancellationToken);
-
-        if (staleChunks.Count == 0)
-        {
-            return;
-        }
-
-        var staleChunkIds = staleChunks
-            .Select(x => x.Id)
-            .ToList();
-
-        var staleEmbeddings = await context.McpEmbeddings
-            .Where(x => x.ProjectId == projectId)
-            .Where(x => x.OwnerType == McpEmbeddingOwnerType.DocChunk)
-            .Where(x => staleChunkIds.Contains(x.OwnerId))
-            .ToListAsync(cancellationToken);
-
-        context.McpDocChunks.RemoveRange(staleChunks);
-        context.McpEmbeddings.RemoveRange(staleEmbeddings);
-    }
-
-    // Embeddings are an enrichment: the chunks are already searchable by keyword, and the recurring doc-chunk
-    // re-index embeds anything this call could not. A failure here must not fail host startup.
-    private async Task ReindexEmbeddingsAsync(int projectId, CancellationToken cancellationToken)
-    {
-        if (docChunkIndexingService == null)
-        {
-            return;
-        }
-
-        try
-        {
-            await docChunkIndexingService.ReindexProjectAsync(projectId, cancellationToken);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            logger.LogWarning("Doc-chunk embedding re-index failed for project {ProjectId}; imported documents stay keyword-searchable ({Failure}).", projectId, FailureCodes.Describe(ex));
-        }
     }
 }
 

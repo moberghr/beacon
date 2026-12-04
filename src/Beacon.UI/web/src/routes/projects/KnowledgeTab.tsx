@@ -1,0 +1,555 @@
+import { useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import { AlertTriangle, Library, Pencil, PlugZap, Plus, Power, PowerOff, RefreshCw, Trash2 } from 'lucide-react';
+import { Button, CardBody, Pill } from '@/components/beacon';
+import { DataTable, type Column } from '@/components/data/DataTable';
+import { EmptyState } from '@/components/data/EmptyState';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import type { BackgroundTaskStatus, BackgroundTaskTicket } from '@/api/generated/beacon-api';
+import { describeError, httpErrorInfo } from '@/lib/api';
+import { BackgroundTaskState } from '@/lib/enums';
+import { formatDateTime, formatNumber, formatRelativeTime } from '@/lib/format';
+import { isBackgroundTaskFinished } from '@/lib/useBackgroundTask';
+import { describeTestStatus, KnowledgeSourceDialog } from './KnowledgeSourceDialog';
+import {
+  useKnowledgeSources,
+  useKnowledgeSourceSyncStatus,
+  useRemoveKnowledgeSource,
+  useSetKnowledgeSourceEnabled,
+  useStartKnowledgeSourceSync,
+  useTestKnowledgeSource,
+  type KnowledgeSourceEntry,
+} from './queries';
+
+/** Who may add and change knowledge sources, said to everyone else. */
+export const KNOWLEDGE_SOURCE_MANAGERS_NOTE =
+  'Only a DataSourceAdmin who is a project admin of this project (or an Admin) adds or changes knowledge sources.';
+
+/** Said when a sync cannot start because one is queued or running (429). */
+export const SYNC_ALREADY_RUNNING =
+  'A sync of this knowledge source is already running. Wait for it to finish, then try again.';
+
+/** Said when the sync's progress cannot be read after retries: the sync itself may still be running. */
+export const SYNC_PROGRESS_UNKNOWN =
+  'Could not read the sync progress. The sync may still be running; reload the list in a minute.';
+
+/** The host of a site URL, for the list; the URL as given when it does not parse. */
+function siteHost(baseUrl: string): string {
+  try {
+    return new URL(baseUrl).host;
+  } catch {
+    return baseUrl;
+  }
+}
+
+/** Said for a removal refused while a sync runs, if the server gives no title. */
+const REMOVE_BLOCKED_BY_SYNC =
+  'A sync of this knowledge source is queued or running: remove it once the sync has finished.';
+
+/**
+ * A sync that did not finish says why by its code; the server log has the rest. One map for the live toast and the
+ * stored outcome of a row.
+ */
+export function describeSyncFailure(status: Pick<BackgroundTaskStatus, 'state' | 'failureCode'>): string {
+  switch (status.failureCode) {
+    case 'site_unauthorized':
+      return 'Confluence rejected the e-mail or API token; the token may have expired. Edit the source, enter new credentials, and sync again.';
+    case 'site_forbidden':
+      return 'The Confluence account is not allowed to read this space. Give it access in Confluence, then sync again.';
+    case 'site_unreachable':
+      return 'The Confluence site could not be reached. Try again later.';
+    case 'site_rate_limited':
+      return 'Confluence is limiting requests right now. Try again later.';
+    case 'site_error':
+      return 'Confluence reported an error. Try again later.';
+    case 'site_malformed':
+      return 'The Confluence site gave an unexpected answer. Try again later; if it keeps happening, ask your administrator.';
+    case 'host_not_allowed':
+      return "This Beacon's configuration does not allow the site or its settings. Ask an administrator.";
+    case 'listing_stalled':
+      return 'Too many pages changed at once to finish within the page limit. Ask an administrator to raise Beacon:KnowledgeSources:MaxPagesPerSync.';
+    case 'sync_timeout':
+      return 'The sync ran out of time. Run it again.';
+    case 'forbidden':
+      if (status.state === BackgroundTaskState.Skipped) {
+        return 'The sync was skipped: the person who started it, or created this source, no longer has access, or holds the DataSourceAdmin permission only through single sign-on. Start the sync by hand, or have an administrator assign the role in Beacon.';
+      }
+      return "You can no longer change this project's knowledge sources, so the sync did not run.";
+    case 'not_found':
+    case 'knowledge_source_archived':
+      return 'The knowledge source no longer exists, so the sync did not run.';
+    case 'knowledge_source_disabled':
+      return 'The knowledge source is disabled. Enable it, then sync again.';
+    case 'knowledge_sources_off':
+      return 'Knowledge sources are turned off on this server, so the sync did not run.';
+    case 'credentials_unreadable':
+      return 'The stored credentials could not be read. Edit the source, enter the e-mail and API token again, save, and sync again.';
+    case 'abandoned':
+      return 'The sync stopped without finishing. Try again.';
+    case 'cancelled':
+      return 'The sync was cancelled.';
+    case 'enqueue_failed':
+      return 'The sync could not be handed to the background worker. Try again.';
+    case 'no_executor':
+      return 'This server cannot run this kind of sync. Ask an administrator.';
+    case 'busy':
+      return 'Another sync of this knowledge source was already running, so this one did not run.';
+    default:
+      return 'The sync failed. Try again later; if it keeps failing, ask your administrator to check the server log.';
+  }
+}
+
+/** The newest sync of a row as a pill, with when it happened; a live follow-up of a sync (its state) wins. */
+function LastSync({ source, liveState }: { source: KnowledgeSourceEntry; liveState: BackgroundTaskState | null }) {
+  const state = liveState ?? source.lastSyncState;
+  if (state == null) {
+    return <Pill title="This source has not been synced yet.">Never synced</Pill>;
+  }
+  const stored = liveState == null;
+  const notices = stored && state === BackgroundTaskState.Succeeded ? (source.lastSyncWarningCount ?? 0) : 0;
+  const time = stored
+    ? (source.lastSyncFinishedTime ?? source.lastSyncStartedTime ?? source.lastSyncRequestedTime)
+    : null;
+  const failure =
+    stored && (state === BackgroundTaskState.Failed || state === BackgroundTaskState.Skipped)
+      ? describeSyncFailure({ state, failureCode: source.lastSyncFailureCode })
+      : null;
+
+  let pill;
+  switch (state) {
+    case BackgroundTaskState.Queued:
+      pill = <Pill tone="info">Queued</Pill>;
+      break;
+    case BackgroundTaskState.Running:
+      pill = <Pill tone="info">Running</Pill>;
+      break;
+    case BackgroundTaskState.Succeeded:
+      pill =
+        notices > 0 ? (
+          <Pill tone="warn" title="Some pages were left out or the run did not finish; sync again to continue.">
+            Synced with {notices} {notices === 1 ? 'notice' : 'notices'}
+          </Pill>
+        ) : (
+          <Pill tone="ok">Synced</Pill>
+        );
+      break;
+    case BackgroundTaskState.Skipped:
+      pill = <Pill tone="warn">Skipped</Pill>;
+      break;
+    default:
+      pill = <Pill tone="crit">Failed</Pill>;
+  }
+
+  return (
+    <div className="min-w-0 flex flex-col items-start gap-1">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {pill}
+        {time && (
+          <span className="text-text-muted text-xs" title={formatDateTime(time)}>
+            {formatRelativeTime(time)}
+          </span>
+        )}
+      </div>
+      {failure && <div className="text-text-muted text-xs">{failure}</div>}
+    </div>
+  );
+}
+
+/**
+ * The project's knowledge sources (Confluence sites whose pages it imports), a page of 20 at a time. Everyone who reads
+ * the project sees them; `canManage` (DataSourceAdmin and a project admin of the project, or an Admin) adds, edits,
+ * tests, syncs, disables and enables them. The stored credentials are never shown.
+ */
+export function KnowledgeTab({ projectId, canManage }: { projectId: number; canManage: boolean }) {
+  const sources = useKnowledgeSources(projectId);
+  const setEnabled = useSetKnowledgeSourceEnabled(projectId);
+  const test = useTestKnowledgeSource();
+  const [editing, setEditing] = useState<KnowledgeSourceEntry | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [testingId, setTestingId] = useState<number | null>(null);
+  const [removing, setRemoving] = useState<KnowledgeSourceEntry | null>(null);
+  const remove = useRemoveKnowledgeSource(projectId);
+  // The state of each row's live follow-up of a sync, while one is active.
+  const [liveSyncs, setLiveSyncs] = useState<Record<number, BackgroundTaskState>>({});
+  const setLiveSync = (id: number, state: BackgroundTaskState | null) =>
+    setLiveSyncs((prev) => {
+      if ((prev[id] ?? null) === state) {
+        return prev;
+      }
+      const next = { ...prev };
+      if (state == null) {
+        delete next[id];
+      } else {
+        next[id] = state;
+      }
+      return next;
+    });
+
+  const onConfirmRemove = async () => {
+    if (removing == null) {
+      return;
+    }
+    try {
+      await remove.mutateAsync(removing.id);
+      setRemoving(null);
+    } catch (err) {
+      setRemoving(null);
+      toast.error(
+        httpErrorInfo(err)?.status === 409
+          ? conflictTitle(err)
+          : describeError(err, 'Removing the knowledge source failed'),
+      );
+    }
+  };
+
+  const onTest = async (source: KnowledgeSourceEntry) => {
+    setTestingId(source.id);
+    try {
+      const result = await test.mutateAsync({ id: source.id });
+      const message = `${source.name}: ${describeTestStatus(result.status)}`;
+      if (result.success) {
+        toast.success(message);
+      } else {
+        toast.error(message);
+      }
+    } catch (err) {
+      toast.error(describeError(err, 'The connection test could not run'));
+    } finally {
+      setTestingId(null);
+    }
+  };
+
+  const onToggle = (source: KnowledgeSourceEntry) => {
+    setEnabled.mutate({ id: source.id, enabled: source.disabledTime != null });
+  };
+
+  const columns: Column<KnowledgeSourceEntry>[] = [
+    {
+      key: 'name',
+      sortKey: 'name',
+      header: 'Name',
+      render: (r) => (
+        <div className="min-w-0">
+          <div className="font-semibold text-text truncate">{r.name}</div>
+          {r.rootPageId && (
+            <div className="text-text-muted text-xs mt-0.5">
+              Below page <span className="mono">{r.rootPageId}</span>
+            </div>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: 'site',
+      header: 'Site',
+      render: (r) => (
+        <span className="mono text-text-muted truncate" title={r.baseUrl}>
+          {siteHost(r.baseUrl)}
+        </span>
+      ),
+    },
+    {
+      key: 'spaces',
+      header: 'Spaces',
+      render: (r) => <span className="mono">{r.spaceKeys.join(', ')}</span>,
+    },
+    {
+      key: 'labels',
+      header: 'Labels',
+      render: (r) =>
+        r.labelFilter.length > 0 ? (
+          <span>{r.labelFilter.join(', ')}</span>
+        ) : (
+          <span className="text-text-muted">Any</span>
+        ),
+    },
+    {
+      key: 'documents',
+      sortKey: 'documentCount',
+      header: 'Documents',
+      render: (r) => formatNumber(r.documentCount),
+    },
+    {
+      key: 'lastSync',
+      header: 'Last sync',
+      render: (r) => <LastSync source={r} liveState={liveSyncs[r.id] ?? null} />,
+    },
+    {
+      key: 'state',
+      header: 'State',
+      render: (r) =>
+        r.disabledTime == null ? (
+          <Pill tone="ok">Enabled</Pill>
+        ) : (
+          <Pill title="Syncs read nothing, and its pages are not given to agents or search until it is enabled again.">
+            Disabled
+          </Pill>
+        ),
+    },
+    ...(canManage
+      ? [
+          {
+            key: 'actions',
+            header: '',
+            render: (r: KnowledgeSourceEntry) => {
+              const disabled = r.disabledTime != null;
+              return (
+                <div className="flex items-center justify-end gap-1">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon={<Pencil />}
+                    title="Edit"
+                    aria-label={`Edit ${r.name}`}
+                    onClick={() => setEditing(r)}
+                  />
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon={<PlugZap />}
+                    title={disabled ? 'Enable the source to test its connection' : 'Test connection'}
+                    aria-label={`Test connection of ${r.name}`}
+                    disabled={disabled || testingId === r.id}
+                    aria-busy={testingId === r.id}
+                    onClick={() => void onTest(r)}
+                  />
+                  <SyncButton projectId={projectId} source={r} onLiveState={setLiveSync} />
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon={disabled ? <Power /> : <PowerOff />}
+                    title={
+                      disabled
+                        ? 'Enable'
+                        : 'Disable: syncs read nothing, and its pages are not given to agents or search until it is enabled again'
+                    }
+                    aria-label={`${disabled ? 'Enable' : 'Disable'} ${r.name}`}
+                    disabled={setEnabled.isPending}
+                    onClick={() => onToggle(r)}
+                  />
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon={<Trash2 />}
+                    title={
+                      syncRunning(r, liveSyncs[r.id])
+                        ? 'Remove it once the sync has finished'
+                        : 'Remove the knowledge source and its pages'
+                    }
+                    aria-label={`Remove ${r.name}`}
+                    disabled={syncRunning(r, liveSyncs[r.id]) || remove.isPending}
+                    onClick={() => setRemoving(r)}
+                  />
+                </div>
+              );
+            },
+          },
+        ]
+      : []),
+  ];
+
+  return (
+    <>
+      <CardBody className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h3 className="m-0 text-sm font-semibold text-text">Knowledge sources</h3>
+            <p className="m-0 mt-1 text-xs text-text-muted">
+              Confluence spaces whose pages Beacon imports into this project. Agents read the imported pages through the{' '}
+              <span className="mono">get_documentation</span> tool.
+            </p>
+          </div>
+          {canManage && (
+            <Button size="sm" icon={<Plus />} onClick={() => setAdding(true)}>
+              Add knowledge source
+            </Button>
+          )}
+        </div>
+        {!canManage && <p className="m-0 text-xs text-text-muted">{KNOWLEDGE_SOURCE_MANAGERS_NOTE}</p>}
+      </CardBody>
+
+      {sources.isError ? (
+        <CardBody>
+          <EmptyState
+            icon={<AlertTriangle />}
+            title="The knowledge sources could not be loaded"
+            description={describeError(sources.error, 'Reload the page to try again.')}
+          />
+        </CardBody>
+      ) : (
+        <CardBody flush>
+          <DataTable
+            columns={columns}
+            rows={sources.items}
+            {...sources.tableProps}
+            rowKey={(r) => r.id}
+            gridTemplate={
+              canManage ? '1.4fr 1.2fr 1fr 0.9fr 0.7fr 1.6fr 0.7fr 270px' : '1.4fr 1.2fr 1fr 0.9fr 0.7fr 1.6fr 0.7fr'
+            }
+            ariaLabel="Knowledge sources"
+            empty={
+              <EmptyState
+                icon={<Library />}
+                title={sources.isLoading ? 'Loading knowledge sources…' : 'No knowledge sources yet'}
+                description={
+                  sources.isLoading
+                    ? ''
+                    : canManage
+                      ? 'Add a Confluence site to import its pages into this project.'
+                      : 'Nobody has added a Confluence site to this project yet.'
+                }
+              />
+            }
+          />
+        </CardBody>
+      )}
+
+      {canManage && (
+        <ConfirmDialog
+          open={removing != null}
+          title="Remove knowledge source"
+          message={
+            removing ? (
+              <>
+                Remove <strong>{removing.name}</strong>? Its pages are removed from Beacon (their text is wiped, and
+                agents no longer get them) and its stored credentials are wiped. This cannot be undone. Confluence
+                itself is not changed, and you can add the source again under the same name.
+              </>
+            ) : (
+              ''
+            )
+          }
+          confirmLabel="Remove"
+          destructive
+          busy={remove.isPending}
+          onConfirm={() => void onConfirmRemove()}
+          onCancel={() => setRemoving(null)}
+        />
+      )}
+
+      {canManage && (
+        <KnowledgeSourceDialog
+          open={adding || editing != null}
+          projectId={projectId}
+          source={editing}
+          onClose={() => {
+            setAdding(false);
+            setEditing(null);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+/**
+ * Starts a sync of one source and follows it until it finishes (JobStatusChanged, or a read every two seconds), then
+ * reads the list and the imported documents again.
+ */
+function SyncButton({
+  projectId,
+  source,
+  onLiveState,
+}: {
+  projectId: number;
+  source: KnowledgeSourceEntry;
+  onLiveState: (id: number, state: BackgroundTaskState | null) => void;
+}) {
+  const start = useStartKnowledgeSourceSync();
+  const [ticket, setTicket] = useState<BackgroundTaskTicket | null>(null);
+  const task = useKnowledgeSourceSyncStatus(source.id, ticket);
+  const queryClient = useQueryClient();
+  const finished = isBackgroundTaskFinished(task.status?.state) ? task.status : null;
+  const readFailed = ticket != null && task.error != null;
+
+  useEffect(() => {
+    if (ticket == null || (finished == null && !readFailed)) {
+      return;
+    }
+    void queryClient.invalidateQueries({
+      queryKey: ['projects', projectId, 'knowledge-sources'],
+    });
+    void queryClient.invalidateQueries({
+      queryKey: ['projects', projectId, 'imported-documents'],
+    });
+    if (finished?.state === BackgroundTaskState.Succeeded) {
+      const skipped = finished.warningCount ?? 0;
+      if (skipped > 0) {
+        toast.warning(
+          `${source.name} synced with ${skipped} ${skipped === 1 ? 'notice' : 'notices'}. Some pages were left out or the run did not finish; sync again to continue. Details are in the security audit.`,
+        );
+      } else {
+        toast.success(`${source.name} synced`);
+      }
+    } else if (finished != null) {
+      toast.error(describeSyncFailure(finished));
+    } else {
+      toast.error(SYNC_PROGRESS_UNKNOWN);
+    }
+    setTicket(null);
+  }, [ticket, finished, readFailed, task.error, projectId, source.name, queryClient]);
+
+  const syncing = ticket != null || start.isPending;
+  const liveState = !syncing
+    ? null
+    : task.state === BackgroundTaskState.Running
+      ? BackgroundTaskState.Running
+      : BackgroundTaskState.Queued;
+  const onLiveStateRef = useRef(onLiveState);
+  onLiveStateRef.current = onLiveState;
+  useEffect(() => {
+    onLiveStateRef.current(source.id, liveState);
+  }, [source.id, liveState]);
+  useEffect(() => () => onLiveStateRef.current(source.id, null), [source.id]);
+
+  const label = !syncing ? 'Sync now' : task.state === BackgroundTaskState.Running ? 'Syncing…' : 'Sync queued…';
+  const disabled = source.disabledTime != null;
+
+  const onClick = async () => {
+    try {
+      setTicket(await start.mutateAsync(source.id));
+    } catch (err) {
+      toast.error(
+        httpErrorInfo(err)?.status === 429 ? SYNC_ALREADY_RUNNING : describeError(err, 'The sync could not start'),
+      );
+    }
+  };
+
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      onClick={() => void onClick()}
+      disabled={syncing || disabled}
+      aria-busy={syncing}
+      aria-label={syncing ? `${label} ${source.name}` : `Sync ${source.name} now`}
+      title={disabled ? 'Enable the source to sync it' : undefined}
+      icon={<RefreshCw className={syncing ? 'animate-spin' : undefined} />}
+    >
+      {label}
+    </Button>
+  );
+}
+
+/** Whether a sync of the source is queued or running, as stored or as followed live in this page. */
+function syncRunning(source: KnowledgeSourceEntry, liveState: BackgroundTaskState | undefined): boolean {
+  return (
+    liveState != null ||
+    source.lastSyncState === BackgroundTaskState.Queued ||
+    source.lastSyncState === BackgroundTaskState.Running
+  );
+}
+
+/** The server's own title of a 409 problem document. */
+function conflictTitle(err: unknown): string {
+  try {
+    const title = (JSON.parse(httpErrorInfo(err)?.body ?? '') as { title?: string }).title;
+    if (title) {
+      return title;
+    }
+  } catch {
+    // not a problem document: fall through
+  }
+  return describeError(err, REMOVE_BLOCKED_BY_SYNC);
+}

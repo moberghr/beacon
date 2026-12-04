@@ -39,9 +39,11 @@ public class OpenApiContractTests
         try
         {
             _factory = new BeaconWebApplicationFactory();
-            // The whole surface: the migration and embed endpoints are mapped only on a host that turned them on.
+            // The whole surface: the migration, embed and knowledge-source endpoints are mapped only on a host that turned
+            // them on.
             _host = _factory.WithWebHostBuilder(x => x
                 .UseSetting("Beacon:Migrations:Enabled", "true")
+                .UseSetting("Beacon:KnowledgeSources:Enabled", "true")
                 .UseSetting("Beacon:Embed:Enabled", "true")
                 .UseSetting("Beacon:Embed:SigningKey", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))));
             _client = _host.CreateClient();

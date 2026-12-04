@@ -57,6 +57,12 @@ public interface IBackgroundTaskService
     /// was lost reads as failed instead of queued.
     /// </summary>
     Task<BackgroundTaskStatus?> GetStatusAsync(BackgroundTaskKind kind, int subjectId, int taskId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Whether a task of <paramref name="kind"/> on <paramref name="subjectId"/> is queued or running, as a start would judge
+    /// it: an unfinished task past its limit is given up as abandoned first and does not count.
+    /// </summary>
+    Task<bool> IsActiveAsync(BackgroundTaskKind kind, int subjectId, CancellationToken cancellationToken);
 }
 
 /// <summary>

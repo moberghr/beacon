@@ -63,6 +63,36 @@ public class ProjectResourceResolverTests
         run.SourceSets.Should().BeEmpty();
     }
 
+    [TestCase(false, "p.archived_time IS NULL", "p.id = @")]
+    [TestCase(true, "[p].[ArchivedTime] IS NULL", "[p].[Id] = @")]
+    public async Task AKnowledgeSource_ResolvesToItsProject_ThroughOneLiveRowRead_Translates(bool sqlServer, string live, string byId)
+    {
+        var capture = (sqlServer ? SqlCapture.OnSqlServer() : new SqlCapture()).ThenRow(7);
+        await using var context = capture.Factory().CreateDbContext();
+
+        var resolved = await new ProjectResourceResolver().ResolveAsync(context, ProjectResource.KnowledgeSource(12), CancellationToken.None);
+
+        resolved.IsMissing.Should().BeFalse();
+        resolved.ProjectId.Should().Be(7);
+        resolved.SourceSets.Should().BeEmpty("a knowledge source is reached through its project alone");
+        capture.Commands.Should().ContainSingle().Which.Should().Contain(live).And.Contain(byId);
+        capture.CommandParameters[0].Values.Should().Contain(12);
+        capture.Commands[0].Should().NotContainEquivalentOf("encrypted");
+    }
+
+    [Test]
+    public async Task AKnowledgeSourceTheDatabaseDoesNotReturn_IsMissing_AsAnArchivedOneIs()
+    {
+        var capture = new SqlCapture().ThenNoRows();
+        await using var context = capture.Factory().CreateDbContext();
+
+        var resolved = await new ProjectResourceResolver().ResolveAsync(context, ProjectResource.KnowledgeSource(12), CancellationToken.None);
+
+        resolved.IsMissing.Should().BeTrue();
+        resolved.ProjectId.Should().BeNull();
+        capture.Commands.Should().ContainSingle().Which.Should().Contain("archived_time IS NULL");
+    }
+
     private static async Task<ResolvedProjectResource> Resolve(ProjectResource resource)
     {
         var withSource = Subscription(100, archivedQuery: false, 10);

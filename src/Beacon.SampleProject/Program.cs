@@ -262,6 +262,11 @@ using (var warpStartupScope = app.Services.CreateScope())
     // MCP Eval: the nightly scheduled eval, daily at 02:00; starts nothing unless a project's EnableScheduledEval is on.
     await recurringJobPublisher.AddOrUpdateRecurringJob(new RunScheduledEvalsJob(), "mcp-eval-scheduled", "0 2 * * *").WaitAsync(bootToken);
 
+    // Knowledge sources: the nightly sync, daily at 01:30, one background sync task per live source run as its creator.
+    // Registered whatever Beacon:KnowledgeSources:Enabled says (a registration outlives the start that wrote it): the job
+    // starts nothing while the lock is off. Consumer hosts schedule this themselves.
+    await recurringJobPublisher.AddOrUpdateRecurringJob(new SyncKnowledgeSourcesJob(), SyncKnowledgeSourcesJob.Name, "30 1 * * *").WaitAsync(bootToken);
+
     // MCP Audit: purge rows older than Beacon:Mcp:Audit:RetentionDays daily (no-op unless set). Consumer
     // hosts (e.g. Netgiro) schedule this themselves.
     await recurringJobPublisher.AddOrUpdateRecurringJob(new PurgeExpiredMcpAuditLogsJob(), "mcp-audit-retention", "30 3 * * *").WaitAsync(bootToken);

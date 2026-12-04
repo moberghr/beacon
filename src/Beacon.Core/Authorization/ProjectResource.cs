@@ -68,5 +68,7 @@ public sealed class ProjectResource
 
     public static ProjectResource QuerySignal(int id) => new(ProjectResourceKind.QuerySignal, [id]);
 
+    public static ProjectResource KnowledgeSource(int id) => new(ProjectResourceKind.KnowledgeSource, [id]);
+
     public override string ToString() => $"{Kind} {string.Join(",", Ids)}";
 }

@@ -5,7 +5,7 @@ import { ApiError, describeError, fetchJson, unwrap } from '@/lib/api';
 import { beaconFetch } from '@/lib/csrf';
 import { useBackgroundTaskStatus } from '@/lib/useBackgroundTask';
 import type { BackgroundTaskStatus, BackgroundTaskTicket } from '@/api/generated/beacon-api';
-import { ProjectMembershipManagement, ProjectRole } from '@/lib/enums';
+import { BackgroundTaskState, ProjectMembershipManagement, ProjectRole } from '@/lib/enums';
 import { fetchPagedList } from '@/lib/paging';
 import { usePagedList } from '@/lib/usePagedList';
 import { createSimpleMutation } from '@/lib/mutations';
@@ -177,8 +177,7 @@ export function useSoleProject() {
 export function useProjectDetailQuery(id: number | undefined) {
   return useQuery({
     queryKey: ['projects', id],
-    queryFn: async () =>
-      unwrap<GetProjectDetailResult>(await beaconApi().getProjectDetail(id as number)),
+    queryFn: async () => unwrap<GetProjectDetailResult>(await beaconApi().getProjectDetail(id as number)),
     enabled: typeof id === 'number' && Number.isFinite(id),
   });
 }
@@ -186,19 +185,26 @@ export function useProjectDetailQuery(id: number | undefined) {
 export function useProjectDocumentationQuery(id: number | undefined) {
   return useQuery({
     queryKey: ['projects', id, 'documentation'],
-    queryFn: async () =>
-      unwrap<GetProjectDocumentationResult>(await beaconApi().getProjectDocumentation(id as number)),
+    queryFn: async () => unwrap<GetProjectDocumentationResult>(await beaconApi().getProjectDocumentation(id as number)),
     enabled: typeof id === 'number' && Number.isFinite(id),
   });
 }
 
-/** A document the host application imported into the project (`ExposeDocs`), without its content. */
+/**
+ * A document imported into the project, without its content: shipped by the host application (`ExposeDocs`) or synced
+ * from a knowledge source. The knowledge source fields are null for a host document.
+ */
 export interface ImportedDocumentSummaryEntry {
   id: number;
   sourceKey: string;
   path: string;
   title: string;
   importedTime: string;
+  knowledgeSourceId?: number | null;
+  /** The page's link as the source gave it: text from an external system, rendered only when it is an https URL. */
+  sourceUrl?: string | null;
+  sourceVersion?: string | null;
+  sourceModifiedTime?: string | null;
 }
 
 export interface ImportedDocumentContentEntry extends ImportedDocumentSummaryEntry {
@@ -211,7 +217,8 @@ export function useImportedDocumentsQuery(id: number | undefined) {
   return useQuery({
     queryKey: ['projects', id, 'imported-documents'],
     queryFn: async () =>
-      unwrap<{ documents: ImportedDocumentSummaryEntry[] }>(await beaconApi().getImportedDocuments(id as number)).documents,
+      unwrap<{ documents: ImportedDocumentSummaryEntry[] }>(await beaconApi().getImportedDocuments(id as number))
+        .documents,
     enabled: typeof id === 'number' && Number.isFinite(id),
   });
 }
@@ -221,7 +228,8 @@ export function useImportedDocumentQuery(projectId: number, documentId: number) 
   return useQuery({
     queryKey: ['projects', projectId, 'imported-documents', documentId],
     queryFn: async () =>
-      unwrap<{ document: ImportedDocumentContentEntry }>(await beaconApi().getImportedDocument(projectId, documentId)).document,
+      unwrap<{ document: ImportedDocumentContentEntry }>(await beaconApi().getImportedDocument(projectId, documentId))
+        .document,
   });
 }
 
@@ -230,8 +238,7 @@ export function useUpdateRepositoryToken() {
   return useMutation(
     createSimpleMutation<{ repoId: number; accessToken: string | null }, unknown>({
       qc,
-      mutationFn: ({ repoId, accessToken }) =>
-        beaconApi().updateRepositoryToken(repoId, { accessToken }),
+      mutationFn: ({ repoId, accessToken }) => beaconApi().updateRepositoryToken(repoId, { accessToken }),
       invalidate: [['projects']],
       errorFallback: 'Update repository token failed',
     }),
@@ -243,8 +250,7 @@ export function useUpdateDocumentationSection() {
   return useMutation(
     createSimpleMutation<{ sectionId: number; content: string; projectId: number }, unknown>({
       qc,
-      mutationFn: ({ sectionId, content }) =>
-        beaconApi().updateDocumentationSection(sectionId, { content }),
+      mutationFn: ({ sectionId, content }) => beaconApi().updateDocumentationSection(sectionId, { content }),
       invalidate: (vars) => [['projects', vars.projectId, 'documentation']],
       errorFallback: 'Update documentation section failed',
     }),
@@ -272,7 +278,8 @@ export function useProjectDocumentationGenerationStatus(projectId: number, ticke
 export function useInstructDocumentationSection() {
   return useMutation({
     mutationFn: async ({ sectionId, instruction }: { sectionId: number; instruction: string }) =>
-      unwrap<{ updatedContent: string }>(await beaconApi().instructDocumentation(sectionId, { instruction })).updatedContent,
+      unwrap<{ updatedContent: string }>(await beaconApi().instructDocumentation(sectionId, { instruction }))
+        .updatedContent,
     onError: (err) => toast.error(describeError(err, 'The instruction could not be applied')),
   });
 }
@@ -302,7 +309,8 @@ export async function downloadProjectDocumentation(documentationId: number, asHt
     throw new ApiError(response.status, await response.text().catch(() => ''));
   }
   const blob = await response.blob();
-  const name = fileNameOf(response.headers.get('Content-Disposition')) ?? (asHtml ? 'documentation.html' : 'documentation.md');
+  const name =
+    fileNameOf(response.headers.get('Content-Disposition')) ?? (asHtml ? 'documentation.html' : 'documentation.md');
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
@@ -403,7 +411,9 @@ export function useRemoveProjectMember(projectId: number) {
     createSimpleMutation<number, unknown>({
       qc,
       mutationFn: (userId) =>
-        fetchJson(`/beacon/api/projects/${projectId}/members/${userId}`, { method: 'DELETE' }),
+        fetchJson(`/beacon/api/projects/${projectId}/members/${userId}`, {
+          method: 'DELETE',
+        }),
       invalidate: [membersKey(projectId), ['projects']],
       successMsg: 'Member removed',
       errorFallback: 'Removing the member failed',
@@ -476,12 +486,163 @@ export function useLinkProjectDataSources(projectId: number) {
  */
 export function useStartRepositoryScan() {
   return useMutation({
-    mutationFn: async (projectId: number) => unwrap<BackgroundTaskTicket>(await beaconApi().startRepositoryScan(projectId)),
+    mutationFn: async (projectId: number) =>
+      unwrap<BackgroundTaskTicket>(await beaconApi().startRepositoryScan(projectId)),
   });
 }
 
 export function useRepositoryScanStatus(projectId: number, ticket: BackgroundTaskTicket | null) {
   return useBackgroundTaskStatus(['projects', projectId, 'repository-scan'] as const, ticket, async (taskId) =>
     unwrap<BackgroundTaskStatus>(await beaconApi().getRepositoryScan(projectId, taskId)),
+  );
+}
+
+// --- Knowledge sources ------------------------------------------------
+
+/** A Confluence site whose pages the project imports, as the list shows it. The stored credentials are never returned. */
+export interface KnowledgeSourceEntry {
+  id: number;
+  name: string;
+  baseUrl: string;
+  spaceKeys: string[];
+  /** Empty when the source imports pages whatever their labels. */
+  labelFilter: string[];
+  rootPageId: string | null;
+  lastSyncedTime: string | null;
+  lastFullPassTime: string | null;
+  /** Set while the source is disabled: its syncs read nothing, and its pages are not given to agents or search. */
+  disabledTime: string | null;
+  createdTime: string;
+  documentCount: number;
+  /** The newest sync's background task and how it went; all null when the source never synced. */
+  lastSyncTaskId: number | null;
+  lastSyncState: BackgroundTaskState | null;
+  lastSyncRequestedTime: string | null;
+  lastSyncStartedTime: string | null;
+  lastSyncFinishedTime: string | null;
+  /** The failure code of a Failed or Skipped sync. */
+  lastSyncFailureCode: string | null;
+  lastSyncWarningCount: number | null;
+}
+
+/** What the add and edit forms send. On an edit, an empty e-mail and API token keep the stored credentials. */
+export interface KnowledgeSourceInput {
+  name: string;
+  baseUrl: string;
+  spaceKeys: string[];
+  labelFilter: string[];
+  rootPageId: string | null;
+  email: string | null;
+  apiToken: string | null;
+}
+
+/** What a connection test tries instead of the stored values; each left out tests the stored one. */
+export interface KnowledgeSourceTestOverrides {
+  baseUrl?: string | null;
+  spaceKeys?: string[] | null;
+  email?: string | null;
+  apiToken?: string | null;
+}
+
+/** A connection test's answer: a status code only (ok, unauthorized, forbidden, not_found, …), never the site's text. */
+export interface KnowledgeSourceTestResult {
+  success: boolean;
+  status: string;
+}
+
+const knowledgeSourcesKey = (projectId: number) => ['projects', projectId, 'knowledge-sources'] as const;
+
+/** A project's knowledge sources: server-paged (20 rows), by name. */
+export function useKnowledgeSources(projectId: number) {
+  return usePagedList<KnowledgeSourceEntry>({
+    queryKey: knowledgeSourcesKey(projectId),
+    path: `/beacon/api/projects/${projectId}/knowledge-sources`,
+    urlPrefix: 'knowledge',
+  });
+}
+
+/** Adds a knowledge source. The form shows a refusal itself, so no error toast. */
+export function useCreateKnowledgeSource(projectId: number) {
+  const qc = useQueryClient();
+  return useMutation(
+    createSimpleMutation<KnowledgeSourceInput, unknown>({
+      qc,
+      mutationFn: (input) => beaconApi().createKnowledgeSource(projectId, input),
+      invalidate: [knowledgeSourcesKey(projectId)],
+      successMsg: 'Knowledge source added. Test its connection, then sync it.',
+      errorFallback: 'Adding the knowledge source failed',
+      errorToast: false,
+    }),
+  );
+}
+
+/** Changes a knowledge source. The form shows a refusal itself, so no error toast. */
+export function useUpdateKnowledgeSource(projectId: number) {
+  const qc = useQueryClient();
+  return useMutation(
+    createSimpleMutation<{ id: number; input: KnowledgeSourceInput }, unknown>({
+      qc,
+      mutationFn: ({ id, input }) => beaconApi().updateKnowledgeSource(id, input),
+      invalidate: [knowledgeSourcesKey(projectId)],
+      successMsg: 'Knowledge source saved',
+      errorFallback: 'Saving the knowledge source failed',
+      errorToast: false,
+    }),
+  );
+}
+
+/**
+ * Removes a knowledge source: archives it, wipes its credentials and removes its pages from Beacon. The caller shows a
+ * refusal itself (a 409 while a sync is queued or running), so no error toast.
+ */
+export function useRemoveKnowledgeSource(projectId: number) {
+  const qc = useQueryClient();
+  return useMutation(
+    createSimpleMutation<number, void>({
+      qc,
+      mutationFn: (id) => beaconApi().deleteKnowledgeSource(id),
+      invalidate: [knowledgeSourcesKey(projectId), ['projects', projectId, 'imported-documents']],
+      successMsg: 'Knowledge source removed',
+      errorFallback: 'Removing the knowledge source failed',
+      errorToast: false,
+    }),
+  );
+}
+
+/** Disables a knowledge source (its syncs read nothing, and its pages are not given to agents or search) or enables it again. */
+export function useSetKnowledgeSourceEnabled(projectId: number) {
+  const qc = useQueryClient();
+  return useMutation(
+    createSimpleMutation<{ id: number; enabled: boolean }, unknown>({
+      qc,
+      mutationFn: ({ id, enabled }) => beaconApi().setKnowledgeSourceState(id, { enabled }),
+      invalidate: [knowledgeSourcesKey(projectId)],
+      successMsg: ({ enabled }) => (enabled ? 'Knowledge source enabled' : 'Knowledge source disabled'),
+      errorFallback: 'Changing the knowledge source failed',
+    }),
+  );
+}
+
+/** One call to the site with the stored settings, or with the overrides given; saves nothing. */
+export function useTestKnowledgeSource() {
+  return useMutation({
+    mutationFn: async ({ id, overrides }: { id: number; overrides?: KnowledgeSourceTestOverrides }) =>
+      unwrap<KnowledgeSourceTestResult>(await beaconApi().testKnowledgeSource(id, overrides ?? {})),
+  });
+}
+
+/** Starts a sync as a background task (202 with its ticket); 429 while one is queued or running. */
+export function useStartKnowledgeSourceSync() {
+  return useMutation({
+    mutationFn: async (id: number) => unwrap<BackgroundTaskTicket>(await beaconApi().startKnowledgeSourceSync(id)),
+  });
+}
+
+export function useKnowledgeSourceSyncStatus(knowledgeSourceId: number, ticket: BackgroundTaskTicket | null) {
+  return useBackgroundTaskStatus(
+    ['knowledge-sources', knowledgeSourceId, 'sync'] as const,
+    ticket,
+    async (taskId) => unwrap<BackgroundTaskStatus>(await beaconApi().getKnowledgeSourceSync(knowledgeSourceId, taskId)),
+    { retryReads: 3, retryDelayMs: 1000 },
   );
 }

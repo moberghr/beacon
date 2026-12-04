@@ -237,6 +237,18 @@ Both surfaces are off by default and are deployment locks: while off, their rout
 
 Details: [Deployment locks](/security/deployment-locks/) and [Embedding](/integrate/embedding/).
 
+## Knowledge sources
+
+Off by default. `Beacon:KnowledgeSources:Enabled` is a deployment lock: while off, the knowledge-source routes are not mapped and no source can be created, changed, tested or synced.
+
+| Key | Type | Default | Allowed | Effect | Regulated profile |
+|---|---|---|---|---|---|
+| `Beacon:KnowledgeSources:Enabled` | bool | `false` | `true`, `false` | Maps the knowledge-source routes and allows sources to connect and sync. | not judged on its own |
+| `Beacon:KnowledgeSources:AllowedHosts` | list of string | empty (unrestricted) | Host names or `*.example.com` (at least two labels after `*.`), ASCII only, without scheme, port, path or IP address; an invalid entry fails startup | The hosts a source's site URL may name. While `Enabled` is `true` and the list is empty, startup logs one Warning (event 9125). | requires at least one entry while `Enabled` is `true` |
+| `Beacon:KnowledgeSources:MaxPagesPerSync` | int | `5000` | 1 to 100000 | The most pages one sync reads, pages re-imported by the full pass included. A larger scope is read over several syncs. | not judged |
+
+Details: [Confluence knowledge sources](/mcp/confluence/) and [Deployment locks](/security/deployment-locks/).
+
 ## Audit
 
 | Key | Type | Default | Allowed | Effect | Regulated profile |
