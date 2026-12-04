@@ -89,7 +89,8 @@ internal sealed partial class HostEndpointToolDiscovery(
         Func<HostEndpointToolNote, string?>? descriptionNote = null,
         bool allowReadOnlyPost = false,
         ICollection<string>? warnings = null,
-        ParameterPolicyFactory? parameterPolicies = null)
+        ParameterPolicyFactory? parameterPolicies = null,
+        ResultSchemaOptions? resultSchemas = null)
     {
         var trusted = new HashSet<string>(trustedAuthenticationSchemes ?? [], StringComparer.Ordinal);
         var callerBound = new HashSet<string>(callerBoundArguments ?? [], StringComparer.OrdinalIgnoreCase);
@@ -170,7 +171,7 @@ internal sealed partial class HostEndpointToolDiscovery(
                 {
                     try
                     {
-                        tools.Add(Describe(routeEndpoint, metadata, apiDescriptions, callerBound, descriptionNote, parameterPolicies));
+                        tools.Add(Describe(routeEndpoint, metadata, apiDescriptions, callerBound, descriptionNote, parameterPolicies, resultSchemas));
                     }
                     catch (HostEndpointToolDefinitionException ex)
                     {
@@ -212,7 +213,8 @@ internal sealed partial class HostEndpointToolDiscovery(
         IReadOnlyList<ApiDescription> apiDescriptions,
         IReadOnlySet<string> callerBound,
         Func<HostEndpointToolNote, string?>? descriptionNote,
-        ParameterPolicyFactory? parameterPolicies)
+        ParameterPolicyFactory? parameterPolicies,
+        ResultSchemaOptions? resultSchemas)
     {
         var httpMethod = ChooseHttpMethod(endpoint);
         var method = ResolveMethod(endpoint);
@@ -272,6 +274,8 @@ internal sealed partial class HostEndpointToolDiscovery(
             !metadata.ReadOnly && metadata.Destructive,
             !metadata.ReadOnly && metadata.Idempotent)
         {
+            Title = metadata.Title,
+            OutputSchema = resultSchemas == null ? null : OutputSchemaOf(endpoint, apiDescription, resultSchemas),
             CallerBindings = callerBindings,
             CallerBoundNames = callerBound,
             RouteConstraints = RouteConstraintsOf(endpoint.RoutePattern, parameterPolicies)
@@ -517,8 +521,13 @@ internal sealed partial class HostEndpointToolDiscovery(
 
             var parameterName = description.ParameterDescriptor?.Name;
             var isTopLevel = parameterName != null && string.Equals(parameterName, description.Name, StringComparison.OrdinalIgnoreCase);
+            // The value's own [Description] comes before the XML docs, as it does for a flattened model and a JSON body:
+            // an endpoint's metadata (a minimal API's, a Warp handler's [AsParameters] record) carries no description of
+            // its own, and the attribute is then the only place a host without an XML file can say what the value means.
+            var attributes = AttributesOf(endpoint, description, isTopLevel);
             var text = FirstNonEmpty(
                 description.ModelMetadata?.Description,
+                DescriptionOf(attributes),
                 isTopLevel ? DescribeParameterFromDocs(methodDocs, parameterName!) : null,
                 description.ModelMetadata is { MetadataKind: ModelMetadataKind.Property, ContainerType: { } container, PropertyName: { } property }
                     ? documentation.GetPropertySummary(container, property)
@@ -552,10 +561,31 @@ internal sealed partial class HostEndpointToolDiscovery(
                 continue;
             }
 
-            parameters.Add(Simple(description.Name, description.Name, target, type, required, text));
+            parameters.Add(Simple(description.Name, description.Name, target, type, required, text, attributes));
         }
 
         return parameters;
+    }
+
+    // Where a value's own attributes are declared: the action's parameter, or the property of the model it is bound into.
+    private static ICustomAttributeProvider? AttributesOf(Endpoint endpoint, ApiParameterDescription description, bool isTopLevel)
+    {
+        if (description.ModelMetadata is { MetadataKind: ModelMetadataKind.Property, ContainerType: { } container, PropertyName: { } property })
+        {
+            return container.GetProperty(property, BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase);
+        }
+
+        if (!isTopLevel)
+        {
+            return null;
+        }
+
+        // A controller action's descriptor carries the parameter; a minimal API's does not, so it is found on the delegate.
+        return (description.ParameterDescriptor as ControllerParameterDescriptor)?.ParameterInfo
+            ?? ResolveMethod(endpoint)?
+                .GetParameters()
+                .Where(x => string.Equals(x.Name, description.ParameterDescriptor?.Name, StringComparison.Ordinal))
+                .FirstOrDefault();
     }
 
     private List<HostEndpointToolParameter> FromSignature(RouteEndpoint endpoint, string httpMethod, XmlMethodDocumentation? methodDocs)
@@ -613,7 +643,7 @@ internal sealed partial class HostEndpointToolDiscovery(
 
             if (source == BindingSource.Header)
             {
-                parameters.Add(Simple(descriptor.Name, httpName, HostEndpointParameterSource.Header, type, required, text));
+                parameters.Add(Simple(descriptor.Name, httpName, HostEndpointParameterSource.Header, type, required, text, parameterInfo));
                 continue;
             }
 
@@ -623,7 +653,7 @@ internal sealed partial class HostEndpointToolDiscovery(
             {
                 if (IsSimpleOrCollection(type))
                 {
-                    parameters.Add(Simple(descriptor.Name, httpName, carrier, type, required, text));
+                    parameters.Add(Simple(descriptor.Name, httpName, carrier, type, required, text, parameterInfo));
                 }
                 else
                 {
@@ -647,7 +677,7 @@ internal sealed partial class HostEndpointToolDiscovery(
                 continue;
             }
 
-            parameters.Add(Simple(descriptor.Name, httpName, target, type, required, text));
+            parameters.Add(Simple(descriptor.Name, httpName, target, type, required, text, parameterInfo));
         }
 
         return parameters;
@@ -698,19 +728,19 @@ internal sealed partial class HostEndpointToolDiscovery(
 
             if (attributes.OfType<IFromHeaderMetadata>().FirstOrDefault() is { } header)
             {
-                parameters.Add(Simple(name, header.Name ?? name, HostEndpointParameterSource.Header, type, required, text));
+                parameters.Add(Simple(name, header.Name ?? name, HostEndpointParameterSource.Header, type, required, text, parameterInfo));
                 continue;
             }
 
             if (attributes.OfType<IFromRouteMetadata>().FirstOrDefault() is { } route)
             {
-                parameters.Add(Simple(name, route.Name ?? name, HostEndpointParameterSource.Route, type, true, text));
+                parameters.Add(Simple(name, route.Name ?? name, HostEndpointParameterSource.Route, type, true, text, parameterInfo));
                 continue;
             }
 
             if (attributes.OfType<IFromQueryMetadata>().FirstOrDefault() is { } query)
             {
-                parameters.Add(Simple(name, query.Name ?? name, HostEndpointParameterSource.Query, type, required, text));
+                parameters.Add(Simple(name, query.Name ?? name, HostEndpointParameterSource.Query, type, required, text, parameterInfo));
                 continue;
             }
 
@@ -718,7 +748,7 @@ internal sealed partial class HostEndpointToolDiscovery(
             {
                 if (IsSimpleOrCollection(type))
                 {
-                    parameters.Add(Simple(name, form.Name ?? name, HostEndpointParameterSource.Form, type, required, text));
+                    parameters.Add(Simple(name, form.Name ?? name, HostEndpointParameterSource.Form, type, required, text, parameterInfo));
                 }
                 else
                 {
@@ -731,13 +761,13 @@ internal sealed partial class HostEndpointToolDiscovery(
 
             if (routeParameters.TryGetValue(name, out var optional))
             {
-                parameters.Add(Simple(name, name, HostEndpointParameterSource.Route, type, !optional, text));
+                parameters.Add(Simple(name, name, HostEndpointParameterSource.Route, type, !optional, text, parameterInfo));
                 continue;
             }
 
             if (IsSimpleOrCollection(type))
             {
-                parameters.Add(Simple(name, name, HostEndpointParameterSource.Query, type, required, text));
+                parameters.Add(Simple(name, name, HostEndpointParameterSource.Query, type, required, text, parameterInfo));
                 continue;
             }
 
@@ -769,7 +799,7 @@ internal sealed partial class HostEndpointToolDiscovery(
 
             if (IsSimpleOrCollection(property.PropertyType))
             {
-                yield return Simple(key, key, source, property.PropertyType, required, text);
+                yield return Simple(key, key, source, property.PropertyType, required, text, property);
                 continue;
             }
 
@@ -792,7 +822,8 @@ internal sealed partial class HostEndpointToolDiscovery(
         HostEndpointParameterSource source,
         Type type,
         bool required,
-        string? description)
+        string? description,
+        ICustomAttributeProvider? attributes = null)
     {
         if (source == HostEndpointParameterSource.Header && ForbiddenHeaders.Contains(httpName))
         {
@@ -801,7 +832,7 @@ internal sealed partial class HostEndpointToolDiscovery(
 
         var shape = CollectionElement(type) != null ? HostEndpointParameterShape.Collection : HostEndpointParameterShape.Scalar;
 
-        return Parameter(argumentName, httpName, source, shape, required, description, type);
+        return Parameter(argumentName, httpName, source, shape, required, description, type, attributes);
     }
 
     private static HostEndpointToolParameter RawFields(string name, HostEndpointParameterSource source, bool required, string? description)
@@ -827,13 +858,16 @@ internal sealed partial class HostEndpointToolDiscovery(
         HostEndpointParameterShape shape,
         bool required,
         string? description,
-        Type type)
+        Type type,
+        ICustomAttributeProvider? attributes = null)
     {
         var schema = SchemaFor(type);
         if (!string.IsNullOrWhiteSpace(description) && schema is JsonObject schemaObject)
         {
             schemaObject["description"] = description;
         }
+
+        ApplyAllowedValues(schema, attributes);
 
         return new HostEndpointToolParameter(argumentName, httpName, source, shape, required, description, JsonSerializer.SerializeToElement(schema));
     }
@@ -874,8 +908,109 @@ internal sealed partial class HostEndpointToolDiscovery(
             schemaObject.Insert(0, "description", description);
         }
 
+        ApplyAllowedValues(schema, provider);
+
         return schema;
     }
+
+    /// <summary>
+    /// A value the host limits with <c>[AllowedValues]</c> is described as a JSON schema <c>enum</c>, so an agent picks one
+    /// of them instead of guessing a string. The endpoint's type and binding are unchanged; whether the host also
+    /// validates the attribute is the host's concern. A collection is left alone: the attribute is about the whole value,
+    /// not its elements.
+    /// </summary>
+    private static void ApplyAllowedValues(JsonNode schema, ICustomAttributeProvider? provider)
+    {
+        var values = provider?
+            .GetCustomAttributes(typeof(AllowedValuesAttribute), true)
+            .OfType<AllowedValuesAttribute>()
+            .FirstOrDefault()?
+            .Values;
+        if (values is not { Length: > 0 }
+            || schema is not JsonObject target
+            || target.ContainsKey("enum")
+            || target.ContainsKey("items"))
+        {
+            return;
+        }
+
+        target["enum"] = new JsonArray(values.Select(x => JsonSerializer.SerializeToNode(x, x?.GetType() ?? typeof(object))).ToArray());
+    }
+
+    /// <summary>
+    /// The schema of a successful call's structured content, from the endpoint's declared 2xx response type. An object is
+    /// described as it is; an array as <c>{ "items": [...] }</c>, which is how <c>HostEndpointToolService.MapResult</c>
+    /// wraps one. Null when the endpoint declares no type, the type cannot be exported, or it is a scalar (a scalar has no
+    /// structured content).
+    /// </summary>
+    internal static JsonElement? OutputSchemaOf(RouteEndpoint endpoint, ApiDescription? apiDescription, ResultSchemaOptions options)
+    {
+        var type = apiDescription?.SupportedResponseTypes
+            .Where(x => x.StatusCode is >= 200 and <= 299)
+            .Select(x => x.Type)
+            .Where(IsDescribable)
+            .FirstOrDefault()
+            ?? endpoint.Metadata
+                .GetOrderedMetadata<IProducesResponseTypeMetadata>()
+                .Where(x => x.StatusCode is >= 200 and <= 299)
+                .Select(x => x.Type)
+                .Where(IsDescribable)
+                .FirstOrDefault();
+        if (type == null)
+        {
+            return null;
+        }
+
+        var serializer = endpoint.Metadata.GetMetadata<ControllerActionDescriptor>() != null ? options.Controllers : options.Endpoints;
+
+        JsonNode exported;
+        try
+        {
+            exported = JsonSchemaExporter.GetJsonSchemaAsNode(serializer, type, new JsonSchemaExporterOptions
+            {
+                TreatNullObliviousAsNonNullable = true,
+                TransformSchemaNode = DescribeSchemaNode
+            });
+        }
+        catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException or ArgumentException)
+        {
+            return null;
+        }
+
+        if (exported is not JsonObject schema)
+        {
+            return null;
+        }
+
+        switch (SchemaType(schema))
+        {
+            case "object":
+                // MCP wants the root to be an object; a nullable declaration exports ["object", "null"].
+                schema["type"] = "object";
+
+                return JsonSerializer.SerializeToElement(schema);
+            case "array":
+                var wrapped = new JsonObject
+                {
+                    ["type"] = "object",
+                    ["properties"] = new JsonObject { ["items"] = schema },
+                    ["required"] = new JsonArray("items")
+                };
+
+                return JsonSerializer.SerializeToElement(wrapped);
+            default:
+                return null;
+        }
+    }
+
+    private static bool IsDescribable(Type? type) =>
+        type != null
+        && type != typeof(void)
+        && type != typeof(object)
+        && type != typeof(string)
+        && !typeof(IResult).IsAssignableFrom(type)
+        && !typeof(Microsoft.AspNetCore.Mvc.IActionResult).IsAssignableFrom(type)
+        && !typeof(Stream).IsAssignableFrom(type);
 
     private static JsonElement BuildInputSchema(IReadOnlyList<HostEndpointToolParameter> parameters)
     {

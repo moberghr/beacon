@@ -74,4 +74,17 @@ public static class HostEndpointToolsServiceCollectionExtensions
 
         return builder;
     }
+
+    /// <summary>
+    /// Exposes a minimal API endpoint as the Beacon MCP tool <c>api_&lt;name&gt;</c> from metadata the host builds itself,
+    /// for what the other overloads have no parameter for (<see cref="IBeaconToolMetadata.Title"/>).
+    /// </summary>
+    public static TBuilder WithBeaconTool<TBuilder>(this TBuilder builder, BeaconToolMetadata metadata)
+        where TBuilder : IEndpointConventionBuilder
+    {
+        ArgumentNullException.ThrowIfNull(metadata);
+        builder.WithMetadata(metadata);
+
+        return builder;
+    }
 }

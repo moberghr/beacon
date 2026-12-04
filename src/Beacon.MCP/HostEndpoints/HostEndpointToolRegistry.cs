@@ -76,7 +76,8 @@ internal sealed class HostEndpointToolRegistry
             options.DescriptionNote,
             options.AllowReadOnlyPost,
             warnings,
-            services.GetService<ParameterPolicyFactory>());
+            services.GetService<ParameterPolicyFactory>(),
+            options.DescribeResults ? ResultSchemaOptions.From(services) : null);
 
         var logger = services.GetService<ILoggerFactory>()?.CreateLogger<HostEndpointToolRegistry>();
         foreach (var warning in warnings)

@@ -335,6 +335,11 @@ internal sealed class HostEndpointToolService(
             result["idempotent"] = tool.Idempotent;
         }
 
+        if (!string.IsNullOrWhiteSpace(tool.Title))
+        {
+            result["title"] = tool.Title.Trim();
+        }
+
         result["input_schema"] = JsonNode.Parse(tool.InputSchema.GetRawText());
 
         return result;

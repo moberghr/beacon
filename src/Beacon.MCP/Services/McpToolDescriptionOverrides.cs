@@ -11,7 +11,8 @@ namespace Beacon.MCP.Services;
 /// <summary>
 /// Applies admin-configured per-tool description overrides (from <see cref="McpSettingsData"/>) to a
 /// tools/list response. A non-empty override replaces the compiled <c>[Description]</c> text; an
-/// unset / whitespace override keeps the original. Wired via the list-tools request filter created by
+/// unset / whitespace override keeps the host's own description (<see cref="BeaconMcpOptions.ToolDescriptions"/>)
+/// when it set one, else the original. Wired via the list-tools request filter created by
 /// <see cref="CreateListToolsFilter"/> and registered in <c>ServiceConfiguration</c>, so it composes
 /// with attribute-discovered tools.
 /// The SDK exposes <see cref="Tool"/> instances as process-wide singletons
@@ -29,13 +30,18 @@ internal static class McpToolDescriptionOverrides
             // Overrides are cosmetic: a missing settings provider or a failing settings read must
             // never break tools/list — fall through and serve the compiled descriptions.
             var result = await next(request, cancellationToken);
+            var hostDescriptions = request.Services?.GetService<BeaconMcpOptions>()?.ToolDescriptions;
             try
             {
                 var settingsProvider = request.Services?.GetService<IMcpSettingsProvider>();
                 if (settingsProvider != null)
                 {
                     var settings = await settingsProvider.GetSettingsAsync(cancellationToken);
-                    Apply(result.Tools, settings);
+                    Apply(result.Tools, settings, hostDescriptions);
+                }
+                else
+                {
+                    Apply(result.Tools, new McpSettingsData(), hostDescriptions);
                 }
             }
             catch (OperationCanceledException)
@@ -48,13 +54,16 @@ internal static class McpToolDescriptionOverrides
                     .GetService<ILoggerFactory>()?
                     .CreateLogger(typeof(McpToolDescriptionOverrides));
                 logger?.LogWarning("Failed to apply MCP tool description overrides; serving compiled descriptions ({Failure}).", FailureCodes.Describe(ex));
+
+                // The host's own descriptions are code, not a settings read: they still apply.
+                Apply(result.Tools, new McpSettingsData(), hostDescriptions);
             }
 
             return result;
         };
     }
 
-    public static void Apply(IList<Tool>? tools, McpSettingsData settings)
+    public static void Apply(IList<Tool>? tools, McpSettingsData settings, IDictionary<string, string>? hostDescriptions = null)
     {
         if (tools == null)
         {
@@ -65,7 +74,12 @@ internal static class McpToolDescriptionOverrides
         {
             var tool = tools[i];
             var overrideDescription = GetOverride(tool.Name, settings);
-            if (string.IsNullOrWhiteSpace(overrideDescription))
+            if (string.IsNullOrWhiteSpace(overrideDescription) && hostDescriptions != null && hostDescriptions.TryGetValue(tool.Name, out var hostDescription))
+            {
+                overrideDescription = hostDescription;
+            }
+
+            if (string.IsNullOrWhiteSpace(overrideDescription) || string.Equals(overrideDescription, tool.Description, StringComparison.Ordinal))
             {
                 continue;
             }

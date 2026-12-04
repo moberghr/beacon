@@ -34,8 +34,25 @@ public sealed class BeaconMcpOptions
     /// </summary>
     public string? ServerDescription { get; set; }
 
+    /// <summary>
+    /// The description a built-in tool is listed with instead of Beacon's, by tool name (<see cref="AllBuiltInTools"/>).
+    /// Beacon's descriptions speak of data sources, tables and columns; a host that serves only its own endpoints and
+    /// documents says what the document tools find there. An administrator's own override in the MCP settings still
+    /// wins. A name Beacon does not have fails startup. Default: none.
+    /// </summary>
+    public IDictionary<string, string> ToolDescriptions { get; } = new Dictionary<string, string>(StringComparer.Ordinal);
+
     internal void Validate()
     {
+        var undescribable = ToolDescriptions.Keys
+            .Where(x => !McpToolCatalog.Names.Contains(x, StringComparer.Ordinal))
+            .ToList();
+        if (undescribable.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"AddBeaconMcp: ToolDescriptions names unknown built-in tool(s) {string.Join(", ", undescribable)}. Beacon has: {string.Join(", ", McpToolCatalog.Names)}.");
+        }
+
         var unknown = BuiltInTools
             .Where(x => !McpToolCatalog.Names.Contains(x, StringComparer.Ordinal))
             .ToList();
