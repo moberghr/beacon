@@ -1,7 +1,9 @@
 using System.ComponentModel;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
+using Beacon.AI.Services;
 using Beacon.AI.Services.Knowledge;
+using Beacon.Core.HostDocs;
 using Beacon.MCP.Services;
 
 namespace Beacon.MCP.Tools;
@@ -87,14 +89,7 @@ internal sealed class ProjectSearchTool(
         {
             if (r.Type == "imported_doc")
             {
-                // Host-imported document: identified by its path; fetch it with get_documentation(document: path).
-                text += $"- **[IMPORTED_DOC]** `{r.DocumentPath}` ({r.DocumentTitle})";
-                if (!string.IsNullOrEmpty(r.Description))
-                {
-                    text += $" -- {r.Description}";
-                }
-
-                text += "\n";
+                text += ImportedDocumentLine(r);
                 continue;
             }
 
@@ -121,5 +116,42 @@ internal sealed class ProjectSearchTool(
 
         recorder.Succeed(window.Count);
         return ToolHelper.Success(text);
+    }
+
+    // An imported document: identified by its path; fetch it with get_documentation(document: path). A host document's
+    // line is as it always was. A knowledge source's document is text from the external system, so its title and snippet
+    // are rendered on one line each (no line break, hidden character or block marker), and its page link — only an https
+    // one — follows on a line of its own with the page's version.
+    internal static string ImportedDocumentLine(SearchResult result)
+    {
+        var source = result as ImportedDocumentSearchResult;
+        if (source?.KnowledgeSourceId == null)
+        {
+            var hostLine = $"- **[IMPORTED_DOC]** `{result.DocumentPath}` ({result.DocumentTitle})";
+            if (!string.IsNullOrEmpty(result.Description))
+            {
+                hostLine += $" -- {result.Description}";
+            }
+
+            return hostLine + "\n";
+        }
+
+        var line = $"- **[IMPORTED_DOC]** `{PromptData.OneLine(result.DocumentPath)}` ({PromptData.OneLine(result.DocumentTitle)})";
+        if (!string.IsNullOrEmpty(result.Description))
+        {
+            line += $" -- {PromptData.OneLine(result.Description)}";
+        }
+
+        line += "\n";
+
+        var link = ImportedDocumentSource.LinkOf(source.SourceUrl);
+        if (link == null)
+        {
+            return line;
+        }
+
+        var version = string.IsNullOrWhiteSpace(source.SourceVersion) ? "" : $" (version {PromptData.OneLine(source.SourceVersion).Trim()})";
+
+        return line + $"  Source: {PromptData.OneLine(link)}{version}\n";
     }
 }

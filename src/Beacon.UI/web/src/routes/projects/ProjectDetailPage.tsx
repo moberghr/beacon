@@ -2,7 +2,7 @@ import { Fragment, Suspense, useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Link, useParams } from 'react-router-dom';
-import { AlertTriangle, BookOpen, Bot, Database, Folder, GitBranch, Key, Layers, Link2, Lock, RefreshCw, Shield, Unlink, Users } from 'lucide-react';
+import { AlertTriangle, BookOpen, Bot, Database, Folder, GitBranch, Key, Layers, Library, Link2, Lock, RefreshCw, Shield, Unlink, Users } from 'lucide-react';
 import {
   Banner,
   Button,
@@ -45,9 +45,10 @@ import {
 import { SetRepositoryTokenDialog } from './SetRepositoryTokenDialog';
 import { LinkDataSourcesModal } from './LinkDataSourcesModal';
 import { MembersTab } from './MembersTab';
+import { KnowledgeTab } from './KnowledgeTab';
 import { RestrictedPill } from './RestrictedPill';
 
-type TabKey = 'overview' | 'members' | 'repositories' | 'documentation' | 'aiActors';
+type TabKey = 'overview' | 'members' | 'repositories' | 'documentation' | 'knowledge' | 'aiActors';
 
 const SOURCE_COLUMNS: Column<ProjectDataSourceEntry>[] = [
   { key: 'name', header: 'Name', render: r => r.name },
@@ -120,6 +121,10 @@ export default function ProjectDetailPage() {
     !access.gatewayMode &&
     (project.canManageMembers ||
       (access.hasPermission('UserAdmin') && project.membershipManagement === ProjectMembershipManagement.Beacon));
+  // Knowledge sources exist only where the deployment imports them (and never on the gateway). Every reader of the project
+  // sees them; changing one needs the DataSourceAdmin permission and Curate here (its project admin role; an Admin has both).
+  const showKnowledge = access.knowledgeSourcesEnabled && !access.gatewayMode;
+  const canManageKnowledge = project.myRole === ProjectRole.ProjectAdmin && access.hasPermission('DataSourceAdmin');
 
   const tabs: TabDef<TabKey>[] = [
     { key: 'overview', label: <><Layers size={13} /> Overview</> },
@@ -127,6 +132,7 @@ export default function ProjectDetailPage() {
     ...(showMembers ? [{ key: 'members' as const, label: <><Users size={13} /> Members</> }] : []),
     { key: 'repositories', label: <><GitBranch size={13} /> Repositories</>, count: project.repositories.length },
     { key: 'documentation', label: <><BookOpen size={13} /> Documentation</> },
+    ...(showKnowledge ? [{ key: 'knowledge' as const, label: <><Library size={13} /> Knowledge</> }] : []),
     ...(access.gatewayMode ? [] : [{ key: 'aiActors' as const, label: <><Bot size={13} /> AI Actors</> }]),
   ];
 
@@ -206,6 +212,7 @@ export default function ProjectDetailPage() {
             <DocumentationTab projectId={project.id} canCurateHere={!access.gatewayMode} />
           </Suspense>
         )}
+        {tab === 'knowledge' && showKnowledge && <KnowledgeTab projectId={project.id} canManage={canManageKnowledge} />}
         {tab === 'aiActors' && !access.gatewayMode && <AiActorsTab projectId={project.id} dataSources={project.dataSources} />}
       </Card>
 

@@ -1,7 +1,9 @@
 using System.ComponentModel;
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
+using Beacon.AI.Services;
 using Beacon.AI.Services.Documentation;
 using Beacon.AI.Services.Knowledge;
 using Beacon.Core.Data;
@@ -23,6 +25,16 @@ internal sealed class ProjectGetDocumentationTool(
 {
     internal const int ConciseCharBudget = 8000;
     internal const int MaxListedImportedDocuments = 500;
+
+    /// <summary>The label of the data block a knowledge source's page body is rendered in (§1.17).</summary>
+    internal const string KnowledgeSourcePageLabel = "knowledge source page";
+
+    private const string ConciseNotice = "\n\n_Truncated (concise). Pass response_format: \"detailed\" for the full document._\n";
+
+    // The most a UTF-16 unit can take in the JSON string the SDK sends (a \uXXXX escape), the bound ToolHelper.WithinByteBudget counts by.
+    private const int MaxEscapedBytesPerChar = 6;
+
+    private const string PageTextDoesNotFitNotice = "_The page text does not fit the result size limit._\n";
 
     [McpServerTool(Name = "get_documentation", Title = "Get Documentation", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false)]
     [Description("Get documentation for the project, a specific data source, a specific table/endpoint, or a host-imported document. Includes schema details, relationships, code references, quality scores, and lineage. The project-level response also lists the documents the host application ships (title + path); pass document=<path> to read one.")]
@@ -77,7 +89,7 @@ internal sealed class ProjectGetDocumentationTool(
                 return ToolHelper.Error(conflict);
             }
 
-            var (documentText, documentError) = await GetImportedDocumentAsync(projectId, document, (format ?? "detailed") == "concise", cancellationToken);
+            var (documentText, documentError) = await GetImportedDocumentAsync(projectId, document, (format ?? "detailed") == "concise", maxResultBytes, cancellationToken);
             recorder.WithParameters(document);
             if (documentError != null)
             {
@@ -211,8 +223,8 @@ internal sealed class ProjectGetDocumentationTool(
     }
 
     /// <summary>
-    /// The "Imported documents" block appended to the project-level response: one line per document (title + path),
-    /// capped at <see cref="MaxListedImportedDocuments"/>. Internal for unit tests.
+    /// The "Imported documents" block appended to the project-level response: one line per document (title + path, and
+    /// a knowledge source's page link), capped at <see cref="MaxListedImportedDocuments"/>. Internal for unit tests.
     /// </summary>
     internal static string FormatImportedDocumentListing(IReadOnlyList<ImportedDocumentSummary> documents)
     {
@@ -224,7 +236,7 @@ internal sealed class ProjectGetDocumentationTool(
         text += "Documents shipped by the host application. Read one with get_documentation and `document: \"<path>\"`.\n\n";
         foreach (var item in shown)
         {
-            text += $"- {item.Title} — `{item.Path}`\n";
+            text += ImportedDocumentListingLine(item);
         }
 
         if (documents.Count > shown.Count)
@@ -235,9 +247,27 @@ internal sealed class ProjectGetDocumentationTool(
         return text;
     }
 
+    /// <summary>
+    /// One document's line in an imported-documents listing (this tool's and <c>get_context</c>'s): a host document's line
+    /// is as it always was; a knowledge source's document is external text, so its title and path are rendered on one
+    /// line, followed by its page link when that is an https one.
+    /// </summary>
+    internal static string ImportedDocumentListingLine(ImportedDocumentSummary document)
+    {
+        if (document.KnowledgeSourceId == null)
+        {
+            return $"- {document.Title} — `{document.Path}`\n";
+        }
+
+        var link = ImportedDocumentSource.LinkOf(document.SourceUrl);
+        var source = link == null ? "" : $" — source: {PromptData.OneLine(link)}";
+
+        return $"- {PromptData.OneLine(document.Title)} — `{PromptData.OneLine(document.Path)}`{source}\n";
+    }
+
     // Resolves by exact path first, then by exact title; several documents sharing a title is an error naming
     // their paths so the caller can disambiguate. Project-scoped: another project's documents never match.
-    private async Task<(string? Text, string? Error)> GetImportedDocumentAsync(int projectId, string pathOrTitle, bool concise, CancellationToken ct)
+    private async Task<(string? Text, string? Error)> GetImportedDocumentAsync(int projectId, string pathOrTitle, bool concise, int maxResultBytes, CancellationToken ct)
     {
         await using var context = await contextFactory.CreateDbContextAsync(ct);
         var matches = await ImportedDocumentQueries.ByPathOrTitle(context, projectId, pathOrTitle)
@@ -261,14 +291,26 @@ internal sealed class ProjectGetDocumentationTool(
             return (null, $"No imported document with path or title '{pathOrTitle}' in this project. Call get_documentation without arguments to list them.");
         }
 
-        return (FormatImportedDocument(match, concise), null);
+        return (FormatImportedDocument(match, concise, maxResultBytes), null);
     }
 
-    internal static string FormatImportedDocument(ImportedDocumentContent document, bool concise)
+    /// <summary>
+    /// One imported document in full. A host document is rendered as it always was. A knowledge source's document is text
+    /// from the external system (§1.17): its title, path and source key are rendered on one line each, a line with its page
+    /// link (only an https one), version and last-modified time follows the header, and its page body is one data block
+    /// (<see cref="KnowledgeSourcePageLabel"/>). The body is cut before it is fenced — to the concise budget, and so the
+    /// whole answer fits <paramref name="maxBytes"/> (the result size limit) — so no cut can drop the block's closing marker.
+    /// </summary>
+    internal static string FormatImportedDocument(ImportedDocumentContent document, bool concise, int maxBytes = int.MaxValue)
     {
-        var text = $"# {document.Title}\n\n";
-        text += $"**Imported document:** `{document.Path}` (source: {document.SourceKey}, imported {document.ImportedTime:yyyy-MM-dd HH:mm} UTC)\n\n";
-        text += document.Content.TrimEnd('\n') + "\n";
+        if (document.KnowledgeSourceId != null)
+        {
+            return FormatKnowledgeSourceDocument(document, concise, maxBytes);
+        }
+
+        var text = $"# {document.Title}\n\n"
+            + $"**Imported document:** `{document.Path}` (source: {document.SourceKey}, imported {document.ImportedTime:yyyy-MM-dd HH:mm} UTC)\n\n"
+            + document.Content.TrimEnd('\n') + "\n";
 
         return concise ? TruncateForConcise(text) : text;
     }
@@ -281,37 +323,9 @@ internal sealed class ProjectGetDocumentationTool(
     /// </summary>
     internal static string TruncateForConcise(string markdown)
     {
-        if (markdown.Length <= ConciseCharBudget)
-        {
-            return markdown;
-        }
+        var kept = CutAtLineBoundary(markdown, ConciseCharBudget);
 
-        var cut = markdown.LastIndexOf('\n', ConciseCharBudget - 1);
-        if (cut <= 0)
-        {
-            cut = ConciseCharBudget;
-
-            // Never split a surrogate pair on the hard cut: if the char AT the boundary is a low
-            // surrogate, the kept text would end with its dangling high surrogate — back off one
-            // char so the whole pair is dropped instead of emitting invalid UTF-16.
-            if (char.IsLowSurrogate(markdown[cut]))
-            {
-                cut--;
-            }
-        }
-
-        var kept = markdown[..cut].TrimEnd('\n');
-
-        // A cut inside a fenced code block leaves the fence open, so the truncation notice (and
-        // anything a renderer shows after it) would be swallowed into the code block. An odd number
-        // of ``` markers in the kept text means an open fence — close it before the notice.
-        if (CountFenceMarkers(kept) % 2 == 1)
-        {
-            kept += "\n```";
-        }
-
-        return kept
-            + "\n\n_Truncated (concise). Pass response_format: \"detailed\" for the full document._\n";
+        return kept == null ? markdown : kept + ConciseNotice;
     }
 
     // Documentation and code references come from the resolved (pinned) project only, even on a shared data source.
@@ -524,6 +538,73 @@ internal sealed class ProjectGetDocumentationTool(
         return text;
     }
 
+    // A knowledge source's document: the header outside the data block, the page body inside it. The body is neutralised
+    // first and then cut, so the cut text is exactly what the block holds and the closing marker comes after any cut.
+    private static string FormatKnowledgeSourceDocument(ImportedDocumentContent document, bool concise, int maxBytes)
+    {
+        var header = $"# {PromptData.OneLine(document.Title)}\n\n"
+            + $"**Imported document:** `{PromptData.OneLine(document.Path)}` (source: {PromptData.OneLine(document.SourceKey)}, imported {document.ImportedTime:yyyy-MM-dd HH:mm} UTC)\n"
+            + SourceLine(document)
+            + "\n";
+        var fenceOverhead = PromptData.Fence(KnowledgeSourcePageLabel, "").Length;
+        var body = PromptData.Neutralise(document.Content.TrimEnd('\n'));
+
+        var conciseCut = concise
+            ? CutAtLineBoundary(body, Math.Max(ConciseCharBudget - header.Length - fenceOverhead, 1))
+            : null;
+        body = conciseCut ?? body;
+        var trailer = conciseCut == null ? "\n" : ConciseNotice;
+
+        // Whatever the size limit leaves after the header, the block's markers and the trailer (counted at the most a
+        // character can take) is the body's: the answer then fits, and the closing marker is never what gets cut.
+        var bodyBytes = maxBytes - (MaxEscapedBytesPerChar * (header.Length + fenceOverhead + trailer.Length));
+        if (bodyBytes < 0)
+        {
+            // Not even the header and an empty block fit: no block at all, so the outer size cut cannot leave one open.
+            return header + PageTextDoesNotFitNotice;
+        }
+
+        body = ToolHelper.WithinByteBudget(body, bodyBytes);
+
+        return header + PromptData.Fence(KnowledgeSourcePageLabel, body) + trailer;
+    }
+
+    // The text cut at the last line boundary within budget chars (a hard cut when there is none, never splitting a
+    // surrogate pair), with an open ``` code fence closed; null when the text already fits.
+    private static string? CutAtLineBoundary(string text, int budget)
+    {
+        if (text.Length <= budget)
+        {
+            return null;
+        }
+
+        var cut = text.LastIndexOf('\n', budget - 1);
+        if (cut <= 0)
+        {
+            cut = budget;
+
+            // Never split a surrogate pair on the hard cut: if the char AT the boundary is a low
+            // surrogate, the kept text would end with its dangling high surrogate — back off one
+            // char so the whole pair is dropped instead of emitting invalid UTF-16.
+            if (char.IsLowSurrogate(text[cut]))
+            {
+                cut--;
+            }
+        }
+
+        var kept = text[..cut].TrimEnd('\n');
+
+        // A cut inside a fenced code block leaves the fence open, so the truncation notice (and
+        // anything a renderer shows after it) would be swallowed into the code block. An odd number
+        // of ``` markers in the kept text means an open fence — close it before the notice.
+        if (CountFenceMarkers(kept) % 2 == 1)
+        {
+            kept += "\n```";
+        }
+
+        return kept;
+    }
+
     private static int CountFenceMarkers(string text)
     {
         var count = 0;
@@ -535,5 +616,31 @@ internal sealed class ProjectGetDocumentationTool(
         }
 
         return count;
+    }
+
+    // "**Source:** <link> (version N, last modified yyyy-MM-dd HH:mm UTC)" for a knowledge source's document whose link
+    // is an https one; nothing otherwise.
+    private static string SourceLine(ImportedDocumentContent document)
+    {
+        var link = ImportedDocumentSource.LinkOf(document.SourceUrl);
+        if (link == null)
+        {
+            return "";
+        }
+
+        var details = new List<string>();
+        if (!string.IsNullOrWhiteSpace(document.SourceVersion))
+        {
+            details.Add($"version {PromptData.OneLine(document.SourceVersion).Trim()}");
+        }
+
+        if (document.SourceModifiedTime != null)
+        {
+            details.Add($"last modified {document.SourceModifiedTime.Value.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)} UTC");
+        }
+
+        var suffix = details.Count == 0 ? "" : $" ({string.Join(", ", details)})";
+
+        return $"**Source:** {PromptData.OneLine(link)}{suffix}\n";
     }
 }

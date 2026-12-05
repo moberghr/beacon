@@ -9,6 +9,7 @@ using Beacon.Core.Data.Entities;
 using Beacon.Core.Data.Entities.Projects;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Helpers;
+using Beacon.Core.HostDocs;
 using Beacon.Core.Models.Metadata;
 using Beacon.Core.Services;
 using Beacon.Core.Services.Metadata;
@@ -322,6 +323,11 @@ internal sealed partial class KnowledgeGraphService
         //   never surfaces another project's exemplar vectors in the top-k.
         // All branches stay fully parameterized and select every mapped McpEmbedding column
         // (project_id added in B1) so FromSqlInterpolated can materialize the entity.
+        // Every branch also serves a doc-chunk vector only as ImportedDocumentServing.WhereServed serves its chunk (§1.12):
+        // a generated documentation chunk, a host document's chunk, or one of a live, enabled knowledge source's live
+        // document — in the kNN statement itself, before its LIMIT, so a removed or disabled source's vectors never take a
+        // top-k place. Other owner types pass the condition unchanged.
+        var docChunk = (int)McpEmbeddingOwnerType.DocChunk;
         FormattableString sql;
         if (projectId.HasValue && dataSourceIds.Length > 0)
         {
@@ -331,6 +337,14 @@ internal sealed partial class KnowledgeGraphService
                 WHERE data_source_id = ANY({dataSourceIds})
                   AND project_id = {projectId.Value}
                   AND owner_type = ANY({ownerTypes})
+                  AND (owner_type <> {docChunk} OR EXISTS (
+                      SELECT 1
+                      FROM mcp_doc_chunks c
+                      LEFT JOIN project_imported_documents d ON d.id = c.imported_document_id AND d.archived_time IS NULL
+                      LEFT JOIN project_knowledge_sources s ON s.id = d.knowledge_source_id AND s.archived_time IS NULL
+                      WHERE c.id = mcp_embeddings.owner_id
+                        AND (c.imported_document_id IS NULL
+                             OR (d.id IS NOT NULL AND (d.knowledge_source_id IS NULL OR (s.id IS NOT NULL AND s.disabled_time IS NULL))))))
                 ORDER BY embedding <=> {vectorLiteral}::vector(384)
                 LIMIT {limit}";
         }
@@ -341,6 +355,14 @@ internal sealed partial class KnowledgeGraphService
                 FROM mcp_embeddings
                 WHERE project_id = {projectId.Value}
                   AND owner_type = ANY({ownerTypes})
+                  AND (owner_type <> {docChunk} OR EXISTS (
+                      SELECT 1
+                      FROM mcp_doc_chunks c
+                      LEFT JOIN project_imported_documents d ON d.id = c.imported_document_id AND d.archived_time IS NULL
+                      LEFT JOIN project_knowledge_sources s ON s.id = d.knowledge_source_id AND s.archived_time IS NULL
+                      WHERE c.id = mcp_embeddings.owner_id
+                        AND (c.imported_document_id IS NULL
+                             OR (d.id IS NOT NULL AND (d.knowledge_source_id IS NULL OR (s.id IS NOT NULL AND s.disabled_time IS NULL))))))
                 ORDER BY embedding <=> {vectorLiteral}::vector(384)
                 LIMIT {limit}";
         }
@@ -351,6 +373,14 @@ internal sealed partial class KnowledgeGraphService
                 FROM mcp_embeddings
                 WHERE data_source_id = ANY({dataSourceIds})
                   AND owner_type = ANY({ownerTypes})
+                  AND (owner_type <> {docChunk} OR EXISTS (
+                      SELECT 1
+                      FROM mcp_doc_chunks c
+                      LEFT JOIN project_imported_documents d ON d.id = c.imported_document_id AND d.archived_time IS NULL
+                      LEFT JOIN project_knowledge_sources s ON s.id = d.knowledge_source_id AND s.archived_time IS NULL
+                      WHERE c.id = mcp_embeddings.owner_id
+                        AND (c.imported_document_id IS NULL
+                             OR (d.id IS NOT NULL AND (d.knowledge_source_id IS NULL OR (s.id IS NOT NULL AND s.disabled_time IS NULL))))))
                 ORDER BY embedding <=> {vectorLiteral}::vector(384)
                 LIMIT {limit}";
         }
@@ -391,10 +421,22 @@ internal sealed partial class KnowledgeGraphService
                 .Where(x => dataSourceIds.Contains(x.DataSourceId!.Value));
         }
 
+        scoped = scoped.Where(x => ownerTypeFilter.Contains(x.OwnerType));
+
+        // A doc-chunk vector only while its chunk is served (ImportedDocumentServing), as in the Postgres statement.
+        // Only a search that asks for doc chunks reads the chunk table.
+        if (ownerTypeFilter.Contains(McpEmbeddingOwnerType.DocChunk))
+        {
+            var servedChunkIds = context.McpDocChunks
+                .WhereServed()
+                .Select(x => x.Id);
+
+            scoped = scoped.Where(x => x.OwnerType != McpEmbeddingOwnerType.DocChunk || servedChunkIds.Contains(x.OwnerId));
+        }
+
         // Rows stream through a bounded top-k selection: the vectors are scored where they arrive, so the scope's
         // bytes are never all held at once.
         var rows = scoped
-            .Where(x => ownerTypeFilter.Contains(x.OwnerType))
             .Select(x =>
                 new
                 {
@@ -500,7 +542,7 @@ internal sealed partial class KnowledgeGraphService
 
         foreach (var doc in importedDocs)
         {
-            results.Add(new SearchResult
+            results.Add(new ImportedDocumentSearchResult
             {
                 Type = "imported_doc",
                 DataSourceName = doc.ProjectName,
@@ -510,7 +552,10 @@ internal sealed partial class KnowledgeGraphService
                 Relevance = (doc.Title.ToLowerInvariant().Contains(phraseLower) ? 0.55 : 0.5) * TermShare(doc.Hits, terms),
                 DocIdentity = $"importeddoc:{doc.Id}",
                 DocumentPath = doc.Path,
-                DocumentTitle = doc.Title
+                DocumentTitle = doc.Title,
+                KnowledgeSourceId = doc.KnowledgeSourceId,
+                SourceUrl = doc.SourceUrl,
+                SourceVersion = doc.SourceVersion
             });
         }
 
@@ -650,19 +695,7 @@ internal sealed partial class KnowledgeGraphService
             .Select(x => x.OwnerId)
             .ToList();
 
-        var chunks = await context.McpDocChunks
-            .Where(x => x.ProjectId == projectId)
-            .Where(x => ownerIds.Contains(x.Id))
-            .Select(x =>
-                new
-                {
-                    x.Id,
-                    x.SourceSectionId,
-                    x.ChunkText,
-                    x.ImportedDocumentId,
-                    ImportedPath = x.ImportedDocument != null ? x.ImportedDocument.Path : null,
-                    ImportedTitle = x.ImportedDocument != null ? x.ImportedDocument.Title : null
-                })
+        var chunks = await BuildDocChunkHitsQuery(context, projectId, ownerIds)
             .ToListAsync(ct);
 
         var chunksById = chunks.ToDictionary(x => x.Id);
@@ -699,7 +732,7 @@ internal sealed partial class KnowledgeGraphService
             {
                 if (chunk.ImportedPath != null)
                 {
-                    results.Add(new SearchResult
+                    results.Add(new ImportedDocumentSearchResult
                     {
                         Type = "imported_doc",
                         DataSourceName = projectName,
@@ -709,7 +742,10 @@ internal sealed partial class KnowledgeGraphService
                         Relevance = 0,
                         DocIdentity = $"importeddoc:{chunk.ImportedDocumentId}",
                         DocumentPath = chunk.ImportedPath,
-                        DocumentTitle = chunk.ImportedTitle
+                        DocumentTitle = chunk.ImportedTitle,
+                        KnowledgeSourceId = chunk.ImportedKnowledgeSourceId,
+                        SourceUrl = chunk.ImportedSourceUrl,
+                        SourceVersion = chunk.ImportedSourceVersion
                     });
                 }
 
@@ -730,6 +766,28 @@ internal sealed partial class KnowledgeGraphService
         }
 
         return results;
+    }
+
+    // The doc chunks a semantic search hit, inside the caller's project (§1.12), with their imported document's path,
+    // title and knowledge source columns (null for a chunk of generated documentation); a chunk of a disabled or removed
+    // knowledge source's document is left out (WhereServed). Internal for translation tests.
+    internal static IQueryable<DocChunkHitRow> BuildDocChunkHitsQuery(BeaconContext context, int projectId, List<int> chunkIds)
+    {
+        return context.McpDocChunks
+            .Where(x => x.ProjectId == projectId)
+            .Where(x => chunkIds.Contains(x.Id))
+            .WhereServed()
+            .Select(x =>
+                new DocChunkHitRow(
+                    x.Id,
+                    x.SourceSectionId,
+                    x.ChunkText,
+                    x.ImportedDocumentId,
+                    x.ImportedDocument != null ? x.ImportedDocument.Path : null,
+                    x.ImportedDocument != null ? x.ImportedDocument.Title : null,
+                    x.ImportedDocument != null ? x.ImportedDocument.KnowledgeSourceId : null,
+                    x.ImportedDocument != null ? x.ImportedDocument.SourceUrl : null,
+                    x.ImportedDocument != null ? x.ImportedDocument.SourceVersion : null));
     }
 
     // SearchProjectAsync sub-queries, exposed as IQueryable builders so translation tests can run
@@ -825,11 +883,13 @@ internal sealed partial class KnowledgeGraphService
 
     // Host-imported documents whose title, path or chunks contain a search term; a term counts once whichever of them
     // holds it. The chunk holding the most terms (the first in document order on a tie) is the result's snippet.
-    // Project-scoped (§1.12); archived documents are excluded by the soft-delete filter.
+    // Project-scoped (§1.12); archived documents are excluded by the soft-delete filter, a disabled or removed knowledge
+    // source's documents by WhereServed, both before the Take.
     internal static IQueryable<ImportedDocSearchRow> BuildImportedDocsQuery(BeaconContext context, int projectId, List<string> terms, int maxResults)
     {
         return context.ProjectImportedDocuments
             .Where(x => x.ProjectId == projectId)
+            .WhereServed()
             .Select(x =>
                 new
                 {
@@ -864,7 +924,10 @@ internal sealed partial class KnowledgeGraphService
                         .ThenBy(y => y.SortOrder)
                         .Select(y => y.ChunkText)
                         .FirstOrDefault(),
-                    x.Hits))
+                    x.Hits,
+                    x.Document.KnowledgeSourceId,
+                    x.Document.SourceUrl,
+                    x.Document.SourceVersion))
             .Take(maxResults);
     }
 
@@ -948,4 +1011,43 @@ internal sealed record ColumnSearchRow(int DataSourceId, string DataSourceName, 
 
 internal sealed record DocSectionSearchRow(int Id, string ProjectName, string Title, string Content, ProjectDocSectionType SectionType, int Hits);
 
-internal sealed record ImportedDocSearchRow(int Id, string ProjectName, string Path, string Title, string? MatchingChunk, int Hits);
+// The knowledge source columns are null for a host-shipped document.
+internal sealed record ImportedDocSearchRow(
+    int Id,
+    string ProjectName,
+    string Path,
+    string Title,
+    string? MatchingChunk,
+    int Hits,
+    int? KnowledgeSourceId = null,
+    string? SourceUrl = null,
+    string? SourceVersion = null);
+
+// A semantic hit's chunk (BuildDocChunkHitsQuery); the Imported* columns are null for a chunk of generated documentation.
+internal sealed record DocChunkHitRow(
+    int Id,
+    int SourceSectionId,
+    string ChunkText,
+    int? ImportedDocumentId,
+    string? ImportedPath,
+    string? ImportedTitle,
+    int? ImportedKnowledgeSourceId,
+    string? ImportedSourceUrl,
+    string? ImportedSourceVersion);
+
+// An ask path hit's chunk (BuildAskDocChunksQuery); SourceSectionId is 0 for an imported document's chunk.
+internal sealed record AskDocChunkRow(int Id, string ChunkText, string? ContextualBlurb, int SourceSectionId);
+
+/// <summary>
+/// An "imported_doc" <see cref="SearchResult"/> with the page it came from: the knowledge source, the page link as stored
+/// and its version (all null for a host-shipped document). A consumer renders the link only through
+/// <c>ImportedDocumentSource.LinkOf</c> and, like the title, as one line of untrusted text.
+/// </summary>
+public sealed record ImportedDocumentSearchResult : SearchResult
+{
+    public int? KnowledgeSourceId { get; init; }
+
+    public string? SourceUrl { get; init; }
+
+    public string? SourceVersion { get; init; }
+}

@@ -1,0 +1,474 @@
+using System.Security.Cryptography;
+using System.Text;
+using Beacon.Core.Data.Entities;
+using Beacon.Core.Data.Entities.Projects;
+using Beacon.Core.Data.Enums;
+using Beacon.Core.HostData;
+using Beacon.Core.HostDocs;
+using Beacon.Core.Models;
+using Beacon.Core.Services;
+using Beacon.Tests.Common;
+using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
+using NUnit.Framework;
+
+namespace Beacon.Tests.Unit.HostDocs;
+
+[TestFixture]
+public class ImportedDocumentWriterTests
+{
+    private const int ProjectId = 7;
+    private const int KnowledgeSourceId = 12;
+    private const string SourceKey = "confluence:12";
+    private const string HostSourceKey = "docs:dir:docs/wiki";
+
+    private DocsStore _store = null!;
+    private Mock<IDocChunkIndexingService> _indexer = null!;
+
+    [SetUp]
+    public void SetUp()
+    {
+        _store = new DocsStore();
+        _indexer = new Mock<IDocChunkIndexingService>();
+
+        // The knowledge source the pages are written for: live, of the project the writes are for.
+        _store.ListFor<ProjectKnowledgeSource>().Add(new ProjectKnowledgeSource
+        {
+            Id = KnowledgeSourceId,
+            ProjectId = ProjectId,
+            Type = KnowledgeSourceType.Confluence,
+            Name = "Wiki",
+            BaseUrl = "https://wiki.example.com/wiki",
+            SpaceKeys = "ENG",
+            EncryptedCredentials = "cipher"
+        });
+    }
+
+    [Test]
+    public async Task AWriteForARemovedKnowledgeSource_WritesNothing_AndSaysTheSourceIsGone()
+    {
+        Seed(ProjectId, SourceKey, "100", KnowledgeSourceId);
+        _store.ListFor<ProjectKnowledgeSource>().Single().ArchivedTime = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var documents = _store.Documents.ToList();
+        var chunks = _store.Chunks.ToList();
+
+        var result = await WriteAsync(Complete(Page("101", "Loans are paid monthly.")));
+
+        result.KnowledgeSourceGone.Should().BeTrue();
+        result.Should().BeEquivalentTo(new ImportedDocumentWriteResult(0, 0, 0, 0, 0) { KnowledgeSourceGone = true });
+        _store.SaveCount.Should().Be(0);
+        _store.Documents.Should().Equal(documents, "the complete set would otherwise archive page 100 and add page 101");
+        _store.Documents.Single().ArchivedTime.Should().BeNull();
+        _store.Chunks.Should().Equal(chunks);
+        _indexer.Verify(x => x.ReindexProjectAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Test]
+    public async Task AWriteForAKnowledgeSourceOfAnotherProject_OrOneThatIsGone_WritesNothing()
+    {
+        _store.ListFor<ProjectKnowledgeSource>().Single().ProjectId = ProjectId + 1;
+
+        var ofAnotherProject = await WriteAsync(Complete(Page("101", "Text.")));
+
+        _store.ListFor<ProjectKnowledgeSource>().Clear();
+        var gone = await WriteAsync(new ImportedDocumentSet(SourceKey, [], ImportedDocumentRemoval.PartialSet) { RemovePaths = ["101"] });
+
+        ofAnotherProject.KnowledgeSourceGone.Should().BeTrue();
+        gone.KnowledgeSourceGone.Should().BeTrue("the set's source key names the source even without a document");
+        _store.SaveCount.Should().Be(0);
+        _store.Documents.Should().BeEmpty();
+    }
+
+    [Test]
+    public async Task AWriteUnderAReservedSourceKeyThatNamesNoSource_IsRefused()
+    {
+        var act = () => WriteAsync(new ImportedDocumentSet("Confluence:wiki", [], ImportedDocumentRemoval.PartialSet));
+
+        await act.Should().ThrowAsync<ArgumentException>();
+        _store.SaveCount.Should().Be(0);
+    }
+
+    [Test]
+    public async Task FirstWrite_AddsEveryDocument_WithItsChunks_InOneSave_AndReindexesOnce()
+    {
+        var result = await WriteAsync(Complete(Page("101", "Loans are paid monthly."), Page("102", "Claims live elsewhere.")));
+
+        result.Should().BeEquivalentTo(new { Added = 2, Updated = 0, Unchanged = 0, Removed = 0 });
+        _store.SaveCount.Should().Be(1, "one write is one unit of work");
+        _store.Documents.Select(x => x.Path).Should().BeEquivalentTo(["101", "102"]);
+        _store.Documents.Should().OnlyContain(x => x.ProjectId == ProjectId && x.SourceKey == SourceKey && x.ArchivedTime == null);
+        _store.Chunks.Should().NotBeEmpty();
+        _store.Chunks.Should().OnlyContain(x => x.ProjectId == ProjectId && x.SourceSectionId == 0 && x.ImportedDocumentId != null);
+        result.ChunksWritten.Should().Be(_store.Chunks.Count);
+        result.ReindexFailed.Should().BeFalse();
+        _indexer.Verify(x => x.ReindexProjectAsync(ProjectId, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public async Task AReindexTheCallerCancelsAfterTheSave_DoesNotFailTheCommittedWrite_AndIsReported()
+    {
+        using var cancellation = new CancellationTokenSource();
+        _indexer
+            .Setup(x => x.ReindexProjectAsync(ProjectId, It.IsAny<CancellationToken>()))
+            .Returns(() =>
+            {
+                cancellation.Cancel();
+
+                return Task.FromException(new OperationCanceledException(cancellation.Token));
+            });
+
+        var result = await CreateWriter().WriteAsync(ProjectId, [Complete(Page("101", "Loans are paid monthly."))], cancellation.Token);
+
+        result.Should().BeEquivalentTo(new { Added = 1, Updated = 0, Unchanged = 0, Removed = 0, ReindexFailed = true });
+        _store.SaveCount.Should().Be(1, "the documents were saved before the re-index");
+        _store.Documents.Select(x => x.Path).Should().Equal("101");
+    }
+
+    [Test]
+    public async Task AReindexThatFails_DoesNotFailTheWrite_AndIsReported()
+    {
+        // A timed-out HTTP call surfaces as a cancellation the caller did not ask for: a failure, not a cancellation.
+        _indexer
+            .SetupSequence(x => x.ReindexProjectAsync(ProjectId, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("embedding endpoint at host-a refused"))
+            .ThrowsAsync(new TaskCanceledException("timed out"));
+
+        var failed = await WriteAsync(Complete(Page("101", "Loans are paid monthly.")));
+        var timedOut = await WriteAsync(Complete(Page("101", "Loans are paid weekly.")));
+
+        failed.ReindexFailed.Should().BeTrue();
+        timedOut.ReindexFailed.Should().BeTrue();
+        _store.SaveCount.Should().Be(2);
+    }
+
+    [Test]
+    public async Task KnowledgeSourceFields_AreStored_AndTheHashDefaultsToTheContentsSha256()
+    {
+        var modified = new DateTime(2026, 11, 30, 8, 15, 0, DateTimeKind.Utc);
+        var page = Page("101", "Loans are paid monthly.", version: "4") with
+        {
+            FrontmatterJson = """{"labels":["loans"]}""",
+            SourceModifiedTime = modified
+        };
+
+        await WriteAsync(Complete(page));
+
+        var stored = _store.Documents.Single();
+        stored.Title.Should().Be("Page 101");
+        stored.Content.Should().Be("Loans are paid monthly.");
+        stored.FrontmatterJson.Should().Be("""{"labels":["loans"]}""");
+        stored.KnowledgeSourceId.Should().Be(KnowledgeSourceId);
+        stored.SourceUrl.Should().Be("https://wiki.example.com/pages/101");
+        stored.SourceVersion.Should().Be("4");
+        stored.SourceModifiedTime.Should().Be(modified);
+        stored.ContentHash.Should().Be(Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes("Loans are paid monthly."))));
+    }
+
+    [Test]
+    public async Task GivenContentHash_IsStoredAsGiven()
+    {
+        await WriteAsync(Complete(Page("101", "Loans are paid monthly.") with { ContentHash = "raw-file-hash" }));
+
+        _store.Documents.Single().ContentHash.Should().Be("raw-file-hash");
+    }
+
+    [Test]
+    public async Task UnchangedDocument_IsNotRewritten_AndKeepsItsChunks_WithoutSaveOrReindex()
+    {
+        await WriteAsync(Complete(Page("101", "Loans are paid monthly."), Page("102", "Claims live elsewhere.")));
+        var chunkIds = _store.Chunks.Select(x => x.Id).ToList();
+        var importedTimes = _store.Documents.Select(x => x.ImportedTime).ToList();
+        _indexer.Invocations.Clear();
+
+        var result = await WriteAsync(Complete(Page("101", "Loans are paid monthly."), Page("102", "Claims live elsewhere.")));
+
+        result.Should().Be(new ImportedDocumentWriteResult(0, 0, 2, 0, 0));
+        _store.SaveCount.Should().Be(1, "an unchanged write must not save");
+        _store.Chunks.Select(x => x.Id).Should().Equal(chunkIds);
+        _store.Documents.Select(x => x.ImportedTime).Should().Equal(importedTimes);
+        _indexer.Verify(x => x.ReindexProjectAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Test]
+    public async Task SecondWrite_CountsAddedUpdatedAndUnchanged()
+    {
+        await WriteAsync(Complete(Page("101", "Loans are paid monthly."), Page("102", "Claims live elsewhere.")));
+
+        var result = await WriteAsync(Complete(
+            Page("101", "Loans are paid monthly."),
+            Page("102", "Claims moved to the ledger.", version: "2"),
+            Page("103", "Merchants get paid up front.")));
+
+        result.Should().BeEquivalentTo(new { Added = 1, Updated = 1, Unchanged = 1, Removed = 0 });
+        _store.Documents.Should().HaveCount(3);
+        _store.Documents.Single(x => x.Path == "102").Content.Should().Be("Claims moved to the ledger.");
+    }
+
+    [Test]
+    public async Task ChangedDocument_OnlyItsChunksAndVectorsAreRebuilt()
+    {
+        await WriteAsync(Complete(Page("101", "Loans are paid monthly."), Page("102", "Claims live elsewhere.")));
+        var changed = _store.Documents.Single(x => x.Path == "101");
+        var untouched = _store.Documents.Single(x => x.Path == "102");
+        var staleChunk = _store.Chunks.First(x => x.ImportedDocumentId == changed.Id);
+        var untouchedChunkIds = _store.Chunks.Where(x => x.ImportedDocumentId == untouched.Id).Select(x => x.Id).ToList();
+        _store.Embeddings.Add(new McpEmbedding { Id = 1, ProjectId = ProjectId, OwnerType = McpEmbeddingOwnerType.DocChunk, OwnerId = staleChunk.Id, EmbeddingBytes = [], Model = "m" });
+        _store.Embeddings.Add(new McpEmbedding { Id = 2, ProjectId = ProjectId, OwnerType = McpEmbeddingOwnerType.DocChunk, OwnerId = untouchedChunkIds[0], EmbeddingBytes = [], Model = "m" });
+        _indexer.Invocations.Clear();
+
+        var result = await WriteAsync(Complete(Page("101", "Investors fund the loans.", version: "2"), Page("102", "Claims live elsewhere.")));
+
+        result.Should().BeEquivalentTo(new { Added = 0, Updated = 1, Unchanged = 1, Removed = 0 });
+        changed.SourceVersion.Should().Be("2");
+        _store.Chunks.Should().NotContain(x => x.Id == staleChunk.Id);
+        _store.Chunks.Where(x => x.ImportedDocumentId == changed.Id).Should().ContainSingle(x => x.ChunkText.Contains("Investors"));
+        _store.Chunks.Where(x => x.ImportedDocumentId == untouched.Id).Select(x => x.Id).Should().Equal(untouchedChunkIds);
+        _store.Embeddings.Select(x => x.Id).Should().Equal([2], "only the changed document's vectors are dropped");
+        _indexer.Verify(x => x.ReindexProjectAsync(ProjectId, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public async Task NewSourceVersion_RewritesTheDocument_EvenWithTheSameContent()
+    {
+        await WriteAsync(Complete(Page("101", "Loans are paid monthly.", version: "1")));
+
+        var result = await WriteAsync(Complete(Page("101", "Loans are paid monthly.", version: "2")));
+
+        result.Updated.Should().Be(1);
+        _store.Documents.Single().SourceVersion.Should().Be("2");
+    }
+
+    [Test]
+    public async Task CompleteSet_ArchivesMissingDocumentsOfItsSourceKey_AndDropsTheirChunks()
+    {
+        await WriteAsync(Complete(Page("101", "Loans are paid monthly."), Page("102", "Claims live elsewhere.")));
+        var missing = _store.Documents.Single(x => x.Path == "102");
+
+        var result = await WriteAsync(Complete(Page("101", "Loans are paid monthly.")));
+
+        result.Should().BeEquivalentTo(new { Added = 0, Updated = 0, Unchanged = 1, Removed = 1 });
+        missing.ArchivedTime.Should().NotBeNull();
+        _store.Chunks.Should().NotContain(x => x.ImportedDocumentId == missing.Id);
+        _store.Documents.Single(x => x.Path == "101").ArchivedTime.Should().BeNull();
+    }
+
+    [Test]
+    public async Task CompleteEmptySet_NeverTouchesAnotherSourceKeyOrAnotherProject()
+    {
+        await WriteAsync(Complete(Page("101", "Loans are paid monthly.")));
+        var hostDocument = Seed(ProjectId, HostSourceKey, "101");
+        var otherProjectDocument = Seed(99, SourceKey, "101");
+
+        var result = await WriteAsync(new ImportedDocumentSet(SourceKey, [], ImportedDocumentRemoval.CompleteSet));
+
+        result.Removed.Should().Be(1);
+        _store.Documents.Single(x => x.ProjectId == ProjectId && x.SourceKey == SourceKey).ArchivedTime.Should().NotBeNull();
+        hostDocument.ArchivedTime.Should().BeNull();
+        otherProjectDocument.ArchivedTime.Should().BeNull();
+        _store.Chunks.Where(x => x.ImportedDocumentId == hostDocument.Id).Should().ContainSingle();
+        _store.Chunks.Where(x => x.ImportedDocumentId == otherProjectDocument.Id).Should().ContainSingle();
+    }
+
+    [Test]
+    public async Task SameKeyAndPath_InAnotherSourceOrProject_IsNeverMatchedOrRewritten()
+    {
+        var hostDocument = Seed(ProjectId, HostSourceKey, "101");
+        var otherProjectDocument = Seed(99, SourceKey, "101");
+
+        var result = await WriteAsync(Complete(Page("101", "Loans are paid monthly.")));
+
+        result.Added.Should().Be(1, "a document of another source or project is not this source's document");
+        hostDocument.Title.Should().Be("Seeded");
+        hostDocument.KnowledgeSourceId.Should().BeNull();
+        otherProjectDocument.Title.Should().Be("Seeded");
+        _store.Documents.Should().HaveCount(3);
+    }
+
+    [Test]
+    public async Task PartialSet_RemovesNothing()
+    {
+        await WriteAsync(Complete(Page("101", "Loans are paid monthly."), Page("102", "Claims live elsewhere.")));
+        var unlisted = _store.Documents.Single(x => x.Path == "102");
+        var unlistedChunkIds = _store.Chunks.Where(x => x.ImportedDocumentId == unlisted.Id).Select(x => x.Id).ToList();
+
+        var result = await WriteAsync(new ImportedDocumentSet(
+            SourceKey,
+            [Page("101", "Investors fund the loans.", version: "2")],
+            ImportedDocumentRemoval.PartialSet));
+
+        result.Should().BeEquivalentTo(new { Added = 0, Updated = 1, Unchanged = 0, Removed = 0 });
+        unlisted.ArchivedTime.Should().BeNull();
+        _store.Chunks.Where(x => x.ImportedDocumentId == unlisted.Id).Select(x => x.Id).Should().Equal(unlistedChunkIds);
+    }
+
+    [Test]
+    public async Task RemovePaths_ArchivesOnlyThoseDocumentsOfItsSourceKey()
+    {
+        await WriteAsync(Complete(Page("101", "Loans are paid monthly."), Page("102", "Claims live elsewhere."), Page("103", "Merchants get paid up front.")));
+        var hostDocument = Seed(ProjectId, HostSourceKey, "102");
+        var gone = _store.Documents.Single(x => x.SourceKey == SourceKey && x.Path == "102");
+
+        var result = await WriteAsync(new ImportedDocumentSet(SourceKey, [], ImportedDocumentRemoval.PartialSet)
+        {
+            RemovePaths = ["102", "999"]
+        });
+
+        result.Should().BeEquivalentTo(new { Added = 0, Updated = 0, Unchanged = 0, Removed = 1 });
+        gone.ArchivedTime.Should().NotBeNull();
+        _store.Chunks.Should().NotContain(x => x.ImportedDocumentId == gone.Id);
+        _store.Documents
+            .Where(x => x.SourceKey == SourceKey)
+            .Where(x => x.Path != "102")
+            .Should().OnlyContain(x => x.ArchivedTime == null);
+        hostDocument.ArchivedTime.Should().BeNull("a removal names paths of its own source key only");
+    }
+
+    [Test]
+    public async Task ArchivedDocument_ThatReturns_IsRestoredInsteadOfInserted()
+    {
+        await WriteAsync(Complete(Page("101", "Loans are paid monthly.")));
+        var document = _store.Documents.Single();
+        await WriteAsync(new ImportedDocumentSet(SourceKey, [], ImportedDocumentRemoval.CompleteSet));
+
+        var result = await WriteAsync(Complete(Page("101", "Loans are paid monthly.")));
+
+        result.Updated.Should().Be(1);
+        _store.Documents.Should().ContainSingle();
+        document.ArchivedTime.Should().BeNull();
+        _store.Chunks.Should().Contain(x => x.ImportedDocumentId == document.Id);
+    }
+
+    [Test]
+    public async Task InvalidSets_AreRefused_BeforeAnythingIsRead()
+    {
+        var noMode = () => WriteAsync(new ImportedDocumentSet(SourceKey, [Page("101", "Text.")], default));
+        var writeAndRemove = () => WriteAsync(new ImportedDocumentSet(SourceKey, [Page("101", "Text.")], ImportedDocumentRemoval.PartialSet) { RemovePaths = ["101"] });
+        var sameKeyTwice = () => WriteAsync(Complete(Page("Guide", "Text."), Page("guide", "Text.")));
+
+        await noMode.Should().ThrowAsync<ArgumentException>().WithMessage("*removal mode*");
+        await writeAndRemove.Should().ThrowAsync<ArgumentException>().WithMessage("*both to write and to remove*");
+        await sameKeyTwice.Should().ThrowAsync<ArgumentException>().WithMessage("*same source key and path*");
+        _store.Documents.Should().BeEmpty();
+        _store.SaveCount.Should().Be(0);
+    }
+
+    [Test]
+    public async Task HostDocsSync_ArchivesAnUnregisteredHostSource_AndNeverTouchesKnowledgeSourceDocuments()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "beacon-docs-writer-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(root, "docs", "wiki"));
+        try
+        {
+            File.WriteAllText(Path.Combine(root, "docs", "wiki", "README.md"), "# Netgiro\n\nA consumer financing platform.");
+            _store.Projects.Add(new Project { Id = ProjectId, Name = "Netgiro", HostManagedKey = HostProjectResolver.KeyFor("Netgiro") });
+            var unregistered = Seed(ProjectId, "docs:dir:docs/runbooks", "deploy.md");
+            var page = Seed(ProjectId, SourceKey, "101", KnowledgeSourceId);
+            var options = new HostDocsOptions { ProjectName = "Netgiro" };
+            options.FromDirectory("docs/wiki");
+            var factory = _store.Factory().Object;
+            var synchronizer = new HostDocsSynchronizer(
+                factory,
+                new HostProjectResolver(factory, NullLogger<HostProjectResolver>.Instance),
+                [new HostDocsRegistration(options)],
+                CreateWriter(),
+                root,
+                NullLogger<HostDocsSynchronizer>.Instance);
+
+            var outcome = (await synchronizer.SyncAllAsync(CancellationToken.None)).Single();
+
+            outcome.Should().BeEquivalentTo(new { ProjectId, Added = 1, Updated = 0, Archived = 1, Unchanged = 0 });
+            _store.SaveCount.Should().Be(1, "the whole project is still one unit of work");
+            unregistered.ArchivedTime.Should().NotBeNull("a host source that is no longer registered is archived, as before");
+            _store.Chunks.Should().NotContain(x => x.ImportedDocumentId == unregistered.Id);
+            page.ArchivedTime.Should().BeNull("knowledge source documents are not host documents");
+            _store.Chunks.Where(x => x.ImportedDocumentId == page.Id).Should().ContainSingle();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Test]
+    public void SourceKeyScopedRead_Translates()
+    {
+        // The writer's read, as written in ImportedDocumentWriter.WriteAsync: project first, then the set's source keys
+        // compared lower-cased (the case-insensitive scope is narrowed again in memory).
+        var loweredSourceKeys = new List<string> { "confluence:12", "docs:dir:docs/wiki" };
+        using var npgsql = NpgsqlTestContext.Create();
+        using var sqlServer = SqlServerTestContext.Create();
+
+        var postgres = npgsql.ProjectImportedDocuments
+            .IgnoreQueryFilters()
+            .Where(x => x.ProjectId == ProjectId)
+            .Where(x => loweredSourceKeys.Contains(x.SourceKey.ToLower()))
+            .ToQueryString();
+
+        var sqlServerSql = sqlServer.ProjectImportedDocuments
+            .IgnoreQueryFilters()
+            .Where(x => x.ProjectId == ProjectId)
+            .Where(x => loweredSourceKeys.Contains(x.SourceKey.ToLower()))
+            .ToQueryString();
+
+        postgres.Should().Contain("lower(p.source_key)").And.Contain("p.project_id = 7").And.NotContain("archived_time IS NULL");
+        sqlServerSql.Should().Contain("LOWER([p].[SourceKey])").And.Contain("[p].[ProjectId] = 7");
+    }
+
+    private static ImportedDocumentSet Complete(params ImportedDocumentInput[] documents)
+    {
+        return new ImportedDocumentSet(SourceKey, documents, ImportedDocumentRemoval.CompleteSet);
+    }
+
+    private static ImportedDocumentInput Page(string pageId, string content, string version = "1")
+    {
+        return new ImportedDocumentInput(pageId, $"Page {pageId}", content, null)
+        {
+            KnowledgeSourceId = KnowledgeSourceId,
+            SourceUrl = $"https://wiki.example.com/pages/{pageId}",
+            SourceVersion = version
+        };
+    }
+
+    private ProjectImportedDocument Seed(int projectId, string sourceKey, string path, int? knowledgeSourceId = null)
+    {
+        var document = new ProjectImportedDocument
+        {
+            Id = _store.NextId(),
+            ProjectId = projectId,
+            SourceKey = sourceKey,
+            Path = path,
+            Title = "Seeded",
+            ContentHash = "seeded",
+            Content = "Seeded content.",
+            KnowledgeSourceId = knowledgeSourceId
+        };
+        _store.Documents.Add(document);
+        _store.Chunks.Add(new McpDocChunk
+        {
+            Id = _store.NextId(),
+            ProjectId = projectId,
+            ImportedDocumentId = document.Id,
+            ChunkText = "Seeded content.",
+            SortOrder = 0
+        });
+
+        return document;
+    }
+
+    private Task<ImportedDocumentWriteResult> WriteAsync(ImportedDocumentSet set)
+    {
+        return CreateWriter().WriteAsync(ProjectId, [set], CancellationToken.None);
+    }
+
+    private ImportedDocumentWriter CreateWriter()
+    {
+        var settings = SettingsProviderMock.Create();
+        settings
+            .Setup(x => x.GetEffectiveSettingsAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new McpSettingsData { DocChunkWindowSentences = 5, DocChunkOverlapSentences = 1 });
+
+        return new ImportedDocumentWriter(_store.Factory().Object, settings.Object, NullLogger<ImportedDocumentWriter>.Instance, _indexer.Object);
+    }
+}

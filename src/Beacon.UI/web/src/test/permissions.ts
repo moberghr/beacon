@@ -12,6 +12,8 @@ export interface PermissionsFixture {
   gatewayMode?: boolean;
   /** Whether the deployment serves embeds; off unless a test turns it on. */
   embedEnabled?: boolean;
+  /** Whether the deployment imports knowledge sources; off unless a test turns it on. */
+  knowledgeSourcesEnabled?: boolean;
   /** The running build the server reports; none unless a test sets one. */
   build?: BuildInfo;
 }
@@ -31,6 +33,7 @@ export function permissionsHandler(fixture: PermissionsFixture = {}) {
       migrationsEnabled: fixture.migrationsEnabled ?? true,
       gatewayMode: fixture.gatewayMode ?? false,
       embedEnabled: fixture.embedEnabled ?? false,
+      knowledgeSourcesEnabled: fixture.knowledgeSourcesEnabled ?? false,
       build: fixture.build ?? null,
     }),
   );

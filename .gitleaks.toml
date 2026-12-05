@@ -9,6 +9,7 @@ description = "Test fixtures and documentation examples with credential-shaped p
 paths = [
   '''(^|/)src/Beacon\.Tests/Unit/ApiKeyServiceValidationTests\.cs$''',
   '''(^|/)src/Beacon\.Tests/Unit/DocumentationEnumDiscoveryTests\.cs$''',
+  '''(^|/)src/Beacon\.Tests/Unit/KnowledgeSources/ConfluenceClientTests\.cs$''',
   '''(^|/)src/Beacon\.Tests/Unit/ColumnValueSamplerTests\.cs$''',
   '''(^|/)src/Beacon\.Tests/Unit/Metadata/MetadataRefreshTests\.cs$''',
   '''(^|/)src/Beacon\.Tests/Unit/RowData/ColumnValueScreeningTests\.cs$''',

@@ -26,10 +26,10 @@ public sealed record DeploymentProfileFinding(string Setting, string Requirement
 /// <item>Required, never filled (the host must decide): local login off, MFA with single sign-on, user management, project
 /// membership, API key expiry for keys stored without one, the origin check, the public base URL, the approval workflow
 /// and its other switches, the audit integrity key, the legacy encryption format off, the transport check on stored
-/// connections, and a data-source host list.</item>
+/// connections, a data-source host list, and a knowledge-source host list while knowledge sources are on.</item>
 /// </list>
-/// The browser protections are judged on Beacon.Api's bound <c>Beacon:Security</c> options when it registers them
-/// (<see cref="IRegulatedProfileBoundSettings"/>). In the MCP gateway (<see cref="McpGatewayDeployment"/>) the approval
+/// The browser protections are judged on Beacon.Api's bound <c>Beacon:Security</c> options when it registers them, and the
+/// knowledge-source host list on Core's bound <c>Beacon:KnowledgeSources</c> options (<see cref="IRegulatedProfileBoundSettings"/>). In the MCP gateway (<see cref="McpGatewayDeployment"/>) the approval
 /// workflow governs nothing, so its requirements are not judged there. The same checks make the startup report of weak
 /// settings, also without a profile.
 /// </summary>
@@ -63,6 +63,7 @@ public static class RegulatedProfile
     internal const string AllowHostCredentialsKey = $"{DataSourceConnectionOptions.SectionName}:{nameof(DataSourceConnectionOptions.AllowHostCredentials)}";
     internal const string AllowedHostsKey = $"{DataSourceConnectionOptions.SectionName}:{nameof(DataSourceConnectionOptions.AllowedHosts)}";
     internal const string AllowInsecureEndpointKey = $"{LlmEndpointOptions.SectionName}:{nameof(LlmEndpointOptions.AllowInsecureEndpoint)}";
+    internal const string KnowledgeSourceAllowedHostsKey = $"{KnowledgeSourceOptions.SectionName}:{nameof(KnowledgeSourceOptions.AllowedHosts)}";
     internal const string EmbedEnabledKey = $"{EmbedOptions.SectionName}:{nameof(EmbedOptions.Enabled)}";
     internal const string MigrationsEnabledKey = $"{MigrationOptions.SectionName}:{nameof(MigrationOptions.Enabled)}";
 
@@ -176,7 +177,9 @@ public static class RegulatedProfile
         new(AllowInsecureTransportKey, "must not be true: connections that do not authenticate their server are accepted", x => !x.Transport.AllowInsecure),
         new(AllowHostCredentialsKey, "must not be true: a connection can sign in as the Beacon host", x => !x.DataSources.AllowHostCredentials),
         new(AllowedHostsKey, "must list the hosts data sources may reach: a connection can reach any host on the Beacon host's networks", x => x.DataSources.AllowedHosts.Count > 0),
-        new(AllowInsecureEndpointKey, "must not be true: an LLM endpoint over plain http is accepted", x => !x.Llm.AllowInsecureEndpoint)
+        new(AllowInsecureEndpointKey, "must not be true: an LLM endpoint over plain http is accepted", x => !x.Llm.AllowInsecureEndpoint),
+        // Judged on the bound options where Beacon registered them (KnowledgeSourceProfileSettings), else on the host's configuration.
+        new(KnowledgeSourceAllowedHostsKey, $"must list the sites knowledge sources may reach while {KnowledgeSourceOptions.SectionName}:{nameof(KnowledgeSourceOptions.Enabled)} is true: a knowledge source can reach any host on the Beacon host's networks", x => KnowledgeSourceOptions.From(x.Configuration).MeetsRegulatedProfile)
     ];
 
     /// <summary>The keys of <see cref="DefaultedKeys"/> the host's configuration leaves unset.</summary>

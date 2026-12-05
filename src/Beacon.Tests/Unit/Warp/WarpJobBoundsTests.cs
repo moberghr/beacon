@@ -33,6 +33,7 @@ public class WarpJobBoundsTests
         (typeof(EvaluateDataContractJob), 1800, null, "per contract; independent"),
         (typeof(RefreshDataSourceMetadataJob), 3600, null, "per data source; mutex keys are static so none is declared"),
         (typeof(DataRetentionJob), 3600, "data-retention", "recurring purge across every store; one run at a time"),
+        (typeof(SyncKnowledgeSourcesJob), 1800, "knowledge-source-sync", "recurring; starts one sync task per source, a slow run must not overlap the next"),
         (typeof(RunBackgroundTaskJob), 90000, null, "per task; the task row's claim prevents duplicates, ceiling above a 24 h migration run")
     ];
 

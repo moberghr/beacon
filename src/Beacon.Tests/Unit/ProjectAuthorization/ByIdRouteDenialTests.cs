@@ -112,7 +112,13 @@ public class ByIdRouteDenialTests
             "GenerateProjectDocumentation",
             "StartProjectDocumentationGeneration",
             "VerifySchemaRelationship",
-            "DescribeTableColumns");
+            "DescribeTableColumns",
+            "CreateKnowledgeSource",
+            "UpdateKnowledgeSource",
+            "SetKnowledgeSourceState",
+            "RemoveKnowledgeSource",
+            "TestKnowledgeSource",
+            "StartKnowledgeSourceSync");
 
         await using var asEditor = await StartAsync(ResolvedProjectResource.InProject(ReadOnlyProject), Editor);
         var failures = new List<string>();
@@ -168,7 +174,7 @@ public class ByIdRouteDenialTests
             }
         }
 
-        curationRoutes.Should().HaveCount(8);
+        curationRoutes.Should().HaveCount(14);
         failures.Should().BeEmpty();
     }
 
@@ -237,6 +243,8 @@ public class ByIdRouteDenialTests
             "RejectAiActorPlan" => """{"reason":"r"}""",
             "RequestPlanRevision" => """{"feedback":"f"}""",
             "CreateSchemaRelationship" => """{"sourceSchema":"s","sourceTable":"t","sourceColumn":"c","targetSchema":"s","targetTable":"u","targetColumn":"d","cardinality":1}""",
+            "CreateKnowledgeSource" or "UpdateKnowledgeSource" => """{"name":"n","baseUrl":"https://example.atlassian.net","spaceKeys":["K"]}""",
+            "SetKnowledgeSourceState" => """{"enabled":false}""",
             _ => "{}"
         };
     }
@@ -286,6 +294,7 @@ public class ByIdRouteDenialTests
         api.MapSchemaRelationshipsEndpoints();
         api.MapTasksEndpoints();
         api.MapEvalEndpoints();
+        api.MapKnowledgeSourcesEndpoints();
         await app.StartAsync();
 
         return app;

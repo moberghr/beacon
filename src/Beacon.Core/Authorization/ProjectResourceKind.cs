@@ -68,5 +68,8 @@ public enum ProjectResourceKind
     DocumentationPatch = 19,
 
     /// <summary>A recorded MCP query signal, in its project; one recorded without a project is an Admin's.</summary>
-    QuerySignal = 20
+    QuerySignal = 20,
+
+    /// <summary>A knowledge source (an external documentation site), in its project. An archived source is missing.</summary>
+    KnowledgeSource = 21
 }

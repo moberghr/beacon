@@ -16,6 +16,7 @@ using Beacon.Core.Data.Entities;
 using Beacon.Core.Data.Entities.Projects;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.HostData;
+using Beacon.Core.KnowledgeSources;
 using Beacon.Core.Models.Settings;
 using Beacon.Core.Notifications;
 using Beacon.Core.Services;
@@ -27,7 +28,7 @@ namespace Beacon.Tests.Unit;
 /// <summary>
 /// Moving stored values off a retired encryption key, as real service code over in-memory sets (no database): every
 /// encrypted column (data-source connection data, repository tokens, sensitive settings, recipient destinations and
-/// headers, archived rows included) is checked; a value only a previous key decrypts is re-encrypted with the current key,
+/// headers, knowledge-source credentials, archived rows included) is checked; a value only a previous key decrypts is re-encrypted with the current key,
 /// conditional on it being unchanged; values under the current key are left alone; values no key decrypts are counted and
 /// logged by id; a keyed recipient hash that cannot be rewritten under the current key keeps the previous keys needed. The
 /// count-only run changes nothing, and the startup warning reports its counts.
@@ -161,26 +162,30 @@ public class StoredValueReEncryptionServiceTests
 
         var result = await service.ReEncryptAsync(CancellationToken.None);
 
-        result.Should().Be(new StoredValueReEncryptionResult(UnderPreviousKeys: 4, ReEncrypted: 0, SkippedAsChanged: 4, Unreadable: 0, Failed: 0));
+        result.Should().Be(new StoredValueReEncryptionResult(UnderPreviousKeys: 5, ReEncrypted: 0, SkippedAsChanged: 5, Unreadable: 0, Failed: 0));
         var reads = database.Commands
             .Where(x => x.Text.StartsWith("SELECT", StringComparison.Ordinal))
             .Select(x => x.Text)
             .ToList();
-        reads.Should().HaveCount(5);
+        reads.Should().HaveCount(6);
         reads[0].Should().Contain("FROM beacon.data_sources").And.NotContain("archived_time");
         reads[2].Should().Contain("a.is_sensitive").And.Contain("a.value IS NOT NULL");
         reads[3].Should().Contain("LIKE 'enc:%'").And.NotContain("archived_time");
         reads[4].Should().Contain("FROM beacon.change_approval_requests").And.Contain("c.encrypted_payload IS NOT NULL");
+        reads[5].Should().Contain("FROM beacon.project_knowledge_sources").And.NotContain("archived_time");
         var writes = database.Commands
             .Where(x => x.Text.StartsWith("UPDATE", StringComparison.Ordinal))
             .ToList();
-        writes.Should().HaveCount(4);
+        writes.Should().HaveCount(5);
         writes[0].Text.Should().Contain("encrypted_connection_data = @").And.Contain("WHERE d.id = @").And.Contain("d.encrypted_connection_data = @");
         writes[0].Parameters.Should().Contain(old, "the write is conditional on the value read");
         writes[1].Text.Should().Contain("g.encrypted_access_token = @");
         writes[2].Text.Should().Contain("a.value = @");
         writes[3].Text.Should().Contain("encrypted_payload = @").And.Contain("c.encrypted_payload = @");
         writes[3].Parameters.Should().Contain(old);
+        writes[4].Text.Should().Contain("encrypted_credentials = @").And.Contain("WHERE p.id = @").And.Contain("p.encrypted_credentials = @")
+            .And.NotContain("archived_time");
+        writes[4].Parameters.Should().Contain(old, "the write is conditional on the value read");
     }
 
     [Test]
@@ -239,7 +244,7 @@ public class StoredValueReEncryptionServiceTests
         var run = () => service.ReEncryptAsync(CancellationToken.None);
 
         await run.Should().ThrowAsync<InvalidOperationException>().WithMessage("1 stored values could not be re-encrypted*");
-        database.Writes.Should().Be(4, "a failed write does not stop the run");
+        database.Writes.Should().Be(5, "a failed write does not stop the run");
         _logs.Entries.Should().Contain(x => x.Level == LogLevel.Error && x.Message == "Stored value of data source 1 could not be re-encrypted (InvalidOperationException)");
         _logs.Entries.Should().ContainSingle(x => x.Level == LogLevel.Warning && x.Message.Contains("1 failed", StringComparison.Ordinal));
         _logs.Entries.Should().NotContain(x => x.Message.Contains("Host=old", StringComparison.Ordinal));
@@ -359,6 +364,62 @@ public class StoredValueReEncryptionServiceTests
 
         result.Should().BeEquivalentTo(new { UnderPreviousKeys = 1, ReEncrypted = 1, Unreadable = 0, Failed = 0 });
         UnderCurrentKeyOnly(request.EncryptedPayload!).Should().Be("""{"provider":1}""");
+    }
+
+    // A knowledge source's stored credentials (account e-mail and API token) move to the current key like any other value,
+    // archived sources included; one already under the current key is left as stored, and no credential reaches the log.
+    [Test]
+    public async Task KnowledgeSourceCredentialsUnderAPreviousKey_AreReEncryptedWithTheCurrentKey_ArchivedRowsIncluded()
+    {
+        const string credentials = """{"email":"reader@example.test","apiToken":"atl-token"}""";
+        var current = _encryption.Encrypt("""{"email":"other@example.test","apiToken":"atl-current"}""");
+        var store = new Store();
+        store.KnowledgeSources.Add(KnowledgeSource(40, _previous.Encrypt(credentials)));
+        store.KnowledgeSources.Add(KnowledgeSource(41, _previous.Encrypt(credentials), archived: true));
+        store.KnowledgeSources.Add(KnowledgeSource(42, current));
+
+        var counted = await Service(store).CountAsync(CancellationToken.None);
+        var result = await Service(store).ReEncryptAsync(CancellationToken.None);
+
+        counted.UnderPreviousKeys.Should().Be(2);
+        result.Should().Be(new StoredValueReEncryptionResult(UnderPreviousKeys: 2, ReEncrypted: 2, SkippedAsChanged: 0, Unreadable: 0, Failed: 0));
+        UnderCurrentKeyOnly(store.KnowledgeSources[0].EncryptedCredentials).Should().Be(credentials);
+        UnderCurrentKeyOnly(store.KnowledgeSources[1].EncryptedCredentials).Should().Be(credentials);
+        store.KnowledgeSources[2].EncryptedCredentials.Should().Be(current);
+        _logs.Entries.Should().NotContain(x => x.Message.Contains("atl-token", StringComparison.Ordinal)
+            || x.Message.Contains("reader@example.test", StringComparison.Ordinal));
+    }
+
+    [Test]
+    public async Task KnowledgeSourceCredentialsNoKeyDecrypts_AreCountedAndLoggedById_AndLeftAsStored()
+    {
+        var foreign = new EncryptionService("a key nobody configured").Encrypt("""{"apiToken":"atl-foreign"}""");
+        var store = new Store();
+        store.KnowledgeSources.Add(KnowledgeSource(43, foreign));
+
+        var result = await Service(store).ReEncryptAsync(CancellationToken.None);
+
+        result.Unreadable.Should().Be(1);
+        store.KnowledgeSources[0].EncryptedCredentials.Should().Be(foreign);
+        _logs.Entries.Should().Contain(x => x.Message == "Stored value of knowledge source 43 cannot be decrypted with the current key or any previous key");
+        _logs.Entries.Should().NotContain(x => x.Message.Contains("atl-foreign", StringComparison.Ordinal));
+    }
+
+    // A removed knowledge source holds a placeholder in place of its credentials: never encrypted, so it is neither counted,
+    // nor unreadable, nor logged, nor rewritten.
+    [Test]
+    public async Task ARemovedKnowledgeSourcesPlaceholder_IsLeftAlone_AndNeverCountedAsUnreadable()
+    {
+        var store = new Store();
+        store.KnowledgeSources.Add(KnowledgeSource(44, KnowledgeSourceRemoval.RemovedCredentials, archived: true));
+
+        var counted = await Service(store).CountAsync(CancellationToken.None);
+        var result = await Service(store).ReEncryptAsync(CancellationToken.None);
+
+        counted.UnderPreviousKeys.Should().Be(0);
+        result.Should().Be(new StoredValueReEncryptionResult(UnderPreviousKeys: 0, ReEncrypted: 0, SkippedAsChanged: 0, Unreadable: 0, Failed: 0));
+        store.KnowledgeSources[0].EncryptedCredentials.Should().Be(KnowledgeSourceRemoval.RemovedCredentials);
+        _logs.Entries.Should().NotContain(x => x.Message.Contains("knowledge source 44", StringComparison.Ordinal));
     }
 
     // A governed data source's approved hash, and its pending request's, that match its definition only under the previous
@@ -587,6 +648,21 @@ public class StoredValueReEncryptionServiceTests
         };
     }
 
+    private static ProjectKnowledgeSource KnowledgeSource(int id, string encrypted, bool archived = false)
+    {
+        return new ProjectKnowledgeSource
+        {
+            Id = id,
+            ProjectId = 1,
+            Type = KnowledgeSourceType.Confluence,
+            Name = $"wiki-{id}",
+            BaseUrl = "https://wiki.example.test/wiki",
+            SpaceKeys = "DOC",
+            EncryptedCredentials = encrypted,
+            ArchivedTime = archived ? DateTime.UtcNow : null
+        };
+    }
+
     // The rows each set serves.
     private sealed class Store
     {
@@ -599,6 +675,8 @@ public class StoredValueReEncryptionServiceTests
         public List<Recipient> Recipients { get; } = [];
 
         public List<ChangeApprovalRequest> Requests { get; } = [];
+
+        public List<ProjectKnowledgeSource> KnowledgeSources { get; } = [];
 
         public List<BeaconUser> Users { get; } = [];
 
@@ -615,6 +693,7 @@ public class StoredValueReEncryptionServiceTests
                 [typeof(AppSetting)] = RecordingBeaconContext.MemorySet(Settings, saved),
                 [typeof(Recipient)] = RecordingBeaconContext.MemorySet(Recipients, saved),
                 [typeof(ChangeApprovalRequest)] = RecordingBeaconContext.MemorySet(Requests, saved),
+                [typeof(ProjectKnowledgeSource)] = RecordingBeaconContext.MemorySet(KnowledgeSources, saved),
                 [typeof(BeaconUser)] = RecordingBeaconContext.MemorySet(Users, saved)
             };
             var factory = new Mock<IDbContextFactory<BeaconContext>>();

@@ -1,0 +1,187 @@
+using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using NUnit.Framework;
+using Beacon.Core;
+using Beacon.Core.Data;
+using Beacon.Core.Data.Entities.Projects;
+using Beacon.Core.PostgreSql;
+using Beacon.Core.SqlServer;
+using Beacon.Core.Worker;
+using Beacon.Tests.Common;
+
+namespace Beacon.Tests.Unit;
+
+/// <summary>
+/// The migration behind knowledge sources, checked offline on both providers (nothing connects, nothing is migrated): it
+/// creates the knowledge sources table with its credentials column, its project foreign key (cascade) and index, adds the
+/// source columns to the imported documents with a restricting foreign key and an index on the source id, runs no SQL, and
+/// is exactly the difference between the model before it and its target model; Down is exactly the way back; the model has
+/// no pending changes.
+/// </summary>
+[TestFixture]
+public class KnowledgeSourcesMigrationTests
+{
+    private const string Suffix = "_AddKnowledgeSources";
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void TheMigration_CreatesTheTableAndTheDocumentColumns_Up_AndRemovesThemDown(bool sqlServer)
+    {
+        using var provider = BuildProvider(sqlServer);
+        using var context = provider.GetRequiredService<IDbContextFactory<BeaconContext>>().CreateDbContext();
+        var migrations = context.GetService<IMigrationsAssembly>();
+        var initializer = context.GetService<IModelRuntimeInitializer>();
+        var differ = context.GetService<IMigrationsModelDiffer>();
+        var sources = Named(sqlServer, "project_knowledge_sources");
+        var documents = Named(sqlServer, "project_imported_documents");
+
+        var migration = MigrationNamed(context, migrations, Suffix);
+        var previous = MigrationNamed(context, migrations, "_AddMcpAuditCallInfo");
+        var before = Initialized(previous.TargetModel!, initializer).GetRelationalModel();
+        var target = Initialized(migration.TargetModel!, initializer).GetRelationalModel();
+
+        migration.UpOperations.Should().NotContain(x => x is SqlOperation, "nothing is backfilled or rewritten");
+        migration.DownOperations.Should().NotContain(x => x is SqlOperation);
+
+        var table = migration.UpOperations.OfType<CreateTableOperation>().Should().ContainSingle().Subject;
+        table.Name.Should().Be(sources);
+        table.Schema.Should().Be("beacon");
+        table.Columns.Select(x => x.Name).Should().BeEquivalentTo(
+            new[] { "id", "project_id", "type", "name", "base_url", "space_keys", "label_filter", "root_page_id", "encrypted_credentials", "last_synced_time", "last_full_pass_time", "disabled_time", "created_by_user_id", "created_time", "archived_time" }
+                .Select(x => Named(sqlServer, x)));
+        table.Columns.Single(x => x.Name == Named(sqlServer, "encrypted_credentials")).IsNullable.Should().BeFalse("a source always has its credentials");
+        table.Columns.Single(x => x.Name == Named(sqlServer, "name")).MaxLength.Should().Be(ProjectKnowledgeSource.MaxNameLength);
+        table.Columns.Single(x => x.Name == Named(sqlServer, "base_url")).MaxLength.Should().Be(ProjectKnowledgeSource.MaxBaseUrlLength);
+        table.Columns.Single(x => x.Name == Named(sqlServer, "space_keys")).MaxLength.Should().Be(ProjectKnowledgeSource.MaxSpaceKeysLength);
+        table.Columns.Single(x => x.Name == Named(sqlServer, "label_filter")).MaxLength.Should().Be(ProjectKnowledgeSource.MaxLabelFilterLength);
+        table.Columns.Single(x => x.Name == Named(sqlServer, "root_page_id")).MaxLength.Should().Be(ProjectKnowledgeSource.MaxRootPageIdLength);
+        table.ForeignKeys.Should().ContainSingle().Which.Should().Match<AddForeignKeyOperation>(x =>
+            x.PrincipalTable == Named(sqlServer, "projects") && x.OnDelete == ReferentialAction.Cascade && x.Columns.Single() == Named(sqlServer, "project_id"));
+
+        var added = migration.UpOperations.OfType<AddColumnOperation>().ToList();
+        added.Select(x => $"{x.Table}.{x.Name}").Should().BeEquivalentTo(
+            new[] { "knowledge_source_id", "source_modified_time", "source_url", "source_version" }.Select(x => $"{documents}.{Named(sqlServer, x)}"));
+        added.Should().OnlyContain(x => x.IsNullable, "documents imported from files carry no source columns");
+        added.Single(x => x.Name == Named(sqlServer, "source_url")).MaxLength.Should().Be(ProjectImportedDocument.MaxSourceUrlLength);
+
+        migration.UpOperations.OfType<CreateIndexOperation>().Select(x => $"{x.Table}({string.Join(",", x.Columns)})")
+            .Should().BeEquivalentTo(
+                [
+                    $"{sources}({Named(sqlServer, "project_id")})",
+                    $"{sources}({Named(sqlServer, "project_id")},{Named(sqlServer, "name")})",
+                    $"{documents}({Named(sqlServer, "knowledge_source_id")})"
+                ]);
+        var uniqueName = migration.UpOperations.OfType<CreateIndexOperation>()
+            .Where(x => x.Columns.Length == 2)
+            .Should().ContainSingle().Subject;
+        uniqueName.IsUnique.Should().BeTrue("a name is unique among a project's live sources");
+        uniqueName.Filter.Should().Be(sqlServer ? "[ArchivedTime] IS NULL" : "archived_time IS NULL", "a removed source's name can be used again");
+        var documentKey = migration.UpOperations.OfType<AddForeignKeyOperation>().Should().ContainSingle().Subject;
+        documentKey.Table.Should().Be(documents);
+        documentKey.PrincipalTable.Should().Be(sources);
+        documentKey.OnDelete.Should().Be(ReferentialAction.Restrict, "a source with documents is archived, never deleted under them");
+
+        migration.DownOperations.OfType<DropTableOperation>().Select(x => x.Name).Should().Equal(sources);
+        migration.DownOperations.OfType<DropColumnOperation>().Select(x => $"{x.Table}.{x.Name}").Should().BeEquivalentTo(
+            new[] { "knowledge_source_id", "source_modified_time", "source_url", "source_version" }.Select(x => $"{documents}.{Named(sqlServer, x)}"));
+        migration.DownOperations.OfType<DropForeignKeyOperation>().Should().ContainSingle().Which.Table.Should().Be(documents);
+
+        Names(migration.UpOperations).Should().BeEquivalentTo(Names(differ.GetDifferences(before, target)), "Up is exactly the difference from the model before");
+        Names(migration.DownOperations).Should().BeEquivalentTo(Names(differ.GetDifferences(target, before)), "Down removes exactly what Up adds");
+        context.Database.HasPendingModelChanges().Should().BeFalse("the snapshot matches the model");
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void TheModel_ReadsTheSourceColumnsAsOptionalAndTheCredentialsAsRequired(bool sqlServer)
+    {
+        using var provider = BuildProvider(sqlServer);
+        using var context = provider.GetRequiredService<IDbContextFactory<BeaconContext>>().CreateDbContext();
+        var source = context.Model.FindEntityType(typeof(ProjectKnowledgeSource))!;
+        var document = context.Model.FindEntityType(typeof(ProjectImportedDocument))!;
+
+        source.FindProperty(nameof(ProjectKnowledgeSource.EncryptedCredentials))!.IsNullable.Should().BeFalse();
+        document.GetForeignKeys().Single(x => x.PrincipalEntityType == source).DeleteBehavior.Should().Be(DeleteBehavior.Restrict);
+        document.GetIndexes().Should().Contain(x => x.Properties.Single().Name == nameof(ProjectImportedDocument.KnowledgeSourceId));
+        var uniqueName = source.GetIndexes()
+            .Where(x => x.Properties.Count == 2)
+            .Should().ContainSingle().Subject;
+        uniqueName.Properties.Select(x => x.Name).Should().Equal(nameof(ProjectKnowledgeSource.ProjectId), nameof(ProjectKnowledgeSource.Name));
+        uniqueName.IsUnique.Should().BeTrue();
+        uniqueName.GetFilter().Should().Be(sqlServer ? "[ArchivedTime] IS NULL" : "archived_time IS NULL");
+    }
+
+    // PostgreSQL names tables and columns in snake_case; SQL Server keeps the model's PascalCase.
+    private static string Named(bool sqlServer, string name)
+    {
+        return sqlServer
+            ? string.Concat(name.Split('_').Select(x => char.ToUpperInvariant(x[0]) + x[1..]))
+            : name;
+    }
+
+    // What each operation touches, by kind, table and name: enough to see that two lists change the same things.
+    private static List<string> Names(IEnumerable<MigrationOperation> operations)
+    {
+        return operations
+            .Select(x => x switch
+            {
+                CreateTableOperation table => $"create {table.Name} [{string.Join(",", table.Columns.Select(y => $"{y.Name}:{y.IsNullable}").Order(StringComparer.Ordinal))}]",
+                AddColumnOperation column => $"add {column.Table}.{column.Name}:{column.IsNullable}",
+                AddForeignKeyOperation key => $"fk {key.Name} {key.Table}->{key.PrincipalTable} {key.OnDelete}",
+                CreateIndexOperation index => $"index {index.Name} {index.Table}({string.Join(",", index.Columns)}) {index.IsUnique} {index.Filter}",
+                DropTableOperation table => $"drop {table.Name}",
+                DropColumnOperation column => $"drop {column.Table}.{column.Name}",
+                DropIndexOperation index => $"drop index {index.Name}",
+                DropForeignKeyOperation key => $"drop fk {key.Name}",
+                _ => x.GetType().Name
+            })
+            .ToList();
+    }
+
+    private static Migration MigrationNamed(BeaconContext context, IMigrationsAssembly migrations, string suffix)
+    {
+        var id = migrations.Migrations.Keys.Single(x => x.EndsWith(suffix, StringComparison.Ordinal));
+
+        return migrations.CreateMigration(migrations.Migrations[id], context.Database.ProviderName!);
+    }
+
+    private static IModel Initialized(IModel model, IModelRuntimeInitializer initializer)
+    {
+        var finalized = model is IMutableModel mutable ? mutable.FinalizeModel() : model;
+
+        return initializer.Initialize(finalized, designTime: true, validationLogger: null);
+    }
+
+    private static ServiceProvider BuildProvider(bool sqlServer)
+    {
+        var services = new ServiceCollection();
+        // A throwaway key: AddBeaconServices refuses to start without one (§1.1). Never a real secret (§1.2).
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Beacon:EncryptionKey"] = TestEncryptionKey.Value })
+            .Build();
+        var builder = services.AddBeaconServices(configuration, x => x.AddBeaconScheduler<NoOpScheduler>());
+        if (sqlServer)
+        {
+            builder.UseSqlServer("Server=localhost;Database=unused;Trusted_Connection=True;TrustServerCertificate=True");
+        }
+        else
+        {
+            builder.UsePostgreSql("Host=localhost;Database=unused;Username=unused;Password=unused");
+        }
+
+        return services.BuildServiceProvider();
+    }
+
+    private sealed class NoOpScheduler : IBeaconScheduler
+    {
+        public Task AddOrUpdate(int subscriptionId, string subscriptionName, string cron) => Task.CompletedTask;
+
+        public Task Remove(int subscriptionId, string subscriptionName) => Task.CompletedTask;
+    }
+}

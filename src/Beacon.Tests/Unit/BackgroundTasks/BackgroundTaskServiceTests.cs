@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Beacon.Core.Authorization;
+using Beacon.Core.Authorization.ProjectAccess;
 using Beacon.Core.BackgroundTasks;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Mcp;
@@ -345,6 +346,46 @@ public class BackgroundTaskServiceTests
         capture.CommandParameters[0].Values.Should().Contain([BackgroundTaskFailureCodes.Abandoned, SubjectId]);
     }
 
+    [TestCase(true, Description = "a task of the kind on the subject is still queued or running")]
+    [TestCase(false, Description = "none is, or the only one was past its limit and given up")]
+    public async Task IsActive_GivesUpTheSubjectsAbandonedTasksFirst_ThenAsksForAQueuedOrRunningOne(bool active)
+    {
+        var capture = new SqlCapture()
+            .ThenRowsAffected(1)
+            .ThenRow(active);
+
+        var result = await Service(capture, new Mock<IBeaconScheduler>().Object, new FakeExecutor())
+            .IsActiveAsync(BackgroundTaskKind.MetadataRefresh, SubjectId, CancellationToken.None);
+
+        result.Should().Be(active);
+        capture.Commands.Should().HaveCount(2);
+        capture.Commands[0].Should().Contain("UPDATE beacon.background_tasks", "a task past its limit is given up as a start would");
+        capture.CommandParameters[0].Values.Should().Contain(
+        [
+            BackgroundTaskFailureCodes.Abandoned,
+            SubjectId,
+            Now.UtcDateTime - FakeExecutor.Limit
+        ]);
+        var ask = capture.Commands[1];
+        ask.Should().Contain("EXISTS");
+        ask.Should().Contain("b.kind = @");
+        ask.Should().Contain("b.subject_id = @");
+        ask.Should().Contain("b.state IN (0, 1)");
+        capture.CommandParameters[1].Values.Should().Contain(SubjectId);
+    }
+
+    [Test]
+    public async Task IsActive_OfAKindWithoutAnExecutor_OnlyAsks()
+    {
+        var capture = new SqlCapture().ThenRow(true);
+
+        var result = await Service(capture, new Mock<IBeaconScheduler>().Object)
+            .IsActiveAsync(BackgroundTaskKind.MetadataRefresh, SubjectId, CancellationToken.None);
+
+        result.Should().BeTrue();
+        capture.Commands.Should().ContainSingle().Which.Should().Contain("EXISTS");
+    }
+
     [TestCase(true, Description = "its work ended by its own record")]
     [TestCase(false, Description = "its work still goes on")]
     public async Task GetStatus_AsksAReconcilingExecutor_AndGivesUpARunningTaskWhoseWorkEnded(bool ended)
@@ -469,6 +510,67 @@ public class BackgroundTaskServiceTests
     }
 
     [Test]
+    public async Task Execute_OffARequest_InAScopeAlreadySetToTheUserWhoStartedIt_DoesNotSetItAgain_AndRuns()
+    {
+        // The nightly knowledge source sync sets the creator's scope, then starts the task; without a job runner the task
+        // runs in that scope, which refuses a second RunAs.
+        var capture = new SqlCapture()
+            .ThenRow((int)BackgroundTaskKind.MetadataRefresh, SubjectId, RequestedBy, RequesterExternalId)
+            .ThenRowsAffected(1)
+            .ThenRowsAffected(1);
+        var scope = JobScope();
+        scope.RunAs(RequesterExternalId);
+        var setup = new Setup { HasRequest = false, Scope = scope };
+        var executor = new FakeExecutor();
+
+        await Service(capture, new Mock<IBeaconScheduler>().Object, setup, executor).ExecuteAsync(TaskId, CancellationToken.None);
+
+        executor.Runs.Should().ContainSingle();
+        scope.OwnerUserId.Should().Be(RequesterExternalId);
+        capture.CommandParameters[2].Values.Should().Contain([(int)BackgroundTaskState.Running, (int)BackgroundTaskState.Succeeded]);
+    }
+
+    [Test]
+    public async Task Execute_OffARequest_InAScopeAlreadySetToAnotherUser_IsSkipped_WithoutRunning()
+    {
+        var capture = new SqlCapture()
+            .ThenRow((int)BackgroundTaskKind.MetadataRefresh, SubjectId, RequestedBy, RequesterExternalId)
+            .ThenRowsAffected(1)
+            .ThenRowsAffected(1);
+        var scope = JobScope();
+        scope.RunAs("ext-other");
+        var setup = new Setup { HasRequest = false, Scope = scope, ActorUserId = 77 };
+        var executor = new FakeExecutor();
+
+        await Service(capture, new Mock<IBeaconScheduler>().Object, setup, executor).ExecuteAsync(TaskId, CancellationToken.None);
+
+        executor.Runs.Should().BeEmpty("a scope set to someone else never runs another user's task");
+        scope.OwnerUserId.Should().Be("ext-other");
+        capture.CommandParameters[2].Values.Should().Contain(
+            [BackgroundTaskFailureCodes.Forbidden, (int)BackgroundTaskState.Running, (int)BackgroundTaskState.Skipped]);
+    }
+
+    [Test]
+    public async Task Execute_AFailureAfterTheClaim_BeforeTheExecutorRuns_FailsTheTaskWithItsCode_AndIsThrownAgain()
+    {
+        var capture = new SqlCapture()
+            .ThenRow((int)BackgroundTaskKind.MetadataRefresh, SubjectId, RequestedBy, RequesterExternalId)
+            .ThenRowsAffected(1)
+            .ThenRowsAffected(1);
+        var setup = new Setup { HasRequest = false, ActorFailure = new InvalidOperationException("user store at host-a unreachable") };
+        var executor = new FakeExecutor();
+
+        var act = () => Service(capture, new Mock<IBeaconScheduler>().Object, setup, executor).ExecuteAsync(TaskId, CancellationToken.None);
+
+        await act.Should().ThrowAsync<InvalidOperationException>();
+        executor.Runs.Should().BeEmpty();
+        capture.CommandParameters.Should().HaveCount(3, "the claimed task is closed, never left running");
+        capture.CommandParameters[2].Values.Should().Contain(
+            [BackgroundTaskFailureCodes.Failed, (int)BackgroundTaskState.Running, (int)BackgroundTaskState.Failed]);
+        capture.CommandParameters[2].Values.Should().NotContain("user store at host-a unreachable");
+    }
+
+    [Test]
     public async Task Execute_ATaskThatRanNothing_RecordsItsKindsSkippedEvent()
     {
         var capture = new SqlCapture()
@@ -548,7 +650,15 @@ public class BackgroundTaskServiceTests
     private static BackgroundTaskService Service(SqlCapture capture, IBeaconScheduler scheduler, Setup setup, params IBackgroundTaskExecutor[] executors)
     {
         var actor = new Mock<IBeaconActorAccessor>();
-        actor.Setup(x => x.GetCurrentAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new BeaconActor(RequesterExternalId, false) { BeaconUserId = setup.ActorUserId });
+        if (setup.ActorFailure == null)
+        {
+            actor.Setup(x => x.GetCurrentAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new BeaconActor(RequesterExternalId, false) { BeaconUserId = setup.ActorUserId });
+        }
+        else
+        {
+            actor.Setup(x => x.GetCurrentAsync(It.IsAny<CancellationToken>())).ThrowsAsync(setup.ActorFailure);
+        }
+
         var principal = new Mock<IBeaconRequestPrincipal>();
         principal.SetupGet(x => x.HasRequest).Returns(setup.HasRequest);
         principal.SetupGet(x => x.User).Returns(setup.HasRequest ? setup.Caller ?? SessionCaller() : null);
@@ -559,10 +669,19 @@ public class BackgroundTaskServiceTests
             scheduler,
             actor.Object,
             principal.Object,
-            setup.RunAs.Object,
+            setup.Scope ?? setup.RunAs.Object,
             setup.Audit,
             new FakeTimeProvider(Now),
             NullLogger<BackgroundTaskService>.Instance);
+    }
+
+    // A job's own scope: no request, so it may run as an owner once.
+    private static RunAsScope JobScope()
+    {
+        var principal = new Mock<IBeaconRequestPrincipal>();
+        principal.SetupGet(x => x.HasRequest).Returns(false);
+
+        return new RunAsScope(principal.Object);
     }
 
     private static ClaimsPrincipal SessionCaller()
@@ -578,9 +697,15 @@ public class BackgroundTaskServiceTests
 
         public Mock<IRunAsScope> RunAs { get; } = new();
 
+        /// <summary>A real run-as scope in place of <see cref="RunAs"/>.</summary>
+        public IRunAsScope? Scope { get; init; }
+
         public RecordingSecurityAudit Audit { get; init; } = new();
 
         public int? ActorUserId { get; init; } = RequestedBy;
+
+        /// <summary>What resolving the run's caller throws, if anything.</summary>
+        public Exception? ActorFailure { get; init; }
     }
 
     private sealed class FakeExecutor : IBackgroundTaskExecutor

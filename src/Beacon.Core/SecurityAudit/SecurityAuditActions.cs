@@ -8,6 +8,7 @@ public static class SecurityAuditCategories
     public const string Keys = "keys";
     public const string Access = "access";
     public const string DataSources = "data_sources";
+    public const string KnowledgeSources = "knowledge_sources";
     public const string Delivery = "delivery";
     public const string Settings = "settings";
     public const string Approvals = "approvals";
@@ -69,6 +70,7 @@ public static class SecurityAuditResources
     public const string RowPolicy = "row_policy";
     public const string TableClassification = "table_classification";
     public const string EmbedGrant = "embed_grant";
+    public const string KnowledgeSource = "knowledge_source";
 }
 
 /// <summary>How the actor of an event was authenticated.</summary>
@@ -157,6 +159,17 @@ public static class SecurityAuditActions
     public const string MigrationWritesChanged = "data_sources.migration_writes_changed";
     public const string DataSourceDisabled = "data_sources.data_source_disabled";
     public const string DataSourceEnabled = "data_sources.data_source_enabled";
+
+    // Knowledge sources: external documentation sites (Confluence) whose pages a project imports
+    public const string KnowledgeSourceCreated = "knowledge_sources.source_created";
+    public const string KnowledgeSourceUpdated = "knowledge_sources.source_updated";
+    public const string KnowledgeSourceDisabled = "knowledge_sources.source_disabled";
+    public const string KnowledgeSourceEnabled = "knowledge_sources.source_enabled";
+    public const string KnowledgeSourceConnectionTested = "knowledge_sources.connection_tested";
+    public const string KnowledgeSourceSyncRequested = "knowledge_sources.sync_requested";
+    public const string KnowledgeSourceSynced = "knowledge_sources.source_synced";
+    public const string KnowledgeSourceSyncSkipped = "knowledge_sources.sync_skipped";
+    public const string KnowledgeSourceRemoved = "knowledge_sources.source_removed";
 
     // Delivery
     public const string RecipientCreated = "delivery.recipient_created";

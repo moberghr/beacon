@@ -69,9 +69,11 @@ internal static class BeaconApiRoutes
         builder.Services.AddSingleton(Mock.Of<IUserManagementService>());
         builder.Services.AddSingleton(Mock.Of<IDbContextFactory<BeaconContext>>());
         builder.Services.AddSingleton(new BeaconApiOptions { Realtime = false });
-        // The whole surface, the migration and embed routes included (each is mapped only on a host that turned it on).
+        // The whole surface, the migration, embed and knowledge-source routes included (each is mapped only on a host that
+        // turned it on).
         builder.Services.AddSingleton(Options.Create(new MigrationOptions { Enabled = true }));
         builder.Services.AddSingleton(Options.Create(new EmbedOptions { Enabled = true }));
+        builder.Services.AddSingleton(Options.Create(new KnowledgeSourceOptions { Enabled = true }));
         builder.Services.AddAntiforgery();
         builder.Services.AddRouting();
         builder.Services.AddBeaconApiAuthorization();

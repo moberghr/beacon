@@ -92,6 +92,7 @@ internal sealed class GetContextTool(
             ? documents.Count
             : await context.ProjectImportedDocuments
                 .Where(x => x.ProjectId == projectId)
+                .WhereServed()
                 .CountAsync(cancellationToken);
 
         // The tools this caller's tools/list offers: none for a credential that cannot call them, no write tool for a
@@ -221,7 +222,7 @@ internal sealed class GetContextTool(
         text += "Read one with `get_documentation` and `document: \"<path>\"`; `search` matches their text.\n\n";
         foreach (var document in documents)
         {
-            text += $"- {document.Title} — `{document.Path}`\n";
+            text += ProjectGetDocumentationTool.ImportedDocumentListingLine(document);
         }
 
         if (documentCount > documents.Count)

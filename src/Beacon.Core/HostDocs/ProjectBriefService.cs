@@ -129,6 +129,7 @@ internal sealed class ProjectBriefService(
 
         var totalDocuments = await context.ProjectImportedDocuments
             .Where(x => x.ProjectId == projectId)
+            .WhereServed()
             .CountAsync(cancellationToken);
 
         var data = new ProjectBriefData(
@@ -570,7 +571,16 @@ internal sealed class ProjectBriefService(
         sb.Append("Fetch one with `get_documentation` and `document: \"<path>\"`; `search` also matches their text.\n\n");
         foreach (var document in data.Documents)
         {
-            sb.Append("- ").Append(Text(document.Title)).Append(" — ").Append(Code(document.Path)).Append('\n');
+            sb.Append("- ").Append(Text(document.Title)).Append(" — ").Append(Code(document.Path));
+
+            // A knowledge source's page link, only an https one (it never holds a backtick, so the span stays closed).
+            var link = document.KnowledgeSourceId == null ? null : ImportedDocumentSource.LinkOf(document.SourceUrl);
+            if (link != null)
+            {
+                sb.Append(" — source: ").Append(Code(link));
+            }
+
+            sb.Append('\n');
         }
 
         if (data.TotalDocumentCount > data.Documents.Count)

@@ -9,11 +9,12 @@ namespace Beacon.Core.Services;
 /// Best effort: a failure is logged as a Warning with the project id and failure code only (never the exception or any
 /// content) and the recurring re-index catches up; the write is never failed or rolled back by it. A cancellation by the
 /// caller (the write already committed) is logged as Information. A host without
-/// Beacon.AI registers no indexer, and nothing is indexed.
+/// Beacon.AI registers no indexer, and nothing is indexed. Returns false when the re-index did not complete (failed or
+/// cancelled), true otherwise (also when there is no indexer).
 /// </summary>
 public static class DocChunkReindex
 {
-    public static async Task AfterWriteAsync(
+    public static async Task<bool> AfterWriteAsync(
         IDocChunkIndexingService? indexing,
         int projectId,
         ILogger logger,
@@ -21,12 +22,14 @@ public static class DocChunkReindex
     {
         if (indexing == null)
         {
-            return;
+            return true;
         }
 
         try
         {
             await indexing.ReindexProjectAsync(projectId, cancellationToken);
+
+            return true;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -34,6 +37,8 @@ public static class DocChunkReindex
             logger.LogInformation(
                 "Indexing the glossary and documentation chunks of project {ProjectId} after a write was cancelled; the recurring re-index catches up.",
                 projectId);
+
+            return false;
         }
         catch (Exception ex)
         {
@@ -41,6 +46,8 @@ public static class DocChunkReindex
                 "Indexing the glossary and documentation chunks of project {ProjectId} after a write failed; the recurring re-index catches up ({Failure}).",
                 projectId,
                 FailureCodes.Describe(ex));
+
+            return false;
         }
     }
 }

@@ -15,7 +15,7 @@ namespace Beacon.Core.Data;
 
 public abstract partial class BeaconContext
 {
-    protected static void ConfigureProjectEntities(ModelBuilder modelBuilder)
+    protected void ConfigureProjectEntities(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<Project>(entity =>
         {
@@ -162,7 +162,46 @@ public abstract partial class BeaconContext
             entity.Property(e => e.ContentHash).HasMaxLength(64).IsRequired();
             entity.Property(e => e.Content).IsRequired();
 
+            entity.Property(e => e.SourceUrl).HasMaxLength(ProjectImportedDocument.MaxSourceUrlLength);
+            entity.Property(e => e.SourceVersion).HasMaxLength(ProjectImportedDocument.MaxSourceVersionLength);
+
             entity.HasIndex(e => new { e.ProjectId, e.SourceKey, e.Path }).IsUnique();
+            entity.HasIndex(e => e.KnowledgeSourceId);
+
+            entity.HasOne(e => e.Project)
+                .WithMany()
+                .HasForeignKey(e => e.ProjectId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            // Restrict: a knowledge source is archived, never deleted, and SQL Server refuses a second cascade path.
+            entity.HasOne(e => e.KnowledgeSource)
+                .WithMany()
+                .HasForeignKey(e => e.KnowledgeSourceId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<ProjectKnowledgeSource>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Type).HasConversion<int>();
+            entity.Property(e => e.Name).HasMaxLength(ProjectKnowledgeSource.MaxNameLength).IsRequired();
+            entity.Property(e => e.BaseUrl).HasMaxLength(ProjectKnowledgeSource.MaxBaseUrlLength).IsRequired();
+            entity.Property(e => e.SpaceKeys).HasMaxLength(ProjectKnowledgeSource.MaxSpaceKeysLength).IsRequired();
+            entity.Property(e => e.LabelFilter).HasMaxLength(ProjectKnowledgeSource.MaxLabelFilterLength);
+            entity.Property(e => e.RootPageId).HasMaxLength(ProjectKnowledgeSource.MaxRootPageIdLength);
+            entity.Property(e => e.EncryptedCredentials).IsRequired();
+            entity.Property(e => e.CreatedByUserId).HasMaxLength(256);
+
+            entity.HasIndex(e => e.ProjectId);
+
+            // A name is unique among a project's live sources; a removed (archived) source's name can be used again. Filter
+            // column names differ per provider (SQL Server keeps PascalCase, PostgreSQL uses snake_case).
+            var archivedTimeFilter = Database.ProviderName == HostModelReader.SqlServerProviderName
+                ? "[ArchivedTime] IS NULL"
+                : "archived_time IS NULL";
+            entity.HasIndex(e => new { e.ProjectId, e.Name })
+                .IsUnique()
+                .HasFilter(archivedTimeFilter);
 
             entity.HasOne(e => e.Project)
                 .WithMany()

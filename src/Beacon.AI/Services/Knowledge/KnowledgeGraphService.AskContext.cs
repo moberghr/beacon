@@ -8,6 +8,7 @@ using Beacon.Core.Data;
 using Beacon.Core.Data.Entities;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Helpers;
+using Beacon.Core.HostDocs;
 using Beacon.Core.Models.Metadata;
 using Beacon.Core.Services;
 using Beacon.Core.Services.Metadata;
@@ -660,17 +661,7 @@ internal sealed partial class KnowledgeGraphService
                 .Select(x => x.OwnerId)
                 .ToList();
 
-            var chunks = await context.McpDocChunks
-                .Where(x => x.ProjectId == projectId)
-                .Where(x => ownerIds.Contains(x.Id))
-                .Select(x =>
-                    new
-                    {
-                        x.Id,
-                        x.ChunkText,
-                        x.ContextualBlurb,
-                        x.SourceSectionId
-                    })
+            var chunks = await BuildAskDocChunksQuery(context, projectId, ownerIds)
                 .ToListAsync(ct);
 
             // Each chunk of generated documentation carries its section's type, which says whether its text can list
@@ -719,6 +710,22 @@ internal sealed partial class KnowledgeGraphService
             logger.LogWarning("Dense doc-chunk retrieval failed for project {ProjectId}; falling back to char-truncated documentation ({Failure}).", projectId, FailureCodes.Describe(ex));
             return [];
         }
+    }
+
+    // The ask path's hit chunks, inside the caller's project (§1.12); a chunk of a disabled or removed knowledge source's
+    // document is left out (WhereServed). Internal for translation tests.
+    internal static IQueryable<AskDocChunkRow> BuildAskDocChunksQuery(BeaconContext context, int projectId, List<int> chunkIds)
+    {
+        return context.McpDocChunks
+            .Where(x => x.ProjectId == projectId)
+            .Where(x => chunkIds.Contains(x.Id))
+            .WhereServed()
+            .Select(x =>
+                new AskDocChunkRow(
+                    x.Id,
+                    x.ChunkText,
+                    x.ContextualBlurb,
+                    x.SourceSectionId));
     }
 
     /// <summary>

@@ -12,6 +12,8 @@ public class ProjectImportedDocument : ArchivableBaseEntity
 {
     public const int MaxSourceKeyLength = 300;
     public const int MaxPathLength = 400;
+    public const int MaxSourceUrlLength = 1000;
+    public const int MaxSourceVersionLength = 64;
 
     public int ProjectId { get; set; }
 
@@ -33,6 +35,20 @@ public class ProjectImportedDocument : ArchivableBaseEntity
     public string? FrontmatterJson { get; set; }
 
     public DateTime ImportedTime { get; set; } = DateTime.UtcNow;
+
+    /// <summary>The knowledge source the document was imported from; null for host-shipped documents.</summary>
+    public int? KnowledgeSourceId { get; set; }
+
+    /// <summary>Link to the page in the external system; null for host-shipped documents.</summary>
+    public string? SourceUrl { get; set; }
+
+    /// <summary>Version of the page in the external system when it was imported.</summary>
+    public string? SourceVersion { get; set; }
+
+    /// <summary>When the page was last modified in the external system.</summary>
+    public DateTime? SourceModifiedTime { get; set; }
+
+    public ProjectKnowledgeSource? KnowledgeSource { get; set; }
 
     public Project Project { get; set; } = null!;
 }

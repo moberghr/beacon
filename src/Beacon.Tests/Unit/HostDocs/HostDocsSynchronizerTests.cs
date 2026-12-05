@@ -1,9 +1,11 @@
+using System.Reflection;
 using Beacon.Core;
 using Beacon.Core.Data.Entities;
 using Beacon.Core.Data.Entities.Projects;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.HostData;
 using Beacon.Core.HostDocs;
+using Beacon.Core.KnowledgeSources;
 using Beacon.Core.Models;
 using Beacon.Core.Services;
 using Beacon.Tests.Common;
@@ -265,6 +267,23 @@ public class HostDocsSynchronizerTests
         services.Select(x => x.ImplementationInstance).OfType<HostDocsRegistration>().Should().HaveCount(2);
     }
 
+    [TestCase("confluence:4")]
+    [TestCase("Confluence:4")]
+    [TestCase("CONFLUENCE:docs")]
+    public void Registration_RefusesASourceKeyReservedForKnowledgeSources_WhateverItsCase(string key)
+    {
+        var options = new HostDocsOptions { ProjectName = ProjectName }.FromDirectory("docs/wiki");
+        var sources = (List<HostDocsSource>)typeof(HostDocsOptions)
+            .GetField("_sources", BindingFlags.NonPublic | BindingFlags.Instance)!
+            .GetValue(options)!;
+        sources.Add(new KeyedSource(key));
+
+        var act = () => new HostDocsRegistration(options);
+
+        act.Should().Throw<InvalidOperationException>().WithMessage($"*'{key}'*reserved for knowledge sources*");
+        KnowledgeSourceSyncService.SourceKeyOf(4).Should().StartWith(KnowledgeSourceSyncService.SourceKeyPrefix);
+    }
+
     private Task<HostDocsSyncOutcome> SyncAsync()
     {
         return BuildSynchronizer(_indexer.Object).SyncAllAsync(CancellationToken.None)
@@ -287,8 +306,7 @@ public class HostDocsSynchronizerTests
             factory,
             new HostProjectResolver(factory, NullLogger<HostProjectResolver>.Instance),
             [new HostDocsRegistration(options)],
-            settings.Object,
-            indexer,
+            new ImportedDocumentWriter(factory, settings.Object, NullLogger<ImportedDocumentWriter>.Instance, indexer),
             _root,
             NullLogger<HostDocsSynchronizer>.Instance);
     }
@@ -296,5 +314,11 @@ public class HostDocsSynchronizerTests
     private void Write(string relativePath, string content)
     {
         File.WriteAllText(Path.Combine(_root, "docs", "wiki", relativePath.Replace('/', Path.DirectorySeparatorChar)), content);
+    }
+
+    // A source whose key is given, as a future source kind could build one.
+    private sealed record KeyedSource(string SourceKey) : HostDocsSource
+    {
+        public override string Key => SourceKey;
     }
 }
