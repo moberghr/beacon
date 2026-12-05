@@ -53,6 +53,13 @@ internal sealed class McpEvalService(
 
     internal const string NoProjectNote = "An eval run needs a project: runs without one are refused.";
 
+    /// <summary>What a case records when its data source is not linked to the run's project now, or Beacon does not read it.</summary>
+    internal const string UnlinkedDataSourceNote =
+        "The case's data source is not linked to the project, or Beacon does not read it now: the case was not run.";
+
+    // How a run's note names the cases left out for their data source.
+    private const string NotRunReason = "not run: data source not linked to the project or not readable";
+
     /// <summary>Who the egress log names for the replay verification of a learned pattern (a background job).</summary>
     internal const string ReplayCallerId = "pattern-replay";
 
@@ -139,14 +146,31 @@ internal sealed class McpEvalService(
                 .Distinct()
                 .ToList();
 
+            // Only the sources the project links now and Beacon reads (not disabled, not a migration write target), checked
+            // on every run (§1.12, §1.13): a case stored while its source belonged to the project never runs on it after an
+            // unlink. A case whose source is left out is recorded as not evaluated, before any SQL or LLM call.
+            var linkedSourceIds = context.ProjectDataSources
+                .WhereReadable()
+                .Where(x => x.ProjectId == projectId)
+                .Select(x => x.DataSourceId);
             var dataSources = await context.DataSources
                 .Where(x => dataSourceIds.Contains(x.Id))
+                .Where(x => linkedSourceIds.Contains(x.Id))
                 .ToListAsync(ct);
 
             var dataSourcesById = dataSources.ToDictionary(x => x.Id);
 
+            var unlinkedCases = cases.Count(x => !dataSourcesById.ContainsKey(x.DataSourceId));
+            if (unlinkedCases > 0)
+            {
+                logger.LogWarning(
+                    "Eval run {RunId} (project {ProjectId}): {UnlinkedCases} of {TotalCases} case(s) are not run, their data source is not linked to the project or not readable",
+                    runId, projectId, unlinkedCases, cases.Count);
+            }
+
             var passed = 0;
             var errored = 0;
+            var notRun = 0;
             foreach (var evalCase in cases)
             {
                 var result = await EvaluateCaseAsync(runId, EvalCallerId(run.TriggeredByUserId), evalCase, dataSourcesById, settings, ct);
@@ -157,6 +181,10 @@ internal sealed class McpEvalService(
                 else if (result.FailureTag == McpEvalFailureTag.HarnessError)
                 {
                     errored++;
+                    if (result.ExecutionError == UnlinkedDataSourceNote)
+                    {
+                        notRun++;
+                    }
                 }
 
                 if (!settings.RetainQueryContent)
@@ -167,24 +195,35 @@ internal sealed class McpEvalService(
                 context.McpEvalResults.Add(result);
             }
 
-            // Execution accuracy is scored ONLY over cases that were actually evaluated — harness/infra
-            // failures (LLM outage, DB blip, missing data source) are excluded so a mid-run outage does not
-            // silently deflate the headline metric. The excluded count is surfaced on the run.
+            // Execution accuracy is scored ONLY over cases that were actually evaluated — cases not run for their data source
+            // and harness/infra failures (LLM outage, DB blip) are excluded so a mid-run outage does not silently deflate the
+            // headline metric. The excluded counts are surfaced on the run.
             var evaluated = cases.Count - errored;
+            run.Notes = RunNote(cases.Count, notRun, errored - notRun);
+            if (cases.Count > 0 && evaluated == 0)
+            {
+                // Nothing could be measured: the run fails, its totals left unset as on any other failed run, so it never
+                // reads as 0% execution accuracy. Each case's result says why it was not evaluated.
+                run.Status = "Failed";
+                await context.SaveChangesAsync(ct);
+
+                logger.LogWarning(
+                    "Eval run {RunId} failed: none of its {TotalCases} case(s) could be evaluated ({NotRun} not run for their data source, {HarnessErrors} harness error(s))",
+                    runId, cases.Count, notRun, errored - notRun);
+
+                return;
+            }
+
             run.TotalCases = cases.Count;
             run.PassedCases = passed;
             run.ExecutionAccuracy = evaluated > 0 ? (double)passed / evaluated : 0.0;
             run.Status = "Completed";
-            if (errored > 0)
-            {
-                run.Notes = $"{errored} of {cases.Count} case(s) could not be evaluated (harness/infrastructure error) and are excluded from execution accuracy.";
-            }
 
             await context.SaveChangesAsync(ct);
 
             logger.LogInformation(
-                "Eval run {RunId} completed: {Passed}/{Evaluated} evaluated cases passed (EX {Accuracy:P1}); {Errored} not evaluated (harness error)",
-                runId, passed, evaluated, run.ExecutionAccuracy, errored);
+                "Eval run {RunId} completed: {Passed}/{Evaluated} evaluated cases passed (EX {Accuracy:P1}); {Errored} not evaluated ({NotRun} not run for their data source)",
+                runId, passed, evaluated, run.ExecutionAccuracy, errored, notRun);
         }
         catch (OperationCanceledException)
         {
@@ -215,10 +254,13 @@ internal sealed class McpEvalService(
         var sw = Stopwatch.StartNew();
         try
         {
-            if (!dataSourcesById.TryGetValue(evalCase.DataSourceId, out var dataSource))
+            // Missing, no longer linked to the project, disabled or a migration write target: not evaluated, nothing runs. The
+            // link is checked again right before this case's SQL (§1.13), so a source unlinked or disabled while the run is in
+            // progress stops at the next case.
+            if (!dataSourcesById.TryGetValue(evalCase.DataSourceId, out var dataSource)
+                || !await IsLinkedAndReadableAsync(evalCase.ProjectId, dataSource.Id, ct))
             {
-                return FailedResult(runId, evalCase.Id, null, McpEvalFailureTag.HarnessError,
-                    $"Data source {evalCase.DataSourceId} not found.", sw);
+                return FailedResult(runId, evalCase.Id, null, McpEvalFailureTag.HarnessError, UnlinkedDataSourceNote, sw);
             }
 
             // Generate + execute (gold & generated) + fingerprint-compare — the reusable read-only core,
@@ -286,10 +328,26 @@ internal sealed class McpEvalService(
         var settings = await settingsProvider.GetEffectiveSettingsAsync(projectId, ct);
 
         await using var context = await contextFactory.CreateDbContextAsync(ct);
+
+        // Only through the project's live link to a source Beacon reads (§1.12, §1.13): the replay gate runs off-request, so
+        // a case whose source was unlinked, disabled or made a write target since it was stored is not measurable, and
+        // neither SQL nor an LLM call is made for it.
+        var linkedSourceIds = context.ProjectDataSources
+            .WhereReadable()
+            .Where(x => x.ProjectId == projectId)
+            .Select(x => x.DataSourceId);
         var dataSource = await context.DataSources
             .Where(x => x.Id == dataSourceId)
-            .FirstOrDefaultAsync(ct)
-            ?? throw new InvalidOperationException($"Data source {dataSourceId} not found.");
+            .Where(x => linkedSourceIds.Contains(x.Id))
+            .FirstOrDefaultAsync(ct);
+        if (dataSource == null)
+        {
+            logger.LogInformation(
+                "Replay case on data source {DataSourceId} (project {ProjectId}) not run: the data source is not linked to the project or not readable",
+                dataSourceId, projectId);
+
+            return new CaseEvaluation(false, false);
+        }
 
         // Reuses the exact read-only generate+execute+compare core (SqlReadOnlyAstValidator + guardrail
         // via EvalReadOnlySqlExecutor) — no judge, no persistence. Safe for the replay gate (§1.5). Generation
@@ -308,17 +366,34 @@ internal sealed class McpEvalService(
 
     public async Task<GoldSqlReplay> ReplayGoldSqlAsync(int dataSourceId, int? projectId, string sql, CancellationToken ct)
     {
-        var settings = projectId is { } id
-            ? await settingsProvider.GetEffectiveSettingsAsync(id, ct)
-            : await settingsProvider.GetSettingsAsync(ct);
+        // A gold SQL replays only through a project's live link (§1.12): without a project nothing is sent.
+        if (projectId is not { } replayProjectId)
+        {
+            logger.LogInformation("Gold SQL replay on data source {DataSourceId} did not run: it names no project", dataSourceId);
+
+            return GoldSqlReplay.DidNotRun;
+        }
+
+        var settings = await settingsProvider.GetEffectiveSettingsAsync(replayProjectId, ct);
 
         // The executor an eval run executes a case's gold SQL with: the gate (read-only forced, the row security context
         // from the resolver), then the provider's read-only path (§1.5, §1.15). No generation, no judge. A person starts the
         // replay (a promotion), so the statement is in the execution log before it is sent, attributed to the caller, and
         // its row is closed with how it ended (§1.7); a row that cannot be written while the log is required stops it.
-        var evalExecutor = new EvalReadOnlySqlExecutor(contextFactory, providerFactory, sqlGate, configuredDatabases, rowSecurityResolver, settings, executionAudit);
         try
         {
+            // Only through the project's live link to a source Beacon reads: an unlinked, disabled or write-target source did
+            // not run, and no statement is sent.
+            if (!await IsLinkedAndReadableAsync(replayProjectId, dataSourceId, ct))
+            {
+                logger.LogInformation(
+                    "Gold SQL replay on data source {DataSourceId} (project {ProjectId}) did not run: the data source is not linked to the project or not readable",
+                    dataSourceId, replayProjectId);
+
+                return GoldSqlReplay.DidNotRun;
+            }
+
+            var evalExecutor = new EvalReadOnlySqlExecutor(contextFactory, providerFactory, sqlGate, configuredDatabases, rowSecurityResolver, settings, executionAudit);
             var goldExec = await evalExecutor.ExecuteReadOnlyAsync(dataSourceId, sql, ct);
             if (!goldExec.Success)
             {
@@ -559,6 +634,37 @@ internal sealed class McpEvalService(
             ExecutionError = error,
             ExecutionTimeMs = (int)sw.ElapsedMilliseconds
         };
+    }
+
+    // Whether the project links the data source now and Beacon reads it (not disabled, not a migration write target):
+    // checked right before a case's or a replay's SQL (§1.12, §1.13).
+    private async Task<bool> IsLinkedAndReadableAsync(int projectId, int dataSourceId, CancellationToken ct)
+    {
+        await using var context = await contextFactory.CreateDbContextAsync(ct);
+
+        return await context.ProjectDataSources
+            .WhereReadable()
+            .Where(x => x.ProjectId == projectId)
+            .Where(x => x.DataSourceId == dataSourceId)
+            .AnyAsync(ct);
+    }
+
+    // The run's note on the cases left out of execution accuracy, by kind and count only; null when every case was evaluated.
+    private static string? RunNote(int total, int notRun, int harnessErrors)
+    {
+        var excluded = notRun + harnessErrors;
+        if (excluded == 0)
+        {
+            return null;
+        }
+
+        var kinds = notRun > 0 && harnessErrors > 0
+            ? $"{notRun} {NotRunReason}, {harnessErrors} harness/infrastructure error(s)"
+            : notRun > 0 ? NotRunReason : "harness/infrastructure error";
+
+        return excluded == total
+            ? $"None of the {total} case(s) could be evaluated ({kinds}): the run has no execution accuracy."
+            : $"{excluded} of {total} case(s) could not be evaluated ({kinds}) and are excluded from execution accuracy.";
     }
 
     private sealed class EvalCaseData

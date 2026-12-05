@@ -12,6 +12,7 @@ using Beacon.AI.Services.Mcp;
 using Beacon.Core.Configuration;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Entities;
+using Beacon.Core.Data.Entities.Projects;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Models;
 using Beacon.Core.Models.Providers;
@@ -366,7 +367,12 @@ public class PatternReplayVerifierTests
             DatabaseEngineType = DatabaseEngineType.PostgreSQL
         };
 
-        var context = new ReplayTestContext(dataSources: BuildDbSet(new[] { dataSource }).Object);
+        // The data source is linked to the case's project: the replay runs a case only through that live link.
+        var link = new ProjectDataSource { ProjectId = 1, DataSourceId = DataSourceId };
+
+        var context = new ReplayTestContext(
+            dataSources: BuildDbSet(new[] { dataSource }).Object,
+            links: BuildDbSet(new[] { link }).Object);
         var factory = new Mock<IDbContextFactory<BeaconContext>>();
         factory
             .Setup(x => x.CreateDbContextAsync(It.IsAny<CancellationToken>()))
@@ -446,8 +452,8 @@ public class PatternReplayVerifierTests
     }
 
     /// <summary>
-    /// A <see cref="BeaconContext"/> whose McpEvalCases and DataSources sets resolve to supplied mocked
-    /// sets. SaveChanges is a no-op; the replay path never writes.
+    /// A <see cref="BeaconContext"/> whose McpEvalCases, DataSources and ProjectDataSources sets resolve to supplied
+    /// mocked sets. SaveChanges is a no-op; the replay path never writes.
     /// </summary>
     private sealed class ReplayTestContext : BeaconContext
     {
@@ -459,12 +465,17 @@ public class PatternReplayVerifierTests
 
         private readonly DbSet<McpEvalCase>? _evalCases;
         private readonly DbSet<DataSource>? _dataSources;
+        private readonly DbSet<ProjectDataSource>? _links;
 
-        public ReplayTestContext(DbSet<McpEvalCase>? evalCases = null, DbSet<DataSource>? dataSources = null)
+        public ReplayTestContext(
+            DbSet<McpEvalCase>? evalCases = null,
+            DbSet<DataSource>? dataSources = null,
+            DbSet<ProjectDataSource>? links = null)
             : base(Options, "beacon")
         {
             _evalCases = evalCases;
             _dataSources = dataSources;
+            _links = links;
         }
 
         public override DbSet<TEntity> Set<TEntity>() where TEntity : class
@@ -477,6 +488,11 @@ public class PatternReplayVerifierTests
             if (typeof(TEntity) == typeof(DataSource) && _dataSources != null)
             {
                 return (DbSet<TEntity>)(object)_dataSources;
+            }
+
+            if (typeof(TEntity) == typeof(ProjectDataSource) && _links != null)
+            {
+                return (DbSet<TEntity>)(object)_links;
             }
 
             return base.Set<TEntity>();
