@@ -12,6 +12,7 @@ using Beacon.Core.Authorization;
 using Beacon.Core.Configuration;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Entities;
+using Beacon.Core.Data.Entities.Projects;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Models;
 using Beacon.Core.Models.Ai;
@@ -277,10 +278,14 @@ public class McpEvalServiceJudgeGateTests
             DatabaseEngineType = DatabaseEngineType.PostgreSQL
         };
 
+        // The case's data source is linked to the run's project: the eval runs a case only through that live link.
+        var link = new ProjectDataSource { ProjectId = 1, DataSourceId = DataSourceId };
+
         var context = new EvalTestContext(
             BuildDbSet(new[] { run }).Object,
             BuildDbSet(new[] { evalCase }).Object,
             BuildDbSet(new[] { dataSource }).Object,
+            BuildDbSet(new[] { link }).Object,
             BuildResultsDbSet(capturedResults).Object);
 
         var factory = new Mock<IDbContextFactory<BeaconContext>>();
@@ -414,7 +419,7 @@ public class McpEvalServiceJudgeGateTests
     }
 
     /// <summary>
-    /// A <see cref="BeaconContext"/> whose eval + data-source sets resolve to the supplied mocked sets.
+    /// A <see cref="BeaconContext"/> whose eval, data-source and project-link sets resolve to the supplied mocked sets.
     /// <c>RunAsync</c> never touches <c>Database</c>, so no provider spoofing is needed. SaveChanges is a no-op.
     /// </summary>
     private sealed class EvalTestContext : BeaconContext
@@ -428,18 +433,21 @@ public class McpEvalServiceJudgeGateTests
         private readonly DbSet<McpEvalRun> _runs;
         private readonly DbSet<McpEvalCase> _cases;
         private readonly DbSet<DataSource> _dataSources;
+        private readonly DbSet<ProjectDataSource> _links;
         private readonly DbSet<McpEvalResult> _results;
 
         public EvalTestContext(
             DbSet<McpEvalRun> runs,
             DbSet<McpEvalCase> cases,
             DbSet<DataSource> dataSources,
+            DbSet<ProjectDataSource> links,
             DbSet<McpEvalResult> results)
             : base(Options, "beacon")
         {
             _runs = runs;
             _cases = cases;
             _dataSources = dataSources;
+            _links = links;
             _results = results;
         }
 
@@ -458,6 +466,11 @@ public class McpEvalServiceJudgeGateTests
             if (typeof(TEntity) == typeof(DataSource))
             {
                 return (DbSet<TEntity>)(object)_dataSources;
+            }
+
+            if (typeof(TEntity) == typeof(ProjectDataSource))
+            {
+                return (DbSet<TEntity>)(object)_links;
             }
 
             if (typeof(TEntity) == typeof(McpEvalResult))

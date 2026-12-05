@@ -6,6 +6,7 @@ using Beacon.Core.Authorization;
 using Beacon.Core.Configuration;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Entities;
+using Beacon.Core.Data.Entities.Projects;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Mcp;
 using Beacon.Core.Models;
@@ -28,8 +29,9 @@ namespace Beacon.Tests.Unit;
 /// A golden case's gold SQL is replayed once before promotion (<see cref="IMcpEvalService.ReplayGoldSqlAsync"/>): only
 /// through the eval harness's read-only executor — the gate with read-only forced and the row security context from the
 /// resolver, then the provider's read-only path (§1.5, §1.15) — never generation or the judge. A run gives the result's
-/// fingerprint; a gate refusal, a data source error or any failure (missing data source, statement timeout) is "did not
-/// run", logged by ids and failure codes only (§1.11); only the caller's cancellation propagates. A person starts the
+/// fingerprint; no project, a data source the project does not link now or Beacon does not read, a gate refusal, a data
+/// source error or any failure (missing data source, statement timeout) is "did not run", logged by ids and failure codes
+/// only (§1.11); only the caller's cancellation propagates. A person starts the
 /// replay, so a statement the gate passed is in the execution log before it is sent, as the caller by <c>Users.Id</c>, and
 /// its row is closed with how it ended; while the log is required, a row that cannot be written stops the statement (§1.7).
 /// The real <see cref="McpEvalService"/> over in-memory sets, no database (§4.7).
@@ -122,6 +124,33 @@ public class GoldSqlReplayTests
         harness.Provider.VerifyNoOtherCalls();
     }
 
+    // With a project, the replay runs only through the project's live link to a source Beacon reads (§1.12): an unlinked,
+    // disabled or write-target source did not run, nothing is sent or logged as executed, and the log names ids only.
+    [TestCase("unlinked")]
+    [TestCase("disabled")]
+    [TestCase("a migration write target")]
+    public async Task AGoldSqlOnASourceTheProjectDoesNotReadNow_DidNotRun_AndNeverReachesTheDataSource(string state)
+    {
+        var harness = new Harness(
+            linked: state != "unlinked",
+            configureDataSource: x =>
+            {
+                x.DisabledTime = state == "disabled" ? DateTime.UtcNow : null;
+                x.AllowMigrationWrites = state == "a migration write target";
+            });
+        harness.Succeeds(Rows);
+
+        var replay = await harness.Service.ReplayGoldSqlAsync(DataSourceId, ProjectId, GoldSql, CancellationToken.None);
+
+        replay.Should().Be(GoldSqlReplay.DidNotRun);
+        harness.Provider.Invocations.Should().BeEmpty();
+        harness.ExecutionLog.Starts.Should().BeEmpty("nothing reached the data source");
+        harness.Logs.Entries.Should().ContainSingle()
+            .Which.Message.Should().Be(
+                $"Gold SQL replay on data source {DataSourceId} (project {ProjectId}) did not run: the data source is not linked to the project or not readable");
+        harness.Logs.Contains("orders").Should().BeFalse();
+    }
+
     // A failure of the data source (unreachable, disabled, a statement timeout) or a data source that is gone: the gold SQL
     // did not run, and the log carries the failure's code, never its message.
     [TestCase("throws")]
@@ -164,19 +193,35 @@ public class GoldSqlReplayTests
         harness.ExecutionLog.Ends.Should().ContainSingle().Which.Status.Should().Be(QueryExecutionLogStatus.Cancelled);
     }
 
-    // The replay runs under the project's effective settings (its row cap here), or the global ones without a project.
-    [TestCase(ProjectId, "LIMIT 37")]
-    [TestCase(null, "LIMIT 1000")]
-    public async Task TheReplay_RunsUnderItsProjectsSettings_OrTheGlobalOnes(int? projectId, string rowCap)
+    // The replay runs under the project's effective settings (its row cap here), not the global ones.
+    [Test]
+    public async Task TheReplay_RunsUnderItsProjectsSettings()
     {
         var harness = new Harness(projectSettings: new McpSettingsData { MaxRowLimit = 37 });
         harness.Succeeds(Rows);
 
-        await harness.Service.ReplayGoldSqlAsync(DataSourceId, projectId, GoldSql, CancellationToken.None);
+        await harness.Service.ReplayGoldSqlAsync(DataSourceId, ProjectId, GoldSql, CancellationToken.None);
 
         harness.Provider.Verify(
-            x => x.ExecuteReadOnlyQueryAsync(It.IsAny<DataSource>(), It.Is<string>(y => y.Contains(rowCap)), It.IsAny<Dictionary<string, object?>>(), It.IsAny<CancellationToken>()),
+            x => x.ExecuteReadOnlyQueryAsync(It.IsAny<DataSource>(), It.Is<string>(y => y.Contains("LIMIT 37")), It.IsAny<Dictionary<string, object?>>(), It.IsAny<CancellationToken>()),
             Times.Once);
+    }
+
+    // A replay runs only through a project's live link: without a project nothing is sent, and the log names the data
+    // source by id only.
+    [Test]
+    public async Task AReplayWithoutAProject_DidNotRun_AndNeverReachesTheDataSource()
+    {
+        var harness = new Harness();
+        harness.Succeeds(Rows);
+
+        var replay = await harness.Service.ReplayGoldSqlAsync(DataSourceId, null, GoldSql, CancellationToken.None);
+
+        replay.Should().Be(GoldSqlReplay.DidNotRun);
+        harness.Provider.Invocations.Should().BeEmpty();
+        harness.ExecutionLog.Starts.Should().BeEmpty("nothing reached the data source");
+        harness.Logs.Entries.Should().ContainSingle()
+            .Which.Message.Should().Be($"Gold SQL replay on data source {DataSourceId} did not run: it names no project");
     }
 
     // The statement the gate wrote is in the execution log, as a gold SQL replay, before it is sent; its row is closed with
@@ -270,8 +315,9 @@ public class GoldSqlReplayTests
     }
 
     /// <summary>
-    /// The real eval service over one PostgreSQL data source, a scripted provider, an LLM nothing may call and an execution
-    /// log (by default one that records each start and end into <see cref="Order"/>).
+    /// The real eval service over one PostgreSQL data source linked to project <see cref="ProjectId"/> (unless
+    /// <c>linked</c> is false), a scripted provider, an LLM nothing may call and an execution log (by default one that
+    /// records each start and end into <see cref="Order"/>).
     /// </summary>
     internal sealed class Harness
     {
@@ -280,20 +326,30 @@ public class GoldSqlReplayTests
             bool dataSourceExists = true,
             McpSettingsData? projectSettings = null,
             ISqlExecutionAudit? executionLog = null,
-            int dataSourceId = DataSourceId)
+            int dataSourceId = DataSourceId,
+            bool linked = true,
+            Action<DataSource>? configureDataSource = null)
         {
             ExecutionLog = new RecordingExecutionAudit(Order);
+            var dataSource = new DataSource
+            {
+                Id = dataSourceId,
+                Name = "sales",
+                DataSourceType = DataSourceType.Database,
+                DatabaseEngineType = DatabaseEngineType.PostgreSQL,
+                EncryptedConnectionData = "encrypted"
+            };
+            configureDataSource?.Invoke(dataSource);
             var sources = new List<DataSource>();
             if (dataSourceExists)
             {
-                sources.Add(new DataSource
-                {
-                    Id = dataSourceId,
-                    Name = "sales",
-                    DataSourceType = DataSourceType.Database,
-                    DatabaseEngineType = DatabaseEngineType.PostgreSQL,
-                    EncryptedConnectionData = "encrypted"
-                });
+                sources.Add(dataSource);
+            }
+
+            var links = new List<ProjectDataSource>();
+            if (linked)
+            {
+                links.Add(new ProjectDataSource { ProjectId = ProjectId, DataSourceId = dataSourceId, DataSource = dataSource });
             }
 
             var saved = new List<object>();
@@ -303,7 +359,8 @@ public class GoldSqlReplayTests
                 .ReturnsAsync(() => new RecordingBeaconContext(
                     new Dictionary<Type, object>
                     {
-                        [typeof(DataSource)] = RecordingBeaconContext.MemorySet(sources, saved)
+                        [typeof(DataSource)] = RecordingBeaconContext.MemorySet(sources, saved),
+                        [typeof(ProjectDataSource)] = RecordingBeaconContext.MemorySet(links, saved)
                     },
                     saved));
 
