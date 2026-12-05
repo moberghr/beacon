@@ -321,83 +321,50 @@ public class DatabaseMetadataService(
         return await RefreshMetadataAsync(dataSourceId, forceRefresh: false, cancellationToken);
     }
 
-    // Replaces the data source's stored metadata with the extracted tables, keeping the curated descriptions (those a person
-    // set by applying a documentation patch) over the extracted ones. Returns the tables as stored.
+    // Merges the extracted tables into the data source's stored metadata in place (StoredCatalogMerger), keeping the curated
+    // descriptions (those a person set by applying a documentation patch) over the extracted ones: a table, column or index
+    // the scan finds again keeps its row and id, so an unchanged catalog inserts and deletes nothing. Returns the tables as stored.
     private async Task<IReadOnlyList<TableMetadataDto>> StoreMetadataAsync(int dataSourceId, IReadOnlyList<TableMetadataDto> tables, CancellationToken cancellationToken)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 
-        // Remove existing metadata for this data source
+        // Tracked, and split: one joined query over two collections would repeat every column once per index.
         var existingMetadata = await context.DatabaseMetadata
-            .Include(m => m.Columns)
-            .Where(m => m.DataSourceId == dataSourceId)
+            .Include(x => x.Columns)
+            .Include(x => x.Indexes)
+            .Where(x => x.DataSourceId == dataSourceId)
+            .AsSplitQuery()
             .ToListAsync(cancellationToken);
 
         var curated = await CuratedDescriptions.LoadAsync(context, dataSourceId, existingMetadata, cancellationToken);
-        var merged = curated.ApplyTo(tables);
+        var now = DateTime.UtcNow;
+        var merge = StoredCatalogMerger.Merge(dataSourceId, existingMetadata, curated.ApplyTo(tables), now);
 
-        context.DatabaseMetadata.RemoveRange(existingMetadata);
-
-        // Save changes to commit the deletions before adding new records
-        // This prevents unique constraint violations on (DataSourceId, SchemaName, TableName)
-        await context.SaveChangesAsync(cancellationToken);
-
-        // Add new metadata
-        foreach (var table in merged)
-        {
-            var metadata = new DatabaseMetadata
-            {
-                DataSourceId = dataSourceId,
-                SchemaName = table.SchemaName,
-                TableName = table.TableName,
-                TableDescription = table.Description,
-                LastRefreshed = DateTime.UtcNow
-            };
-
-            foreach (var column in table.Columns)
-            {
-                metadata.Columns.Add(new ColumnMetadata
-                {
-                    ColumnName = column.ColumnName,
-                    DataType = column.DataType,
-                    IsNullable = column.IsNullable,
-                    IsPrimaryKey = column.IsPrimaryKey,
-                    IsForeignKey = column.IsForeignKey,
-                    OrdinalPosition = column.OrdinalPosition,
-                    ForeignKeyTable = column.ForeignKeyTable,
-                    ForeignKeyColumn = column.ForeignKeyColumn,
-                    ForeignKeySchema = column.ForeignKeySchema,
-                    ForeignKeyConstraintName = column.ForeignKeyConstraintName,
-                    ForeignKeys = ColumnForeignKeys.Serialize(column.ForeignKeys),
-                    DefaultValue = column.DefaultValue,
-                    MaxLength = column.MaxLength,
-                    Description = column.Description,
-                    SampleValues = SerializeSampleValues(column.SampleValues),
-                    SampleValuesComplete = column.SampleValuesComplete
-                });
-            }
-
-            foreach (var index in table.Indexes)
-            {
-                metadata.Indexes.Add(new IndexMetadata
-                {
-                    IndexName = index.IndexName,
-                    IsUnique = index.IsUnique,
-                    IsPrimaryKey = index.IsPrimaryKey,
-                    Columns = index.Columns
-                });
-            }
-
-            context.DatabaseMetadata.Add(metadata);
-        }
-
-        // The descriptions Beacon wrote are compared with the catalog as stored now, in the same save as the re-insert.
+        // The descriptions Beacon wrote are compared with the catalog as stored now, in the same save as the merge.
         var descriptionItems = await context.McpDescriptionItems
             .Where(x => x.DataSourceId == dataSourceId)
             .ToListAsync(cancellationToken);
-        var (markedStale, current) = MarkDescriptionItems(descriptionItems, merged, DateTime.UtcNow);
+        var (markedStale, current) = MarkDescriptionItems(descriptionItems, merge.Tables, now);
+
+        // A dropped table takes its columns and indexes with it (cascade), as before; new columns and indexes of a kept
+        // table are in its collections, which the save picks up.
+        context.ColumnMetadata.RemoveRange(merge.RemovedColumns);
+        context.IndexMetadata.RemoveRange(merge.RemovedIndexes);
+        context.DatabaseMetadata.RemoveRange(merge.RemovedTables);
+        foreach (var table in merge.AddedTables)
+        {
+            context.DatabaseMetadata.Add(table);
+        }
 
         await context.SaveChangesAsync(cancellationToken);
+
+        if (merge.RepeatedTables > 0)
+        {
+            logger.LogWarning(
+                "Metadata refresh of data source {DataSourceId} found {RepeatedTableCount} tables the catalog listed more than once; each is stored once, from its first listing",
+                dataSourceId,
+                merge.RepeatedTables);
+        }
 
         if (curated.Count > 0)
         {
@@ -413,7 +380,7 @@ public class DatabaseMetadataService(
                 current);
         }
 
-        return merged;
+        return merge.Tables;
     }
 
     // Marks each description item stale (from now, unless it already is) whose table or column the stored catalog no longer
@@ -689,13 +656,6 @@ public class DatabaseMetadataService(
     {
         if (string.IsNullOrWhiteSpace(commaSeparated)) return new List<string>();
         return commaSeparated.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
-    }
-
-    private static string? SerializeSampleValues(IReadOnlyList<string>? sampleValues)
-    {
-        return sampleValues is { Count: > 0 }
-            ? JsonSerializer.Serialize(sampleValues)
-            : null;
     }
 
     private static IReadOnlyList<string>? DeserializeSampleValues(string? json)

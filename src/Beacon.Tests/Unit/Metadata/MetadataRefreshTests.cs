@@ -277,11 +277,11 @@ public class MetadataRefreshTests
 
         var snapshot = await world.Service().RefreshMetadataAsync(DataSourceId, forceRefresh: true);
 
-        var orders = world.Saved.OfType<DatabaseMetadata>().Single(x => x.TableName == "orders");
+        var orders = world.Stored.Single(x => x.TableName == "orders");
         orders.TableDescription.Should().Be("Curated: one row per order");
         orders.Columns.Single(x => x.ColumnName == "status").Description.Should().Be("Curated: lifecycle state");
         orders.Columns.Single(x => x.ColumnName == "total").Description.Should().Be("catalog: total", "a description no patch curated follows the catalog");
-        var refunds = world.Saved.OfType<DatabaseMetadata>().Single(x => x.TableName == "refunds");
+        var refunds = world.Stored.Single(x => x.TableName == "refunds");
         refunds.TableDescription.Should().BeNull("only an applied patch curates a description");
         refunds.Columns.Single().Description.Should().Be("catalog: id");
         snapshot.Tables.Single(x => x.TableName == "orders").Description.Should().Be("Curated: one row per order", "the cached snapshot is what was stored");
@@ -373,7 +373,7 @@ public class MetadataRefreshTests
         warning.Message.Should().NotContain("\t");
     }
 
-    // A refresh replaces the stored catalog: a column the sampler now leaves out — a secret-like name, a credential-shaped
+    // A refresh stores the catalog as scanned: a column the sampler now leaves out — a secret-like name, a credential-shaped
     // value — is stored without the samples it held before; an ordinary column gets its new ones. Nothing else is scrubbed.
     [Test]
     public async Task Refresh_StoresNoSamplesForAColumnTheSamplerLeavesOut_ClearingWhatItHeld()
@@ -412,13 +412,229 @@ public class MetadataRefreshTests
 
         await world.Service(sampler: sampler, settings: new McpSettingsData { EnableSampleValueCollection = true }).RefreshMetadataAsync(DataSourceId, forceRefresh: true);
 
-        var stored = world.Saved.OfType<DatabaseMetadata>().Single().Columns;
+        var stored = world.Stored.Single().Columns;
         stored.Single(x => x.ColumnName == "api_key").SampleValues.Should().BeNull("a secret-like name is never sampled");
         stored.Single(x => x.ColumnName == "reference").SampleValues.Should().BeNull("a credential-shaped value drops the column's samples");
         stored.Single(x => x.ColumnName == "status").SampleValues.Should().Be("[\"ACTIVE\"]");
         provider.Invocations
             .Select(x => (string)x.Arguments[1])
             .Should().NotContain(x => x.Contains("DISTINCT \"api_key\"", StringComparison.Ordinal), "no domain probe reads it either");
+    }
+
+    // A refresh merges the scan into the stored catalog in place: what it finds again keeps its row and id (the metadata
+    // embeddings are keyed by them), so an unchanged catalog inserts and deletes nothing.
+    [Test]
+    public async Task Refresh_OfAnUnchangedCatalog_KeepsEveryTableAndColumnRow_AndInsertsOrDeletesNothing()
+    {
+        var world = new MetadataWorld();
+        var orders = StoredTable(1, "sales", "orders", (11, "id"), (12, "status"));
+        var refunds = StoredTable(2, "sales", "refunds", (21, "id"));
+        world.Stored.AddRange([orders, refunds]);
+        world.StoredColumns.AddRange(world.Stored.SelectMany(x => x.Columns));
+        var columns = world.StoredColumns.ToList();
+        world.Extracted =
+        [
+            Extracted("sales", "orders", null, ("id", null), ("status", null)),
+            Extracted("sales", "refunds", null, ("id", null))
+        ];
+
+        await world.Service().RefreshMetadataAsync(DataSourceId, forceRefresh: true);
+
+        world.Stored.Should().Equal(orders, refunds);
+        world.Stored.Select(x => x.Id).Should().Equal(1, 2);
+        orders.Columns.Should().Equal(columns[0], columns[1]);
+        orders.Columns.Select(x => x.Id).Should().Equal(11, 12);
+        refunds.Columns.Should().Equal(columns[2]);
+        world.StoredColumns.Should().Equal(columns, "no column was deleted");
+        world.Saved.Should().NotContain(x => x is DatabaseMetadata || x is ColumnMetadata || x is IndexMetadata, "nothing was inserted");
+        world.Saves.Should().Be(1, "the merge is one unit of work");
+    }
+
+    [Test]
+    public async Task Refresh_OfAChangedColumn_UpdatesItsRow_AndKeepsItsCuratedDescription()
+    {
+        var world = new MetadataWorld();
+        var orders = StoredTable(1, "sales", "orders", (11, "id"), (12, "status"));
+        orders.Columns.Last().Description = "Curated: lifecycle state";
+        world.Stored.Add(orders);
+        world.Patches.Add(AppliedPatch(McpDocPatchTarget.ColumnDescription, "sales.orders.status"));
+        world.Extracted =
+        [
+            new TableMetadataDto(
+                "sales",
+                "orders",
+                [
+                    new ColumnMetadataDto("id", "text", true, false, false, 1, null, null, null, null, null),
+                    new ColumnMetadataDto("status", "varchar", false, false, false, 2, null, null, "'new'", 20, "catalog: status")
+                ],
+                [],
+                null)
+        ];
+
+        await world.Service().RefreshMetadataAsync(DataSourceId, forceRefresh: true);
+
+        var status = orders.Columns.Single(x => x.ColumnName == "status");
+        status.Id.Should().Be(12, "it is the same column, changed");
+        status.DataType.Should().Be("varchar");
+        status.IsNullable.Should().BeFalse();
+        status.DefaultValue.Should().Be("'new'");
+        status.MaxLength.Should().Be(20);
+        status.Description.Should().Be("Curated: lifecycle state", "an applied patch's description outlives the catalog's");
+        world.Saved.Should().NotContain(x => x is ColumnMetadata);
+    }
+
+    [Test]
+    public async Task Refresh_AddsANewColumnToItsTable_AndANewTable()
+    {
+        var world = new MetadataWorld();
+        var orders = StoredTable(1, "sales", "orders", (11, "id"));
+        world.Stored.Add(orders);
+        world.Extracted =
+        [
+            Extracted("sales", "orders", null, ("id", null), ("total", "catalog: total")),
+            Extracted("sales", "refunds", "catalog: refunds", ("id", null))
+        ];
+
+        await world.Service().RefreshMetadataAsync(DataSourceId, forceRefresh: true);
+
+        world.Stored.Should().Equal(orders);
+        orders.Columns.Select(x => (x.Id, x.ColumnName, x.Description)).Should().Equal((11, "id", null), (0, "total", "catalog: total"));
+        var refunds = world.Saved.OfType<DatabaseMetadata>().Should().ContainSingle().Subject;
+        refunds.DataSourceId.Should().Be(DataSourceId);
+        refunds.TableName.Should().Be("refunds");
+        refunds.TableDescription.Should().Be("catalog: refunds");
+        refunds.Columns.Should().ContainSingle().Which.ColumnName.Should().Be("id");
+    }
+
+    [Test]
+    public async Task Refresh_DeletesADroppedColumnAndADroppedTable_AndTheRestKeepTheirRows()
+    {
+        var world = new MetadataWorld();
+        var orders = StoredTable(1, "sales", "orders", (11, "id"), (12, "legacy_code"));
+        var dropped = StoredTable(2, "sales", "orders_2019", (21, "id"));
+        world.Stored.AddRange([orders, dropped]);
+        world.StoredColumns.AddRange(world.Stored.SelectMany(x => x.Columns));
+        var id = orders.Columns.First();
+        var legacy = orders.Columns.Last();
+        world.Extracted = [Extracted("sales", "orders", null, ("id", null))];
+
+        await world.Service().RefreshMetadataAsync(DataSourceId, forceRefresh: true);
+
+        world.Stored.Should().Equal([orders], "the dropped table is deleted");
+        orders.Id.Should().Be(1);
+        orders.Columns.Should().Equal(id);
+        id.Id.Should().Be(11);
+        world.StoredColumns.Should().Contain(id).And.NotContain(legacy, "the dropped column is deleted");
+        world.Saved.Should().NotContain(x => x is DatabaseMetadata || x is ColumnMetadata);
+    }
+
+    [Test]
+    public async Task Refresh_InvalidatesTheCatalogSnapshots_AfterItsOneSave()
+    {
+        var world = new MetadataWorld();
+        world.Stored.Add(StoredTable(1, "sales", "orders", (11, "id")));
+        world.Extracted = [Extracted("sales", "orders", null, ("id", null), ("status", null))];
+        var savesAtInvalidation = new List<int>();
+        world.Snapshots
+            .Setup(x => x.Invalidate(DataSourceId))
+            .Callback(() => savesAtInvalidation.Add(world.Saves));
+
+        await world.Service().RefreshMetadataAsync(DataSourceId, forceRefresh: true);
+
+        savesAtInvalidation.Should().Equal([1], "the snapshots are dropped once, after the catalog's one save");
+        world.Saves.Should().Be(1);
+    }
+
+    // The data source's table names are unique: a table the catalog lists twice is stored once, from its first listing,
+    // instead of failing the refresh.
+    [Test]
+    public async Task Refresh_OfATableTheCatalogListsTwice_StoresItOnce_FromItsFirstListing()
+    {
+        var world = new MetadataWorld();
+        world.Extracted =
+        [
+            Extracted("sales", "orders", "first", ("id", null)),
+            Extracted("sales", "orders", "second", ("id", null), ("status", null))
+        ];
+        var logs = new LogRecorder();
+
+        var snapshot = await world.Service(logs.For<DatabaseMetadataService>()).RefreshMetadataAsync(DataSourceId, forceRefresh: true);
+
+        var stored = world.Saved.OfType<DatabaseMetadata>().Should().ContainSingle().Subject;
+        stored.TableDescription.Should().Be("first");
+        stored.Columns.Should().ContainSingle();
+        snapshot.Tables.Should().ContainSingle().Which.Description.Should().Be("first", "the snapshot is what was stored");
+        logs.Entries.Should().ContainSingle(x => x.Level == LogLevel.Warning).Which.Message.Should().Contain("found 1 tables");
+    }
+
+    [Test]
+    public async Task Refresh_KeepsAKeptRowsCreatedTime_AndMovesItsTablesRefreshTime()
+    {
+        var world = new MetadataWorld();
+        var created = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var orders = StoredTable(1, "sales", "orders", (11, "id"));
+        orders.CreatedTime = created;
+        orders.LastRefreshed = created;
+        var id = orders.Columns.Single();
+        id.CreatedTime = created;
+        world.Stored.Add(orders);
+        world.Extracted = [Extracted("sales", "orders", null, ("id", null))];
+        var before = DateTime.UtcNow;
+
+        await world.Service().RefreshMetadataAsync(DataSourceId, forceRefresh: true);
+
+        orders.CreatedTime.Should().Be(created, "the table is the one first stored");
+        id.CreatedTime.Should().Be(created, "the column is the one first stored");
+        orders.LastRefreshed.Should().BeOnOrAfter(before).And.BeOnOrBefore(DateTime.UtcNow);
+    }
+
+    [Test]
+    public async Task Refresh_OfATableRenamedOnlyInCase_AndATableListedTwice_StoresOneRowEach()
+    {
+        var world = new MetadataWorld();
+        var orders = StoredTable(1, "Sales", "Orders", (11, "Id"));
+        world.Stored.Add(orders);
+        world.Extracted =
+        [
+            Extracted("sales", "orders", null, ("id", null)),
+            Extracted("sales", "refunds", "first", ("id", null)),
+            Extracted("sales", "refunds", "second", ("id", null))
+        ];
+        var logs = new LogRecorder();
+
+        await world.Service(logs.For<DatabaseMetadataService>()).RefreshMetadataAsync(DataSourceId, forceRefresh: true);
+
+        world.Stored.Should().Equal(orders);
+        orders.Id.Should().Be(1, "a name whose case alone changed keeps its row");
+        (orders.SchemaName, orders.TableName).Should().Be(("sales", "orders"));
+        orders.Columns.Should().ContainSingle().Which.Id.Should().Be(11);
+        var refunds = world.Saved.OfType<DatabaseMetadata>().Should().ContainSingle().Subject;
+        refunds.TableDescription.Should().Be("first");
+        var warning = logs.Entries.Should().ContainSingle(x => x.Level == LogLevel.Warning).Subject;
+        warning.Message.Should().Contain("found 1 tables");
+        warning.Message.Should().NotContain("refunds").And.NotContain("orders", "the warning carries the count only");
+    }
+
+    [Test]
+    public async Task Refresh_KeepsTheCuratedDescriptions_OfATableAndColumnRenamedOnlyInCase()
+    {
+        var world = new MetadataWorld();
+        var orders = StoredTable(1, "Sales", "Orders", (11, "Status"));
+        orders.TableDescription = "Curated: one row per order";
+        orders.Columns.Single().Description = "Curated: lifecycle state";
+        world.Stored.Add(orders);
+        world.Patches.Add(AppliedPatch(McpDocPatchTarget.TableDescription, "Sales.Orders"));
+        world.Patches.Add(AppliedPatch(McpDocPatchTarget.ColumnDescription, "Sales.Orders.Status"));
+        world.Extracted = [Extracted("sales", "orders", "catalog: orders", ("status", "catalog: status"))];
+
+        await world.Service().RefreshMetadataAsync(DataSourceId, forceRefresh: true);
+
+        orders.TableName.Should().Be("orders");
+        orders.TableDescription.Should().Be("Curated: one row per order");
+        var status = orders.Columns.Should().ContainSingle().Subject;
+        status.Id.Should().Be(11);
+        status.ColumnName.Should().Be("status");
+        status.Description.Should().Be("Curated: lifecycle state");
     }
 
     [Test]
@@ -723,6 +939,30 @@ public class MetadataRefreshTests
         };
     }
 
+    // A stored table with its row ids, its columns as Extracted describes them (data type "text", nullable, in this order).
+    private static DatabaseMetadata StoredTable(int id, string schema, string table, params (int Id, string Name)[] columns)
+    {
+        return new DatabaseMetadata
+        {
+            Id = id,
+            DataSourceId = DataSourceId,
+            SchemaName = schema,
+            TableName = table,
+            Columns = columns
+                .Select((x, i) =>
+                    new ColumnMetadata
+                    {
+                        Id = x.Id,
+                        DatabaseMetadataId = id,
+                        ColumnName = x.Name,
+                        DataType = "text",
+                        IsNullable = true,
+                        OrdinalPosition = i + 1
+                    })
+                .ToList()
+        };
+    }
+
     private static TableMetadataDto Extracted(string schema, string table, string? description, params (string Name, string? Description)[] columns)
     {
         return new TableMetadataDto(
@@ -815,6 +1055,9 @@ public class MetadataRefreshTests
         /// <summary>How many catalog scans its services ran.</summary>
         public int Scans { get; private set; }
 
+        /// <summary>How many times its contexts saved.</summary>
+        public int Saves { get; private set; }
+
         public MemoryCache Cache { get; } = new(new MemoryCacheOptions());
 
         public Mock<ISchemaGraphService> Graph { get; } = new();
@@ -889,7 +1132,7 @@ public class MetadataRefreshTests
                 {
                     BeforeContext?.Invoke();
 
-                    return new RecordingBeaconContext(sets, Saved);
+                    return new RecordingBeaconContext(sets, Saved, onSave: () => Saves++);
                 });
 
             return factory.Object;
