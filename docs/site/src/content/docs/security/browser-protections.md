@@ -29,6 +29,9 @@ The middleware writes these headers when the response starts, so error pages and
 | `Referrer-Policy` | `strict-origin` | Not `no-referrer`: under `no-referrer` a browser sends `Origin: null` on the SPA's own POSTs, and the origin check would refuse them. |
 | `Permissions-Policy` | `accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()` | Turns the listed device features off. |
 | `Content-Security-Policy` | see [below](#content-security-policy) | Only under `/beacon`, and only in `Enforce` mode. |
+| `Cache-Control` | `public, max-age=31536000, immutable` on a successful GET or HEAD of a content-hashed file under `/beacon/assets/`; `no-cache, private` on the SPA's HTML pages | Only when the response has no `Cache-Control` of its own, and never on `/beacon/api`, `/beacon/mcp` or the embed routes. A missing asset (404) gets none. |
+
+The hashed files never change under the same name, so a browser can keep them for a year and skip revalidating the many lazily loaded chunks. The HTML page is revalidated on every use, so after a deployment it points at the new chunk names. Beacon does not compress responses; leave compression to the host or its reverse proxy. Compressing responses that carry secrets over HTTPS has known risks, so static files are the safe target.
 
 ### HSTS is the host's job
 

@@ -377,6 +377,10 @@ else
 Beacon protects its own routes in the browser; your routes keep whatever your application sends. Both act on `/beacon`
 and `Beacon:Authentication:AdditionalPaths` only.
 
+The same middleware sets the UI's cache policy: `Cache-Control: public, max-age=31536000, immutable` on content-hashed files under
+`/beacon/assets/` and `Cache-Control: no-cache, private` on the SPA's HTML pages. A `Cache-Control` header your application or a proxy
+already set is kept. Beacon does not compress responses; enable compression for static files in the host or its reverse proxy.
+
 **Response headers.** Every Beacon response carries `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
 `Referrer-Policy: strict-origin` and a `Permissions-Policy` that turns off camera, microphone, geolocation, payment and
 similar device features. Responses under `/beacon` also carry a Content-Security-Policy that fits the shipped UI:
