@@ -31,7 +31,8 @@ public class KnowledgeItemStatsTranslationTests
         signalRead.Should().Contain("m1.parent_signal_id = m.id").And.Contain($"m1.project_id = @{project}");
         signalRead.Should().Contain("(m1.tool = 'query' OR m1.tool = 'dry_run')").And.Contain("m1.is_edited_rerun");
         signalRead.Should().Contain("LEFT JOIN beacon.mcp_signal_context_items");
-        AssertSelectsNoTextButTheCallerHash(signalRead, "m.caller_hash");
+        signalRead.Should().Contain("m.id > @lastId").And.Contain("ORDER BY m.id").And.Contain("LIMIT @p", "a page, never the whole window");
+        AssertSelectsNoTextButTheCallerHash(signalRead, "m3.caller_hash");
     }
 
     [Test]
@@ -47,7 +48,8 @@ public class KnowledgeItemStatsTranslationTests
         signalRead.Should().Contain("[m1].[ParentSignalId] = [m].[Id]").And.Contain($"[m1].[ProjectId] = @{project}");
         signalRead.Should().Contain("([m1].[Tool] = N'query' OR [m1].[Tool] = N'dry_run')").And.Contain("[m1].[IsEditedRerun]");
         signalRead.Should().Contain("LEFT JOIN [beacon].[McpSignalContextItems]");
-        AssertSelectsNoTextButTheCallerHash(signalRead, "[m].[CallerHash]");
+        signalRead.Should().Contain("[m].[Id] > @lastId").And.Contain("ORDER BY [m].[Id]").And.Contain("TOP(@p", Exactly.Once(), "a page, never the whole window");
+        AssertSelectsNoTextButTheCallerHash(signalRead, "[m3].[CallerHash]");
     }
 
     [Test]

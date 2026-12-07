@@ -53,11 +53,22 @@ internal sealed class GetLearningStatsHandler(IDbContextFactory<BeaconContext> c
             .WhereProjectIn(readable, x => x.ProjectId);
         if (projectId.HasValue) query = query.Where(s => s.ProjectId == projectId.Value);
 
-        var total = await query.CountAsync(ct);
-        var last7d = await query.CountAsync(s => s.CreatedTime >= last7Days, ct);
-        var last30d = await query.CountAsync(s => s.CreatedTime >= last30Days, ct);
-        var successful = await query.CountAsync(s => s.IsSuccessful, ct);
-        var rate = total > 0 ? (double)successful / total : 0;
+        var counts = await query
+            .GroupBy(x => 1)
+            .Select(x =>
+                new
+                {
+                    Total = x.Count(),
+                    Last7d = x.Count(y => y.CreatedTime >= last7Days),
+                    Last30d = x.Count(y => y.CreatedTime >= last30Days),
+                    Successful = x.Count(y => y.IsSuccessful)
+                })
+            .FirstOrDefaultAsync(ct);
+
+        var total = counts?.Total ?? 0;
+        var last7d = counts?.Last7d ?? 0;
+        var last30d = counts?.Last30d ?? 0;
+        var rate = total > 0 ? (double)counts!.Successful / total : 0;
 
         return (total, last7d, last30d, rate);
     }
@@ -69,9 +80,20 @@ internal sealed class GetLearningStatsHandler(IDbContextFactory<BeaconContext> c
             .WhereProjectIn(readable, x => x.ProjectId);
         if (projectId.HasValue) query = query.Where(p => p.ProjectId == projectId.Value);
 
-        var approved = await query.CountAsync(p => p.Status == McpPatternStatus.Approved || p.Status == McpPatternStatus.AutoApproved, ct);
-        var pending = await query.CountAsync(p => p.Status == McpPatternStatus.Pending, ct);
-        var rejected = await query.CountAsync(p => p.Status == McpPatternStatus.Rejected, ct);
+        var counts = await query
+            .GroupBy(x => 1)
+            .Select(x =>
+                new
+                {
+                    Approved = x.Count(y => y.Status == McpPatternStatus.Approved || y.Status == McpPatternStatus.AutoApproved),
+                    Pending = x.Count(y => y.Status == McpPatternStatus.Pending),
+                    Rejected = x.Count(y => y.Status == McpPatternStatus.Rejected)
+                })
+            .FirstOrDefaultAsync(ct);
+
+        var approved = counts?.Approved ?? 0;
+        var pending = counts?.Pending ?? 0;
+        var rejected = counts?.Rejected ?? 0;
 
         return (approved, pending, rejected);
     }
@@ -83,8 +105,18 @@ internal sealed class GetLearningStatsHandler(IDbContextFactory<BeaconContext> c
             .WhereProjectIn(readable, x => x.ProjectId);
         if (projectId.HasValue) query = query.Where(p => p.ProjectId == projectId.Value);
 
-        var applied = await query.CountAsync(p => p.Status == McpDocPatchStatus.Applied, ct);
-        var proposed = await query.CountAsync(p => p.Status == McpDocPatchStatus.Proposed, ct);
+        var counts = await query
+            .GroupBy(x => 1)
+            .Select(x =>
+                new
+                {
+                    Applied = x.Count(y => y.Status == McpDocPatchStatus.Applied),
+                    Proposed = x.Count(y => y.Status == McpDocPatchStatus.Proposed)
+                })
+            .FirstOrDefaultAsync(ct);
+
+        var applied = counts?.Applied ?? 0;
+        var proposed = counts?.Proposed ?? 0;
 
         return (applied, proposed);
     }
