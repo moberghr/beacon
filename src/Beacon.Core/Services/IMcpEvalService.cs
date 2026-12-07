@@ -26,7 +26,11 @@ public interface IMcpEvalService
     /// Executes the run: for each active golden case, generates SQL, executes both the gold and the
     /// generated SQL read-only, scores execution-accuracy by result-set fingerprint, assigns a failure
     /// tag, and (only when the eval judge is enabled) grades cosmetic-only diffs with a PII-redacted
-    /// LLM judge. Persists one <c>McpEvalResult</c> per case and updates the run totals + status.
+    /// LLM judge. Persists one <c>McpEvalResult</c> per case and updates the run totals + status. A case whose data
+    /// source the run's project does not link, or that Beacon does not read (disabled, a migration write target), when the
+    /// run starts or right before the case runs, is recorded as not evaluated (<see cref="McpEvalFailureTag.HarnessError"/>)
+    /// and nothing runs for it. A run with cases none of which could be evaluated is finished as "Failed", its totals
+    /// unset, with a note naming why by counts, so it never reads as 0% execution accuracy.
     /// </summary>
     Task RunAsync(int runId, CancellationToken ct);
 
@@ -42,7 +46,8 @@ public interface IMcpEvalService
     /// pass/fail and must be excluded by the caller. Runs NO judge and performs NO persistence — it never
     /// mutates the data source or the eval store. <paramref name="projectId"/> is the eval case's own
     /// ProjectId, threaded into smart-context assembly so project-scoped grounding (glossary, golden
-    /// exemplars) never crosses projects sharing a data source.
+    /// exemplars) never crosses projects sharing a data source. A data source the project does not link now, or that
+    /// Beacon does not read, is not measurable, and neither SQL nor an LLM call is made.
     /// </summary>
     Task<CaseEvaluation> EvaluateCasePassesAsync(
         int dataSourceId,
@@ -64,8 +69,9 @@ public interface IMcpEvalService
     /// before it is sent (<c>ISqlExecutionAudit</c>, as <see cref="SqlExecutionContexts.GoldSqlReplay"/>, attributed to the
     /// scope's caller by <c>Users.Id</c>) and its row is closed with how it ended; when that row cannot be written while
     /// <c>Beacon:Audit:ExecutionLog:Required</c> is on, the statement does not run (did not run). It stores nothing else.
-    /// <paramref name="projectId"/> picks the effective settings (row cap, statement timeout); without one the global
-    /// settings apply.
+    /// The replay runs only for a project: <paramref name="projectId"/> picks the effective settings (row cap, statement
+    /// timeout). Without one, or for a data source the project does not link now or that Beacon does not read, the SQL did
+    /// not run and no statement is sent.
     /// </summary>
     Task<GoldSqlReplay> ReplayGoldSqlAsync(int dataSourceId, int? projectId, string sql, CancellationToken ct);
 }
