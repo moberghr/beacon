@@ -11,7 +11,7 @@
         <PackageReference Include="Moberg.Warp.Core" />
         <PackageReference Include="Moberg.Warp.Worker" />
         <PackageReference Include="Moberg.Warp.Provider.PostgreSql" />
-        <PackageReference Include="Moberg.Warp.UI" />
+        <PackageReference Include="Moberg.Warp.Dashboard" />
         <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
         <!-- Enabled only when OTEL_EXPORTER_OTLP_ENDPOINT is configured (Program.cs) — the sample host is the
              one place in the solution that picks an exporter/backend; Beacon libraries never do (§2.4). -->

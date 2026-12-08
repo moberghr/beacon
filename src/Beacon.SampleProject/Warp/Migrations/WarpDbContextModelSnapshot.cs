@@ -17,7 +17,7 @@ namespace Beacon.SampleProject.Warp.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.12")
+                .HasAnnotation("ProductVersion", "10.0.14")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -203,6 +203,60 @@ namespace Beacon.SampleProject.Warp.Migrations
                         .HasDatabaseName("ix_adapter_definition_name");
 
                     b.ToTable("adapter_definition", "warp");
+                });
+
+            modelBuilder.Entity("Warp.Core.Data.Entities.ApplicationDeploy", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Application")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("application");
+
+                    b.Property<string>("Environment")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("environment");
+
+                    b.Property<DateTime>("FirstSeenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("first_seen_at");
+
+                    b.Property<Guid>("InstanceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("instance_id");
+
+                    b.Property<string>("InstanceName")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("instance_name");
+
+                    b.Property<string>("Version")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_application_deploy");
+
+                    b.HasIndex("FirstSeenAt")
+                        .HasDatabaseName("ix_application_deploy_first_seen_at");
+
+                    b.HasIndex("Application", "FirstSeenAt")
+                        .HasDatabaseName("ix_application_deploy_application_first_seen_at");
+
+                    b.HasIndex("Application", "Environment", "Version")
+                        .IsUnique()
+                        .HasDatabaseName("ix_application_deploy_application_environment_version");
+
+                    b.ToTable("application_deploy", "warp");
                 });
 
             modelBuilder.Entity("Warp.Core.Data.Entities.ApplicationInstance", b =>
@@ -608,6 +662,63 @@ namespace Beacon.SampleProject.Warp.Migrations
                         .HasDatabaseName("ix_client_event_log_type_timestamp");
 
                     b.ToTable("client_event_log", "warp");
+                });
+
+            modelBuilder.Entity("Warp.Core.Data.Entities.ClusterTask", b =>
+                {
+                    b.Property<string>("Name")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.Property<DateTime?>("ClaimedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("claimed_at");
+
+                    b.Property<Guid?>("ClaimedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("claimed_by");
+
+                    b.Property<double?>("IntervalSeconds")
+                        .HasColumnType("double precision")
+                        .HasColumnName("interval_seconds");
+
+                    b.Property<double?>("LastDurationMs")
+                        .HasColumnType("double precision")
+                        .HasColumnName("last_duration_ms");
+
+                    b.Property<string>("LastMessage")
+                        .HasColumnType("text")
+                        .HasColumnName("last_message");
+
+                    b.Property<DateTime?>("LastRunAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_run_at");
+
+                    b.Property<Guid?>("LastServerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("last_server_id");
+
+                    b.Property<string>("LastStatus")
+                        .HasColumnType("text")
+                        .HasColumnName("last_status");
+
+                    b.Property<DateTime?>("LeaseUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("lease_until");
+
+                    b.Property<DateTime>("NextRunAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_run_at");
+
+                    b.Property<DateTime?>("RunRequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("run_requested_at");
+
+                    b.HasKey("Name")
+                        .HasName("pk_cluster_task");
+
+                    b.ToTable("cluster_task", "warp");
                 });
 
             modelBuilder.Entity("Warp.Core.Data.Entities.ConcurrencyLimit", b =>
@@ -1038,6 +1149,387 @@ namespace Beacon.SampleProject.Warp.Migrations
                     b.ToTable("job_log", "warp");
                 });
 
+            modelBuilder.Entity("Warp.Core.Data.Entities.MetricAnnotation", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("AcknowledgedNoise")
+                        .HasColumnType("boolean")
+                        .HasColumnName("acknowledged_noise");
+
+                    b.Property<string>("Author")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("author");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTime?>("EndsAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ends_at");
+
+                    b.Property<string>("Instrument")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("instrument");
+
+                    b.Property<string>("Note")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("note");
+
+                    b.Property<int?>("SloDefinitionId")
+                        .HasColumnType("integer")
+                        .HasColumnName("slo_definition_id");
+
+                    b.Property<DateTime>("StartsAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("starts_at");
+
+                    b.Property<string>("TagFilter")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("tag_filter");
+
+                    b.Property<int>("Target")
+                        .HasColumnType("integer")
+                        .HasColumnName("target");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_metric_annotation");
+
+                    b.HasIndex("SloDefinitionId")
+                        .HasDatabaseName("ix_metric_annotation_slo_definition_id");
+
+                    b.HasIndex("Instrument", "StartsAt")
+                        .HasDatabaseName("ix_metric_annotation_instrument_starts_at");
+
+                    b.ToTable("metric_annotation", "warp");
+                });
+
+            modelBuilder.Entity("Warp.Core.Data.Entities.MetricBoard", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Application")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("application");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("description");
+
+                    b.Property<bool>("IsDefault")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_default");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<string>("SeedKey")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("seed_key");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_metric_board");
+
+                    b.ToTable("metric_board", "warp");
+                });
+
+            modelBuilder.Entity("Warp.Core.Data.Entities.MetricBoardTile", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Application")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("application");
+
+                    b.Property<string>("BadValues")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("bad_values");
+
+                    b.Property<int?>("BaselineDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("baseline_days");
+
+                    b.Property<int?>("BoardId")
+                        .HasColumnType("integer")
+                        .HasColumnName("board_id");
+
+                    b.Property<string>("ChartQuery")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("chart_query");
+
+                    b.Property<int?>("Comparison")
+                        .HasColumnType("integer")
+                        .HasColumnName("comparison");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<int?>("DeviationDirection")
+                        .HasColumnType("integer")
+                        .HasColumnName("deviation_direction");
+
+                    b.Property<int?>("GaugeAggregate")
+                        .HasColumnType("integer")
+                        .HasColumnName("gauge_aggregate");
+
+                    b.Property<string>("GoodValues")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("good_values");
+
+                    b.Property<string>("Instrument")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("instrument");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer")
+                        .HasColumnName("kind");
+
+                    b.Property<double?>("MaxDeviation")
+                        .HasColumnType("double precision")
+                        .HasColumnName("max_deviation");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<string>("RatioTag")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("ratio_tag");
+
+                    b.Property<int?>("SloDefinitionId")
+                        .HasColumnType("integer")
+                        .HasColumnName("slo_definition_id");
+
+                    b.Property<int>("StatusRule")
+                        .HasColumnType("integer")
+                        .HasColumnName("status_rule");
+
+                    b.Property<string>("TagFilter")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("tag_filter");
+
+                    b.Property<double?>("Threshold")
+                        .HasColumnType("double precision")
+                        .HasColumnName("threshold");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_metric_board_tile");
+
+                    b.HasIndex("BoardId", "Position", "Id")
+                        .HasDatabaseName("ix_metric_board_tile_board_id_position_id");
+
+                    b.ToTable("metric_board_tile", "warp");
+                });
+
+            modelBuilder.Entity("Warp.Core.Data.Entities.MetricInstrument", b =>
+                {
+                    b.Property<string>("Name")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Bounds")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("bounds");
+
+                    b.Property<DateTime?>("CollapsedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("collapsed_at");
+
+                    b.Property<string>("CollapsedTags")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("collapsed_tags");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("description");
+
+                    b.Property<DateTime>("FirstSeenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("first_seen_at");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer")
+                        .HasColumnName("kind");
+
+                    b.Property<DateTime>("LastSeenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_seen_at");
+
+                    b.Property<string>("Meter")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("meter");
+
+                    b.Property<string>("TagKeys")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("tag_keys");
+
+                    b.Property<string>("Unit")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("unit");
+
+                    b.HasKey("Name")
+                        .HasName("pk_metric_instrument");
+
+                    b.ToTable("metric_instrument", "warp");
+                });
+
+            modelBuilder.Entity("Warp.Core.Data.Entities.MetricPoint", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Application")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("application");
+
+                    b.Property<string>("Bounds")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("bounds");
+
+                    b.Property<DateTime>("BucketStart")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("bucket_start");
+
+                    b.Property<string>("Buckets")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("buckets");
+
+                    b.Property<bool>("Compacted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("compacted");
+
+                    b.Property<long>("Count")
+                        .HasColumnType("bigint")
+                        .HasColumnName("count");
+
+                    b.Property<string>("Instrument")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("instrument");
+
+                    b.Property<double?>("Max")
+                        .HasColumnType("double precision")
+                        .HasColumnName("max");
+
+                    b.Property<double?>("Min")
+                        .HasColumnType("double precision")
+                        .HasColumnName("min");
+
+                    b.Property<double>("Sum")
+                        .HasColumnType("double precision")
+                        .HasColumnName("sum");
+
+                    b.Property<string>("Tags")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("tags");
+
+                    b.Property<int>("Tier")
+                        .HasColumnType("integer")
+                        .HasColumnName("tier");
+
+                    b.Property<string>("Version")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_metric_point");
+
+                    b.HasIndex("Instrument", "Tier", "BucketStart")
+                        .HasDatabaseName("ix_metric_point_instrument_tier_bucket_start");
+
+                    b.HasIndex("Tier", "Compacted", "BucketStart")
+                        .HasDatabaseName("ix_metric_point_tier_compacted_bucket_start");
+
+                    b.ToTable("metric_point", "warp");
+                });
+
             modelBuilder.Entity("Warp.Core.Data.Entities.RateLimitBucket", b =>
                 {
                     b.Property<string>("Name")
@@ -1048,6 +1540,10 @@ namespace Beacon.SampleProject.Warp.Migrations
                     b.Property<int>("CurrentCount")
                         .HasColumnType("integer")
                         .HasColumnName("current_count");
+
+                    b.Property<DateTime?>("NextSlotUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_slot_utc");
 
                     b.Property<string>("TimestampsJson")
                         .HasColumnType("text")
@@ -1063,6 +1559,9 @@ namespace Beacon.SampleProject.Warp.Migrations
 
                     b.HasKey("Name")
                         .HasName("pk_rate_limit_bucket");
+
+                    b.HasIndex("UpdatedAt")
+                        .HasDatabaseName("ix_rate_limit_bucket_updated_at");
 
                     b.ToTable("rate_limit_bucket", "warp");
                 });
@@ -1169,6 +1668,10 @@ namespace Beacon.SampleProject.Warp.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
+
+                    b.Property<int?>("FinalState")
+                        .HasColumnType("integer")
+                        .HasColumnName("final_state");
 
                     b.Property<Guid?>("JobId")
                         .HasColumnType("uuid")
@@ -1279,6 +1782,14 @@ namespace Beacon.SampleProject.Warp.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("application");
 
+                    b.Property<double?>("ClockOffsetMs")
+                        .HasColumnType("double precision")
+                        .HasColumnName("clock_offset_ms");
+
+                    b.Property<int?>("CoordinationVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("coordination_version");
+
                     b.Property<double?>("CpuUsagePercent")
                         .HasColumnType("double precision")
                         .HasColumnName("cpu_usage_percent");
@@ -1353,6 +1864,11 @@ namespace Beacon.SampleProject.Warp.Migrations
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("status");
+
+                    b.Property<string>("TaskName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("task_name");
 
                     b.Property<DateTime>("Timestamp")
                         .HasColumnType("timestamp with time zone")
@@ -1434,6 +1950,19 @@ namespace Beacon.SampleProject.Warp.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("application");
 
+                    b.Property<string>("BadValues")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("bad_values");
+
+                    b.Property<int?>("BaselineDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("baseline_days");
+
+                    b.Property<int?>("Comparison")
+                        .HasColumnType("integer")
+                        .HasColumnName("comparison");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -1448,6 +1977,15 @@ namespace Beacon.SampleProject.Warp.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("enabled");
 
+                    b.Property<int?>("GaugeAggregate")
+                        .HasColumnType("integer")
+                        .HasColumnName("gauge_aggregate");
+
+                    b.Property<string>("GoodValues")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("good_values");
+
                     b.Property<int>("Kind")
                         .HasColumnType("integer")
                         .HasColumnName("kind");
@@ -1461,6 +1999,26 @@ namespace Beacon.SampleProject.Warp.Migrations
                     b.Property<int?>("Percentile")
                         .HasColumnType("integer")
                         .HasColumnName("percentile");
+
+                    b.Property<string>("RatioTag")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("ratio_tag");
+
+                    b.Property<string>("SecondaryMetric")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("secondary_metric");
+
+                    b.Property<string>("SecondaryTagFilter")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("secondary_tag_filter");
+
+                    b.Property<string>("TagFilter")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("tag_filter");
 
                     b.Property<double>("TargetValue")
                         .HasColumnType("double precision")
@@ -1559,6 +2117,11 @@ namespace Beacon.SampleProject.Warp.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<string>("DedupeKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("dedupe_key");
+
                     b.Property<string>("EventId")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -1588,6 +2151,18 @@ namespace Beacon.SampleProject.Warp.Migrations
                         .HasColumnType("text")
                         .HasColumnName("headers_json");
 
+                    b.Property<DateTime?>("LastAttemptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_attempt_at");
+
+                    b.Property<int?>("LastFailureReason")
+                        .HasColumnType("integer")
+                        .HasColumnName("last_failure_reason");
+
+                    b.Property<int?>("LastStatusCode")
+                        .HasColumnType("integer")
+                        .HasColumnName("last_status_code");
+
                     b.Property<DateTime?>("NextAttemptAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("next_attempt_at");
@@ -1596,6 +2171,10 @@ namespace Beacon.SampleProject.Warp.Migrations
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("payload_json");
+
+                    b.Property<string>("Queue")
+                        .HasColumnType("text")
+                        .HasColumnName("queue");
 
                     b.Property<string>("Reference")
                         .HasMaxLength(200)
@@ -1624,6 +2203,10 @@ namespace Beacon.SampleProject.Warp.Migrations
                         .HasColumnType("text")
                         .HasColumnName("success_codes_json");
 
+                    b.Property<bool>("TrackEndpointHealth")
+                        .HasColumnType("boolean")
+                        .HasColumnName("track_endpoint_health");
+
                     b.Property<string>("Url")
                         .IsRequired()
                         .HasMaxLength(2048)
@@ -1635,6 +2218,10 @@ namespace Beacon.SampleProject.Warp.Migrations
 
                     b.HasIndex("CreatedAt")
                         .HasDatabaseName("ix_webhook_delivery_created_at");
+
+                    b.HasIndex("DedupeKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_webhook_delivery_dedupe_key");
 
                     b.HasIndex("ExpireAt")
                         .HasDatabaseName("ix_webhook_delivery_expire_at");
@@ -1648,7 +2235,54 @@ namespace Beacon.SampleProject.Warp.Migrations
                     b.HasIndex("Status", "NextAttemptAt")
                         .HasDatabaseName("ix_webhook_delivery_status_next_attempt_at");
 
+                    b.HasIndex("GroupName", "Status", "CreatedAt")
+                        .HasDatabaseName("ix_webhook_delivery_group_name_status_created_at");
+
                     b.ToTable("webhook_delivery", "warp");
+                });
+
+            modelBuilder.Entity("Warp.Core.Data.Entities.WebhookEndpoint", b =>
+                {
+                    b.Property<string>("Name")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTime?>("FailingSince")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("failing_since");
+
+                    b.Property<DateTime?>("LastFailureAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_failure_at");
+
+                    b.Property<DateTime?>("LastSuccessAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_success_at");
+
+                    b.Property<DateTime?>("NextProbeAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_probe_at");
+
+                    b.Property<int>("State")
+                        .HasColumnType("integer")
+                        .HasColumnName("state");
+
+                    b.Property<DateTime?>("StillFailingNotifiedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("still_failing_notified_at");
+
+                    b.HasKey("Name")
+                        .HasName("pk_webhook_endpoint");
+
+                    b.HasIndex("State", "NextProbeAt")
+                        .HasDatabaseName("ix_webhook_endpoint_state_next_probe_at");
+
+                    b.ToTable("webhook_endpoint", "warp");
                 });
 
             modelBuilder.Entity("Warp.Core.Data.Entities.Worker", b =>
@@ -1796,6 +2430,10 @@ namespace Beacon.SampleProject.Warp.Migrations
                         .HasColumnType("text")
                         .HasColumnName("queue");
 
+                    b.Property<Guid?>("RunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("run_id");
+
                     b.Property<DateTime>("ScheduleTime")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("schedule_time");
@@ -1816,22 +2454,26 @@ namespace Beacon.SampleProject.Warp.Migrations
                         .HasName("pk_job");
 
                     b.HasIndex("ExpireAt")
-                        .HasDatabaseName("ix_job_expire_at");
+                        .HasDatabaseName("ix_job_expire_at")
+                        .HasFilter("\"expire_at\" IS NOT NULL");
 
                     b.HasIndex("TraceId")
                         .HasDatabaseName("ix_job_trace_id");
 
                     b.HasIndex("CurrentState", "ScheduleTime")
-                        .HasDatabaseName("ix_job_current_state_schedule_time");
+                        .HasDatabaseName("ix_job_current_state_schedule_time")
+                        .HasFilter("\"current_state\" = 7");
 
                     b.HasIndex("ParentJobId", "CurrentState")
-                        .HasDatabaseName("ix_job_parent_job_id_current_state");
+                        .HasDatabaseName("ix_job_parent_job_id_current_state")
+                        .HasFilter("\"parent_job_id\" IS NOT NULL");
 
                     b.HasIndex("Kind", "CurrentState", "CreateTime")
                         .HasDatabaseName("ix_job_kind_current_state_create_time");
 
                     b.HasIndex("Kind", "CurrentState", "Queue", "ScheduleTime")
-                        .HasDatabaseName("ix_job_kind_current_state_queue_schedule_time");
+                        .HasDatabaseName("ix_job_kind_current_state_queue_schedule_time")
+                        .HasFilter("\"current_state\" = 1");
 
                     b.ToTable("job", "warp");
                 });

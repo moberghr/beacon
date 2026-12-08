@@ -37,10 +37,10 @@
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.11.0" />
     <PackageVersion Include="Microsoft.OpenApi" Version="2.13.0" />
     <PackageVersion Include="Microsoft.OpenApi.YamlReader" Version="2.13.0" />
-    <PackageVersion Include="Moberg.Warp.Core" Version="3.11.0" />
-    <PackageVersion Include="Moberg.Warp.Provider.PostgreSql" Version="3.11.0" />
-    <PackageVersion Include="Moberg.Warp.UI" Version="3.11.0" />
-    <PackageVersion Include="Moberg.Warp.Worker" Version="3.11.0" />
+    <PackageVersion Include="Moberg.Warp.Core" Version="8.5.1" />
+    <PackageVersion Include="Moberg.Warp.Dashboard" Version="8.5.1" />
+    <PackageVersion Include="Moberg.Warp.Provider.PostgreSql" Version="8.5.1" />
+    <PackageVersion Include="Moberg.Warp.Worker" Version="8.5.1" />
     <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.3.1" />
     <PackageVersion Include="Moq" Version="4.21.0" />
     <PackageVersion Include="MySql.Data" Version="26.10.0" />
