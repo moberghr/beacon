@@ -54,6 +54,9 @@
 		<PackageReference Include="Microsoft.Data.Sqlite" />
 		<PackageReference Include="System.IdentityModel.Tokens.Jwt" />
 		<PackageReference Include="Microsoft.IdentityModel.Tokens" />
+		<!-- Not used directly: Microsoft.IdentityModel.Tokens asks for 10.0.2, which has a known vulnerability
+		     (GHSA-jhxf-6qff-p2jg). This reference raises it to a patched version for Beacon and its hosts. -->
+		<PackageReference Include="Microsoft.Bcl.Cryptography" />
 	</ItemGroup>
 
 </Project>
