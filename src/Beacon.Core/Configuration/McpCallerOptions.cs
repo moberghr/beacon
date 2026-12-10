@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.Extensions.Options;
 using Beacon.Core.Authentication;
 using Beacon.Core.Mcp;
@@ -56,6 +57,14 @@ public sealed class McpUserCallerOptions
     /// <summary>Group id or app role → extra project ids. Additive to <see cref="ProjectIds"/>.</summary>
     public Dictionary<string, List<int>> GroupProjects { get; set; } = [];
 
+    /// <summary>
+    /// Host claims a user caller gets per Entra app role value or group object id it holds (the key; matched like
+    /// <see cref="GroupProjects"/>). Opt-in: nothing is copied from the token, only the claims listed under a key the
+    /// caller holds, added together without duplicates. They reach the host principal an endpoint tool runs as, and
+    /// nothing in Beacon reads them. A key cannot contain ':' (the configuration path separator); set such a map in code.
+    /// </summary>
+    public Dictionary<string, List<McpHostClaimOptions>> HostClaimMappings { get; set; } = [];
+
     public McpCallerScope Scope { get; set; } = McpCallerScope.Execute;
 
     /// <summary>Find or create a Beacon user keyed on the Entra <c>oid</c> so audit rows carry a user id.</summary>
@@ -87,6 +96,35 @@ public sealed class McpHostClaimOptions
 {
     public string Type { get; set; } = string.Empty;
     public string Value { get; set; } = string.Empty;
+}
+
+/// <summary>Claim types <see cref="McpUserCallerOptions.HostClaimMappings"/> may not grant.</summary>
+internal static class McpHostClaimTypes
+{
+    private const string ObjectIdentifierClaimType = "http://schemas.microsoft.com/identity/claims/objectidentifier";
+
+    private static readonly HashSet<string> Reserved = new(StringComparer.OrdinalIgnoreCase)
+    {
+        McpCallerClaimTypes.AuthMethod,
+        McpCallerClaimTypes.AllowedProjects,
+        McpCallerClaimTypes.Scope,
+        McpCallerClaimTypes.ApiKeyId,
+        McpCallerClaimTypes.ApiKeyName,
+        McpCallerClaimTypes.UserNameClaim,
+        ClaimTypes.NameIdentifier,
+        "sub",
+        "oid",
+        ObjectIdentifierClaimType
+    };
+
+    public static bool IsReserved(string type)
+    {
+        var trimmed = type.Trim();
+
+        return Reserved.Contains(trimmed)
+            || trimmed.StartsWith("caller_", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("beacon:", StringComparison.OrdinalIgnoreCase);
+    }
 }
 
 /// <param name="jwtOptions">
@@ -168,9 +206,41 @@ internal sealed class McpCallerOptionsValidator(
             failures.Add($"{McpCallerOptions.SectionName}:Users:DefaultRoleName cannot be the Admin role or the role of a functional permission: every provisioned user would administer Beacon.");
         }
 
+        ValidateHostClaimMappings(users, failures);
+
         return failures.Count > 0
             ? ValidateOptionsResult.Fail(failures)
             : ValidateOptionsResult.Success;
+    }
+
+    // The map decides what a user may do inside the host application: every entry must say what it grants, and none
+    // may mint a claim Beacon mints itself or one that says who the caller is. Messages name the key and the claim's
+    // position, never a claim value.
+    private static void ValidateHostClaimMappings(McpUserCallerOptions users, List<string> failures)
+    {
+        var section = $"{McpCallerOptions.SectionName}:Users:HostClaimMappings";
+
+        foreach (var (key, claims) in users.HostClaimMappings)
+        {
+            if (string.IsNullOrWhiteSpace(key))
+            {
+                failures.Add($"{section} has an entry with an empty key: a key is an Entra app role value or a group object id.");
+                continue;
+            }
+
+            for (var i = 0; i < (claims?.Count ?? 0); i++)
+            {
+                var type = claims![i]?.Type;
+                if (string.IsNullOrWhiteSpace(type))
+                {
+                    failures.Add($"{section}:{key}:{i}:Type is required. (A key cannot contain ':', the configuration path separator: such an entry is read as nested sections and ends up here.)");
+                }
+                else if (McpHostClaimTypes.IsReserved(type))
+                {
+                    failures.Add($"{section}:{key}:{i}:Type '{type}' cannot be mapped: Beacon mints that claim itself, or it identifies the caller.");
+                }
+            }
+        }
     }
 
     // Callers can be admitted: a token's signature alone must never be enough. Issuer and audience validation have to

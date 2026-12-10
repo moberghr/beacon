@@ -125,6 +125,142 @@ public class ConfiguredMcpCallerMapperTests
     }
 
     [Test]
+    public async Task UserMode_HostClaimMappings_GrantTheUnionOfMatchingKeys_WithoutDuplicates()
+    {
+        var mapper = CreateMapper(UsersEnabled(x => x.HostClaimMappings = new Dictionary<string, List<McpHostClaimOptions>>
+        {
+            ["ServiceDesk.Agent"] = [HostClaim(ClaimTypes.Role, "Agent"), HostClaim("permission", "ViewLoans")],
+            [AnalystsGroup] = [HostClaim("permission", "ViewLoans"), HostClaim("permission", "ViewReports")],
+            ["ServiceDesk.Manager"] = [HostClaim(ClaimTypes.Role, "Manager")]
+        }));
+
+        var caller = await mapper.MapAsync(
+            UserToken(roles: ["servicedesk.agent", "Unmapped.Role"], groups: [AnalystsGroup]),
+            CancellationToken.None);
+
+        caller!.HostClaims.Select(x => (x.Type, x.Value)).Should().BeEquivalentTo(
+        [
+            (ClaimTypes.Role, "Agent"),
+            ("permission", "ViewLoans"),
+            ("permission", "ViewReports")
+        ]);
+    }
+
+    [Test]
+    public async Task UserMode_HostClaimMappings_GrantNothingWithoutAMatchingKey_AndNothingFromTheToken()
+    {
+        var mapped = CreateMapper(UsersEnabled(x => x.HostClaimMappings = new Dictionary<string, List<McpHostClaimOptions>>
+        {
+            ["ServiceDesk.Agent"] = [HostClaim(ClaimTypes.Role, "Agent")]
+        }));
+        var unmapped = CreateMapper(UsersEnabled(_ => { }));
+        var token = UserToken(roles: ["Agent", "Admin"], extra: [new Claim(ClaimTypes.Role, "Agent")]);
+
+        var withMap = await mapped.MapAsync(token, CancellationToken.None);
+        var withoutMap = await unmapped.MapAsync(UserToken(roles: ["ServiceDesk.Agent"]), CancellationToken.None);
+
+        withMap!.HostClaims.Should().BeEmpty("only a configured key grants, never a role name the token carries");
+        withoutMap!.HostClaims.Should().BeEmpty();
+    }
+
+    [Test]
+    public async Task UserMode_HostClaimMappings_GroupOverage_MatchesNoGroupKey_ButRoleKeysStillApply()
+    {
+        var mapper = CreateMapper(UsersEnabled(x => x.HostClaimMappings = new Dictionary<string, List<McpHostClaimOptions>>
+        {
+            ["ServiceDesk.Agent"] = [HostClaim(ClaimTypes.Role, "Agent")],
+            [AnalystsGroup] = [HostClaim("permission", "ViewLoans")]
+        }));
+
+        var caller = await mapper.MapAsync(
+            UserToken(roles: ["ServiceDesk.Agent"], extra: [new Claim("hasgroups", "true")]),
+            CancellationToken.None);
+
+        caller!.HostClaims.Select(x => (x.Type, x.Value)).Should().Equal((ClaimTypes.Role, "Agent"));
+    }
+
+    [Test]
+    public async Task System_HostClaimMappings_DoNotReachASystemCaller()
+    {
+        var options = AiProxySystem();
+        options.Users = new McpUserCallerOptions
+        {
+            Enabled = true,
+            AutoProvision = false,
+            AllowAnyTenantUser = true,
+            HostClaimMappings = new Dictionary<string, List<McpHostClaimOptions>>
+            {
+                ["Reports.Read"] = [HostClaim(ClaimTypes.Role, "Agent")]
+            }
+        };
+        var mapper = CreateMapper(options);
+
+        var caller = await mapper.MapAsync(AppToken(AiProxyClientId, AiProxyServicePrincipalOid), CancellationToken.None);
+
+        caller!.Kind.Should().Be(McpCallerKind.System);
+        caller.HostClaims.Should().NotContain(x => x.Type == ClaimTypes.Role);
+    }
+
+    [TestCase("", "permission", "empty key")]
+    [TestCase("ServiceDesk.Agent", "", "Type is required")]
+    [TestCase("ServiceDesk.Agent", "allowed_projects", "cannot be mapped")]
+    [TestCase("ServiceDesk.Agent", "scope", "cannot be mapped")]
+    [TestCase("ServiceDesk.Agent", "auth_method", "cannot be mapped")]
+    [TestCase("ServiceDesk.Agent", "api_key_id", "cannot be mapped")]
+    [TestCase("ServiceDesk.Agent", "caller_hash", "cannot be mapped")]
+    [TestCase("ServiceDesk.Agent", "Beacon:Role", "cannot be mapped")]
+    [TestCase("ServiceDesk.Agent", ClaimTypes.NameIdentifier, "cannot be mapped")]
+    [TestCase("ServiceDesk.Agent", "oid", "cannot be mapped")]
+    public void HostClaimMappings_RefusedShapes_FailValidation(string key, string claimType, string expected)
+    {
+        var options = UsersEnabled(x => x.HostClaimMappings = new Dictionary<string, List<McpHostClaimOptions>>
+        {
+            [key] = [HostClaim(claimType, "secret-value")]
+        });
+
+        var result = new McpCallerOptionsValidator().Validate(null, options);
+
+        result.Failed.Should().BeTrue();
+        result.FailureMessage.Should().Contain("Users:HostClaimMappings").And.Contain(expected);
+        result.FailureMessage.Should().NotContain("secret-value", "a failure names the entry, never a claim value");
+    }
+
+    [Test]
+    public void HostClaimMappings_RoleAndPermissionClaims_PassValidation_AndAnEmptyMapToo()
+    {
+        var mapped = UsersEnabled(x => x.HostClaimMappings = new Dictionary<string, List<McpHostClaimOptions>>
+        {
+            ["ServiceDesk.Agent"] = [HostClaim(ClaimTypes.Role, "Admin"), HostClaim("permission", "")]
+        });
+
+        var withMap = new McpCallerOptionsValidator().Validate(null, mapped);
+        var withoutMap = new McpCallerOptionsValidator().Validate(null, UsersEnabled(_ => { }));
+
+        (withMap.FailureMessage ?? "").Should().NotContain("HostClaimMappings");
+        (withoutMap.FailureMessage ?? "").Should().NotContain("HostClaimMappings");
+    }
+
+    [Test]
+    public void HostClaimMappings_AKeyWithAColon_FailsValidationInsteadOfNeverMatching()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Beacon:Mcp:Callers:Users:HostClaimMappings:Tickets:Agent:0:Type"] = ClaimTypes.Role,
+                ["Beacon:Mcp:Callers:Users:HostClaimMappings:Tickets:Agent:0:Value"] = "Agent"
+            })
+            .Build();
+        var options = new McpCallerOptions();
+        configuration.GetSection(McpCallerOptions.SectionName).Bind(options);
+
+        var result = new McpCallerOptionsValidator().Validate(null, options);
+
+        options.Users.HostClaimMappings.Keys.Should().Equal("Tickets");
+        result.Failed.Should().BeTrue();
+        result.FailureMessage.Should().Contain("HostClaimMappings:Tickets:0:Type is required").And.Contain("cannot contain ':'");
+    }
+
+    [Test]
     public async Task UserMode_TokenSuppliedProjectsAndScope_AreIgnored()
     {
         var mapper = CreateMapper(UsersEnabled(x =>
@@ -724,6 +860,8 @@ public class ConfiguredMcpCallerMapperTests
             }
         };
     }
+
+    private static McpHostClaimOptions HostClaim(string type, string value) => new() { Type = type, Value = value };
 
     private static McpCallerOptions UsersEnabled(Action<McpUserCallerOptions> configure)
     {

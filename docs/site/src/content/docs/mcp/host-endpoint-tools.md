@@ -272,13 +272,53 @@ project does not exist.
 
 - **System caller** → identity `BeaconMcpSystem` with the caller's configured `HostClaims` plus its name.
 - **User caller** → identity `BeaconMcpUser` with name, email, preferred username and object id copied from the
-  MCP principal, plus any `HostClaims` the caller mapper assigned (none with the configured mapper). The default
-  gives a user **no host permissions**, and deliberately does **not** copy Entra `roles` or `groups`: a host role
-  that happens to share a name (`Admin`) would otherwise be granted implicitly. Map users to host permissions in
-  your own factory. The name, email and preferred username are **display data**: Entra lets a tenant change them,
+  MCP principal, plus the `HostClaims` the caller mapper assigned: with the configured mapper, those
+  [`Users:HostClaimMappings`](#host-permissions-from-entra-roles-and-groups) lists for the caller's app roles and
+  groups, and none by default. So the default gives a user **no host permissions**, and deliberately does **not**
+  copy Entra `roles` or `groups`: a host role that happens to share a name (`Admin`) would otherwise be granted
+  implicitly. Map users to host permissions in that setting or in your own factory. The name, email and preferred username are **display data**: Entra lets a tenant change them,
   and a guest's email comes from its home tenant, so never map a user to host permissions by one of them. Use the
   object id (`oid`) together with the tenant id (`tid`).
 - `null` → the call is refused.
+
+### Host permissions from Entra roles and groups
+
+When the host's authorization follows Entra app roles or groups, state the mapping in configuration. No custom
+caller mapper or principal factory is needed:
+
+```jsonc
+"Beacon": { "Mcp": { "Callers": { "Users": {
+  "HostClaimMappings": {
+    "ServiceDesk.Agent":   [ { "Type": "http://schemas.microsoft.com/ws/2008/06/identity/claims/role", "Value": "Agent" } ],
+    "ServiceDesk.Manager": [ { "Type": "http://schemas.microsoft.com/ws/2008/06/identity/claims/role", "Value": "Manager" } ],
+    "<group-object-id>":   [ { "Type": "permission", "Value": "ViewLoans" } ]
+  }
+} } } }
+```
+
+- A key is an Entra **app role value** or a **group object id**, matched without regard to case. A user caller whose
+  token holds it gets the claims listed under it; several matching keys are added together, without duplicates.
+- Nothing is copied implicitly: a role or group that is not a key grants nothing, and an empty map (the default)
+  behaves as before. System callers are unaffected; they keep `Systems[]:HostClaims`.
+- The role claim type above is `ClaimTypes.Role`, which is what `[Authorize(Roles = "Agent")]` and
+  `RequireRole("Agent")` read on the default principal. Write tools are authorized the same way.
+- The claims are for the host's own policies. Beacon reads none of them: a caller's Beacon role and project access
+  are unchanged.
+- They are taken from the token on every call, so a role removed in Entra stops granting once the caller presents a
+  new token. A token issued earlier keeps them until it expires.
+- Startup refuses an empty key, a claim without a `Type`, a claim type Beacon mints itself (`allowed_projects`,
+  `scope`, `auth_method`, `api_key_id`, `api_key_name`, `username`, `caller_*`, `beacon:*`) and one that identifies
+  the caller (the name identifier, `sub`, `oid`). To run a call as one of the host's own users, use
+  `IMcpHostUserResolver` or your own factory.
+- A key cannot contain `:`, the configuration path separator: such an entry fails startup. Set it in code with
+  `PostConfigure<McpCallerOptions>(x => x.Users.HostClaimMappings["Tickets:Agent"] = [...])`, which is also how a
+  host that configures in code sets the whole map.
+- Prefer app roles over groups. Entra leaves the `groups` claim out of the token of a user in too many groups; such a
+  caller matches no group key and gets `Forbidden.`. Beacon logs that once an hour per caller, at Information.
+- At startup Beacon logs each key with the number of claims it grants, and a Warning when the map is set but not in
+  force (user callers off, or the host registered its own `IMcpCallerMapper`).
+
+### Host permissions from the host's own user store
 
 A host whose permissions live in its own user store registers its own factory. The example below maps the Entra user
 to the host's admin user and its `AdminPermission` set. The host's permission claim is `HostClaimTypes.Permission`

@@ -23,6 +23,8 @@ namespace Beacon.Core.Mcp;
 /// user token also carries the calling app's <c>azp</c>, so matching it there would turn every user into that system.</item>
 /// <item>User mode, for delegated tokens, when enabled and the role/group requirement holds.</item>
 /// </list>
+/// A user caller's host claims are those <see cref="McpUserCallerOptions.HostClaimMappings"/> lists for the app roles
+/// and groups its token holds; nothing else of the token becomes a host claim.
 /// Anything else is unknown and gets <c>null</c> (no access). The projects a caller is mapped to are its configured
 /// ones; what it reaches in them is decided per request by the project access evaluator: a system caller its
 /// configured projects, a user caller its configured projects within its Beacon user's access (a restricted project
@@ -42,6 +44,8 @@ public sealed class ConfiguredMcpCallerMapper(
     // Short on purpose: within this window a disabled Beacon user's caller is still mapped (not provisioned again), but
     // project access reads the user's live state on every request, so from its next call it reaches no project.
     private static readonly TimeSpan ProvisionedUserCacheDuration = TimeSpan.FromMinutes(1);
+
+    private static readonly TimeSpan GroupOverageNoteInterval = TimeSpan.FromHours(1);
 
     public async Task<McpCaller?> MapAsync(ClaimsPrincipal jwtPrincipal, CancellationToken cancellationToken)
     {
@@ -119,6 +123,8 @@ public sealed class ConfiguredMcpCallerMapper(
             beaconUser = provisioning.User;
         }
 
+        NoteGroupOverage(jwtPrincipal, settings.Users, groups, subjectHash);
+
         var displayName = GetClaim(jwtPrincipal, "name") ?? GetClaim(jwtPrincipal, "preferred_username") ?? "user";
 
         return new McpCaller(
@@ -128,7 +134,7 @@ public sealed class ConfiguredMcpCallerMapper(
             beaconUser?.Id,
             ResolveUserProjects(settings.Users, roles, groups),
             settings.Users.Scope,
-            HostClaims: [])
+            ResolveUserHostClaims(settings.Users, roles, groups))
         {
             TokensValidAfter = beaconUser?.TokensValidAfter
         };
@@ -244,6 +250,46 @@ public sealed class ConfiguredMcpCallerMapper(
             .Distinct()
             .Order()
             .ToList();
+    }
+
+    // Opt-in and explicit: only a key the caller holds grants claims, and only the claims listed under it. Computed
+    // from the token on every call, so a role removed in Entra stops granting with the caller's next token.
+    private static List<Claim> ResolveUserHostClaims(McpUserCallerOptions users, HashSet<string> roles, HashSet<string> groups)
+    {
+        return users.HostClaimMappings
+            .Where(x => roles.Contains(x.Key) || groups.Contains(x.Key))
+            .SelectMany(x => x.Value ?? [])
+            .Select(x => (x.Type, Value: x.Value ?? string.Empty))
+            .Distinct()
+            .Select(x => new Claim(x.Type, x.Value))
+            .ToList();
+    }
+
+    // Entra leaves the groups claim out of a token for a user in too many groups (it sends _claim_names or hasgroups
+    // instead). Such a caller matches no group key (fail closed) and sees only "Forbidden", so say why, once an hour
+    // per caller.
+    private void NoteGroupOverage(ClaimsPrincipal principal, McpUserCallerOptions users, HashSet<string> groups, string subjectHash)
+    {
+        if (users.HostClaimMappings.Count == 0 || groups.Count > 0)
+        {
+            return;
+        }
+
+        if (!principal.HasClaim(x => x.Type == "_claim_names" || x.Type == "hasgroups"))
+        {
+            return;
+        }
+
+        var cacheKey = BeaconCacheEntries.Key($"mcp-caller-group-overage:{subjectHash}");
+        if (cache.TryGetValue(cacheKey, out _))
+        {
+            return;
+        }
+
+        cache.Set(cacheKey, true, BeaconCacheEntries.For(GroupOverageNoteInterval));
+        logger.LogInformation(
+            "MCP caller {CallerHash}: the token carries no groups claim (group overage), so no group key of Beacon:Mcp:Callers:Users:HostClaimMappings applies to it. App role keys still apply.",
+            subjectHash);
     }
 
     // The user id and sign-out-everywhere instant are cached for ProvisionedUserCacheDuration: a sign-out everywhere

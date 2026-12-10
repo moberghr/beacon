@@ -210,6 +210,7 @@ internal sealed class HostEndpointToolsStartupFilter : IStartupFilter
         {
             next(app);
             app.ApplicationServices.GetRequiredService<HostEndpointToolRegistry>().EnsureDiscovered();
+            HostClaimMappingStartupNote.Log(app.ApplicationServices);
         };
 }
 

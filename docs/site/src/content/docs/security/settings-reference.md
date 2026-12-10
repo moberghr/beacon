@@ -200,6 +200,7 @@ These keys map Entra tokens to Beacon callers. They require bearer JWT authentic
 | `Beacon:Mcp:Callers:Users:AllowAnyTenantUser` | bool | `false` | `true`, `false` | Admits every user of the tenant when no role or group is required. | not judged |
 | `Beacon:Mcp:Callers:Users:ProjectIds` | list of int | empty | Positive project ids | Projects every user caller may reach. | not judged |
 | `Beacon:Mcp:Callers:Users:GroupProjects` | map of group to list of int | empty | Positive project ids | Projects a caller reaches through a group. | not judged |
+| `Beacon:Mcp:Callers:Users:HostClaimMappings` | map of app role or group to list of `Type`/`Value` | empty | Keys without `:`; no empty claim type, none Beacon mints (`allowed_projects`, `scope`, `auth_method`, `api_key_*`, `username`, `caller_*`, `beacon:*`) and none that identifies the caller | Host claims a user caller gets on endpoint tool calls. | not judged |
 | `Beacon:Mcp:Callers:Users:Scope` | enum | `Execute` | `Read`, `Execute` | The API scope user callers get. | not judged |
 | `Beacon:Mcp:Callers:Users:AutoProvision` | bool | `true` | `true`, `false` | Creates a Beacon user on a caller's first call. | not judged |
 | `Beacon:Mcp:Callers:Users:DefaultRoleName` | string | `Viewer` | Not Admin and not a functional role; required while `AutoProvision` is on | The role a provisioned caller gets. | not judged |

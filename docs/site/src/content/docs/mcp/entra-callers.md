@@ -165,6 +165,7 @@ The callers are configured under `Beacon:Mcp:Callers`:
 | `Users:AllowAnyTenantUser` | `false` | Explicit opt-in to admit **every** user of the allowed tenants when no role or group is required |
 | `Users:ProjectIds` | empty | Projects every accepted user is configured for; a restricted one is reached only by its members (see [What a caller reaches](#what-a-caller-reaches)) |
 | `Users:GroupProjects` | empty | Additional configured projects per group object id or app role, added together |
+| `Users:HostClaimMappings` | empty | Host claims per app role or group object id a user caller holds, added together. Opt-in; used only by [endpoint tools](/mcp/host-endpoint-tools/#host-permissions-from-entra-roles-and-groups), never by Beacon's own access checks. A key cannot contain `:` |
 | `Users:Scope` | `Execute` | `Read` callers cannot reach `/beacon/mcp` |
 | `Users:AutoProvision` | `true` | Create or find a Beacon user (`ExternalId` = `oid`, provider `entra:{tid}`) so audit rows carry a user and project memberships apply. A disabled or archived Beacon user is rejected; within the one minute a caller's user is cached, its calls reach no project instead. This needs user management to be enabled; without it the caller is accepted with no Beacon user |
 | `Systems[]:ClientId` / `ObjectId` | none | **Set exactly one per entry.** The host refuses to start otherwise |

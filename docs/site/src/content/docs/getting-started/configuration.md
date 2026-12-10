@@ -540,6 +540,7 @@ Validated at startup. Without the section, no JWT caller is admitted on `/beacon
 | `Users:AllowAnyTenantUser` | bool | `false` | Admit every user of the allowed tenants |
 | `Users:ProjectIds` | int[] | empty | Projects for every accepted user |
 | `Users:GroupProjects` | map group or role → int[] | empty | Extra projects per group or app role |
+| `Users:HostClaimMappings` | map group or role → claims | empty | Host claims a user caller gets on endpoint tool calls |
 | `Users:Scope` | `Read` \| `Execute` | `Execute` | Scope of user callers |
 | `Users:AutoProvision` | bool | `true` | Find or create a Beacon user keyed on `oid` |
 | `Users:DefaultRoleName` | string | `Viewer` | Role for provisioned users; not Admin or a functional role |
