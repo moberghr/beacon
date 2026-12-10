@@ -51,7 +51,7 @@ public class ClaudeResponseTextTests
     {
         var response = await ClaudeResponse(Million, model);
 
-        response.Cost.Should().Be((decimal)expected);
+        response.Cost.Should().Be(EfVersionSql.Decimal(expected));
     }
 
     [TestCase("eu.anthropic.claude-opus-5-5", 24.00)]
@@ -63,7 +63,7 @@ public class ClaudeResponseTextTests
     {
         var response = await BedrockResponse(Million, model);
 
-        response.Cost.Should().Be((decimal)expected);
+        response.Cost.Should().Be(EfVersionSql.Decimal(expected));
     }
 
     private static async Task<Beacon.Core.Models.Ai.LlmResponse> ClaudeResponse(string completion, string model)

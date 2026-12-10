@@ -1,15 +1,17 @@
 using Beacon.Api.Authentication;
-using Beacon.SampleProject.Authentication;
+using Beacon.Api.Endpoints;
 using Beacon.SampleProject.Warp;
 using Beacon.Tests.Common;
 using FluentAssertions;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -104,17 +106,26 @@ public class CookieHostingDefaultsTests
     }
 
     [Test]
-    public void WarpDashboardSetup_RefusesFinishedOptionsWithoutAFilter_AndKeepsTheSampleFilter()
+    public async Task WarpDashboardSetup_PutsTheAdminPolicyOnEveryDashboardEndpoint()
     {
-        var open = () => WarpDashboardSetup.BuildGuardedOptions(x => x.RoutePrefix = "/jobs");
-        open.Should().Throw<InvalidOperationException>().WithMessage("*'/jobs'*no authorization filter*");
+        var builder = WebApplication.CreateBuilder();
+        builder.Services.AddSignalR();
+        await using var app = builder.Build();
 
-        var guarded = WarpDashboardSetup.BuildGuardedOptions(x =>
+        app.MapGuardedWarpDashboard("/jobs");
+
+        var endpoints = ((IEndpointRouteBuilder)app).DataSources
+            .SelectMany(x => x.Endpoints)
+            .ToList();
+        endpoints.Should().NotBeEmpty("the dashboard maps its page, assets, API and hub as endpoints");
+        foreach (var endpoint in endpoints)
         {
-            x.RoutePrefix = "/warp";
-            x.Authorization = new WarpDashboardAuthFilter();
-        });
-        guarded.Authorization.Should().BeOfType<WarpDashboardAuthFilter>();
+            endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>()
+                .Select(x => x.Policy)
+                .Should().Contain(BeaconApiEndpoints.AdminPolicyName, $"{endpoint.DisplayName} is open to every request without it");
+            endpoint.Metadata.GetMetadata<IAllowAnonymous>()
+                .Should().BeNull($"{endpoint.DisplayName} would skip the Admin policy");
+        }
     }
 
     private sealed class CapturingLogger<T> : ILogger<T>

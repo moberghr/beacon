@@ -3,7 +3,7 @@ title: Packages
 description: Every Moberg.Beacon NuGet package, what it contains, which ones you need, and how versions are published.
 ---
 
-Beacon is published to nuget.org as `Moberg.Beacon.*` packages. Package IDs carry the `Moberg.` prefix; assemblies and namespaces stay `Beacon.*` (`using Beacon.Core;`). Every package targets `net10.0`.
+Beacon is published to nuget.org as `Moberg.Beacon.*` packages. Package IDs carry the `Moberg.` prefix; assemblies and namespaces stay `Beacon.*` (`using Beacon.Core;`). Every package ships a `net10.0` and a `net11.0` build: a .NET 10 app gets EF Core 10, a .NET 11 app gets EF Core 11, with the same Beacon version.
 
 ## Which packages you need
 

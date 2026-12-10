@@ -4,7 +4,6 @@ using Warp.Core.Concurrency;
 using Warp.Core.Timeout;
 using Warp.Worker;
 using Warp.Provider.PostgreSql;
-using Warp.UI.UIMiddleware;
 using Beacon.SampleProject.Warp;
 using Beacon.SampleProject.Warp.Jobs;
 using Beacon.AI;
@@ -33,7 +32,6 @@ using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 using Beacon.Api.Authentication;
 using Beacon.Gateway;
-using Beacon.SampleProject.Authentication;
 using Beacon.SampleProject.Services;
 using Microsoft.AspNetCore.HttpOverrides;
 using System.Net;
@@ -233,12 +231,8 @@ app.MapBeaconOpenApi();
 // the Execute-scope policy (§1.4), the anonymous MCP discovery documents and the React shell at /beacon.
 app.MapBeacon();
 
-// Warp Dashboard - available at /warp — Admin-only (§7.4).
-app.UseGuardedWarpUI(warpUiOptions =>
-{
-    warpUiOptions.RoutePrefix = "/warp";
-    warpUiOptions.Authorization = new WarpDashboardAuthFilter();
-});
+// Warp Dashboard - available at /warp — Admin-only (§7.4): every endpoint the dashboard maps carries Beacon's Admin policy.
+app.MapGuardedWarpDashboard("/warp");
 
 // Warp startup: apply the warp-schema migrations, then register static recurring jobs. The
 // WarpInitial migration EnsureSchema's the "warp" schema, so this bootstraps a fresh database;

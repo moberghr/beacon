@@ -123,15 +123,15 @@ Do this in the job's scope **before** Beacon code runs. An unmarked scope withou
 
 ## Reference implementation: Moberg Warp
 
-[Moberg Warp](https://moberghr.github.io/warp/) is a PostgreSQL-backed job runner with recurring jobs and a dashboard. The reference host (`src/Beacon.SampleProject`) uses Warp 3.11; the code below matches it. Check the Warp docs if you use a newer major version.
+[Moberg Warp](https://moberghr.github.io/warp/) is a PostgreSQL-backed job runner with recurring jobs and a dashboard. The reference host (`src/Beacon.SampleProject`) uses Warp 8.5; the code below matches it. Warp 8.3 and later ship a `net10.0` and a `net11.0` build, so a .NET 11 host needs at least that.
 
 ```bash
-dotnet add package Moberg.Warp.Core --version 3.11.0
-dotnet add package Moberg.Warp.Worker --version 3.11.0
-dotnet add package Moberg.Warp.Provider.PostgreSql --version 3.11.0
-dotnet add package Moberg.Warp.UI --version 3.11.0          # optional dashboard
+dotnet add package Moberg.Warp.Core --version 8.5.1
+dotnet add package Moberg.Warp.Worker --version 8.5.1
+dotnet add package Moberg.Warp.Provider.PostgreSql --version 8.5.1
+dotnet add package Moberg.Warp.Dashboard --version 8.5.1   # optional dashboard
 dotnet add package EFCore.NamingConventions                 # UseSnakeCaseNamingConvention
-dotnet add package Microsoft.EntityFrameworkCore.Design     # for dotnet ef (same EF Core 10 version)
+dotnet add package Microsoft.EntityFrameworkCore.Design     # for dotnet ef (the EF Core version of your target framework)
 dotnet tool install --global dotnet-ef
 ```
 
@@ -387,15 +387,13 @@ public sealed class BeaconScheduler(
 **6. The dashboard (optional).** Keep it Admin-only:
 
 ```csharp
-var warpUi = new WarpUIOptions { RoutePrefix = "/warp" };
-warpUi.Authorization = new AdminOnlyWarpFilter();   // IWarpAuthorizationFilter: authenticated + IsInRole("Admin")
-WarpDashboardGuard.Require(warpUi.Authorization, warpUi.RoutePrefix);
-app.UseWarpUI(warpUi);
+app.MapWarpDashboard("/warp")
+    .RequireAuthorization(BeaconApiEndpoints.AdminPolicyName);   // Beacon's Admin policy, registered by AddBeaconApiAuthorization
 ```
 
-Warp's default, with no filter, admits every request that reaches the route, and Beacon's login gate does not cover `/warp`. `WarpDashboardGuard.Require` (`Beacon.Api.Authentication`) throws when the filter it is given is null. Call it on the finished options' `Authorization` before mapping, as the sample's `UseGuardedWarpUI` does; a host that calls `UseWarpUI` directly is not checked.
+The dashboard is a set of routed endpoints (page, assets, API and realtime hub), and the builder `MapWarpDashboard` returns covers all of them. Warp's default, with no policy on that builder, admits every request that reaches the route, and Beacon's login gate does not cover `/warp`: always put a policy on it, as the sample's `MapGuardedWarpDashboard` does. A signed-out caller is sent to Beacon's login page; a signed-in caller who is not an Admin gets a 403. (A host still on Warp 3.x, whose dashboard takes an authorization filter in its options, checks that filter with `WarpDashboardGuard.Require` before `UseWarpUI`.)
 
-The filter reads the Beacon session, which applies to `/beacon` and the prefixes in `Beacon:Authentication:AdditionalPaths` only: list `/warp` there (`"Beacon": { "Authentication": { "AdditionalPaths": [ "/warp" ] } }`), or the dashboard refuses every request.
+The policy reads the Beacon session, which applies to `/beacon` and the prefixes in `Beacon:Authentication:AdditionalPaths` only: list `/warp` there (`"Beacon": { "Authentication": { "AdditionalPaths": [ "/warp" ] } }`), or the dashboard refuses every request.
 
 ### Live job status in the UI
 

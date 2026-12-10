@@ -127,7 +127,7 @@ public class OpenAiSamplingTests
 
         var response = await provider.CompleteAsync(OpenAiCompatibleProviderTests.GoldenRequest());
 
-        response.Cost.Should().Be((decimal)inputPerMillion + (decimal)outputPerMillion);
+        response.Cost.Should().Be(EfVersionSql.Decimal(inputPerMillion) + EfVersionSql.Decimal(outputPerMillion));
     }
 
     private static async Task<JsonElement> AzureRequestBody(string deployment)

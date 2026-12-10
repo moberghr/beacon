@@ -33,7 +33,7 @@ most of this checklist (scheduler, connectors, login form, first-run setup) on p
 
 | You need | Notes |
 |---|---|
-| .NET 10 SDK | Every Beacon package targets `net10.0`. |
+| .NET 10 or .NET 11 SDK | Every Beacon package ships a `net10.0` build (EF Core 10) and a `net11.0` build (EF Core 11); your app's target framework picks one. |
 | An ASP.NET Core host | A minimal-API or MVC app. Beacon adds endpoints and middleware to it. |
 | A database for Beacon's own data | PostgreSQL with the `pgvector` extension available, or SQL Server. Beacon keeps everything in the `beacon` schema. See [Metadata database](/integrate/database/). |
 | A job runner | Beacon does not run background work itself. You implement `IBeaconScheduler` on your scheduler of choice; [Moberg Warp](https://moberghr.github.io/warp/) is the reference. See [Background jobs](/integrate/background-jobs/). |

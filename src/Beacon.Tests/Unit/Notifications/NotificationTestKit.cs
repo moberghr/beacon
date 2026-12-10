@@ -373,7 +373,7 @@ internal sealed class CommandCapture : Microsoft.EntityFrameworkCore.Diagnostics
     private void Capture(System.Data.Common.DbCommand command)
     {
         Commands.Add((
-            command.CommandText,
+            Beacon.Tests.Common.EfVersionSql.Statement(command.CommandText),
             command.Parameters
                 .Cast<System.Data.Common.DbParameter>()
                 .Select(x => x.Value is DBNull ? null : x.Value)

@@ -30,8 +30,13 @@ running Beacon in a host, see [Metadata database](https://moberghr.github.io/bea
      --project src/Beacon.Core.PostgreSql \
      --startup-project src/Beacon.SampleProject \
      --context PostgreSqlBeaconContext \
-     --output-dir Data/Migrations
+     --output-dir Data/Migrations \
+     --framework net10.0
    ```
+
+   Every project builds for `net10.0` and `net11.0`, so each `dotnet ef` command on this page needs
+   `--framework`. Always scaffold with `--framework net10.0` (EF Core 10): the one migration set serves both
+   builds, and a migration or snapshot written by EF Core 11 may not compile against EF Core 10.
 
 3. Write the SQL Server migration by hand. The same command with `--project src/Beacon.Core.SqlServer
    --context SqlServerBeaconContext` fails with `Unable to resolve service for type

@@ -273,11 +273,11 @@ public class BeaconMcpGatewayTests
     [Test]
     public async Task TheStandaloneMigrator_RefusesASharedDataSourceThatWouldLeakTheSearchPath_BeforeConnecting()
     {
-        await using var dataSource = NpgsqlDataSource.Create("Host=localhost;Database=unused;Multiplexing=true");
+        await using var dataSource = NpgsqlDataSource.Create("Host=localhost;Database=unused;No Reset On Close=true");
 
         var act = () => BeaconPostgreSqlMigrator.MigrateAsync(dataSource);
 
-        (await act.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should().Contain("Multiplexing is on");
+        (await act.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should().Contain("No Reset On Close is on");
     }
 
     // The regulated profile's keys a gateway host sets in its configuration; Configuration() already sets an https public base URL.

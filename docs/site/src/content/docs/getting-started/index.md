@@ -5,7 +5,7 @@ description: What Beacon is, who it is for, the ways to run it, and what you nee
 
 Beacon watches your databases and tells people when something is wrong. You write SQL against the databases you care about, schedule it, and Beacon delivers the rows to email, Microsoft Teams, Slack, Jira or a webhook. The same governed access to your data is offered to AI assistants through a built-in [MCP](https://modelcontextprotocol.io) server.
 
-Beacon is a set of .NET 10 libraries with a React UI. You either run the sample host from the repository, or embed the NuGet packages in your own ASP.NET Core application. Since 5.0, Beacon can also be the [MCP gateway](/mcp/gateway/) of your own application: AI clients act as your users through your own endpoints, with no data sources at all ([what's new](/getting-started/whats-new/)).
+Beacon is a set of .NET libraries (.NET 10 and .NET 11) with a React UI. You either run the sample host from the repository, or embed the NuGet packages in your own ASP.NET Core application. Since 5.0, Beacon can also be the [MCP gateway](/mcp/gateway/) of your own application: AI clients act as your users through your own endpoints, with no data sources at all ([what's new](/getting-started/whats-new/)).
 
 :::tip[Working with a coding agent?]
 [Build with AI](/getting-started/with-ai/) has a ready prompt for each goal, the one-file documentation bundles and the
@@ -77,7 +77,7 @@ flowchart LR
 
 | You need | Notes |
 |---|---|
-| .NET 10 SDK | Every Beacon project targets `net10.0`. |
+| .NET 11 SDK and the .NET 10 runtime | Every Beacon project builds for `net10.0` and `net11.0`; the .NET 11 SDK builds both, and the tests run on each runtime. |
 | A database for Beacon's own data | PostgreSQL with the [pgvector](https://github.com/pgvector/pgvector) extension available on the server, or SQL Server. |
 | PostgreSQL for the sample's job runner | The sample host runs Warp, which needs PostgreSQL even when Beacon's own data is on SQL Server. |
 | Node.js 22 and npm 11 | Only to build or run the React UI from source. Package consumers get the built UI inside `Moberg.Beacon.UI`. |

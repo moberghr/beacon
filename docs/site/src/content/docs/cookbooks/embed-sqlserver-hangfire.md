@@ -7,7 +7,7 @@ description: "Beacon inside your ASP.NET Core app with its own data in SQL Serve
 |---|---|
 | **You end up with** | Your ASP.NET Core app serving Beacon at `/beacon`, Beacon's schema created in SQL Server, and subscriptions, data-quality checks and maintenance running as Hangfire jobs. |
 | **Time** | about 40 minutes |
-| **You need** | An ASP.NET Core app on .NET 10, the [PostgreSQL and Warp recipe](/cookbooks/embed-postgresql-warp/) open beside this one, an empty SQL Server database for Beacon, and a login that may create a schema in it. |
+| **You need** | An ASP.NET Core app on .NET 10 or .NET 11, the [PostgreSQL and Warp recipe](/cookbooks/embed-postgresql-warp/) open beside this one, an empty SQL Server database for Beacon, and a login that may create a schema in it. |
 | **Applies to** | Beacon 5.0 · Full Beacon |
 
 :::tip[Let your AI do it]

@@ -45,7 +45,7 @@ namespace Beacon.Tests.Unit;
 /// <para>
 /// Not mirrored from <c>Program.cs</c>: <c>UseForwardedHeaders</c>, <c>UseHttpsRedirection</c>, <c>UseStaticFiles</c>,
 /// <c>UseBeaconApiExceptionHandler</c> (the chain adds it first; pinned by <c>BeaconApiHostHelpersTests</c>), <c>UseAntiforgery</c>,
-/// <c>MapOpenApi</c>, <c>MapBeaconApi</c>, <c>MapLoginEndpoints</c>, <c>MapSetupEndpoints</c>, <c>UseWarpUI</c> and
+/// <c>MapOpenApi</c>, <c>MapBeaconApi</c>, <c>MapLoginEndpoints</c>, <c>MapSetupEndpoints</c>, <c>MapGuardedWarpDashboard</c> and
 /// <c>MapBeaconUi</c>; the Warp dashboard, the SPA and the whoami and sign-in routes are <c>MapGet</c> stand-ins, so the
 /// "spa" and "warp" assertions prove the Beacon middlewares' decisions, not the real dashboard or SPA. Bearer
 /// authentication is disabled here (the sample enables it only when OIDC is configured with a JWKS endpoint), so the

@@ -4,6 +4,7 @@ using Beacon.AI.Services.LlmProviders;
 using FluentAssertions;
 using Moq;
 using NUnit.Framework;
+using Beacon.Tests.Common;
 
 namespace Beacon.Tests.Unit.LlmProviders;
 
@@ -77,7 +78,7 @@ public class BedrockConverseTests
 
         var response = await new BedrockProvider(client.Object, model).CompleteAsync(OpenAiCompatibleProviderTests.GoldenRequest());
 
-        response.Cost.Should().Be((decimal)expected);
+        response.Cost.Should().Be(EfVersionSql.Decimal(expected));
     }
 
     private static Mock<IAmazonBedrockRuntime> Client(Action<ConverseRequest> capture, ConverseResponse response)

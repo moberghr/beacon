@@ -7,7 +7,7 @@ description: "Beacon's UI, API and MCP server running inside your ASP.NET Core a
 |---|---|
 | **You end up with** | Your ASP.NET Core app serving Beacon at `/beacon` (UI, REST API, MCP server), Beacon's schema created in PostgreSQL, scheduled jobs running on Warp, a first admin, and one data source added with a read-only login. Your own routes stay as they are. |
 | **Time** | about 45 minutes |
-| **You need** | An ASP.NET Core app on .NET 10, a PostgreSQL server with the [pgvector](https://github.com/pgvector/pgvector) extension available and an empty database for Beacon, and the right to create a read-only login on the database you want to monitor. Read [Integrate Beacon](/integrate/) first if you have not. |
+| **You need** | An ASP.NET Core app on .NET 10 or .NET 11, a PostgreSQL server with the [pgvector](https://github.com/pgvector/pgvector) extension available and an empty database for Beacon, and the right to create a read-only login on the database you want to monitor. Read [Integrate Beacon](/integrate/) first if you have not. |
 | **Applies to** | Beacon 5.0 · Full Beacon |
 
 :::tip[Let your AI do it]
@@ -39,9 +39,9 @@ dotnet add package Moberg.Beacon.UI
 dotnet add package Moberg.Beacon.AI
 dotnet add package Moberg.Beacon.MCP
 dotnet add package Moberg.Beacon.Connector.PostgreSql
-dotnet add package Moberg.Warp.Core --version 3.11.0
-dotnet add package Moberg.Warp.Worker --version 3.11.0
-dotnet add package Moberg.Warp.Provider.PostgreSql --version 3.11.0
+dotnet add package Moberg.Warp.Core --version 8.5.1
+dotnet add package Moberg.Warp.Worker --version 8.5.1
+dotnet add package Moberg.Warp.Provider.PostgreSql --version 8.5.1
 dotnet add package EFCore.NamingConventions
 dotnet add package Microsoft.EntityFrameworkCore.Design
 ```

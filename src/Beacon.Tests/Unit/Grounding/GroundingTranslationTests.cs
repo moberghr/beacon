@@ -50,7 +50,7 @@ public class GroundingTranslationTests
                 && x.Contains("FROM [beacon].[McpEvalCases] AS [m0]")
                 && x.Contains("[m0].[SourceSignalId] = [m].[Id]")
                 && x.Contains("[m].[ProjectId] = @"));
-            page.Should().Contain("COALESCE([m].[UserCorrectedSql], [m].[CorrectedSql], [m].[GeneratedSql]) AS [Sql]")
+            page.Should().Contain(EfVersionSql.OnSqlServer("COALESCE([m].[UserCorrectedSql], [m].[CorrectedSql], [m].[GeneratedSql]) AS [Sql]"))
                 .And.Contain("FROM [beacon].[Users] AS [u]").And.Contain("[u].[Id] = [m].[UserId]")
                 .And.Contain("FROM [beacon].[Users] AS [u0]").And.Contain("[u0].[Id] = [m].[FeedbackByUserId]");
             page.Should().Contain("ORDER BY [m].[CreatedTime] DESC, [m].[Id]").And.Contain("OFFSET @");
@@ -202,7 +202,7 @@ public class GroundingTranslationTests
         if (sqlServer)
         {
             digest.Should().Contain("SET [m].[CandidateSqlHash] = @").And.Contain("[m].[CandidateSqlHash] IS NULL")
-                .And.Contain("COALESCE([m].[UserCorrectedSql], [m].[CorrectedSql], [m].[GeneratedSql]) = @");
+                .And.Contain(EfVersionSql.OnSqlServer("COALESCE([m].[UserCorrectedSql], [m].[CorrectedSql], [m].[GeneratedSql]) = @"));
         }
         else
         {
@@ -282,7 +282,7 @@ public class GroundingTranslationTests
 
         result.Should().BeEquivalentTo(new { EvalCaseId = 12, AlreadyPromoted = true });
         capture.Commands.Should().ContainSingle().Which.Should()
-            .Contain(sql).And.Contain(promotedAt).And.Contain(promotedCase).And.Contain(firstCase);
+            .Contain(sqlServer ? EfVersionSql.OnSqlServer(sql) : sql).And.Contain(promotedAt).And.Contain(promotedCase).And.Contain(firstCase);
     }
 
     // The claim compares the reviewed SQL by its digest, never by text equality (which a case-insensitive collation weakens).
