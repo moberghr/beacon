@@ -185,12 +185,15 @@ public static class ServiceCollectionExtensions
     {
         var settings = new NpgsqlConnectionStringBuilder(dataSource.ConnectionString);
 
+#if !NET11_0_OR_GREATER
+        // Npgsql 11 (the net11.0 build) has no Multiplexing: the option is gone from the driver, so there is nothing to refuse.
         if (settings.Multiplexing)
         {
             throw new InvalidOperationException(
                 "Beacon cannot share this NpgsqlDataSource: Multiplexing is on, so the search path Beacon sets on a connection would "
                 + "leak into the host's commands on it. Turn Multiplexing off, or give Beacon a data source of its own.");
         }
+#endif
 
         if (settings.NoResetOnClose)
         {

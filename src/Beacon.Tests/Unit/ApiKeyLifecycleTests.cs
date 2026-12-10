@@ -826,7 +826,7 @@ public class ApiKeyLifecycleTests
 
         await handler.Handle(new GetAllApiKeysQuery(), CancellationToken.None);
 
-        capture.Commands.Should().HaveCount(2).And.Subject.Last().Should().Contain(expected);
+        capture.Commands.Should().HaveCount(2).And.Subject.Last().Should().Contain(sqlServer ? EfVersionSql.OnSqlServer(expected) : expected);
     }
 
     // ── Sessions follow the user's lifecycle (security stamp) ────────────────

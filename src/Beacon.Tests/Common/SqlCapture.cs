@@ -272,8 +272,10 @@ internal sealed class SqlCapture
         return new NpgsqlTestContext(options);
     }
 
-    private (DbDataReader Reader, int RowsAffected) Answer(string sql, DbParameterCollection parameters)
+    private (DbDataReader Reader, int RowsAffected) Answer(string commandText, DbParameterCollection parameters)
     {
+        var sql = EfVersionSql.Statement(commandText);
+
         lock (_commands)
         {
             _commands.Add(sql);

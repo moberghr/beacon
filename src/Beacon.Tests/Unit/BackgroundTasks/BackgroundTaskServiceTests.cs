@@ -76,7 +76,7 @@ public class BackgroundTaskServiceTests
         abandon.Should().Contain("[b].[Kind] = @");
         abandon.Should().Contain("[b].[SubjectId] = @");
         abandon.Should().Contain("[b].[State] IN (0, 1)");
-        abandon.Should().Contain("COALESCE([b].[HeartbeatTime], [b].[StartedTime], [b].[CreatedTime]) < @", "a task is given up only that long after its last sign of life");
+        abandon.Should().Contain(EfVersionSql.OnSqlServer("COALESCE([b].[HeartbeatTime], [b].[StartedTime], [b].[CreatedTime]) < @"), "a task is given up only that long after its last sign of life");
         abandon.Should().Contain("[b].[JobId] IS NULL", "a queued task the job runner never got is given up sooner");
         capture.CommandParameters[0].Values.Should().Contain(
         [

@@ -161,7 +161,7 @@ The complete, annotated `Program.cs`, the required middleware order and every op
 
 ## Running locally
 
-Prerequisites: the .NET 10 SDK, Node.js 22 with npm 11 (for the UI) and Docker.
+Prerequisites: the .NET 11 SDK with the .NET 10 runtime, Node.js 22 with npm 11 (for the UI) and Docker.
 
 ```bash
 git clone https://github.com/moberghr/beacon && cd beacon
@@ -298,11 +298,11 @@ All project references point to `Beacon.Core`. One MediatR handler backs each RE
 | `Beacon.SampleGateway` | The reference gateway host (never shipped): an orders application whose customers ask an AI client about their own orders |
 | `Beacon.Tests` | NUnit 4, Moq, FluentAssertions; EF translation tests and SQL goldens |
 
-**Stack:** .NET 10 · C# 14 · ASP.NET Core · EF Core 10 (dual provider) · Dapper · MediatR · ModelContextProtocol · React 18 · Vite · TypeScript · Tailwind CSS · Vitest · more than 9,000 backend test cases.
+**Stack:** .NET 10 and .NET 11 · C# 14 · ASP.NET Core · EF Core 10 and 11 (dual provider) · Dapper · MediatR · ModelContextProtocol · React 18 · Vite · TypeScript · Tailwind CSS · Vitest · more than 9,000 backend test cases.
 
 ## Requirements
 
-- .NET 10 SDK; Node.js 22 and npm 11 only to build the UI from source
+- .NET 10 or .NET 11 SDK; Node.js 22 and npm 11 only to build the UI from source
 - Beacon's metadata database: **PostgreSQL** with the `pgvector` extension available, or **SQL Server**
 - `Beacon:EncryptionKey`: base64 of at least 32 random bytes, from a secret store
 - A job runner for scheduled work (the sample uses [Moberg Warp](https://moberghr.github.io/warp/), which needs PostgreSQL)

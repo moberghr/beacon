@@ -402,8 +402,10 @@ internal static class HostModelReader
 
         foreach (var index in group.EntityTypes.SelectMany(x => x.GetDeclaredIndexes()))
         {
+            // EF Core 11 lets an index name a member that is not a scalar property; such a member has no column here, so
+            // the index is left out below like any other whose columns are not all exposed.
             var columns = index.Properties
-                .Select(x => x.GetColumnName(group.StoreObject))
+                .Select(x => (x as IReadOnlyProperty)?.GetColumnName(group.StoreObject))
                 .ToList();
 
             if (columns.Any(x => x == null || !exposed.Contains(x)))

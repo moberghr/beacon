@@ -1,6 +1,11 @@
 <Project>
 
   <PropertyGroup>
+    <!-- Every project builds for both. Package versions that differ per framework are in Directory.Packages.props. -->
+    <BeaconTargetFrameworks>net10.0;net11.0</BeaconTargetFrameworks>
+  </PropertyGroup>
+
+  <PropertyGroup>
     <!-- NuGet package IDs are namespaced under the Moberg prefix, matching Moberg.Warp.* and
          Moberg.DbConfig.*. The bare `Beacon.*` prefix is unusable: `Beacon.API` on nuget.org is
          owned by a third party (so `Beacon.Api` would 403 on push), and the same third-party

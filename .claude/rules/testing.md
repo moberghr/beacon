@@ -6,7 +6,7 @@
 
 §4.1 **Framework set:** NUnit 4 + Moq + FluentAssertions. All tests live in `src/Beacon.Tests/`. Do NOT introduce xUnit, MSTest, NSubstitute, or FakeItEasy.
 
-§4.2 **Test project target:** `net10.0`, matches the rest of the solution.
+§4.2 **Test project target:** `net10.0;net11.0`, like the rest of the solution; `dotnet test` runs the suite on each, and a test must pass on both (EF Core 10 and 11).
 
 ## Query translation tests (primary strategy)
 

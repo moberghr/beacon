@@ -140,7 +140,10 @@ public class McpGatewayToolOptionsTests
         logs.Contains("not offline_access").Should().Be(warned);
     }
 
+#if !NET11_0_OR_GREATER
+    // Npgsql 11 has no Multiplexing: it refuses the keyword in a connection string, so only the Npgsql 10 build can meet it.
     [TestCase("Multiplexing=true", "Multiplexing is on")]
+#endif
     [TestCase("No Reset On Close=true", "No Reset On Close is on")]
     public void ASharedDataSourceWhosePoolWouldLeakTheSearchPath_IsRefused(string setting, string expected)
     {

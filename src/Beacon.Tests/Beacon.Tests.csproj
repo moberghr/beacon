@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <TargetFramework>net10.0</TargetFramework>
+        <TargetFrameworks>$(BeaconTargetFrameworks)</TargetFrameworks>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
         <IsPackable>false</IsPackable>
@@ -28,7 +28,7 @@
     </ItemGroup>
 
     <ItemGroup>
-        <None Include="Unit\ProjectAuthorization\FastPathGolden\*.sql" CopyToOutputDirectory="PreserveNewest" />
+        <None Include="Unit\ProjectAuthorization\FastPathGolden\**\*.sql" CopyToOutputDirectory="PreserveNewest" />
         <None Include="Unit\Documentation\PromptGolden\*.txt" CopyToOutputDirectory="PreserveNewest" />
         <None Include="Unit\AskSchemaContextGolden\*.txt" CopyToOutputDirectory="PreserveNewest" />
         <None Include="Unit\SchemaPromptGolden\*.txt" CopyToOutputDirectory="PreserveNewest" />

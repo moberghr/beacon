@@ -25,12 +25,19 @@ namespace Beacon.Tests.Unit.ProjectAuthorization;
 /// reachable, each list handler sends exactly the SQL it sent before project access existed, recorded in
 /// <c>FastPathGolden/*.sql</c>; the exceptions are that rows recorded without a project stay an Admin's (the learning
 /// stats count only signals with a project) and that only an Admin's data-source list counts migration jobs. Set
-/// <c>BEACON_RECORD_FASTPATH_GOLDEN</c> to the golden directory to re-record.
+/// <c>BEACON_RECORD_FASTPATH_GOLDEN</c> to the golden directory to re-record (with <c>--framework net10.0</c>; a list
+/// whose SQL differs on EF Core 11 is recorded with <c>--framework net11.0</c> into its <c>EfCore11</c> subdirectory).
 /// </summary>
 [TestFixture]
 public class FastPathGoldenTests
 {
     private const string RecordVariable = "BEACON_RECORD_FASTPATH_GOLDEN";
+
+#if NET11_0_OR_GREATER
+    // EF Core 11 leaves out key columns and orderings a collection projection does not need, so a few lists read with
+    // different SQL there. Such a list has a second baseline in this subdirectory; every other list shares the one file.
+    private const string EfCore11Directory = "EfCore11";
+#endif
 
     private const string Separator = "\n;\n";
 
@@ -80,7 +87,15 @@ public class FastPathGoldenTests
             Assert.Ignore($"Recorded {name}.sql");
         }
 
-        var golden = Path.Combine(TestContext.CurrentContext.TestDirectory, "Unit", "ProjectAuthorization", "FastPathGolden", $"{name}.sql");
+        var goldenDirectory = Path.Combine(TestContext.CurrentContext.TestDirectory, "Unit", "ProjectAuthorization", "FastPathGolden");
+        var golden = Path.Combine(goldenDirectory, $"{name}.sql");
+#if NET11_0_OR_GREATER
+        var efCore11Golden = Path.Combine(goldenDirectory, EfCore11Directory, $"{name}.sql");
+        if (File.Exists(efCore11Golden))
+        {
+            golden = efCore11Golden;
+        }
+#endif
         File.Exists(golden).Should().BeTrue($"{name} has a recorded baseline");
         sql.Should().Be(Normalize(await File.ReadAllTextAsync(golden)), $"{name}'s SQL is unchanged on the fast path");
     }

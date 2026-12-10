@@ -265,7 +265,7 @@ public class ProjectListFilterTranslationTests
 
         sql.Should().MatchRegex("(?i)query_steps|QuerySteps");
         sql.Should().MatchRegex("(?i)project_data_sources|ProjectDataSources");
-        sql.Should().MatchRegex(@"(?i)COALESCE\([\[\]\w.]*data_?source_?id[\]]*, [\[\]\w.]*data_?source_?id[\]]*\)", "a change is read by the source it recorded, else its step's current one");
+        sql.Should().MatchRegex(@"(?i)(?:COALESCE|ISNULL)\([\[\]\w.]*data_?source_?id[\]]*, [\[\]\w.]*data_?source_?id[\]]*\)", "a change is read by the source it recorded, else its step's current one");
     }
 
     [TestCaseSource(nameof(Contexts))]
