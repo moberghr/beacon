@@ -13,7 +13,7 @@
     "codegen": "dotnet nswag run nswag.config.json"
   },
   "dependencies": {
-    "@hookform/resolvers": "^7.0.1",
+    "@hookform/resolvers": "^7.0.12",
     "@microsoft/signalr": "^10.0.11",
     "@monaco-editor/react": "^4.7.0",
     "@tanstack/react-query": "^5.105.1",
