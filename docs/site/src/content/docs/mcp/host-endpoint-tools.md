@@ -399,7 +399,8 @@ System identity host claims, in configuration (the value is the integer `AdminPe
    refused at startup (and at dispatch). A denial is the tool error `Forbidden.` with no detail. An endpoint marked
    `[AllowAnonymous]` is exposable and runs without an authorization check: the host itself declared it public, so
    exposing it to an authorized MCP caller grants nothing new.
-5. The registered `IHostEndpointDispatchMiddleware` chain runs, in registration order, around the endpoint (see below).
+5. The middleware you registered on the tool options (`UseMiddleware`, `Use`) runs, then the registered
+   `IHostEndpointDispatchMiddleware` chain, each in registration order, around the endpoint (see below).
 6. The endpoint's `RequestDelegate` runs; for MVC that is the whole action pipeline: model binding, validation,
    authorization/action/exception filters, the result.
 7. The response is captured into a buffer capped at `MaxResponseBytes`; the request is aborted after
@@ -410,10 +411,61 @@ System identity host claims, in configuration (the value is the integer `AdminPe
 Host code that reads `IHttpContextAccessor` sees the dispatched request. The dispatch runs in its own execution
 context, so the MCP request's context (and the audit identity) is untouched.
 
+### Your own middleware on a dispatched call
+
+The host's request pipeline does not run for a dispatched call, but you can name the middleware that should. Register
+it on the tool options, as you would on the app:
+
+```csharp
+builder.Services.AddHostEndpointTools(x =>
+{
+    x.ProjectName = "Admin";
+    x.UseMiddleware<TenantMiddleware>();                 // the class your app already uses
+    x.Use(async (context, next) =>                        // or an inline step
+    {
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("hr-HR");
+        await next(context);
+    });
+    x.AddRequestHeader("X-Access-Reason", y => $"MCP {y.Tool.Name}");
+});
+```
+
+- A convention-based middleware is built once at startup (a constructor that cannot be satisfied fails startup); an
+  `IMiddleware` is resolved from the call's scope. Scoped `InvokeAsync` parameters come from the call's scope too.
+- Order: Beacon's authorization check, then your middleware in registration order, then the
+  `IHostEndpointDispatchMiddleware` chain, then the endpoint. Your `IExceptionHandler`s wrap all of it.
+- Authorization runs **first**. A policy handler does not see state your middleware sets (a tenant pin, an
+  `AsyncLocal`); a header set with `AddRequestHeader` is on the request before the check, so a handler can read that.
+- The request is synthetic: it carries nothing of the MCP request (no `Authorization` header, no cookies, no
+  connection info, host `localhost`). `Response.OnStarting` and `OnCompleted` callbacks do not fire on it, so a
+  middleware that adds headers, commits or audits in such a callback does nothing here.
+- A middleware cannot change who the call runs as. `UseMiddleware<AuthenticationMiddleware>()`,
+  `UseMiddleware<AuthorizationMiddleware>()` and their subclasses fail at registration. Right before the endpoint
+  runs, Beacon compares the request with the one it authorized: another `HttpContext`, another `User`, an identity
+  or a claim added or removed in place, another `RequestServices` or another endpoint refuses the call
+  (`Refused by the host application.`, audited, one Warning naming the tool). Decide the principal in
+  `IMcpHostPrincipalFactory`, not in middleware. Beacon cannot inspect an inline `Use(...)` step at startup, so for
+  it that comparison is the only check.
+- Authorization judged the request as Beacon built it. Do not rewrite the path, query, route values or body in a
+  middleware: the endpoint would run on values a resource-based policy never saw.
+- A middleware that does not call `next` refuses the call, whatever it wrote to the response. One that throws fails
+  the call with the generic error, also when an `IExceptionHandler` takes the exception: the endpoint never ran, so
+  the handler's response is not passed on. One that calls `next` twice runs the endpoint once and keeps that result
+  (a Warning names the tool). What a middleware writes counts toward `MaxResponseBytes`, and one that never returns
+  ends at `RequestTimeout` and holds its call slot until it does return.
+
+`AddRequestHeader(name, value)` sets a header on every dispatched request. The function receives the MCP caller, the
+host principal the call runs as and the tool, and runs once per call; `null` leaves the header out. `Authorization`,
+`Proxy-Authorization`, `Cookie`, `Host`, `Content-Type` and `Content-Length` are refused at registration. Startup
+fails when the name is your antiforgery header or a header argument of an exposed tool (also one bound with
+`BindFromCaller`): set a header one way only. A value with control characters, or a function that throws, fails the
+call before the endpoint runs.
+
 ### Host middleware and ambient state: dispatch middleware
 
-Host **middleware does not run** on dispatch: only the endpoint's own pipeline. When the endpoint depends on state a
-middleware sets, register an `IHostEndpointDispatchMiddleware` (namespace `Beacon.Core.HostEndpoints`, shipped in
+The host's **request pipeline does not run** on dispatch: only the middleware you registered above and the endpoint's
+own pipeline. When the endpoint depends on ambient state and you need the MCP caller to set it, register an
+`IHostEndpointDispatchMiddleware` (namespace `Beacon.Core.HostEndpoints`, shipped in
 `Moberg.Beacon.MCP`):
 
 ```csharp
@@ -467,7 +519,7 @@ request) must make sure it accepts these requests.
 - Any other content type → a tool error.
 - Non-2xx → a tool error with the status and a short body excerpt.
 - An exception in the endpoint → your `IExceptionHandler`s run, in registration order, as `UseExceptionHandler()` runs
-  them for a browser request (host middleware does not run for a dispatched call). The response the first one writes —
+  them for a browser request (the host's request pipeline does not run for a dispatched call). The response the first one writes —
   the 403, 404 or 400 problem your application maps a deliberate refusal to — is the tool error, its body passed to the
   agent as the handler wrote it. A handler that takes the exception without setting a status answers 500. An exception no
   handler takes is a generic tool error (the message is not returned or logged). Set `UseHostExceptionHandlers = false` to
@@ -502,9 +554,10 @@ the ones the caller's tool list offers, as the overview does. Write tools are ma
 
 - Write tools are off unless `AllowWriteTools` is on, run for user callers only, and rely on the client's tool
   approval for confirmation (no Beacon-side approval or elicitation step).
-- Host **middleware does not run**: only the endpoint's own pipeline. Recreate what the endpoint needs from it (an
-  ambient principal, a tenant, a culture, an admin user loaded into `HttpContext.Items`) in an
-  `IHostEndpointDispatchMiddleware`.
+- The host's **request pipeline does not run**: only the middleware you register for dispatch and the endpoint's own
+  pipeline. Name what the endpoint needs (a tenant, a culture, an admin user loaded into `HttpContext.Items`) with
+  `UseMiddleware<T>()` / `Use(...)` on the tool options, or write an `IHostEndpointDispatchMiddleware`. Registered
+  middleware runs after authorization, cannot change the principal, and gets no `OnStarting` / `OnCompleted` callbacks.
   A global MVC `AuthorizeFilter` whose policy names authentication schemes re-authenticates by scheme, finds no
   cookie and denies; express such rules as endpoint metadata (`[Authorize]` / policy attributes) instead.
 - Endpoint metadata that names an authentication scheme fails startup unless the scheme is in

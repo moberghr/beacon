@@ -202,7 +202,7 @@ internal sealed class HostEndpointToolRegistry
     }
 }
 
-/// <summary>Discovers the tools right after the host's pipeline (and so its endpoints) is built.</summary>
+/// <summary>Discovers the tools, and builds the dispatch middleware pipeline, right after the host's pipeline (and so its endpoints) is built.</summary>
 internal sealed class HostEndpointToolsStartupFilter : IStartupFilter
 {
     public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) =>
@@ -210,6 +210,7 @@ internal sealed class HostEndpointToolsStartupFilter : IStartupFilter
         {
             next(app);
             app.ApplicationServices.GetRequiredService<HostEndpointToolRegistry>().EnsureDiscovered();
+            app.ApplicationServices.GetRequiredService<HostEndpointDispatcher>().EnsureHostPipelineBuilt();
             HostClaimMappingStartupNote.Log(app.ApplicationServices);
         };
 }

@@ -4,10 +4,12 @@ using Microsoft.AspNetCore.Http;
 namespace Beacon.Core.HostEndpoints;
 
 /// <summary>
-/// The host's stand-in for its own middleware on a dispatched host endpoint tool call — host middleware does not run
-/// for endpoint tools, only the endpoint's pipeline. Register zero or more; they are chained in registration order
-/// with the endpoint's request delegate as the innermost <c>next</c>. The chain starts after <c>User</c>,
-/// <c>RequestServices</c>, the endpoint and route values are set and after Beacon's authorization check.
+/// A middleware written for a dispatched host endpoint tool call, with the MCP caller at hand — the host's request
+/// pipeline does not run for endpoint tools, only the middleware registered on <c>HostEndpointToolOptions</c>
+/// (<c>UseMiddleware</c>, <c>Use</c>), this chain inside it, and the endpoint's pipeline. Register zero or more; they
+/// are chained in registration order with the endpoint's request delegate as the innermost <c>next</c>. The chain
+/// starts after <c>User</c>, <c>RequestServices</c>, the endpoint and route values are set and after Beacon's
+/// authorization check.
 /// </summary>
 /// <remarks>
 /// Ambient state set before <c>await next()</c> (<c>Thread.CurrentPrincipal</c>, an <c>AsyncLocal</c>) is visible to

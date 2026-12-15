@@ -442,6 +442,8 @@ Set on `AddHostEndpointTools` (MCP) and on `BeaconConfiguration.SavedQueryTools`
 | `HostEndpointToolOptions.AllowWriteTools` | bool | `false` | Lets endpoints marked `ReadOnly = false` become write tools (`readOnlyHint=false`, user callers only, audited as `api_<name>:write`). | not judged |
 | `HostEndpointToolOptions.AllowReadOnlyPost` | bool | `true` | Admits a read-only tool on a verb other than GET or HEAD; off hides such tools. | not judged |
 | `HostEndpointToolOptions.TrustedAuthenticationSchemes` | list of string | empty | Host authentication schemes an exposed endpoint's policy may name; a scheme not listed fails startup, because endpoint tools never run that scheme's handler. | not judged |
+| `HostEndpointToolOptions.UseMiddleware<T>()` / `Use(...)` | code | none | Host middleware a dispatched call runs through, after Beacon's authorization check. The authentication and authorization middleware are refused; a call whose principal, claims, request services or endpoint changed is refused before the endpoint runs. | not judged |
+| `HostEndpointToolOptions.AddRequestHeader(name, value)` | code | none | A header set on every dispatched request, computed per call. Credential and framing headers, the antiforgery header and a tool's own header argument are refused. | not judged |
 | `HostEndpointToolOptions.MaxConcurrentCalls` | int | `64` | The most endpoint tool calls in flight at once; at least 1. | not judged |
 | `HostEndpointToolOptions.MaxConcurrentCallsPerCaller` | int | `16` | The most calls one MCP caller has in flight; at least 1. | not judged |
 | `HostEndpointToolOptions.MaxResponseBytes` | int | `1048576` (1 MiB) | The largest response body an endpoint tool returns; must be positive. | not judged |

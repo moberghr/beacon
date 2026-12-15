@@ -44,16 +44,27 @@ internal sealed record HostEndpointDispatchResult(
 /// <see cref="DefaultHttpContext"/> that carries nothing of the MCP request (no Authorization header, no cookies, no
 /// connection info), the endpoint and route values set as routing would, the endpoint's authorization metadata (or
 /// the host's fallback policy) evaluated against the host principal BEFORE the endpoint runs, antiforgery tokens
-/// minted server-side for that principal, the host's <see cref="IHostEndpointDispatchMiddleware"/> chain, a capped response buffer and a timeout. The
-/// call's <see cref="HostEndpointCallLimiter"/> slot is freed with the scope, when the endpoint has ended. The endpoint's
-/// <see cref="Endpoint.RequestDelegate"/> then runs its own model binding and filter pipeline; host middleware does
-/// not run.
+/// minted server-side for that principal, the middleware the host registered for dispatched calls
+/// (<see cref="HostEndpointMiddlewarePipeline"/>, then the <see cref="IHostEndpointDispatchMiddleware"/> chain), a capped
+/// response buffer and a timeout. The call's <see cref="HostEndpointCallLimiter"/> slot is freed with the scope, when
+/// the endpoint has ended. The endpoint's <see cref="Endpoint.RequestDelegate"/> then runs its own model binding and
+/// filter pipeline. The host's own request pipeline does not run: only what the host registered for dispatch, after
+/// the authorization check, and never as another principal than the one authorized.
 /// </summary>
 internal sealed class HostEndpointDispatcher(
+    IServiceProvider services,
     IServiceScopeFactory scopeFactory,
     HostEndpointToolOptions options,
     ILogger<HostEndpointDispatcher> logger)
 {
+    // A failed build is cached: every later call fails the same way, never a call without the host's middleware.
+    private readonly Lazy<RequestDelegate?> _hostPipeline = new(
+        () => HostEndpointMiddlewarePipeline.Build(services, options, services.GetRequiredService<HostEndpointToolRegistry>().Tools),
+        LazyThreadSafetyMode.ExecutionAndPublication);
+
+    /// <summary>Builds the host middleware pipeline now, so a registration that cannot work fails startup.</summary>
+    public void EnsureHostPipelineBuilt() => _ = _hostPipeline.Value;
+
     public const string SyntheticHost = "localhost";
 
     private const string JsonContentType = "application/json; charset=utf-8";
@@ -103,13 +114,14 @@ internal sealed class HostEndpointDispatcher(
 
         try
         {
+            var hostPipeline = _hostPipeline.Value;
             scope = scopeFactory.CreateAsyncScope();
             timeout = new CancellationTokenSource(options.RequestTimeout);
             linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
             responseBody = new CappedResponseStream(options.MaxResponseBytes);
             accessor = scope.Value.ServiceProvider.GetService<IHttpContextAccessor>();
 
-            var httpContext = CreateHttpContext(tool, parts, principal, scope.Value.ServiceProvider, responseBody, traceId, linked.Token);
+            var httpContext = CreateHttpContext(tool, parts, principal, caller, options, scope.Value.ServiceProvider, responseBody, traceId, linked.Token);
             if (accessor != null)
             {
                 accessor.HttpContext = httpContext;
@@ -140,18 +152,50 @@ internal sealed class HostEndpointDispatcher(
                 pipeline = () => middleware.InvokeAsync(httpContext, caller, next, linked.Token);
             }
 
+            // The host's own middleware, outside the dispatch middlewares. Its terminal runs them and the endpoint
+            // only while the request is still the one authorized above.
+            HostEndpointPipelineCall? hostCall = null;
+            if (hostPipeline != null)
+            {
+                hostCall = new HostEndpointPipelineCall(httpContext, tool.Endpoint, pipeline);
+                httpContext.Features.Set(hostCall);
+                pipeline = () => hostPipeline(httpContext);
+            }
+
             // Outermost, where the host's UseExceptionHandler() would sit around its own pipeline.
+            var exceptionHandled = false;
             if (options.UseHostExceptionHandlers)
             {
                 var guarded = pipeline;
-                pipeline = () => HandleWithHostExceptionHandlersAsync(httpContext, responseBody, guarded, scope.Value.ServiceProvider, linked.Token);
+                pipeline = () => HandleWithHostExceptionHandlersAsync(httpContext, responseBody, guarded, scope.Value.ServiceProvider, () => exceptionHandled = true, linked.Token);
             }
 
             invocation = pipeline();
             await invocation.WaitAsync(linked.Token);
 
+            if (hostCall?.EnteredAgain == true)
+            {
+                logger.LogWarning("Host endpoint tool {Tool}: a host middleware called next more than once; the endpoint ran once", tool.ToolName);
+            }
+
+            if (hostCall?.Refusal != null)
+            {
+                logger.LogWarning("Host endpoint tool {Tool} refused: a host middleware changed the authorized request ({Reason})", tool.ToolName, hostCall.Refusal);
+
+                return HostEndpointDispatchResult.Of(HostEndpointDispatchOutcome.Refused);
+            }
+
             if (!endpointInvoked)
             {
+                if (exceptionHandled)
+                {
+                    // A middleware threw before the endpoint ran and a host exception handler answered: that is a
+                    // failure, not a refusal, and the handler's response is not the endpoint's.
+                    logger.LogWarning("Host endpoint tool {Tool} failed in a host middleware before its endpoint ran", tool.ToolName);
+
+                    return HostEndpointDispatchResult.Of(HostEndpointDispatchOutcome.Failed);
+                }
+
                 return HostEndpointDispatchResult.Of(HostEndpointDispatchOutcome.Refused);
             }
 
@@ -217,6 +261,7 @@ internal sealed class HostEndpointDispatcher(
         CappedResponseStream responseBody,
         Func<Task> next,
         IServiceProvider services,
+        Action onHandled,
         CancellationToken cancellationToken)
     {
         try
@@ -253,6 +298,8 @@ internal sealed class HostEndpointDispatcher(
             {
                 if (await handler.TryHandleAsync(httpContext, exception, cancellationToken))
                 {
+                    onHandled();
+
                     return;
                 }
             }
@@ -297,6 +344,8 @@ internal sealed class HostEndpointDispatcher(
         HostEndpointToolDescriptor tool,
         HostEndpointRequestParts parts,
         ClaimsPrincipal principal,
+        McpCaller caller,
+        HostEndpointToolOptions options,
         IServiceProvider services,
         Stream responseBody,
         string? traceId,
@@ -329,6 +378,30 @@ internal sealed class HostEndpointDispatcher(
         foreach (var header in parts.Headers)
         {
             request.Headers.Append(header.Key, header.Value);
+        }
+
+        if (options.RequestHeaders.Count > 0)
+        {
+            // The host's own headers, computed for this call; nothing of the MCP request is forwarded.
+            var headerContext = new HostEndpointRequestHeaderContext(
+                caller,
+                principal,
+                new HostEndpointToolNote(tool.Name, tool.HttpMethod, tool.RouteTemplate, tool.ReadOnly));
+            foreach (var header in options.RequestHeaders)
+            {
+                var value = header.Value(headerContext);
+                if (value == null)
+                {
+                    continue;
+                }
+
+                if (value.Any(char.IsControl))
+                {
+                    throw new InvalidOperationException("A dispatch request header value contains a control character.");
+                }
+
+                request.Headers[header.Key] = value;
+            }
         }
 
         var formFields = parts.FormFields.ToList();

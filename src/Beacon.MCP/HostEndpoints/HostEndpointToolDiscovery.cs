@@ -39,7 +39,7 @@ internal sealed partial class HostEndpointToolDiscovery(
 
     private static readonly JsonSerializerOptions SchemaOptions = CreateSchemaOptions();
 
-    private static readonly IReadOnlySet<string> ForbiddenHeaders = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    internal static readonly IReadOnlySet<string> ForbiddenHeaders = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         "Authorization",
         "Proxy-Authorization",
