@@ -90,6 +90,7 @@ internal sealed class SetProjectMemberHandler(
                 () => context.ProjectMembers
                     .Where(x => x.ProjectId == request.ProjectId)
                     .Where(x => x.UserId == request.UserId)
+                    .WhereRoleMayBeChangedByHand(callerOptions?.Value.Users)
                     .WhereChangeKeepsAProjectAdmin(
                         context,
                         request.ProjectId,
@@ -108,6 +109,10 @@ internal sealed class SetProjectMemberHandler(
 
         if (updated == 0)
         {
+            // The mappings may have written the row since the check above.
+            var sourceNow = await ExternalAccessHandRules.MemberSourceAsync(context, callerOptions?.Value.Users, request.ProjectId, request.UserId, cancellationToken);
+            ExternalAccessHandRules.EnsureMayChangeMemberRole(callerOptions?.Value.Users, sourceNow);
+
             throw await RefusedChangeAsync(context, request.ProjectId, request.UserId, cancellationToken);
         }
 

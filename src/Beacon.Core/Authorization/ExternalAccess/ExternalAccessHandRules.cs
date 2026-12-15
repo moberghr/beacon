@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Configuration;
 using Beacon.Core.Data;
+using Beacon.Core.Data.Entities.Projects;
 using Beacon.Core.Models;
 
 namespace Beacon.Core.Authorization.ExternalAccess;
@@ -59,6 +60,26 @@ internal static class ExternalAccessHandRules
             || users == null
             || users.ManageMembership == McpMembershipManagement.Off
             || !ExternalAccessMappings.NamesProject(users, projectId);
+    }
+
+    /// <summary>
+    /// The member rows a hand change of the role may write: every row, or under Managed only those the mappings did
+    /// not write. Part of the update's own statement, so a row the mappings write between the handler's check and
+    /// its update is left alone.
+    /// </summary>
+    public static IQueryable<ProjectMember> WhereRoleMayBeChangedByHand(this IQueryable<ProjectMember> members, McpUserCallerOptions? users)
+    {
+        return MayChangeMemberRole(users, ProjectMemberSource.IdentityProvider)
+            ? members
+            : members.Where(x => x.Source != ProjectMemberSource.IdentityProvider);
+    }
+
+    /// <summary>The member rows a hand removal may delete, in the delete's own statement (see <see cref="WhereRoleMayBeChangedByHand"/>).</summary>
+    public static IQueryable<ProjectMember> WhereMayBeRemovedByHand(this IQueryable<ProjectMember> members, McpUserCallerOptions? users, int projectId)
+    {
+        return MayRemoveMember(users, ProjectMemberSource.IdentityProvider, projectId)
+            ? members
+            : members.Where(x => x.Source != ProjectMemberSource.IdentityProvider);
     }
 
     /// <summary>The global role names a hand removal is refused for: those a configured mapping gives, while the mode is on.</summary>

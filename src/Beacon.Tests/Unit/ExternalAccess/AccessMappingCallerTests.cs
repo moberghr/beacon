@@ -136,6 +136,62 @@ public class AccessMappingCallerTests
     }
 
     [Test]
+    public async Task ATokenWithAnOverageMarker_IsReconciledAsNotKnowingItsGroups()
+    {
+        var reconciler = Reconciler();
+        var mapper = Mapper(McpMembershipManagement.Managed, reconciler);
+
+        await mapper.MapAsync(Token(roles: ["Beacon.Editors"], extra: [new Claim("_claim_names", "{\"groups\":\"src1\"}")]), CancellationToken.None);
+
+        reconciler.Verify(
+            x => x.ReconcileAsync(UserId, It.IsAny<IReadOnlySet<string>>(), It.IsAny<IReadOnlySet<string>>(), false, It.IsAny<DateTimeOffset?>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Test]
+    public async Task WithTheModeOn_AndNoReconciler_TheCallIsRefused()
+    {
+        var refused = await Mapper(McpMembershipManagement.Managed, null).MapAsync(Token(roles: ["Beacon.Editors"]), CancellationToken.None);
+        var served = await Mapper(McpMembershipManagement.Off, null).MapAsync(Token(roles: ["Beacon.Editors"]), CancellationToken.None);
+
+        refused.Should().BeNull("nothing could remove what the token no longer carries");
+        served.Should().NotBeNull();
+    }
+
+    [Test]
+    public async Task ANewerTokenThatFailed_DoesNotKeepAnOlderOneFromBeingReconciled()
+    {
+        var reconciler = Reconciler();
+        reconciler
+            .SetupSequence(x => x.ReconcileAsync(It.IsAny<int>(), It.IsAny<IReadOnlySet<string>>(), It.IsAny<IReadOnlySet<string>>(), It.IsAny<bool>(), It.IsAny<DateTimeOffset?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ExternalAccessResult.Reconciled)
+            .ThrowsAsync(new InvalidOperationException("database down"))
+            .ReturnsAsync(ExternalAccessResult.Reconciled);
+        var mapper = Mapper(McpMembershipManagement.Managed, reconciler);
+        await mapper.MapAsync(Token(roles: ["Beacon.Editors"]), CancellationToken.None);
+        var failed = await mapper.MapAsync(Token(roles: [], issuedAt: IssuedAt + 600), CancellationToken.None);
+
+        var older = await mapper.MapAsync(Token(roles: ["Beacon.Editors"], groups: [SalesGroup], issuedAt: IssuedAt + 60), CancellationToken.None);
+
+        failed.Should().BeNull();
+        older.Should().NotBeNull();
+        reconciler.Invocations.Count(x => x.Method.Name == nameof(IExternalAccessReconciler.ReconcileAsync)).Should().Be(3, "the failed token was never applied, so it is not the newest one applied");
+    }
+
+    [Test]
+    public async Task ACancelledReconciliation_IsNotARefusal()
+    {
+        var reconciler = Reconciler();
+        reconciler
+            .Setup(x => x.ReconcileAsync(It.IsAny<int>(), It.IsAny<IReadOnlySet<string>>(), It.IsAny<IReadOnlySet<string>>(), It.IsAny<bool>(), It.IsAny<DateTimeOffset?>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new OperationCanceledException());
+
+        var act = () => Mapper(McpMembershipManagement.Managed, reconciler).MapAsync(Token(roles: ["Beacon.Editors"]), CancellationToken.None);
+
+        await act.Should().ThrowAsync<OperationCanceledException>();
+    }
+
+    [Test]
     public void TheMode_NeedsAutoProvision()
     {
         var options = Options(McpMembershipManagement.Additive);
@@ -202,7 +258,7 @@ public class AccessMappingCallerTests
         return reconciler;
     }
 
-    private static McpCallerOptions Options(McpMembershipManagement mode)
+    internal static McpCallerOptions Options(McpMembershipManagement mode)
     {
         return new McpCallerOptions
         {
@@ -223,7 +279,7 @@ public class AccessMappingCallerTests
         };
     }
 
-    private static ConfiguredMcpCallerMapper Mapper(McpMembershipManagement mode, Mock<IExternalAccessReconciler> reconciler)
+    internal static ConfiguredMcpCallerMapper Mapper(McpMembershipManagement mode, Mock<IExternalAccessReconciler>? reconciler)
     {
         var userService = new Mock<IUserManagementService>();
         userService
@@ -254,7 +310,7 @@ public class AccessMappingCallerTests
             NullLogger<ConfiguredMcpCallerMapper>.Instance,
             userService.Object,
             jwtOptions,
-            reconciler.Object);
+            reconciler?.Object);
     }
 
     private static ClaimsPrincipal Token(string[] roles, string[]? groups = null, long issuedAt = IssuedAt, Claim[]? extra = null)

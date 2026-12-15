@@ -154,6 +154,34 @@ public class ExternalAccessReconcilerTests
     }
 
     [Test]
+    public async Task ASuperAdmin_WithoutTheAdminRole_IsNeverChanged()
+    {
+        var world = new World(McpMembershipManagement.Managed);
+        world.DropRoles(Ada);
+        world.User(Ada).IsSuperAdmin = true;
+
+        await world.ReconcileAsync(roles: ["Beacon.Editors"]);
+
+        world.Saved.Should().BeEmpty();
+        world.User(Ada).SecurityStamp.Should().Be("before");
+        world.Audit.Events.Should().BeEmpty();
+    }
+
+    [Test]
+    public async Task AUserWithoutAnyRole_GetsTheMappedViewerRole()
+    {
+        var world = new World(McpMembershipManagement.Managed);
+        world.DropRoles(Ada);
+
+        var result = await world.ReconcileAsync(roles: ["Beacon.Readers"]);
+
+        result.Should().Be(ExternalAccessResult.Reconciled);
+        var added = world.Saved.OfType<BeaconUserRole>().Should().ContainSingle().Subject;
+        added.Should().BeEquivalentTo(new { UserId = Ada, RoleId = ViewerRole, Source = RoleGrantSource.IdentityProvider }, x => x.ExcludingMissingMembers());
+        world.User(Ada).SecurityStamp.Should().NotBe("before");
+    }
+
+    [Test]
     public async Task AnOlderToken_ThanTheOneLastApplied_ChangesNothing()
     {
         var world = new World(McpMembershipManagement.Managed);
@@ -285,7 +313,8 @@ public class ExternalAccessReconcilerTests
                     ManageMembership = mode,
                     AccessMappings = new Dictionary<string, McpAccessMappingOptions>
                     {
-                        ["Beacon.Editors"] = new() { GlobalRole = "Editor", Projects = new Dictionary<string, string> { [Sales.ToString()] = "Editor" } }
+                        ["Beacon.Editors"] = new() { GlobalRole = "Editor", Projects = new Dictionary<string, string> { [Sales.ToString()] = "Editor" } },
+                        ["Beacon.Readers"] = new() { GlobalRole = "Viewer" }
                     }
                 }
             };
@@ -331,6 +360,12 @@ public class ExternalAccessReconcilerTests
             var row = new BeaconUserRole { UserId = userId, User = user, RoleId = roleId, Role = Roles.Single(x => x.Id == roleId), Source = source };
             UserRoles.Add(row);
             user.UserRoles.Add(row);
+        }
+
+        public void DropRoles(int userId)
+        {
+            UserRoles.RemoveAll(x => x.UserId == userId);
+            User(userId).UserRoles.Clear();
         }
 
         public void Member(int userId, int projectId, ProjectRole role, ProjectMemberSource source)

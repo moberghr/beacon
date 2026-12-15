@@ -332,9 +332,18 @@ public sealed class ConfiguredMcpCallerMapper(
         string subjectHash,
         CancellationToken cancellationToken)
     {
-        if (users.ManageMembership == McpMembershipManagement.Off || accessReconciler == null)
+        if (users.ManageMembership == McpMembershipManagement.Off)
         {
             return true;
+        }
+
+        if (accessReconciler == null)
+        {
+            // The mode is on and nothing can apply it: stored rows would never be brought up to date or removed.
+            logger.LogWarning(
+                "MCP caller {CallerHash} rejected: access mappings are on, but no access reconciler is registered.",
+                subjectHash);
+            return false;
         }
 
         var issuedAt = IssuedAt(principal);
@@ -353,13 +362,16 @@ public sealed class ConfiguredMcpCallerMapper(
         var cacheKey = BeaconCacheEntries.Key($"mcp-caller-access:{userId}");
         if (cache.TryGetValue(cacheKey, out AccessState? state) && state != null)
         {
-            if (!state.NoteIssuedAt(issuedAt.Value))
+            // An older token than the newest one applied changes nothing.
+            if (issuedAt.Value.UtcTicks < state.NewestIssuedAtTicks)
             {
                 return true;
             }
 
             if (state.Fingerprint == fingerprint)
             {
+                state.NoteIssuedAt(issuedAt.Value);
+
                 return true;
             }
         }
@@ -394,7 +406,8 @@ public sealed class ConfiguredMcpCallerMapper(
             : null;
     }
 
-    // The last reconciled fingerprint of a user and the newest token issue time seen on any of its calls.
+    // The last reconciled fingerprint of a user and the newest issue time of a token that was applied or matched it: a
+    // token whose reconciliation failed never moves it, so an older token is still reconciled after the failure.
     private sealed class AccessState(string fingerprint, long newestIssuedAtTicks)
     {
         private long newestIssuedAtTicks = newestIssuedAtTicks;
@@ -403,21 +416,15 @@ public sealed class ConfiguredMcpCallerMapper(
 
         public long NewestIssuedAtTicks => Interlocked.Read(ref newestIssuedAtTicks);
 
-        // False for a token older than the newest one seen.
-        public bool NoteIssuedAt(DateTimeOffset issuedAt)
+        public void NoteIssuedAt(DateTimeOffset issuedAt)
         {
             var ticks = issuedAt.UtcTicks;
             while (true)
             {
                 var seen = Interlocked.Read(ref newestIssuedAtTicks);
-                if (ticks < seen)
+                if (ticks <= seen || Interlocked.CompareExchange(ref newestIssuedAtTicks, ticks, seen) == seen)
                 {
-                    return false;
-                }
-
-                if (ticks == seen || Interlocked.CompareExchange(ref newestIssuedAtTicks, ticks, seen) == seen)
-                {
-                    return true;
+                    return;
                 }
             }
         }

@@ -253,7 +253,7 @@ internal sealed class ExternalAccessReconciler(
         var details = Details(request)
             .Add("addedRoleIds", addedRoleIds)
             .Add("removedRoleIds", removedRoleIds);
-        if (plan.LevelAfter(roles) < RoleService.RoleLevels.Editor && roles.Max(x => x.Level) >= RoleService.RoleLevels.Editor)
+        if (plan.LevelAfter(roles) < RoleService.RoleLevels.Editor && roles.Any(x => x.Level >= RoleService.RoleLevels.Editor))
         {
             var orphaned = await ProjectsLeftWithoutAdmin(context, user.Id).ToListAsync(cancellationToken);
             if (orphaned.Count > 0)
