@@ -218,6 +218,44 @@ public class UserAdministrationRulesTests
         ben.SecurityStamp.Should().NotBeNullOrEmpty().And.NotBe("before");
     }
 
+    [TestCase(McpMembershipManagement.Additive)]
+    [TestCase(McpMembershipManagement.Managed)]
+    public async Task ARoleAnAccessMappingGave_IsNotRemovedByHand_WhileAMappingStillNamesIt(McpMembershipManagement mode)
+    {
+        _userRoles.Add(new BeaconUserRole { UserId = BenId, RoleId = EditorRole, Role = _roles.First(x => x.Id == EditorRole), Source = RoleGrantSource.IdentityProvider });
+
+        var act = () => MappedRolesHandler(mode, "Editor").Handle(new SetUserRolesCommand(BenId, [ViewerRole]), CancellationToken.None);
+
+        await act.Should().ThrowAsync<BeaconConflictException>().WithMessage("*granted again*");
+        _userRoles.Should().Contain(x => x.UserId == BenId && x.RoleId == EditorRole);
+        _audit.Events.Should().BeEmpty();
+    }
+
+    [Test]
+    public async Task ARoleAnAccessMappingGave_IsRemovedByHand_OnceNoMappingNamesIt_OrTheModeIsOff()
+    {
+        _userRoles.Add(new BeaconUserRole { UserId = BenId, RoleId = EditorRole, Role = _roles.First(x => x.Id == EditorRole), Source = RoleGrantSource.IdentityProvider });
+
+        await MappedRolesHandler(McpMembershipManagement.Managed, "Viewer").Handle(new SetUserRolesCommand(BenId, [ViewerRole]), CancellationToken.None);
+
+        _userRoles.Should().NotContain(x => x.UserId == BenId && x.RoleId == EditorRole);
+
+        _userRoles.Add(new BeaconUserRole { UserId = BenId, RoleId = EditorRole, Role = _roles.First(x => x.Id == EditorRole), Source = RoleGrantSource.IdentityProvider });
+        await MappedRolesHandler(McpMembershipManagement.Off, "Editor").Handle(new SetUserRolesCommand(BenId, [ViewerRole]), CancellationToken.None);
+
+        _userRoles.Should().NotContain(x => x.UserId == BenId && x.RoleId == EditorRole);
+    }
+
+    [Test]
+    public async Task AManualRole_IsRemovedByHand_WhateverTheMappingsSay()
+    {
+        _userRoles.Add(new BeaconUserRole { UserId = BenId, RoleId = EditorRole, Role = _roles.First(x => x.Id == EditorRole) });
+
+        await MappedRolesHandler(McpMembershipManagement.Managed, "Editor").Handle(new SetUserRolesCommand(BenId, [ViewerRole]), CancellationToken.None);
+
+        _userRoles.Should().NotContain(x => x.UserId == BenId && x.RoleId == EditorRole);
+    }
+
     [Test]
     public async Task EachAddedRole_RecordsWhoAssignedItAndWhen()
     {
@@ -753,6 +791,27 @@ public class UserAdministrationRulesTests
     private static IBeaconPermissionAccessor Admin() => TestPermissions.Admin;
 
     // Offline: transactions are stand-ins, for the real user service.
+    private SetUserRolesHandler MappedRolesHandler(McpMembershipManagement mode, string mappedGlobalRole)
+    {
+        var options = new McpCallerOptions
+        {
+            Users = new McpUserCallerOptions
+            {
+                ManageMembership = mode,
+                AccessMappings = new Dictionary<string, McpAccessMappingOptions> { ["Beacon.Editors"] = new() { GlobalRole = mappedGlobalRole } }
+            }
+        };
+
+        return new SetUserRolesHandler(
+            Factory(),
+            Rules(Admin(), false),
+            TestProjectAccess.Actors(CallerId, "ext-ana"),
+            new FakeTimeProvider(DateTimeOffset.UtcNow),
+            _audit,
+            NotReviewed(),
+            Options.Create(options));
+    }
+
     private IDbContextFactory<BeaconContext> Factory(bool offline = false)
     {
         foreach (var user in _users)

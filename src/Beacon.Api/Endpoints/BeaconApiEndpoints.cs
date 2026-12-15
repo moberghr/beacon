@@ -137,6 +137,9 @@ public static class BeaconApiEndpoints
         // Warns at startup when knowledge sources are on with no AllowedHosts list (any https Confluence host is accepted).
         services.TryAddEnumerable(ServiceDescriptor.Transient<IStartupFilter, KnowledgeSourceStartupWarning>());
 
+        // Warns at startup when the identity-provider access mappings are on but cannot take (full) effect.
+        services.TryAddEnumerable(ServiceDescriptor.Transient<IStartupFilter, ExternalAccessStartupNote>());
+
         // Warns once after startup when every role can create objects in the PostgreSQL public schema Beacon's connections search.
         services.TryAddEnumerable(ServiceDescriptor.Transient<IStartupFilter, PublicSchemaStartupWarning>());
 

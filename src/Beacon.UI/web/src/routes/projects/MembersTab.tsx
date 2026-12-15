@@ -4,7 +4,7 @@ import { Banner, Button, CardBody, Input, Pill, Seg, type SegOption } from '@/co
 import { DataTable, type Column } from '@/components/data/DataTable';
 import { EmptyState } from '@/components/data/EmptyState';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { ProjectRole } from '@/lib/enums';
+import { ProjectMemberSource, ProjectRole } from '@/lib/enums';
 import { formatRelativeTime } from '@/lib/format';
 import {
   MEMBER_SEARCH_MIN_LENGTH,
@@ -26,6 +26,11 @@ const toRole = (value: string) => Number(value) as ProjectRole;
 
 /** Why a membership the server marks as not the caller's to change is shown read-only. */
 export const ADMIN_ONLY_MEMBERSHIP_NOTE = 'Only an Admin can change this membership.';
+
+/** Why a membership an identity provider access mapping wrote is shown read-only. */
+export const IDP_MANAGED_MEMBERSHIP_NOTE = 'Managed by the identity provider: change the role or group there.';
+
+const fromIdentityProvider = (member: ProjectMemberEntry) => member.source === ProjectMemberSource.IdentityProvider;
 
 /**
  * A project's members: who has which role, adding users found by display name, changing roles and removing members. Shown
@@ -49,6 +54,7 @@ export function MembersTab({ projectId }: { projectId: number }) {
       render: r => (
         <span className="flex items-center gap-2">
           <span className="font-semibold text-text">{userLabel(r.userId, r.displayName)}</span>
+          {fromIdentityProvider(r) && <Pill title="Added by an identity provider access mapping">Entra</Pill>}
           {!r.isActive && <Pill title="Disabled or archived: this membership grants nothing">Inactive</Pill>}
         </span>
       ),
@@ -73,7 +79,9 @@ export function MembersTab({ projectId }: { projectId: number }) {
         : (
           <span className="flex items-center gap-2">
             <Pill>{PROJECT_ROLE_LABEL[r.role]}</Pill>
-            <span className="text-xs text-text-muted">{ADMIN_ONLY_MEMBERSHIP_NOTE}</span>
+            <span className="text-xs text-text-muted">
+              {fromIdentityProvider(r) ? IDP_MANAGED_MEMBERSHIP_NOTE : ADMIN_ONLY_MEMBERSHIP_NOTE}
+            </span>
           </span>
         ),
     },
@@ -86,7 +94,7 @@ export function MembersTab({ projectId }: { projectId: number }) {
     {
       key: 'actions',
       header: '',
-      render: r => r.canChange && (
+      render: r => (r.canRemove ?? r.canChange) && (
         <Button
           variant="ghost"
           size="sm"

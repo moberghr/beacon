@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { toast } from 'sonner';
 import { AlertTriangle, Lock } from 'lucide-react';
 import { Dialog } from '@/components/ui/Dialog';
-import { Banner, Button, Field, Input } from '@/components/beacon';
+import { Banner, Button, Field, Input, Pill } from '@/components/beacon';
 import { useAccess, useAuth } from '@/auth/useAuth';
 import { ApiError, describeError, httpErrorInfo } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -19,6 +19,7 @@ import {
   useUpdateUser,
   type RoleEntry,
   type UserEntry,
+  type UserRoleEntry,
 } from './queries';
 import { OwnedResources } from './OwnedResources';
 import {
@@ -134,6 +135,8 @@ interface RolePickerProps {
   selected: ReadonlySet<number>;
   onToggle: (id: number, on: boolean) => void;
   isAdmin: boolean;
+  /** The roles the edited user holds: marks those an identity provider access mapping gave and locks the ones it keeps. */
+  held?: UserRoleEntry[];
 }
 
 /**
@@ -141,9 +144,9 @@ interface RolePickerProps {
  * and the functional roles are an Admin's to assign or remove: a UserAdmin sees them disabled. A fieldset, not a
  * `Field`: that wraps its content in a label, which would toggle the first role when clicked.
  */
-function RolePicker({ roles, status, onRetry, selected, onToggle, isAdmin }: RolePickerProps) {
+function RolePicker({ roles, status, onRetry, selected, onToggle, isAdmin, held }: RolePickerProps) {
   const functional = roles.filter(isFunctionalRole);
-  const props = { selected, onToggle, isAdmin };
+  const props = { selected, onToggle, isAdmin, held };
 
   return (
     <fieldset className="m-0 p-0 border-0 min-w-0">
@@ -186,24 +189,38 @@ function RoleGroup({
   selected,
   onToggle,
   isAdmin,
-}: Pick<RolePickerProps, 'selected' | 'onToggle' | 'isAdmin'> & { title: string; sub?: string; roles: RoleEntry[] }) {
+  held,
+}: Pick<RolePickerProps, 'selected' | 'onToggle' | 'isAdmin' | 'held'> & { title: string; sub?: string; roles: RoleEntry[] }) {
   return (
     <fieldset className="m-0 p-0 border-0 min-w-0">
       <legend className="p-0 mb-1 text-2xs font-semibold uppercase tracking-eyebrow text-text-subtle">{title}</legend>
       {sub && <div className="mb-1.5 text-xs text-text-muted">{sub}</div>}
       <div className="grid gap-1.5">
         {roles.map(r => {
-          const assignable = mayAssignRole(r, isAdmin);
+          const mapped = held?.find(x => x.id === r.id && x.fromIdentityProvider);
+          // A role a mapping still gives stays ticked: the user's next call would grant it again.
+          const assignable = mayAssignRole(r, isAdmin) && mapped?.canRemove !== false;
           return (
-            <label key={r.id} className={cn('flex items-center gap-2', !assignable && 'text-text-muted')}>
-              <input
-                type="checkbox"
-                checked={selected.has(r.id)}
-                disabled={!assignable}
-                onChange={e => onToggle(r.id, e.currentTarget.checked)}
-              />
-              <span><strong>{r.name}</strong>{r.description ? ` — ${r.description}` : ''}</span>
-            </label>
+            <div key={r.id} className="flex items-center gap-2">
+              <label className={cn('flex items-center gap-2', !assignable && 'text-text-muted')}>
+                <input
+                  type="checkbox"
+                  checked={selected.has(r.id)}
+                  disabled={!assignable}
+                  onChange={e => onToggle(r.id, e.currentTarget.checked)}
+                />
+                <span><strong>{r.name}</strong>{r.description ? ` — ${r.description}` : ''}</span>
+              </label>
+              {mapped && (
+                <Pill
+                  title={mapped.canRemove === false
+                    ? 'Given by an identity provider access mapping: remove the role or group there'
+                    : 'Given by an identity provider access mapping'}
+                >
+                  Entra
+                </Pill>
+              )}
+            </div>
           );
         })}
       </div>
@@ -503,6 +520,7 @@ function EditUserForm({ open, user, onClose }: { open: boolean; user: UserEntry;
             selected={selectedRoles}
             onToggle={(id, on) => setSelectedRoles(prev => toggled(prev, id, on))}
             isAdmin={isAdmin}
+            held={user.roles}
           />
         </fieldset>
         {rolesError && (

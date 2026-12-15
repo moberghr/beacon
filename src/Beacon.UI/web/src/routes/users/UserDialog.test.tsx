@@ -225,6 +225,30 @@ describe('UserDialog roles', () => {
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
   });
 
+  it('marks a role an identity provider mapping gave, and keeps it ticked while the mapping still gives it', async () => {
+    mswServer.use(permissionsForRoles(['Admin']));
+    serve();
+
+    const auditor = await renderEdit(user({ roles: [{ id: 3, name: 'Viewer', level: 1, fromIdentityProvider: true, canRemove: false }] }));
+
+    await waitFor(() => expect(auditor).toBeEnabled());
+    const viewer = screen.getByRole('checkbox', { name: 'Viewer' });
+    expect(viewer).toBeChecked();
+    expect(viewer).toBeDisabled();
+    expect(screen.getAllByText('Entra')).toHaveLength(1);
+  });
+
+  it('lets a role an identity provider mapping gave be removed once no mapping gives it', async () => {
+    mswServer.use(permissionsForRoles(['Admin']));
+    serve();
+
+    const auditor = await renderEdit(user({ roles: [{ id: 3, name: 'Viewer', level: 1, fromIdentityProvider: true, canRemove: true }] }));
+
+    await waitFor(() => expect(auditor).toBeEnabled());
+    expect(screen.getByRole('checkbox', { name: 'Viewer' })).toBeEnabled();
+    expect(screen.getByText('Entra')).toBeInTheDocument();
+  });
+
   it('lets an Admin change their own roles', async () => {
     signedInAs('bea');
     mswServer.use(permissionsForRoles(['Admin']));

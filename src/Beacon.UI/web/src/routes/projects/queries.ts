@@ -5,7 +5,7 @@ import { ApiError, describeError, fetchJson, unwrap } from '@/lib/api';
 import { beaconFetch } from '@/lib/csrf';
 import { useBackgroundTaskStatus } from '@/lib/useBackgroundTask';
 import type { BackgroundTaskStatus, BackgroundTaskTicket } from '@/api/generated/beacon-api';
-import { BackgroundTaskState, ProjectMembershipManagement, ProjectRole } from '@/lib/enums';
+import { BackgroundTaskState, ProjectMemberSource, ProjectMembershipManagement, ProjectRole } from '@/lib/enums';
 import { fetchPagedList } from '@/lib/paging';
 import { usePagedList } from '@/lib/usePagedList';
 import { createSimpleMutation } from '@/lib/mutations';
@@ -339,8 +339,15 @@ export interface ProjectMemberEntry {
   isActive: boolean;
   addedAt: string;
   modifiedAt: string | null;
-  /** False when the caller may not change or remove this membership (only an Admin may). */
+  /**
+   * False when the caller may not change this membership's role: only an Admin may, or the identity provider manages
+   * it (`source`).
+   */
   canChange: boolean;
+  /** Where the row came from: added by hand, or by an identity provider access mapping. */
+  source?: ProjectMemberSource;
+  /** False when the membership cannot be removed here; `canChange` decides when the server does not say. */
+  canRemove?: boolean;
 }
 
 export interface MemberCandidate {

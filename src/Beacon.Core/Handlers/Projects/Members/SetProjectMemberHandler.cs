@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Beacon.Core.Authorization;
+using Beacon.Core.Authorization.ExternalAccess;
 using Beacon.Core.Authorization.ProjectAccess;
 using Beacon.Core.Configuration;
 using Beacon.Core.Data;
@@ -21,7 +22,8 @@ internal sealed class SetProjectMemberHandler(
     IOptions<RoleMappingOptions> roleMapping,
     TimeProvider timeProvider,
     ISecurityAuditRecorder securityAudit,
-    ILogger<SetProjectMemberHandler> logger)
+    ILogger<SetProjectMemberHandler> logger,
+    IOptions<McpCallerOptions>? callerOptions = null)
     : IRequestHandler<SetProjectMemberCommand, SetProjectMemberResult>
 {
     public async Task<SetProjectMemberResult> Handle(SetProjectMemberCommand request, CancellationToken cancellationToken)
@@ -60,6 +62,11 @@ internal sealed class SetProjectMemberHandler(
             .Where(x => x.ProjectId == request.ProjectId)
             .Where(x => x.UserId == request.UserId)
             .AnyAsync(cancellationToken);
+        if (hasRow)
+        {
+            var source = await ExternalAccessHandRules.MemberSourceAsync(context, callerOptions?.Value.Users, request.ProjectId, request.UserId, cancellationToken);
+            ExternalAccessHandRules.EnsureMayChangeMemberRole(callerOptions?.Value.Users, source);
+        }
 
         // Upsert as an insert first; a concurrent insert of the same member makes it an update.
         if (!hasRow && await TryAddAsync(context, request, actor, securityAudit, cancellationToken))
@@ -91,6 +98,8 @@ internal sealed class SetProjectMemberHandler(
                     .ExecuteUpdateAsync(
                         x => x
                             .SetProperty(y => y.Role, request.Role)
+                            // A row changed by hand is a manual row from here on, in the same statement.
+                            .SetProperty(y => y.Source, ProjectMemberSource.Manual)
                             .SetProperty(y => y.ModifiedTime, timeProvider.GetUtcNow().UtcDateTime),
                         cancellationToken),
                 rows => rows > 0 ? [MemberEvent(SecurityAuditActions.MemberRoleChanged, request)] : [],

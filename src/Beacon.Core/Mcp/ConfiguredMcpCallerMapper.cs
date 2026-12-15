@@ -4,8 +4,10 @@ using Microsoft.Extensions.Logging;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Beacon.Core.Authentication;
+using Beacon.Core.Authorization.ExternalAccess;
 using Beacon.Core.Configuration;
 using Beacon.Core.Data;
+using Beacon.Core.Helpers;
 using Beacon.Core.Models;
 using Beacon.Core.Services;
 
@@ -25,6 +27,9 @@ namespace Beacon.Core.Mcp;
 /// </list>
 /// A user caller's host claims are those <see cref="McpUserCallerOptions.HostClaimMappings"/> lists for the app roles
 /// and groups its token holds; nothing else of the token becomes a host claim.
+/// While <see cref="McpUserCallerOptions.ManageMembership"/> is on, the user's stored global role and project member
+/// rows are brought to what <see cref="McpUserCallerOptions.AccessMappings"/> give the token before the caller is
+/// returned (<see cref="IExternalAccessReconciler"/>); a reconciliation that fails refuses the call.
 /// Anything else is unknown and gets <c>null</c> (no access). The projects a caller is mapped to are its configured
 /// ones; what it reaches in them is decided per request by the project access evaluator: a system caller its
 /// configured projects, a user caller its configured projects within its Beacon user's access (a restricted project
@@ -37,7 +42,8 @@ public sealed class ConfiguredMcpCallerMapper(
     McpCallerSubjectHasher subjectHasher,
     ILogger<ConfiguredMcpCallerMapper> logger,
     IUserManagementService? registeredUserManagementService = null,
-    JwtAuthenticationOptions? jwtOptions = null) : IMcpCallerMapper
+    JwtAuthenticationOptions? jwtOptions = null,
+    IExternalAccessReconciler? accessReconciler = null) : IMcpCallerMapper
 {
     private readonly IUserManagementService? userManagementService = registeredUserManagementService.OrNull();
 
@@ -46,6 +52,10 @@ public sealed class ConfiguredMcpCallerMapper(
     private static readonly TimeSpan ProvisionedUserCacheDuration = TimeSpan.FromMinutes(1);
 
     private static readonly TimeSpan GroupOverageNoteInterval = TimeSpan.FromHours(1);
+
+    // How long an unchanged caller (same user, same matched mapping keys, same configuration) is not reconciled again.
+    // Rows changed outside the reconciler are brought back in line within this time; a changed token reconciles at once.
+    internal static readonly TimeSpan AccessFingerprintDuration = TimeSpan.FromMinutes(5);
 
     public async Task<McpCaller?> MapAsync(ClaimsPrincipal jwtPrincipal, CancellationToken cancellationToken)
     {
@@ -125,6 +135,11 @@ public sealed class ConfiguredMcpCallerMapper(
 
         NoteGroupOverage(jwtPrincipal, settings.Users, groups, subjectHash);
 
+        if (beaconUser != null && !await ReconcileAccessAsync(jwtPrincipal, settings.Users, beaconUser.Id, roles, groups, subjectHash, cancellationToken))
+        {
+            return null;
+        }
+
         var displayName = GetClaim(jwtPrincipal, "name") ?? GetClaim(jwtPrincipal, "preferred_username") ?? "user";
 
         return new McpCaller(
@@ -132,7 +147,7 @@ public sealed class ConfiguredMcpCallerMapper(
             displayName,
             subjectHash,
             beaconUser?.Id,
-            ResolveUserProjects(settings.Users, roles, groups),
+            ResolveUserProjects(settings.Users, roles, groups, includeMappedProjects: beaconUser != null && ReconcilesMembers(settings.Users)),
             settings.Users.Scope,
             ResolveUserHostClaims(settings.Users, roles, groups))
         {
@@ -239,14 +254,20 @@ public sealed class ConfiguredMcpCallerMapper(
             || users.RequiredGroups.Any(x => groups.Contains(x));
     }
 
-    private static List<int> ResolveUserProjects(McpUserCallerOptions users, HashSet<string> roles, HashSet<string> groups)
+    // The list caps what a user caller reaches (the evaluator then applies memberships), so a project the access
+    // mappings made the user a member of must be in it, or its member row would be unreachable over MCP.
+    private static List<int> ResolveUserProjects(McpUserCallerOptions users, HashSet<string> roles, HashSet<string> groups, bool includeMappedProjects)
     {
         var grantedByMembership = users.GroupProjects
             .Where(x => roles.Contains(x.Key) || groups.Contains(x.Key))
             .SelectMany(x => x.Value);
+        var grantedByMapping = includeMappedProjects
+            ? ExternalAccessMappings.GrantOf(users, ExternalAccessMappings.MatchedKeys(users, roles, groups)).Projects.Keys
+            : [];
 
         return users.ProjectIds
             .Concat(grantedByMembership)
+            .Concat(grantedByMapping)
             .Distinct()
             .Order()
             .ToList();
@@ -270,7 +291,8 @@ public sealed class ConfiguredMcpCallerMapper(
     // per caller.
     private void NoteGroupOverage(ClaimsPrincipal principal, McpUserCallerOptions users, HashSet<string> groups, string subjectHash)
     {
-        if (users.HostClaimMappings.Count == 0 || groups.Count > 0)
+        var mappingsInUse = users.HostClaimMappings.Count > 0 || users.ManageMembership != McpMembershipManagement.Off;
+        if (!mappingsInUse || groups.Count > 0)
         {
             return;
         }
@@ -288,8 +310,117 @@ public sealed class ConfiguredMcpCallerMapper(
 
         cache.Set(cacheKey, true, BeaconCacheEntries.For(GroupOverageNoteInterval));
         logger.LogInformation(
-            "MCP caller {CallerHash}: the token carries no groups claim (group overage), so no group key of Beacon:Mcp:Callers:Users:HostClaimMappings applies to it. App role keys still apply.",
+            "MCP caller {CallerHash}: the token carries no groups claim (group overage), so no group key of Beacon:Mcp:Callers:Users:HostClaimMappings or AccessMappings applies to it and no membership is removed. App role keys still apply.",
             subjectHash);
+    }
+
+    private bool ReconcilesMembers(McpUserCallerOptions users)
+    {
+        return users.ManageMembership != McpMembershipManagement.Off && accessReconciler?.ManagesMembership == true;
+    }
+
+    // Brings the user's stored role and memberships to what the token's mappings give, before the caller is returned,
+    // so a removal holds on the call that detects it. An unchanged caller (the fingerprint) costs no database work. A
+    // token older than the newest one seen for the user changes nothing: it cannot grant back what a newer one removed.
+    // False refuses the call: access that could not be brought up to date is never served.
+    private async Task<bool> ReconcileAccessAsync(
+        ClaimsPrincipal principal,
+        McpUserCallerOptions users,
+        int userId,
+        HashSet<string> roles,
+        HashSet<string> groups,
+        string subjectHash,
+        CancellationToken cancellationToken)
+    {
+        if (users.ManageMembership == McpMembershipManagement.Off || accessReconciler == null)
+        {
+            return true;
+        }
+
+        var issuedAt = IssuedAt(principal);
+        if (issuedAt == null)
+        {
+            return true;
+        }
+
+        var groupsKnown = groups.Count > 0 || !principal.HasClaim(x => x.Type == "_claim_names" || x.Type == "hasgroups");
+        var fingerprint = string.Join(
+            '\n',
+            ExternalAccessMappings.MatchedKeys(users, roles, groups)
+                .Prepend(groupsKnown ? "groups" : "overage")
+                .Prepend(ExternalAccessMappings.ConfigurationStamp(users)));
+
+        var cacheKey = BeaconCacheEntries.Key($"mcp-caller-access:{userId}");
+        if (cache.TryGetValue(cacheKey, out AccessState? state) && state != null)
+        {
+            if (!state.NoteIssuedAt(issuedAt.Value))
+            {
+                return true;
+            }
+
+            if (state.Fingerprint == fingerprint)
+            {
+                return true;
+            }
+        }
+
+        try
+        {
+            var result = await accessReconciler.ReconcileAsync(userId, roles, groups, groupsKnown, issuedAt, cancellationToken);
+            if (result == ExternalAccessResult.Reconciled)
+            {
+                var newest = Math.Max(issuedAt.Value.UtcTicks, state?.NewestIssuedAtTicks ?? 0);
+                cache.Set(cacheKey, new AccessState(fingerprint, newest), BeaconCacheEntries.For(AccessFingerprintDuration));
+            }
+
+            return true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(
+                "MCP caller {CallerHash} rejected: its roles and memberships could not be brought up to date ({Failure}).",
+                subjectHash,
+                FailureCodes.Describe(ex));
+            return false;
+        }
+    }
+
+    private static DateTimeOffset? IssuedAt(ClaimsPrincipal principal)
+    {
+        return long.TryParse(GetClaim(principal, "iat"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var seconds)
+            && seconds > 0
+            && seconds < DateTimeOffset.MaxValue.ToUnixTimeSeconds()
+            ? DateTimeOffset.FromUnixTimeSeconds(seconds)
+            : null;
+    }
+
+    // The last reconciled fingerprint of a user and the newest token issue time seen on any of its calls.
+    private sealed class AccessState(string fingerprint, long newestIssuedAtTicks)
+    {
+        private long newestIssuedAtTicks = newestIssuedAtTicks;
+
+        public string Fingerprint { get; } = fingerprint;
+
+        public long NewestIssuedAtTicks => Interlocked.Read(ref newestIssuedAtTicks);
+
+        // False for a token older than the newest one seen.
+        public bool NoteIssuedAt(DateTimeOffset issuedAt)
+        {
+            var ticks = issuedAt.UtcTicks;
+            while (true)
+            {
+                var seen = Interlocked.Read(ref newestIssuedAtTicks);
+                if (ticks < seen)
+                {
+                    return false;
+                }
+
+                if (ticks == seen || Interlocked.CompareExchange(ref newestIssuedAtTicks, ticks, seen) == seen)
+                {
+                    return true;
+                }
+            }
+        }
     }
 
     // The user id and sign-out-everywhere instant are cached for ProvisionedUserCacheDuration: a sign-out everywhere

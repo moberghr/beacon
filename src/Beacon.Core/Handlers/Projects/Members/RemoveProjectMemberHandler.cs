@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Beacon.Core.Authorization;
+using Beacon.Core.Authorization.ExternalAccess;
 using Beacon.Core.Authorization.ProjectAccess;
 using Beacon.Core.Configuration;
 using Beacon.Core.Data;
@@ -18,7 +19,8 @@ internal sealed class RemoveProjectMemberHandler(
     IBeaconPermissionAccessor permissionAccessor,
     IOptions<RoleMappingOptions> roleMapping,
     ISecurityAuditRecorder securityAudit,
-    ILogger<RemoveProjectMemberHandler> logger)
+    ILogger<RemoveProjectMemberHandler> logger,
+    IOptions<McpCallerOptions>? callerOptions = null)
     : IRequestHandler<RemoveProjectMemberCommand>
 {
     public async Task Handle(RemoveProjectMemberCommand request, CancellationToken cancellationToken)
@@ -38,6 +40,9 @@ internal sealed class RemoveProjectMemberHandler(
             logger,
             cancellationToken,
             roleMapping.Value);
+
+        var source = await ExternalAccessHandRules.MemberSourceAsync(context, callerOptions?.Value.Users, request.ProjectId, request.UserId, cancellationToken);
+        ExternalAccessHandRules.EnsureMayRemoveMember(callerOptions?.Value.Users, source, request.ProjectId);
 
         // The last-ProjectAdmin condition and the removal run in one serializable transaction.
         var removed = await ProjectMembershipRules.InSerializableTransactionAsync(

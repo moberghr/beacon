@@ -132,6 +132,7 @@ builder.Services.AddBeaconJwtAuthentication(jwt =>
 | `Users:RequiredRoles` / `RequiredGroups` | None | The user needs one of them; with neither set, `AllowAnyTenantUser` must be `true`. |
 | `Users:ProjectIds`, `Users:GroupProjects` | None | Projects every accepted user gets, plus extra projects per group or app role. |
 | `Users:HostClaimMappings` | None | Host claims per group or app role, for [endpoint tools](/mcp/host-endpoint-tools/#host-permissions-from-entra-roles-and-groups). |
+| `Users:ManageMembership` / `Users:AccessMappings` | `Off` / none | Beacon role and project memberships per group or app role, see [Roles and project membership from Entra](/mcp/entra-callers/#roles-and-project-membership-from-entra) |
 | `Users:Scope` | `Execute` | `Read` or `Execute`. |
 | `Users:AutoProvision` / `DefaultRoleName` | `true` / `Viewer` | Create a Beacon user on first call, with this role (never Admin or a functional role). |
 | `Systems[]` | None | `Name`, exactly one of `ClientId` (app-only token) or `ObjectId` (service principal), `ProjectIds`, `Scope`, `HostClaims`. |

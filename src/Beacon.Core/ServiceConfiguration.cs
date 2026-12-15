@@ -700,6 +700,7 @@ public static class ServiceConfiguration
             .Bind(configuration.GetSection(Configuration.McpCallerOptions.SectionName))
             .ValidateOnStart();
         services.AddSingleton<IValidateOptions<Configuration.McpCallerOptions>, Configuration.McpCallerOptionsValidator>();
+        services.TryAddScoped<Authorization.ExternalAccess.IExternalAccessReconciler, Authorization.ExternalAccess.ExternalAccessReconciler>();
         services.TryAddScoped<Mcp.IMcpCallerMapper, Mcp.ConfiguredMcpCallerMapper>();
 
         // The request's principal as Core reads it. A singleton (implementations read per call; the web one through the

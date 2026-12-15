@@ -1,7 +1,10 @@
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Authentication;
+using Microsoft.Extensions.Options;
 using Beacon.Core.Authorization;
+using Beacon.Core.Authorization.ExternalAccess;
+using Beacon.Core.Configuration;
 using Beacon.Core.ChangeApprovals;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Entities;
@@ -16,7 +19,8 @@ internal sealed class SetUserRolesHandler(
     IBeaconActorAccessor actorAccessor,
     TimeProvider timeProvider,
     ISecurityAuditRecorder securityAudit,
-    AdminRoleGrantApproval adminRoleGrants)
+    AdminRoleGrantApproval adminRoleGrants,
+    IOptions<McpCallerOptions>? callerOptions = null)
     : IRequestHandler<SetUserRolesCommand>
 {
     public async Task Handle(SetUserRolesCommand request, CancellationToken cancellationToken)
@@ -64,6 +68,18 @@ internal sealed class SetUserRolesHandler(
         if (added.Count == 0 && removed.Count == 0)
         {
             return;
+        }
+
+        // A role an identity provider access mapping gave is not removed by hand while a mapping still names it: the
+        // user's next call would grant it again.
+        var protectedRoles = ExternalAccessHandRules.ProtectedGlobalRoles(callerOptions?.Value.Users);
+        var removesMappedRole = currentRoles
+            .Where(x => removed.Contains(x.RoleId))
+            .Where(x => x.Source == RoleGrantSource.IdentityProvider)
+            .Any(x => Among(roles, [x.RoleId]).Any(y => protectedRoles.Contains(y.Name, StringComparer.OrdinalIgnoreCase)));
+        if (removesMappedRole)
+        {
+            throw new BeaconConflictException(ExternalAccessHandRules.RemovalMessage);
         }
 
         await rules.DemandMayAssignAsync(

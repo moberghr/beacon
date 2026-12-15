@@ -88,6 +88,13 @@ public class BeaconUser : ArchivableBaseEntity
     public DateTime? TokensValidAfter { get; set; }
 
     /// <summary>
+    /// The issue time of the newest token the identity-provider access mappings were applied from. A token issued
+    /// before it changes no role or membership, so an older token that is still valid cannot grant back what a newer
+    /// one removed. Null until the first reconciliation.
+    /// </summary>
+    public DateTime? ExternalAccessTokenIssuedAt { get; set; }
+
+    /// <summary>
     /// The user must choose a new password before they can sign in: set when an administrator chooses their password (a
     /// new internal user, a password reset), cleared when the user sets their own. False for every user that existed
     /// before the flag.

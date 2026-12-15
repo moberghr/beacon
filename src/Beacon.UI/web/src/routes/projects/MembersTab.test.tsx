@@ -4,8 +4,8 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { toast } from 'sonner';
 import { mswServer } from '../../../vitest.setup';
 import { renderWithProviders } from '@/test/render';
-import { ProjectRole } from '@/lib/enums';
-import { ADMIN_ONLY_MEMBERSHIP_NOTE, MembersTab } from './MembersTab';
+import { ProjectMemberSource, ProjectRole } from '@/lib/enums';
+import { ADMIN_ONLY_MEMBERSHIP_NOTE, IDP_MANAGED_MEMBERSHIP_NOTE, MembersTab } from './MembersTab';
 
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
@@ -108,6 +108,31 @@ describe('MembersTab', () => {
     expect(screen.queryByRole('button', { name: 'Remove Linus' })).not.toBeInTheDocument();
     expect(screen.getByRole('radiogroup', { name: 'Role of Ada' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Remove Ada' })).toBeInTheDocument();
+  });
+
+  it('marks a membership from the identity provider and shows a managed one read-only, without a remove', async () => {
+    const linus = { ...ada, userId: 6, displayName: 'Linus', role: ProjectRole.Editor, source: ProjectMemberSource.IdentityProvider };
+    mswServer.use(members([ada, { ...linus, canChange: false, canRemove: false }]));
+
+    renderWithProviders(<MembersTab projectId={5} />);
+
+    expect(await screen.findByText(IDP_MANAGED_MEMBERSHIP_NOTE)).toBeInTheDocument();
+    expect(screen.getAllByText('Entra')).toHaveLength(1);
+    expect(screen.queryByText(ADMIN_ONLY_MEMBERSHIP_NOTE)).not.toBeInTheDocument();
+    expect(screen.queryByRole('radiogroup', { name: 'Role of Linus' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Remove Linus' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove Ada' })).toBeInTheDocument();
+  });
+
+  it('lets a role from the identity provider be changed but not removed while a mapping still gives it', async () => {
+    const linus = { ...ada, userId: 6, displayName: 'Linus', role: ProjectRole.Editor, source: ProjectMemberSource.IdentityProvider };
+    mswServer.use(members([{ ...linus, canChange: true, canRemove: false }]));
+
+    renderWithProviders(<MembersTab projectId={5} />);
+
+    expect(await screen.findByRole('radiogroup', { name: 'Role of Linus' })).toBeInTheDocument();
+    expect(screen.getByText('Entra')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Remove Linus' })).not.toBeInTheDocument();
   });
 
   it('offers no add for a person the caller may not add, and says why', async () => {
