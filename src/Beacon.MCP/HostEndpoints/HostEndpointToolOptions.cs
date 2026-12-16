@@ -1,4 +1,9 @@
 using System.Security.Claims;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Beacon.Core.Mcp;
 
 namespace Beacon.MCP.HostEndpoints;
 
@@ -73,7 +78,8 @@ public sealed class HostEndpointToolOptions
 
     /// <summary>
     /// Run the host's <c>IExceptionHandler</c>s around a dispatched call, as <c>UseExceptionHandler()</c> runs them around
-    /// a real request — host middleware does not run for endpoint tools. An endpoint's deliberate refusal (an exception
+    /// a real request — the host's own pipeline does not run for endpoint tools, only the middleware registered here
+    /// (<see cref="UseMiddleware{TMiddleware}"/>, <see cref="Use"/>), which the handlers also wrap. An endpoint's deliberate refusal (an exception
     /// the host maps to a 403, 404 or 400 problem) then reaches the agent as that status and body instead of "failed with
     /// an unexpected error". An exception no handler takes still fails the call generically. Default true.
     /// </summary>
@@ -139,6 +145,87 @@ public sealed class HostEndpointToolOptions
         return this;
     }
 
+    private readonly List<Action<IApplicationBuilder>> _middleware = [];
+
+    /// <summary>The host middleware a dispatched call runs through, in registration order.</summary>
+    internal IReadOnlyList<Action<IApplicationBuilder>> Middleware => _middleware;
+
+    private readonly Dictionary<string, Func<HostEndpointRequestHeaderContext, string?>> _requestHeaders = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The headers the host sets on every dispatched request (<see cref="AddRequestHeader"/>), by name.</summary>
+    internal IReadOnlyDictionary<string, Func<HostEndpointRequestHeaderContext, string?>> RequestHeaders => _requestHeaders;
+
+    /// <summary>
+    /// Runs the host's own middleware <typeparamref name="TMiddleware"/> around every dispatched call, as
+    /// <c>app.UseMiddleware&lt;TMiddleware&gt;()</c> runs it around a real request: a convention-based middleware is
+    /// built once at startup (with <paramref name="args"/>), an <see cref="IMiddleware"/> is resolved from the call's
+    /// scope. Middleware runs in registration order, AFTER Beacon authorized the call against the host principal and
+    /// outside any <c>IHostEndpointDispatchMiddleware</c>, on the synthetic request: it carries nothing of the MCP
+    /// request, and <c>Response.OnStarting</c> / <c>OnCompleted</c> callbacks do not fire on it. A middleware cannot
+    /// change who the call runs as: the authentication and authorization middleware are refused here, and a call
+    /// whose principal, claims, request services or endpoint differ when the endpoint is about to run is refused. A
+    /// middleware that does not call <c>next</c> refuses the call; one that throws fails it.
+    /// </summary>
+    public HostEndpointToolOptions UseMiddleware<TMiddleware>(params object[] args)
+    {
+        var type = typeof(TMiddleware);
+        if (typeof(AuthenticationMiddleware).IsAssignableFrom(type) || typeof(AuthorizationMiddleware).IsAssignableFrom(type))
+        {
+            throw new InvalidOperationException(
+                $"AddHostEndpointTools: {type.Name} cannot run on a dispatched call. Beacon decides who the call runs as (IMcpHostPrincipalFactory) and authorizes it before any host middleware.");
+        }
+
+        _middleware.Add(x => x.UseMiddleware(type, args));
+
+        return this;
+    }
+
+    /// <summary>
+    /// Runs an inline middleware around every dispatched call, as <c>app.Use(...)</c> does; see
+    /// <see cref="UseMiddleware{TMiddleware}"/> for the order and the limits. Beacon cannot inspect a delegate at
+    /// startup, so here only the check right before the endpoint keeps the principal as authorized.
+    /// </summary>
+    public HostEndpointToolOptions Use(Func<HttpContext, RequestDelegate, Task> middleware)
+    {
+        ArgumentNullException.ThrowIfNull(middleware);
+
+        _middleware.Add(x => x.Use(middleware));
+
+        return this;
+    }
+
+    /// <summary>
+    /// Sets the header <paramref name="name"/> on every dispatched request from <paramref name="value"/>, computed per
+    /// call, before the authorization check — for what the host's middleware or filters read from a real request (an
+    /// access reason, a tenant). Nothing of the MCP request is forwarded. A null value leaves the header out; a value
+    /// with control characters, or a function that throws, fails the call before the endpoint runs. Credential and
+    /// framing headers are refused here; the host's antiforgery header and a name an exposed tool takes as a header
+    /// argument fail startup.
+    /// </summary>
+    public HostEndpointToolOptions AddRequestHeader(string name, Func<HostEndpointRequestHeaderContext, string?> value)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentNullException.ThrowIfNull(value);
+
+        var header = name.Trim();
+        if (header.Any(x => char.IsControl(x) || char.IsWhiteSpace(x) || x == ':'))
+        {
+            throw new InvalidOperationException("AddHostEndpointTools: a request header name cannot contain whitespace, control characters or ':'.");
+        }
+
+        if (HostEndpointToolDiscovery.ForbiddenHeaders.Contains(header))
+        {
+            throw new InvalidOperationException($"AddHostEndpointTools: the request header '{header}' cannot be set on a dispatched call.");
+        }
+
+        if (!_requestHeaders.TryAdd(header, value))
+        {
+            throw new InvalidOperationException($"AddHostEndpointTools: the request header '{header}' is already set.");
+        }
+
+        return this;
+    }
+
     internal void Validate()
     {
         if (string.IsNullOrWhiteSpace(ProjectName))
@@ -172,6 +259,12 @@ public sealed class HostEndpointToolOptions
         }
     }
 }
+
+/// <summary>What a dispatch header's value is computed from (<see cref="HostEndpointToolOptions.AddRequestHeader"/>).</summary>
+/// <param name="Caller">The MCP caller, as Beacon mapped it.</param>
+/// <param name="Principal">The host principal the call runs as (<c>IMcpHostPrincipalFactory</c>).</param>
+/// <param name="Tool">The tool being called.</param>
+public sealed record HostEndpointRequestHeaderContext(McpCaller Caller, ClaimsPrincipal Principal, HostEndpointToolNote Tool);
 
 /// <summary>One exposed endpoint, as <see cref="HostEndpointToolOptions.DescriptionNote"/> sees it.</summary>
 /// <param name="Name">The declared tool name, without the <c>api_</c> prefix.</param>

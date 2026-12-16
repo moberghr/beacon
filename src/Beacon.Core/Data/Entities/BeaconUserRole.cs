@@ -1,3 +1,4 @@
+using Beacon.Core.Authorization;
 using Beacon.Core.Data.Entities.Base;
 
 namespace Beacon.Core.Data.Entities;
@@ -39,4 +40,10 @@ public class BeaconUserRole : BaseEntity
     /// When the role was assigned.
     /// </summary>
     public DateTime AssignedAt { get; set; } = DateTime.UtcNow;
+
+    /// <summary>
+    /// Where the grant came from. An <see cref="RoleGrantSource.IdentityProvider"/> row was written by the
+    /// identity-provider access mappings and is the only kind they remove.
+    /// </summary>
+    public RoleGrantSource Source { get; set; }
 }

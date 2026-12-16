@@ -2,11 +2,16 @@ using Beacon.Core.Data;
 using Beacon.Core.Helpers;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Beacon.Core.Authorization;
+using Beacon.Core.Authorization.ExternalAccess;
+using Beacon.Core.Configuration;
 
 namespace Beacon.Core.Handlers.Users;
 
-internal sealed class GetUsersHandler(IDbContextFactory<BeaconContext> contextFactory)
+internal sealed class GetUsersHandler(
+    IDbContextFactory<BeaconContext> contextFactory,
+    IOptions<McpCallerOptions>? callerOptions = null)
     : IRequestHandler<GetUsersQuery, PagedList<UserEntry>>
 {
     public async Task<PagedList<UserEntry>> Handle(GetUsersQuery request, CancellationToken cancellationToken)
@@ -23,6 +28,8 @@ internal sealed class GetUsersHandler(IDbContextFactory<BeaconContext> contextFa
                 (x.DisplayName != null && x.DisplayName.Contains(request.Search)));
         }
 
+        var protectedRoles = ExternalAccessHandRules.ProtectedGlobalRoles(callerOptions?.Value.Users);
+
         return await query
             .Select(x =>
                 new UserEntry
@@ -36,7 +43,12 @@ internal sealed class GetUsersHandler(IDbContextFactory<BeaconContext> contextFa
                     IsEnabled = x.IsEnabled,
                     LastLoginAt = x.LastLoginAt,
                     Roles = x.UserRoles
-                        .Select(y => new UserRoleEntry(y.Role.Id, y.Role.Name, y.Role.Level))
+                        .Select(y => new UserRoleEntry(
+                            y.Role.Id,
+                            y.Role.Name,
+                            y.Role.Level,
+                            y.Source == RoleGrantSource.IdentityProvider,
+                            y.Source != RoleGrantSource.IdentityProvider || !protectedRoles.Contains(y.Role.Name)))
                         .ToList(),
                 })
             .ToPagedListAsync(request, cancellationToken, defaultSort: "userName");
@@ -71,4 +83,8 @@ public record UserEntry
     public List<UserRoleEntry> Roles { get; init; } = [];
 }
 
-public record UserRoleEntry(int Id, string Name, int Level);
+/// <summary>
+/// A role the user holds. <c>FromIdentityProvider</c>: an identity provider access mapping gave it. <c>CanRemove</c> is
+/// false while such a mapping still names the role (a removal by hand would be granted again).
+/// </summary>
+public record UserRoleEntry(int Id, string Name, int Level, bool FromIdentityProvider = false, bool CanRemove = true);

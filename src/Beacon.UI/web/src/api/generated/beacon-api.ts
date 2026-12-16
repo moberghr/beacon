@@ -21484,8 +21484,15 @@ export interface ProjectMemberEntry {
   addedAt: Date;
   modifiedAt: Date | null;
   canChange: boolean;
+  source?: ProjectMemberSource;
+  canRemove?: boolean;
 
   [key: string]: any;
+}
+
+export enum ProjectMemberSource {
+  Manual = 0,
+  IdentityProvider = 1,
 }
 
 export enum ProjectMembershipManagement {
@@ -22908,6 +22915,8 @@ export interface UserRoleEntry {
   id: number;
   name: string;
   level: number;
+  fromIdentityProvider?: boolean;
+  canRemove?: boolean;
 
   [key: string]: any;
 }

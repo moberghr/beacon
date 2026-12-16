@@ -144,6 +144,15 @@ A global Viewer is a Viewer in every project, whatever their membership; Editors
 
 Memberships live in Beacon's database while user management is on. A host can supply its own `IProjectMembershipSource` (for example from identity-provider groups); Beacon's membership routes then answer `409` and the UI hides the Members tab. See [Authorization → Host seams](/security/authorization/#host-seams).
 
+### Roles and memberships from the identity provider
+
+For MCP user callers, `Beacon:Mcp:Callers:Users:ManageMembership` lets Entra app roles and groups write the
+Viewer or Editor role and project memberships (`Users:AccessMappings`); see
+[Roles and project membership from Entra](/mcp/entra-callers/#roles-and-project-membership-from-entra). Such
+rows carry an **Entra** marker in the user dialog and on a project's Members tab. While a mapping still names
+the role or project, removing the row by hand is refused (409), because the user's next call would write it
+again. The Admin role, the functional roles and `ProjectAdmin` are never written this way.
+
 ## Authentication providers
 
 | Provider | Signs in |

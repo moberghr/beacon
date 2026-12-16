@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Beacon.Core.Authorization;
+using Beacon.Core.Authorization.ExternalAccess;
 using Beacon.Core.Authorization.ProjectAccess;
 using Beacon.Core.Configuration;
 using Beacon.Core.Data;
@@ -18,7 +19,8 @@ internal sealed class RemoveProjectMemberHandler(
     IBeaconPermissionAccessor permissionAccessor,
     IOptions<RoleMappingOptions> roleMapping,
     ISecurityAuditRecorder securityAudit,
-    ILogger<RemoveProjectMemberHandler> logger)
+    ILogger<RemoveProjectMemberHandler> logger,
+    IOptions<McpCallerOptions>? callerOptions = null)
     : IRequestHandler<RemoveProjectMemberCommand>
 {
     public async Task Handle(RemoveProjectMemberCommand request, CancellationToken cancellationToken)
@@ -39,6 +41,9 @@ internal sealed class RemoveProjectMemberHandler(
             cancellationToken,
             roleMapping.Value);
 
+        var source = await ExternalAccessHandRules.MemberSourceAsync(context, callerOptions?.Value.Users, request.ProjectId, request.UserId, cancellationToken);
+        ExternalAccessHandRules.EnsureMayRemoveMember(callerOptions?.Value.Users, source, request.ProjectId);
+
         // The last-ProjectAdmin condition and the removal run in one serializable transaction.
         var removed = await ProjectMembershipRules.InSerializableTransactionAsync(
             context,
@@ -47,6 +52,7 @@ internal sealed class RemoveProjectMemberHandler(
                 () => context.ProjectMembers
                     .Where(x => x.ProjectId == request.ProjectId)
                     .Where(x => x.UserId == request.UserId)
+                    .WhereMayBeRemovedByHand(callerOptions?.Value.Users, request.ProjectId)
                     .WhereChangeKeepsAProjectAdmin(context, request.ProjectId, request.UserId, mayLeaveNoAdmin: scope.IsUnrestricted)
                     .ExecuteDeleteAsync(cancellationToken),
                 rows => rows > 0
@@ -63,6 +69,10 @@ internal sealed class RemoveProjectMemberHandler(
 
         if (removed == 0)
         {
+            // The mappings may have written the row since the check above.
+            var sourceNow = await ExternalAccessHandRules.MemberSourceAsync(context, callerOptions?.Value.Users, request.ProjectId, request.UserId, cancellationToken);
+            ExternalAccessHandRules.EnsureMayRemoveMember(callerOptions?.Value.Users, sourceNow, request.ProjectId);
+
             throw await SetProjectMemberHandler.RefusedChangeAsync(context, request.ProjectId, request.UserId, cancellationToken);
         }
 

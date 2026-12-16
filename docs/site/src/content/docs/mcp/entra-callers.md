@@ -165,6 +165,9 @@ The callers are configured under `Beacon:Mcp:Callers`:
 | `Users:AllowAnyTenantUser` | `false` | Explicit opt-in to admit **every** user of the allowed tenants when no role or group is required |
 | `Users:ProjectIds` | empty | Projects every accepted user is configured for; a restricted one is reached only by its members (see [What a caller reaches](#what-a-caller-reaches)) |
 | `Users:GroupProjects` | empty | Additional configured projects per group object id or app role, added together |
+| `Users:HostClaimMappings` | empty | Host claims per app role or group object id a user caller holds, added together. Opt-in; used only by [endpoint tools](/mcp/host-endpoint-tools/#host-permissions-from-entra-roles-and-groups), never by Beacon's own access checks. A key cannot contain `:` |
+| `Users:ManageMembership` | `Off` | `Off`, `Additive` or `Managed`: whether `Users:AccessMappings` write Beacon roles and project memberships (see [Roles and project membership from Entra](#roles-and-project-membership-from-entra)). Needs `AutoProvision` |
+| `Users:AccessMappings` | empty | Per app role or group object id: a `GlobalRole` (`Viewer` or `Editor`) and `Projects` (project id → `Viewer` or `Editor`). Checked at startup in every mode, applied only while `ManageMembership` is on. A key cannot contain `:` |
 | `Users:Scope` | `Execute` | `Read` callers cannot reach `/beacon/mcp` |
 | `Users:AutoProvision` | `true` | Create or find a Beacon user (`ExternalId` = `oid`, provider `entra:{tid}`) so audit rows carry a user and project memberships apply. A disabled or archived Beacon user is rejected; within the one minute a caller's user is cached, its calls reach no project instead. This needs user management to be enabled; without it the caller is accepted with no Beacon user |
 | `Systems[]:ClientId` / `ObjectId` | none | **Set exactly one per entry.** The host refuses to start otherwise |
@@ -177,6 +180,80 @@ re-reads the row the winner created instead of failing.
 
 :::caution[Group overage]
 Entra leaves out the `groups` claim when a user belongs to more than about 200 groups (the "overage" case). For large tenants, prefer **app roles** in `RequiredRoles` and `GroupProjects`, or assign the groups to the app registration so the token only lists relevant groups.
+:::
+
+## Roles and project membership from Entra
+
+By default a mapped user gets the default role on its first call and reaches a restricted project only after
+someone adds it as a member by hand. With `Users:ManageMembership` on, the app roles and groups in the caller's
+token write the Beacon role and the project memberships instead, so access is assigned in Entra.
+
+```json
+"Users": {
+  "Enabled": true,
+  "RequiredRoles": ["Beacon.Users"],
+  "ManageMembership": "Managed",
+  "AccessMappings": {
+    "Beacon.Editors": { "GlobalRole": "Editor" },
+    "Sales.Analysts": { "Projects": { "7": "Editor", "8": "Viewer" } },
+    "9f1c2d3e-0000-0000-0000-000000000001": { "Projects": { "12": "Viewer" } }
+  }
+}
+```
+
+A key is an app role value or a group object id, compared without regard to case. A caller holding several keys gets the
+highest global role among them and, per project, the highest project role.
+
+| Mode | Adds and raises | Lowers and removes |
+|------|-----------------|--------------------|
+| `Off` (default) | No. The mappings are not read | No |
+| `Additive` | Yes | No. What a mapping gave stays until someone removes it by hand |
+| `Managed` | Yes | Yes, but only the role rows and memberships a mapping created |
+
+What it does and does not touch:
+
+- **Only what it wrote.** Every role and membership records where it came from. A role or membership added
+  by hand is never raised, lowered or removed, in either mode, and no mapped membership is added beside a
+  manual one for the same project.
+- **Viewer and Editor only.** A mapping never grants the Admin role, a functional role or `ProjectAdmin`;
+  startup refuses such a mapping. A user who holds the Admin role is left alone entirely.
+- **The default role is the floor.** The role a user got when it was provisioned is a manual role, so
+  `Managed` never takes it away.
+- **Applied before the call is answered.** A changed set of roles and groups is written before the caller is
+  returned, so a role removed in Entra stops working on the first call that carries a token without it. An
+  unchanged caller costs no database work for five minutes. If the write fails the call is refused. A token
+  without a readable `iat` (Entra always sends one) is served on the stored roles and memberships and
+  changes nothing.
+- **An older token changes nothing.** A token issued before the last one applied for the user cannot grant
+  back what the newer one removed.
+- **Group overage.** A token without its `groups` claim cannot show that a group was left, so for that call
+  `Managed` behaves as `Additive`. Prefer app roles in large tenants. A token with no `groups` claim and no
+  overage marker reads as a user in no group: emit the `groups` claim from the app registration before you
+  map groups, or `Managed` removes what a group mapping gave.
+- **A role change signs the user out** of its Beacon browser sessions, as a role change by an administrator
+  does. The token that caused the change keeps working.
+- **The mapped projects are added to the caller's project list**, so a mapping alone is enough to reach a
+  project; `ProjectIds` and `GroupProjects` need not repeat it.
+
+In the UI such rows carry an **Entra** marker. While a mapping still names the project or role, removing the
+row by hand is refused (409): the caller's next call would write it again, so remove the role or group in
+Entra, or the mapping. In `Managed` mode the project role of such a membership cannot be changed by hand
+either. In `Additive` mode it can, and the row becomes a manual one.
+
+Every write is a security audit event (`identity.roles_changed`, `access.member_added`,
+`access.member_role_changed`, `access.member_removed`) by the system actor, with `source` =
+`idp_mapping` and the count of matched mappings; never an Entra app role value, a group id or a name.
+
+:::caution[Before turning on Managed]
+- App roles are per resource app. If Beacon accepts more than one audience, tokens for different audiences
+  can carry different roles and make managed rows come and go. Beacon warns about this at startup; accept one
+  resource app's audiences or map groups.
+- If the removed role was the Editor role of a project's only project admin, the removal is still applied.
+  It is logged as a Warning and counted in the event (`projectsWithoutAdmin`); an Admin can still manage the
+  project.
+- Where the host supplies project membership itself, or user management is off, only `GlobalRole` is
+  applied and the `Projects` part writes nothing. Beacon warns about this at startup.
+- A host that replaces the caller mapper does not get this: the mappings are read by the built-in mapper.
 :::
 
 ## Connect Claude (claude.ai / Claude Desktop custom connector)

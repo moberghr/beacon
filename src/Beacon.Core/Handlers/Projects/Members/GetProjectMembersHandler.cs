@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Beacon.Core.Authorization;
+using Beacon.Core.Authorization.ExternalAccess;
 using Beacon.Core.Authorization.ProjectAccess;
 using Beacon.Core.Configuration;
 using Beacon.Core.Data;
@@ -17,7 +18,8 @@ internal sealed class GetProjectMembersHandler(
     IBeaconActorAccessor actorAccessor,
     IBeaconPermissionAccessor permissionAccessor,
     IOptions<RoleMappingOptions> roleMapping,
-    ILogger<GetProjectMembersHandler> logger)
+    ILogger<GetProjectMembersHandler> logger,
+    IOptions<McpCallerOptions>? callerOptions = null)
     : IRequestHandler<GetProjectMembersQuery, PagedList<ProjectMemberEntry>>
 {
     public async Task<PagedList<ProjectMemberEntry>> Handle(GetProjectMembersQuery request, CancellationToken cancellationToken)
@@ -49,6 +51,7 @@ internal sealed class GetProjectMembersHandler(
                     UserId = x.UserId,
                     DisplayName = x.User.DisplayName,
                     Role = x.Role,
+                    Source = x.Source,
                     IsActive = x.User.IsEnabled && x.User.ArchivedTime == null,
                     AddedAt = x.CreatedTime,
                     ModifiedAt = x.ModifiedTime
@@ -67,6 +70,8 @@ internal sealed class GetProjectMembersHandler(
             roleMapping.Value,
             cancellationToken);
 
+        var users = callerOptions?.Value.Users;
+
         return page.Map(x =>
             new ProjectMemberEntry(
                 x.UserId,
@@ -75,7 +80,9 @@ internal sealed class GetProjectMembersHandler(
                 x.IsActive,
                 x.AddedAt,
                 x.ModifiedAt,
-                !unchangeable.Contains(x.UserId)));
+                !unchangeable.Contains(x.UserId) && ExternalAccessHandRules.MayChangeMemberRole(users, x.Source),
+                x.Source,
+                !unchangeable.Contains(x.UserId) && ExternalAccessHandRules.MayRemoveMember(users, x.Source, request.ProjectId)));
     }
 
     private sealed class MemberRow
@@ -85,6 +92,8 @@ internal sealed class GetProjectMembersHandler(
         public string? DisplayName { get; init; }
 
         public ProjectRole Role { get; init; }
+
+        public ProjectMemberSource Source { get; init; }
 
         public bool IsActive { get; init; }
 
@@ -121,4 +130,6 @@ public record ProjectMemberEntry(
     bool IsActive,
     DateTime AddedAt,
     DateTime? ModifiedAt,
-    bool CanChange);
+    bool CanChange,
+    ProjectMemberSource Source = ProjectMemberSource.Manual,
+    bool CanRemove = true);

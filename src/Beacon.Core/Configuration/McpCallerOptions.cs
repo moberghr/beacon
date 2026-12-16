@@ -1,5 +1,7 @@
+using System.Security.Claims;
 using Microsoft.Extensions.Options;
 using Beacon.Core.Authentication;
+using Beacon.Core.Authorization.ExternalAccess;
 using Beacon.Core.Mcp;
 
 namespace Beacon.Core.Configuration;
@@ -56,6 +58,29 @@ public sealed class McpUserCallerOptions
     /// <summary>Group id or app role → extra project ids. Additive to <see cref="ProjectIds"/>.</summary>
     public Dictionary<string, List<int>> GroupProjects { get; set; } = [];
 
+    /// <summary>
+    /// Host claims a user caller gets per Entra app role value or group object id it holds (the key; matched like
+    /// <see cref="GroupProjects"/>). Opt-in: nothing is copied from the token, only the claims listed under a key the
+    /// caller holds, added together without duplicates. They reach the host principal an endpoint tool runs as, and
+    /// nothing in Beacon reads them. A key cannot contain ':' (the configuration path separator); set such a map in code.
+    /// </summary>
+    public Dictionary<string, List<McpHostClaimOptions>> HostClaimMappings { get; set; } = [];
+
+    /// <summary>
+    /// What an Entra app role value or group object id (the key; matched like <see cref="GroupProjects"/>) gives a
+    /// user in Beacon: an optional global role and project roles, Viewer or Editor only. Read only while
+    /// <see cref="ManageMembership"/> is not <see cref="McpMembershipManagement.Off"/>. A key cannot contain ':'
+    /// (the configuration path separator); set such a map in code.
+    /// </summary>
+    public Dictionary<string, McpAccessMappingOptions> AccessMappings { get; set; } = [];
+
+    /// <summary>
+    /// Whether <see cref="AccessMappings"/> write a user's global role and project member rows: <c>Off</c> (default)
+    /// never, <c>Additive</c> adds and raises, <c>Managed</c> also removes and lowers what the token no longer
+    /// justifies. Either way only rows the mappings created are ever changed.
+    /// </summary>
+    public McpMembershipManagement ManageMembership { get; set; } = McpMembershipManagement.Off;
+
     public McpCallerScope Scope { get; set; } = McpCallerScope.Execute;
 
     /// <summary>Find or create a Beacon user keyed on the Entra <c>oid</c> so audit rows carry a user id.</summary>
@@ -63,6 +88,24 @@ public sealed class McpUserCallerOptions
 
     /// <summary>Role given to a user the first time <see cref="AutoProvision"/> creates it.</summary>
     public string DefaultRoleName { get; set; } = "Viewer";
+}
+
+/// <summary>How <see cref="McpUserCallerOptions.AccessMappings"/> are applied to stored roles and memberships.</summary>
+public enum McpMembershipManagement
+{
+    Off = 0,
+    Additive = 1,
+    Managed = 2
+}
+
+/// <summary>What one Entra app role or group gives a user (<see cref="McpUserCallerOptions.AccessMappings"/>).</summary>
+public sealed class McpAccessMappingOptions
+{
+    /// <summary>The global role the key gives: <c>Viewer</c> or <c>Editor</c>. Null for none.</summary>
+    public string? GlobalRole { get; set; }
+
+    /// <summary>Project id → the role the key gives in that project: <c>Viewer</c> or <c>Editor</c>.</summary>
+    public Dictionary<string, string> Projects { get; set; } = [];
 }
 
 public sealed class McpSystemCallerOptions
@@ -87,6 +130,35 @@ public sealed class McpHostClaimOptions
 {
     public string Type { get; set; } = string.Empty;
     public string Value { get; set; } = string.Empty;
+}
+
+/// <summary>Claim types <see cref="McpUserCallerOptions.HostClaimMappings"/> may not grant.</summary>
+internal static class McpHostClaimTypes
+{
+    private const string ObjectIdentifierClaimType = "http://schemas.microsoft.com/identity/claims/objectidentifier";
+
+    private static readonly HashSet<string> Reserved = new(StringComparer.OrdinalIgnoreCase)
+    {
+        McpCallerClaimTypes.AuthMethod,
+        McpCallerClaimTypes.AllowedProjects,
+        McpCallerClaimTypes.Scope,
+        McpCallerClaimTypes.ApiKeyId,
+        McpCallerClaimTypes.ApiKeyName,
+        McpCallerClaimTypes.UserNameClaim,
+        ClaimTypes.NameIdentifier,
+        "sub",
+        "oid",
+        ObjectIdentifierClaimType
+    };
+
+    public static bool IsReserved(string type)
+    {
+        var trimmed = type.Trim();
+
+        return Reserved.Contains(trimmed)
+            || trimmed.StartsWith("caller_", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("beacon:", StringComparison.OrdinalIgnoreCase);
+    }
 }
 
 /// <param name="jwtOptions">
@@ -168,9 +240,94 @@ internal sealed class McpCallerOptionsValidator(
             failures.Add($"{McpCallerOptions.SectionName}:Users:DefaultRoleName cannot be the Admin role or the role of a functional permission: every provisioned user would administer Beacon.");
         }
 
+        ValidateHostClaimMappings(users, failures);
+        ValidateAccessMappings(users, failures);
+
         return failures.Count > 0
             ? ValidateOptionsResult.Fail(failures)
             : ValidateOptionsResult.Success;
+    }
+
+    // The map decides what a user may do inside the host application: every entry must say what it grants, and none
+    // may mint a claim Beacon mints itself or one that says who the caller is. Messages name the key and the claim's
+    // position, never a claim value.
+    private static void ValidateHostClaimMappings(McpUserCallerOptions users, List<string> failures)
+    {
+        var section = $"{McpCallerOptions.SectionName}:Users:HostClaimMappings";
+
+        foreach (var (key, claims) in users.HostClaimMappings)
+        {
+            if (string.IsNullOrWhiteSpace(key))
+            {
+                failures.Add($"{section} has an entry with an empty key: a key is an Entra app role value or a group object id.");
+                continue;
+            }
+
+            for (var i = 0; i < (claims?.Count ?? 0); i++)
+            {
+                var type = claims![i]?.Type;
+                if (string.IsNullOrWhiteSpace(type))
+                {
+                    failures.Add($"{section}:{key}:{i}:Type is required. (A key cannot contain ':', the configuration path separator: such an entry is read as nested sections and ends up here.)");
+                }
+                else if (McpHostClaimTypes.IsReserved(type))
+                {
+                    failures.Add($"{section}:{key}:{i}:Type '{type}' cannot be mapped: Beacon mints that claim itself, or it identifies the caller.");
+                }
+            }
+        }
+    }
+
+    // The map writes roles and memberships: every entry must say what it grants, and none may grant more than Viewer
+    // or Editor (never Admin, a functional role or ProjectAdmin). Messages name the key, never more.
+    private static void ValidateAccessMappings(McpUserCallerOptions users, List<string> failures)
+    {
+        var section = $"{McpCallerOptions.SectionName}:Users:AccessMappings";
+
+        if (users.ManageMembership != McpMembershipManagement.Off && users.Enabled && !users.AutoProvision)
+        {
+            failures.Add($"{McpCallerOptions.SectionName}:Users:ManageMembership needs AutoProvision: roles and memberships are stored on the provisioned Beacon user.");
+        }
+
+        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, mapping) in users.AccessMappings)
+        {
+            if (string.IsNullOrWhiteSpace(key))
+            {
+                failures.Add($"{section} has an entry with an empty key: a key is an Entra app role value or a group object id.");
+                continue;
+            }
+
+            if (!keys.Add(key))
+            {
+                failures.Add($"{section}:{key} is listed more than once in keys that differ only in case.");
+            }
+
+            var hasGlobalRole = !string.IsNullOrWhiteSpace(mapping?.GlobalRole);
+            if (hasGlobalRole && ExternalAccessMappings.GlobalRoleOf(mapping!.GlobalRole) == null)
+            {
+                failures.Add($"{section}:{key}:GlobalRole must be Viewer or Editor: the Admin role and the functional roles are never granted through a mapping.");
+            }
+
+            var projects = mapping?.Projects ?? [];
+            if (!hasGlobalRole && projects.Count == 0)
+            {
+                failures.Add($"{section}:{key} grants nothing: set GlobalRole or Projects. (A key cannot contain ':', the configuration path separator: such an entry is read as nested sections and ends up here.)");
+            }
+
+            foreach (var (projectId, role) in projects)
+            {
+                if (ExternalAccessMappings.ProjectIdOf(projectId) == null)
+                {
+                    failures.Add($"{section}:{key}:Projects has a key that is not a positive project id.");
+                }
+
+                if (ExternalAccessMappings.ProjectRoleOf(role) == null)
+                {
+                    failures.Add($"{section}:{key}:Projects roles must be Viewer or Editor: ProjectAdmin is assigned by hand.");
+                }
+            }
+        }
     }
 
     // Callers can be admitted: a token's signature alone must never be enough. Issuer and audience validation have to

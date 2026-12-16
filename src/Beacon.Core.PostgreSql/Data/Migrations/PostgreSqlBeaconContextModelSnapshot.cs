@@ -935,6 +935,10 @@ namespace Beacon.Core.PostgreSql.Data.Migrations
                         .HasColumnType("character varying(255)")
                         .HasColumnName("email");
 
+                    b.Property<DateTime?>("ExternalAccessTokenIssuedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("external_access_token_issued_at");
+
                     b.Property<string>("ExternalId")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -1061,6 +1065,12 @@ namespace Beacon.Core.PostgreSql.Data.Migrations
                     b.Property<int>("RoleId")
                         .HasColumnType("integer")
                         .HasColumnName("role_id");
+
+                    b.Property<int>("Source")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("source");
 
                     b.Property<int>("UserId")
                         .HasColumnType("integer")
@@ -4702,6 +4712,12 @@ namespace Beacon.Core.PostgreSql.Data.Migrations
                     b.Property<int>("Role")
                         .HasColumnType("integer")
                         .HasColumnName("role");
+
+                    b.Property<int>("Source")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("source");
 
                     b.Property<int>("UserId")
                         .HasColumnType("integer")

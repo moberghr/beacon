@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Beacon.Core.Authorization;
 using Beacon.Core.Data.Entities;
 using Beacon.Core.Data.Entities.Base;
 using Beacon.Core.Data.Entities.DataMigration;
@@ -83,6 +84,7 @@ public abstract partial class BeaconContext
             entity.HasKey(e => e.Id);
 
             entity.Property(e => e.AssignedByUserId).HasMaxLength(200);
+            entity.Property(e => e.Source).HasConversion<int>().HasDefaultValue(RoleGrantSource.Manual);
 
             // Unique constraint on user-role combination
             entity.HasIndex(e => new { e.UserId, e.RoleId }).IsUnique();

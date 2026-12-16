@@ -219,7 +219,8 @@ someone reviews it.
 | Startup refuses an endpoint with no authorization | Add `[Authorize]` or a policy, or define a fallback policy. |
 | Startup refuses a policy that names authentication schemes | List the scheme in `TrustedAuthenticationSchemes` only if an authorized MCP caller is an acceptable stand-in for it. Never list a step-up or MFA scheme. |
 | The tool is missing from the list | The caller is not mapped, cannot read the project, or the host project is not synced yet. A write tool is also hidden from system callers. |
-| Every call returns `Forbidden.` | The endpoint's policy denied the principal. Check the claims your resolver or principal factory sets. In full Beacon, host middleware does not run on a dispatched call: see [dispatch middleware](/mcp/host-endpoint-tools/#host-middleware-and-ambient-state-dispatch-middleware). |
+| An endpoint misses state your middleware sets (tenant, culture) | The host's request pipeline does not run for a tool call. Register the middleware on the tool options: `y.UseMiddleware<TenantMiddleware>()` ([details](/mcp/host-endpoint-tools/#your-own-middleware-on-a-dispatched-call)). |
+| Every call returns `Forbidden.` | The endpoint's policy denied the principal. Check the claims your resolver, your principal factory or [`Users:HostClaimMappings`](/mcp/host-endpoint-tools/#host-permissions-from-entra-roles-and-groups) sets. In full Beacon, host middleware does not run on a dispatched call: see [dispatch middleware](/mcp/host-endpoint-tools/#host-middleware-and-ambient-state-dispatch-middleware). |
 | `... failed with an unexpected error` | The endpoint threw and no `IExceptionHandler` took it. |
 | A bound name is warned at startup | No tool takes that argument. Check the spelling against the endpoint's parameter. |
 

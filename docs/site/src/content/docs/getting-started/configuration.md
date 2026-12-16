@@ -540,6 +540,9 @@ Validated at startup. Without the section, no JWT caller is admitted on `/beacon
 | `Users:AllowAnyTenantUser` | bool | `false` | Admit every user of the allowed tenants |
 | `Users:ProjectIds` | int[] | empty | Projects for every accepted user |
 | `Users:GroupProjects` | map group or role → int[] | empty | Extra projects per group or app role |
+| `Users:HostClaimMappings` | map group or role → claims | empty | Host claims a user caller gets on endpoint tool calls |
+| `Users:ManageMembership` | `Off` \| `Additive` \| `Managed` | `Off` | Whether `AccessMappings` write roles and project memberships |
+| `Users:AccessMappings` | map group or role → `GlobalRole`, `Projects` | empty | Beacon role and project memberships per Entra app role or group ([details](/mcp/entra-callers/#roles-and-project-membership-from-entra)) |
 | `Users:Scope` | `Read` \| `Execute` | `Execute` | Scope of user callers |
 | `Users:AutoProvision` | bool | `true` | Find or create a Beacon user keyed on `oid` |
 | `Users:DefaultRoleName` | string | `Viewer` | Role for provisioned users; not Admin or a functional role |

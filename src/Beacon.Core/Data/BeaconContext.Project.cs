@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Beacon.Core.Authorization;
 using Beacon.Core.Data.Entities;
 using Beacon.Core.Data.Entities.Base;
 using Beacon.Core.Data.Entities.DataMigration;
@@ -80,6 +81,7 @@ public abstract partial class BeaconContext
         {
             entity.HasKey(e => e.Id).HasName("pk_project_members");
             entity.Property(e => e.Role).HasConversion<int>();
+            entity.Property(e => e.Source).HasConversion<int>().HasDefaultValue(ProjectMemberSource.Manual);
 
             entity.HasOne(e => e.Project)
                 .WithMany(e => e.Members)

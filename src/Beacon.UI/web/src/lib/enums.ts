@@ -37,6 +37,7 @@ export {
   NotificationType,
   OwnedResourceKind,
   ParameterType,
+  ProjectMemberSource,
   ProjectMembershipManagement,
   ProjectRole,
   QueryVersionStatus,

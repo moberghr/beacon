@@ -14,6 +14,10 @@ export interface UserRoleEntry {
   id: number;
   name: string;
   level: number;
+  /** True when an identity provider access mapping gave the role. */
+  fromIdentityProvider?: boolean;
+  /** False while such a mapping still names the role: removing it here would be undone on the user's next call. */
+  canRemove?: boolean;
 }
 
 export interface UserEntry {

@@ -23,6 +23,12 @@ public class ProjectMember : BaseEntity
     /// <summary>When the role last changed; null while it is the role it was granted with.</summary>
     public DateTime? ModifiedTime { get; set; }
 
+    /// <summary>
+    /// Where the row came from. An <see cref="ProjectMemberSource.IdentityProvider"/> row was written by the
+    /// identity-provider access mappings and is the only kind they change or remove.
+    /// </summary>
+    public ProjectMemberSource Source { get; set; }
+
     public Project Project { get; set; } = null!;
 
     public BeaconUser User { get; set; } = null!;
