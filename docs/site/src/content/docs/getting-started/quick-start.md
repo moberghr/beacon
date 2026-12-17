@@ -18,7 +18,7 @@ You will:
 | Tool | Version | Check |
 |---|---|---|
 | .NET SDK | 10 | `dotnet --version` |
-| Node.js and npm | Node 22, npm 11 | `node -v`, `npm -v` |
+| Node.js and npm | Node 26, npm 11.20 | `node -v`, `npm -v` |
 | Docker | any recent | `docker --version` |
 | `dotnet-ef` | 10 | `dotnet ef --version` |
 | `openssl` | any | `openssl version` |
