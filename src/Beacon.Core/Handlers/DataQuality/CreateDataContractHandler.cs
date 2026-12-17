@@ -23,10 +23,14 @@ internal sealed class CreateDataContractHandler(
     IBeaconActorAccessor actorAccessor,
     BeaconConfiguration configuration,
     CustomSqlChangeApproval changeApproval,
-    ISecurityAuditRecorder securityAudit) : IRequestHandler<CreateDataContractCommand, CreateDataContractResult>
+    ISecurityAuditRecorder securityAudit,
+    ISubscriptionScheduleCheck? scheduleCheck = null) : IRequestHandler<CreateDataContractCommand, CreateDataContractResult>
 {
     public async Task<CreateDataContractResult> Handle(CreateDataContractCommand request, CancellationToken cancellationToken)
     {
+        // A five-field cron expression that fires no more often than the deployment's minimum interval, as a subscription's.
+        (scheduleCheck ?? SubscriptionScheduleCheck.Default).EnsureAllowed(request.CronExpression);
+
         var hasCustomSql = DataQualityRuleGuard.HasCustomSql(request.Rules);
         if (hasCustomSql)
         {
@@ -68,6 +72,7 @@ internal sealed class CreateDataContractHandler(
                 .Where(x => request.RecipientIds.Contains(x.Id))
                 .ToListAsync(cancellationToken)
             : [];
+        EnsureRecipientsExist(request.RecipientIds, recipients.Count);
 
         // Under the workflow each Custom SQL rule waits for approval.
         var approvedSqlHash = requester == null ? null : ChangeApprovalHashes.NothingApproved;
@@ -109,7 +114,7 @@ internal sealed class CreateDataContractHandler(
 
         if (created.IsEnabled)
         {
-            await scheduler.AddOrUpdateDataQualityJob(created.Id, created.Name, created.CronExpression);
+            await ScheduleOrArchiveAsync(context, created);
         }
 
         return new CreateDataContractResult
@@ -161,6 +166,35 @@ internal sealed class CreateDataContractHandler(
 
             return contract;
         });
+    }
+
+    // The contract is committed before its job is registered: Beacon's store and the scheduler's share no transaction. When
+    // registering fails, the contract is archived again, so the caller's error leaves no active-looking contract that never
+    // runs. CancellationToken.None: the compensation must finish even if the request aborts.
+    private async Task ScheduleOrArchiveAsync(BeaconContext context, DataContract contract)
+    {
+        try
+        {
+            await scheduler.AddOrUpdateDataQualityJob(contract.Id, contract.Name, contract.CronExpression);
+        }
+        catch
+        {
+            contract.Archive();
+            await context.SaveChangesAsync(CancellationToken.None);
+
+            throw;
+        }
+    }
+
+    // A recipient id that names no live recipient is refused, never dropped: the contract would alert fewer people than its
+    // owner chose. The message gives the count only.
+    private static void EnsureRecipientsExist(List<int>? recipientIds, int found)
+    {
+        var requested = recipientIds?.Distinct().Count() ?? 0;
+        if (found < requested)
+        {
+            throw new InvalidOperationException($"{requested - found} of the {requested} recipients do not exist: choose the recipients again.");
+        }
     }
 }
 

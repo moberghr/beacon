@@ -21,6 +21,7 @@ public interface ISubscriptionService
 {
     Task<BaseResponse> CreateSubscription(SubscriptionData subscriptionData, CancellationToken cancellationToken);
 
+    [Obsolete(SubscriptionService.UpdateSubscriptionObsoleteMessage)]
     Task UpdateSubscription(SubscriptionData subscriptionData, CancellationToken cancellationToken);
 
     Task DeleteSubscription(int subscriptionId, CancellationToken cancellationToken);
@@ -46,10 +47,27 @@ internal class SubscriptionService(
     IOptions<SubscriptionOptions>? subscriptionOptions = null)
     : ISubscriptionService
 {
+    /// <summary>Why a create without a recipient list is refused (an empty list is a subscription that only creates tasks).</summary>
+    internal const string RecipientListRequiredMessage =
+        "The recipient list is required: send an empty list for a subscription that only creates tasks.";
+
+    internal const string UpdateSubscriptionObsoleteMessage =
+        "No route updates a subscription: change its recipients, owner or SLA through their commands, or archive it and create another; removed in 6.0.";
+
     public async Task<BaseResponse> CreateSubscription(SubscriptionData subscriptionData, CancellationToken cancellationToken)
     {
         EnsureTimeoutWithinTheStatementLimit(subscriptionData.TimeoutSeconds);
         EnsureMaxRowsIsPositive(subscriptionData.MaxRows);
+
+        if (subscriptionData.Recipients == null)
+        {
+            throw new InvalidOperationException(RecipientListRequiredMessage);
+        }
+
+        if (subscriptionData.AnomalyConfig != null)
+        {
+            AnomalyDetectionService.EnsureValid(subscriptionData.AnomalyConfig);
+        }
 
         // The owner its runs act as, and its creator: the caller, never a value from the request.
         var actor = await actorAccessor.GetCurrentAsync(cancellationToken);
@@ -59,18 +77,7 @@ internal class SubscriptionService(
 
         EnsureScheduleWithinTheMinimumInterval(subscriptionData.CronExpression);
 
-        var queryParams = await context.QuerySteps
-            .Where(qs => qs.QueryId == subscriptionData.QueryId)
-            .SelectMany(qs => qs.Parameters)
-            .Select(x =>
-                new QueryParameterData
-                {
-                    Description = x.Description,
-                    Placeholder = x.Placeholder,
-                    Name = x.Name,
-                    Type = x.Type
-                })
-            .ToListAsync(cancellationToken);
+        var queryParams = await StepParametersAsync(context, subscriptionData.QueryId, cancellationToken);
 
         SubscriptionValidator.ValidateParameters(subscriptionData.Parameters, queryParams);
 
@@ -83,6 +90,7 @@ internal class SubscriptionService(
         var recipients = await context.Recipients
             .Where(x => subscriptionData.Recipients.Select(y => y.RecipientId).Contains(x.Id))
             .ToListAsync(cancellationToken);
+        EnsureRecipientsExist(subscriptionData.Recipients, recipients.Count);
 
         var subscription = new Subscription
         {
@@ -103,7 +111,12 @@ internal class SubscriptionService(
             Parameters = ParameterEntityFactory.CreateSubscriptionParameters(subscriptionData.Parameters)
         };
 
+        // The anomaly settings are stored with the subscription, in its one save.
         context.Subscriptions.Add(subscription);
+        if (subscriptionData.AnomalyConfig != null)
+        {
+            AnomalyDetectionService.StageForNewSubscription(context, subscription, subscriptionData.AnomalyConfig);
+        }
 
         await securityAudit.SaveWithEventsAsync(
             context,
@@ -117,13 +130,6 @@ internal class SubscriptionService(
                         .Add("createTasks", subscription.CreateTasks))
             ],
             cancellationToken);
-
-        // Save anomaly configuration if provided
-        if (subscriptionData.AnomalyConfig != null)
-        {
-            subscriptionData.AnomalyConfig.SubscriptionId = subscription.Id;
-            await anomalyDetectionService.SaveAnomalyConfigAsync(subscriptionData.AnomalyConfig, cancellationToken);
-        }
 
         var query = await context.Queries
             .Where(x => x.Id == subscriptionData.QueryId)
@@ -213,10 +219,19 @@ internal class SubscriptionService(
         await beaconScheduler.Remove(subscription.Id, subscription.Query.Name);
     }
 
+    // Retired: no route calls it. It keeps its two saves (the subscription, then its anomaly settings through the anomaly
+    // service) until it is removed.
+    [Obsolete(UpdateSubscriptionObsoleteMessage)]
     public async Task UpdateSubscription(SubscriptionData subscriptionData, CancellationToken cancellationToken)
     {
         EnsureTimeoutWithinTheStatementLimit(subscriptionData.TimeoutSeconds);
         EnsureMaxRowsIsPositive(subscriptionData.MaxRows);
+
+        // Before the first of its two saves, so out-of-range settings leave the subscription unchanged too.
+        if (subscriptionData.AnomalyConfig != null)
+        {
+            AnomalyDetectionService.EnsureValid(subscriptionData.AnomalyConfig);
+        }
 
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 
@@ -235,17 +250,8 @@ internal class SubscriptionService(
             EnsureScheduleWithinTheMinimumInterval(subscriptionData.CronExpression);
         }
 
-        var queryParams = await context.QueryParameters
-            .Where(x => x.QueryId == subscription.QueryId)
-            .Select(x =>
-                new QueryParameterData
-                {
-                    Type = x.Type,
-                    Name = x.Name,
-                    Description = x.Description,
-                    Placeholder = x.Placeholder,
-                })
-            .ToListAsync(cancellationToken);
+        // The parameters the query's steps declare, as a create reads them.
+        var queryParams = await StepParametersAsync(context, subscription.QueryId, cancellationToken);
 
         SubscriptionValidator.ValidateParameters(subscriptionData.Parameters, queryParams);
 
@@ -491,6 +497,37 @@ internal class SubscriptionService(
             await context.SaveChangesAsync(CancellationToken.None);
 
             throw;
+        }
+    }
+
+    // The parameters the query's steps declare: a subscription binds each of them once.
+    private static Task<List<QueryParameterData>> StepParametersAsync(BeaconContext context, int queryId, CancellationToken cancellationToken)
+    {
+        return context.QuerySteps
+            .Where(x => x.QueryId == queryId)
+            .SelectMany(x => x.Parameters)
+            .Select(x =>
+                new QueryParameterData
+                {
+                    Description = x.Description,
+                    Placeholder = x.Placeholder,
+                    Name = x.Name,
+                    Type = x.Type
+                })
+            .ToListAsync(cancellationToken);
+    }
+
+    // A recipient id that names no live recipient is refused, never dropped: the subscription would deliver to fewer people
+    // than its creator chose. The message gives the count only.
+    private static void EnsureRecipientsExist(List<RecipientData> requested, int found)
+    {
+        var requestedCount = requested
+            .Select(x => x.RecipientId)
+            .Distinct()
+            .Count();
+        if (found < requestedCount)
+        {
+            throw new InvalidOperationException($"{requestedCount - found} of the {requestedCount} recipients do not exist: choose the recipients again.");
         }
     }
 

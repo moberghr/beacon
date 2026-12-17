@@ -63,7 +63,7 @@ describe('the catalogue', () => {
   });
 
   it('offers the saved-query category and the actions recorded since the trail began', () => {
-    expect(actionsOf('queries')).toEqual(['queries.lock_changed', 'queries.mcp_tool_changed']);
+    expect(actionsOf('queries')).toEqual(['queries.lock_changed', 'queries.mcp_tool_changed', 'queries.query_archived']);
     expect(actionsOf('')).toEqual(expect.arrayContaining([
       'identity.owned_resources_read',
       'access.dashboard_shared',

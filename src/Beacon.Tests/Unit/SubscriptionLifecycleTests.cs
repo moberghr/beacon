@@ -62,6 +62,7 @@ public class SubscriptionLifecycleTests
         context.Added.Should().ContainSingle().Which.OwnerUserId.Should().Be("ext-ada");
     }
 
+#pragma warning disable CS0618 // These tests pin the checks of the retired UpdateSubscription, served until 6.0.
     // Every statement stops at Beacon:Query:StatementTimeoutSeconds, so a subscription's own timeout above it is refused
     // on create and on update instead of being cut to the limit unseen; one at the limit is kept.
     [Test]
@@ -247,6 +248,7 @@ public class SubscriptionLifecycleTests
         context.Added.Should().ContainSingle().Which.CronExpression.Should().Be("*/5 * * * *");
         subscription.CronExpression.Should().Be("*/5 * * * *");
     }
+#pragma warning restore CS0618
 
     [Test]
     public async Task TheMinimumInterval_IsTheConfiguredOne()

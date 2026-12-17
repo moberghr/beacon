@@ -145,8 +145,9 @@ destination or the secret changed, and the change request that governs it), `del
 settings-history rows that hold the values before and after, and a keyed digest of each value (above). The values
 themselves never go into the event; an Auditor reads them in the settings history.
 
-**Saved queries** (`queries`): `queries.lock_changed` (a query locked or unlocked) and `queries.mcp_tool_changed` (a
-query exposed to MCP callers as a tool, renamed, or withdrawn).
+**Saved queries** (`queries`): `queries.lock_changed` (a query locked or unlocked), `queries.mcp_tool_changed` (a
+query exposed to MCP callers as a tool, renamed, or withdrawn) and `queries.query_archived` (a query archived, with the
+ids of the subscriptions archived with it).
 
 **Approvals** (`approvals`): a change submitted for a second person's review, and the decision on it.
 `approvals.query_change_submitted`, `approvals.query_change_approved`, `approvals.query_change_rejected` (query

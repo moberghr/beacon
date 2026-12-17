@@ -13,6 +13,12 @@ internal sealed class CreateSubscriptionHandler(ISubscriptionService subscriptio
 {
     public async Task<CreateSubscriptionResult> Handle(CreateSubscriptionCommand request, CancellationToken cancellationToken)
     {
+        // A body without the list binds it as null: refused as the service refuses it, not a null reference (500).
+        if (request.RecipientIds == null)
+        {
+            throw new InvalidOperationException(SubscriptionService.RecipientListRequiredMessage);
+        }
+
         var data = new SubscriptionData
         {
             QueryId = request.QueryId,

@@ -188,9 +188,10 @@ public static class SecurityAuditActions
     public const string McpProjectSettingsChanged = "settings.mcp_project_settings_changed";
     public const string AdminSettingsChanged = "settings.admin_settings_changed";
 
-    // Saved queries: who may change one, and its exposure to MCP callers as a tool
+    // Saved queries: who may change one, its exposure to MCP callers as a tool, and its archive (with its subscriptions)
     public const string QueryLockChanged = "queries.lock_changed";
     public const string QueryMcpToolChanged = "queries.mcp_tool_changed";
+    public const string QueryArchived = "queries.query_archived";
 
     // Approvals: a change submitted for a second person's review, and the decision on it
     public const string QueryChangeSubmitted = "approvals.query_change_submitted";

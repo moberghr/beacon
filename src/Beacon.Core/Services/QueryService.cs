@@ -24,6 +24,7 @@ using Beacon.Core.SavedQueries;
 using Beacon.Core.Authorization.ProjectAccess;
 using Beacon.Core.SecurityAudit;
 using Beacon.Core.RowSecurity;
+using Beacon.Core.Worker;
 
 namespace Beacon.Core.Services;
 
@@ -253,7 +254,9 @@ internal partial class QueryService(
     IQueryGuardrailService guardrail,
     ISharedSourceSettings sharedSourceSettings,
     IOptions<QueryExecutionOptions> queryOptions,
-    TimeProvider timeProvider) : IQueryService
+    TimeProvider timeProvider,
+    ISecurityAuditRecorder securityAudit,
+    IBeaconScheduler? scheduler = null) : IQueryService
 {
     /// <summary>The most rows one statement may return before its run fails (<c>Beacon:Query:MaxExecutionRows</c>). Settable for tests.</summary>
     internal int ExecutionRowCeiling { get; init; } = queryOptions.Value.MaxExecutionRows;
@@ -339,7 +342,8 @@ internal partial class QueryService(
                 .ThenInclude(s => s.Parameters)
             .Include(x => x.Subscriptions)
             .Where(x => x.Id == queryId)
-            .SingleAsync(cancellationToken);
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw new InvalidOperationException($"Query {queryId} not found.");
 
         // Archive the query
         var actor = await actorAccessor.GetCurrentAsync(cancellationToken);
@@ -363,7 +367,29 @@ internal partial class QueryService(
             context.QuerySteps.Remove(step);
         }
 
+        var subscriptionIds = query.Subscriptions
+            .Select(x => x.Id)
+            .ToList();
+        await securityAudit.StageAsync(
+            context,
+            new SecurityAuditEntry(SecurityAuditActions.QueryArchived)
+                .On(SecurityAuditResources.Query, queryId)
+                .With(new SecurityAuditDetails().Add("subscriptionIds", subscriptionIds)),
+            cancellationToken);
         await context.SaveChangesAsync(cancellationToken);
+
+        // The archive is committed before the jobs are removed, as deleting one subscription does: Beacon's store and the
+        // scheduler's share no transaction, and an archived subscription's job finds nothing to run if a removal fails.
+        // Without a scheduler (a host that registers none) there is no job to remove.
+        if (scheduler == null)
+        {
+            return;
+        }
+
+        foreach (var subscriptionId in subscriptionIds)
+        {
+            await scheduler.Remove(subscriptionId, query.Name);
+        }
     }
 
     public async Task<PagedList<QueryData>> GetQueries(GetQueriesRequest request, CancellationToken cancellationToken)
