@@ -104,13 +104,14 @@ internal static class SavedQueryArgumentConverter
     }
 
     // An explicit offset or Z is honored and normalized to UTC; a bare date or local date-time stays unspecified, so
-    // it compares with timestamp-without-time-zone columns as written. The parser (RoundtripKind) tells whether the text
-    // carries an offset, wherever it stands: a date and time separated by a space carry one as well as an ISO 'T' form,
-    // and a value with one is never read through the server's time zone.
+    // it compares with timestamp-without-time-zone columns as written. The parser (AdjustToUniversal: Utc with an offset
+    // or Z, Unspecified without) tells whether the text carries an offset, wherever it stands: a date and time separated
+    // by a space carry one as well as an ISO 'T' form, and a value with one is never read through the server's time zone
+    // (RoundtripKind would convert it to local time first, where the last or first day of the range overflows).
     public static bool TryParseDateTime(string text, out DateTime value)
     {
         value = default;
-        if (!DateTime.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed))
+        if (!DateTime.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out var parsed))
         {
             return false;
         }

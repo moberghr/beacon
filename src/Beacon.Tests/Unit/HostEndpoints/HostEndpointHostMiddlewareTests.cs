@@ -237,6 +237,79 @@ public class HostEndpointHostMiddlewareTests
         runs.Should().Be(1);
     }
 
+    // The endpoint throws after the pipeline returned: nothing awaited it, and the call is still a failure, never a 200.
+    [TestCase("host")]
+    [TestCase("dispatch")]
+    public async Task AMiddlewareThatDropsNext_FailsAWriteCall_WhenTheEndpointThrowsAfterTheMiddlewareReturned(string where)
+    {
+        var runs = 0;
+        await using var host = await HostEndpointTestHost.StartAsync(
+            [],
+            mapDefaultMinimalApis: false,
+            configure: x =>
+            {
+                x.AllowWriteTools = true;
+                x.RequestTimeout = TimeSpan.FromSeconds(5);
+                if (where == "host")
+                {
+                    x.Use((context, next) =>
+                    {
+                        _ = next(context);
+
+                        return Task.CompletedTask;
+                    });
+                }
+            },
+            services: x =>
+            {
+                if (where == "dispatch")
+                {
+                    x.AddSingleton<IHostEndpointDispatchMiddleware, DroppingDispatchMiddleware>();
+                }
+            },
+            map: x => x.MapPost("/fails-late", async () =>
+                {
+                    Interlocked.Increment(ref runs);
+                    await Task.Delay(100);
+
+                    throw new InvalidOperationException("endpoint detail that must not leak");
+                })
+                .RequireAuthorization(HostEndpointTestHost.ViewThingPolicy)
+                .WithBeaconTool("fails_late", "Fails after its middleware returned.", readOnly: false));
+        var service = host.CreateService(HostEndpointTestHost.OuterRequest(HostEndpointTestHost.UserCaller(null, CanView)));
+
+        var result = await service.CallAsync("api_fails_late", null, CancellationToken.None);
+
+        result.IsError.Should().BeTrue();
+        Text(result).Should().Be("The host endpoint behind api_fails_late failed with an unexpected error." + HostEndpointToolService.WriteOutcomeUnknown);
+        runs.Should().Be(1);
+        var row = host.AuditLogs.Should().ContainSingle().Subject;
+        row.Tool.Should().Be("api_fails_late:write");
+        row.ErrorMessage.Should().Be("Execution failed with an unexpected error." + HostEndpointToolService.WriteOutcomeUnknown);
+    }
+
+    [Test]
+    public async Task ADispatchMiddlewareThatReturnsNoTask_FailsTheCall_AndReleasesItsSlot()
+    {
+        var probe = new Probe();
+        await using var host = await StartAsync(
+            probe,
+            x =>
+            {
+                x.MaxConcurrentCallsPerCaller = 1;
+                x.QueueWait = TimeSpan.Zero;
+            },
+            x => x.AddSingleton<IHostEndpointDispatchMiddleware, NoTaskDispatchMiddleware>());
+        var service = Service(host);
+
+        var first = await service.CallAsync(Tool, null, CancellationToken.None);
+        var second = await service.CallAsync(Tool, null, CancellationToken.None);
+
+        Text(first).Should().Be("The host endpoint behind api_probe failed with an unexpected error.");
+        Text(second).Should().Be(Text(first), "the first call's slot was released, so the second ran (and failed the same way)");
+        probe.Runs.Should().Be(0);
+    }
+
     [Test]
     public async Task AMiddlewareThatDoesNotCallNext_RefusesTheCall()
     {
@@ -602,6 +675,12 @@ public class HostEndpointHostMiddlewareTests
 
             return Task.CompletedTask;
         }
+    }
+
+    // Returns no task at all, as a careless host middleware could.
+    private sealed class NoTaskDispatchMiddleware : IHostEndpointDispatchMiddleware
+    {
+        public Task InvokeAsync(HttpContext syntheticContext, McpCaller caller, Func<Task> next, CancellationToken cancellationToken) => null!;
     }
 
     private sealed class Probe

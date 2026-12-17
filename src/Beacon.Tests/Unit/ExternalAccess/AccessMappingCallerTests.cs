@@ -2,17 +2,21 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using FluentAssertions;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
 using NUnit.Framework;
+using Beacon.Core;
 using Beacon.Core.Authentication;
 using Beacon.Core.Authorization.ExternalAccess;
 using Beacon.Core.Configuration;
 using Beacon.Core.Mcp;
 using Beacon.Core.Models.UserManagement;
 using Beacon.Core.Services;
+using Beacon.Core.Worker;
 using Beacon.Tests.Common;
 
 namespace Beacon.Tests.Unit.ExternalAccess;
@@ -246,6 +250,41 @@ public class AccessMappingCallerTests
     }
 
     [Test]
+    public async Task CoresRegistration_GivesTheMapperOfEveryScope_TheOneGate()
+    {
+        var reconciler = Reconciler();
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Beacon:EncryptionKey"] = TestEncryptionKey.Value })
+            .Build();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddBeaconServices(configuration, x => x.AddBeaconScheduler<NoOpScheduler>());
+        services.AddSingleton(Microsoft.Extensions.Options.Options.Create(Options(McpMembershipManagement.Managed)));
+        services.AddSingleton(UserService().Object);
+        services.AddSingleton(reconciler.Object);
+        services.AddSingleton(JwtOptions());
+        await using var provider = services.BuildServiceProvider();
+        await using var first = provider.CreateAsyncScope();
+        await using var second = provider.CreateAsyncScope();
+        var gate = first.ServiceProvider.GetRequiredService<McpAccessReconcileGate>();
+
+        // The user's turn held on the first scope's gate holds the second scope's mapper: it waits on that same gate.
+        var held = await gate.WaitAsync(UserId, CancellationToken.None);
+        var waiting = second.ServiceProvider.GetRequiredService<IMcpCallerMapper>()
+            .MapAsync(Token(roles: ["Beacon.Editors"]), CancellationToken.None);
+        await Task.Delay(TimeSpan.FromMilliseconds(200));
+        var completedWhileHeld = waiting.IsCompleted;
+        held.Dispose();
+        var caller = await waiting.WaitAsync(TimeSpan.FromSeconds(10));
+
+        second.ServiceProvider.GetRequiredService<McpAccessReconcileGate>().Should().BeSameAs(gate, "one gate for the process, not one per scope");
+        second.ServiceProvider.GetRequiredService<IMcpCallerMapper>().Should().BeOfType<ConfiguredMcpCallerMapper>();
+        completedWhileHeld.Should().BeFalse("the scope's mapper took the container's gate and waited for the user's turn");
+        caller.Should().NotBeNull();
+        reconciler.Invocations.Count(x => x.Method.Name == nameof(IExternalAccessReconciler.ReconcileAsync)).Should().Be(1);
+    }
+
+    [Test]
     public async Task ATokenTheReconcilerFoundOlder_IsNotReconciledAgain_ButANewerOneIs()
     {
         var reconciler = Reconciler();
@@ -379,6 +418,19 @@ public class AccessMappingCallerTests
         McpAccessReconcileGate? gate = null,
         ILogger<ConfiguredMcpCallerMapper>? logger = null)
     {
+        return new ConfiguredMcpCallerMapper(
+            Microsoft.Extensions.Options.Options.Create(Options(mode)),
+            cache ?? new MemoryCache(new MemoryCacheOptions()),
+            Hasher,
+            logger ?? NullLogger<ConfiguredMcpCallerMapper>.Instance,
+            UserService().Object,
+            JwtOptions(),
+            reconciler?.Object,
+            gate);
+    }
+
+    private static Mock<IUserManagementService> UserService()
+    {
         var userService = new Mock<IUserManagementService>();
         userService
             .Setup(x => x.GetOrCreateExternalUserAsync(
@@ -390,7 +442,13 @@ public class AccessMappingCallerTests
                 It.IsAny<string>(),
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(new BeaconUserData { Id = UserId, ExternalId = UserOid, UserName = "ana" });
-        var jwtOptions = new JwtAuthenticationOptions
+
+        return userService;
+    }
+
+    private static JwtAuthenticationOptions JwtOptions()
+    {
+        return new JwtAuthenticationOptions
         {
             EnableBearerAuthentication = true,
             Validation = new JwtValidationOptions
@@ -400,16 +458,6 @@ public class AccessMappingCallerTests
                 ValidAudience = Audience
             }
         };
-
-        return new ConfiguredMcpCallerMapper(
-            Microsoft.Extensions.Options.Options.Create(Options(mode)),
-            cache ?? new MemoryCache(new MemoryCacheOptions()),
-            Hasher,
-            logger ?? NullLogger<ConfiguredMcpCallerMapper>.Instance,
-            userService.Object,
-            jwtOptions,
-            reconciler?.Object,
-            gate);
     }
 
     private static ClaimsPrincipal Token(string[] roles, string[]? groups = null, long? issuedAt = IssuedAt, Claim[]? extra = null)
@@ -435,5 +483,12 @@ public class AccessMappingCallerTests
         claims.AddRange(extra ?? []);
 
         return new ClaimsPrincipal(new ClaimsIdentity(claims, "Bearer"));
+    }
+
+    private sealed class NoOpScheduler : IBeaconScheduler
+    {
+        public Task AddOrUpdate(int subscriptionId, string subscriptionName, string cron) => Task.CompletedTask;
+
+        public Task Remove(int subscriptionId, string subscriptionName) => Task.CompletedTask;
     }
 }

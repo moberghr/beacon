@@ -63,6 +63,7 @@ public class ProjectMembershipEndpointsTests
         (await client.GetAsync("/beacon/api/projects/5/member-candidates?search=an")).StatusCode.Should().Be(HttpStatusCode.OK);
         (await client.PutAsJsonAsync("/beacon/api/projects/5/members/8", new { role = 2 })).StatusCode.Should().Be(HttpStatusCode.OK);
         (await client.DeleteAsync("/beacon/api/projects/5/members/8")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await client.DeleteAsync("/beacon/api/projects/5/members/8?force=true")).StatusCode.Should().Be(HttpStatusCode.NoContent);
         (await client.PutAsJsonAsync("/beacon/api/projects/5/access", new { requiresMembership = true })).StatusCode.Should().Be(HttpStatusCode.OK);
         (await client.PostAsJsonAsync("/beacon/api/projects/5/data-sources", new { dataSourceIds = new[] { 10 } })).StatusCode.Should().Be(HttpStatusCode.OK);
 
@@ -72,7 +73,8 @@ public class ProjectMembershipEndpointsTests
                 new GetProjectMembersQuery { ProjectId = 5, Page = 1, PageSize = 10 },
                 new SearchProjectMemberCandidatesQuery(5, "an"),
                 new SetProjectMemberCommand(5, 8, ProjectRole.Editor),
-                new RemoveProjectMemberCommand(5, 8),
+                new RemoveProjectMemberCommand(5, 8, false),
+                new RemoveProjectMemberCommand(5, 8, true),
                 new SetProjectAccessModeCommand(5, true),
                 new LinkProjectDataSourcesCommand(5, [10])
             },
