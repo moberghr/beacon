@@ -165,6 +165,32 @@
 }
 
 @layer base {
+  /* A modal dialog keeps a scroll that reaches its end from moving the page behind it. The page itself is never
+     locked with overflow: hidden, which would shift the layout when the scrollbar goes. */
+  dialog:modal {
+    overscroll-behavior: contain;
+  }
+  dialog::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
+
+  /* A picker's list in the top layer: under its field and as wide, above it when there is no room below, hidden
+     when the field scrolls out of view. Only where the browser places it by anchor; elsewhere the list is not a
+     popover and stays under its field. */
+  @supports (position-area: block-end) {
+    .anchored-list:popover-open {
+      position: fixed;
+      inset: auto;
+      margin: 4px 0;
+      padding: 0;
+      width: anchor-size(width);
+      position-area: block-end;
+      position-try-fallbacks: flip-block;
+      position-visibility: anchors-visible;
+    }
+  }
+
   html, body {
     @apply bg-bg text-text font-sans antialiased;
     font-size: 14px;

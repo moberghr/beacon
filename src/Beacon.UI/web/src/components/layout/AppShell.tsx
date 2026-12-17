@@ -117,7 +117,8 @@ export function AppShell() {
         <Menu className="size-[18px]" strokeWidth={1.75} />
       </button>
 
-      <main id="main" tabIndex={-1} className="min-w-0 overflow-x-clip outline-none">
+      {/* Behind the open drawer the page takes no pointer, focus or reading position. */}
+      <main id="main" tabIndex={-1} inert={drawerShown} className="min-w-0 overflow-x-clip outline-none">
         <FunctionalOnlyGate>
           <Outlet />
         </FunctionalOnlyGate>

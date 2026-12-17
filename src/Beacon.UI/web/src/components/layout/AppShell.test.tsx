@@ -1,8 +1,9 @@
 import { fireEvent, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Route, Routes } from 'react-router-dom';
 import { renderWithProviders } from '@/test/render';
 import { functionalOnly, permissionsHandler } from '@/test/permissions';
+import { stubViewportWidth } from '@/test/viewport';
 import { mswServer } from '../../../vitest.setup';
 import { AppShell } from './AppShell';
 
@@ -21,6 +22,35 @@ function renderAt(path: string) {
 }
 
 describe('AppShell', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('makes the page inert while the menu drawer is open on a phone, and usable again when it closes', async () => {
+    stubViewportWidth(400);
+    mswServer.use(permissionsHandler({ isAdmin: true }));
+    renderAt('/queries');
+    expect(await screen.findByText('page content')).toBeInTheDocument();
+    const main = screen.getByRole('main');
+    expect(main).not.toHaveAttribute('inert');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+    expect(main).toHaveAttribute('inert');
+    expect(screen.getByRole('dialog', { name: 'Menu' })).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(main).not.toHaveAttribute('inert');
+    expect(screen.queryByRole('dialog', { name: 'Menu' })).not.toBeInTheDocument();
+  });
+
+  it('leaves the page usable beside the sidebar on a wider screen', async () => {
+    stubViewportWidth(1280);
+    mswServer.use(permissionsHandler({ isAdmin: true }));
+    renderAt('/queries');
+    expect(await screen.findByText('page content')).toBeInTheDocument();
+    expect(screen.getByRole('main')).not.toHaveAttribute('inert');
+  });
+
   it('shows a user with functional roles only the notice on a page of project data', async () => {
     mswServer.use(functionalOnly('Auditor'));
 

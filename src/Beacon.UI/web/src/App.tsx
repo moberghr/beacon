@@ -2,6 +2,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { SkeletonLines } from '@/components/beacon/ui/Skeleton';
 import { Toaster } from 'sonner';
+import { ToasterHost } from '@/components/ui/ToasterHost';
 import { RequireAuth } from './auth/RequireAuth';
 import { GATEWAY_LANDING_PATH, RequireFullBeacon } from './auth/RequireFullBeacon';
 import { RequireEmbed } from './auth/RequireEmbed';
@@ -169,22 +170,24 @@ export default function App() {
           }
         />
       </Routes>
-      <Toaster
-        position="top-right"
-        offset={16}
-        gap={8}
-        toastOptions={{
-          duration: 4000,
-          classNames: {
-            toast: 'beacon-toast',
-            title: 'beacon-toast-title',
-            description: 'beacon-toast-description',
-            actionButton: 'beacon-toast-action',
-            cancelButton: 'beacon-toast-cancel',
-            closeButton: 'beacon-toast-close',
-          },
-        }}
-      />
+      <ToasterHost>
+        <Toaster
+          position="top-right"
+          offset={16}
+          gap={8}
+          toastOptions={{
+            duration: 4000,
+            classNames: {
+              toast: 'beacon-toast',
+              title: 'beacon-toast-title',
+              description: 'beacon-toast-description',
+              actionButton: 'beacon-toast-action',
+              cancelButton: 'beacon-toast-cancel',
+              closeButton: 'beacon-toast-close',
+            },
+          }}
+        />
+      </ToasterHost>
     </BrowserRouter>
   );
 }

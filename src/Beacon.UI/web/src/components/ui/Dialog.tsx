@@ -1,7 +1,8 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useMemo, type KeyboardEvent, type ReactNode, type SyntheticEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { outsidePress, supportsClosedBy, useModalRef } from './modal';
 
 export type DialogSize = 'sm' | 'md' | 'lg' | 'xl';
 
@@ -26,12 +27,18 @@ const sizeWidth: Record<DialogSize, number> = {
 };
 
 /**
- * Reusable dialog shell. Esc key closes (configurable); click on backdrop closes (configurable).
- * Focus moves to the dialog on open and is restored on close. Body scroll is
- * locked while open.
+ * Reusable dialog shell: a native modal `<dialog>`. The browser keeps focus inside it, makes the page behind it inert
+ * and returns focus to where it was on close. Escape closes it and so does a press on the backdrop (each
+ * configurable).
  */
-export function Dialog({
-  open,
+export function Dialog(props: DialogProps) {
+  if (!props.open) {
+    return null;
+  }
+  return <OpenDialog {...props} />;
+}
+
+function OpenDialog({
   onClose,
   title,
   sub,
@@ -42,129 +49,79 @@ export function Dialog({
   closeOnEscape = true,
   ariaLabel,
 }: DialogProps) {
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const previouslyFocused = useRef<Element | null>(null);
+  const modalRef = useModalRef(onClose, true);
 
-  // Latest onClose without invalidating the effect — callers passing fresh
-  // arrows shouldn't steal focus from inputs on every keystroke.
-  const onCloseRef = useRef(onClose);
-  const closeOnEscapeRef = useRef(closeOnEscape);
-  useEffect(() => {
-    onCloseRef.current = onClose;
-    closeOnEscapeRef.current = closeOnEscape;
-  });
+  // What the browser may close on its own: a press outside and a close request (Escape, the back gesture), a close
+  // request only, or nothing.
+  const closedBy = closeOnBackdrop && closeOnEscape ? 'any' : closeOnEscape ? 'closerequest' : 'none';
+  const browserClosesOnBackdrop = closedBy === 'any' && supportsClosedBy();
+  const backdropPress = useMemo(() => outsidePress(() => onClose()), [onClose]);
 
-  useEffect(() => {
-    if (!open) {
+  const onKeyDown = (e: KeyboardEvent<HTMLDialogElement>) => {
+    if (e.key !== 'Escape') {
       return;
     }
+    // Escape is answered here and not left to the browser: a control inside (a picker, an editor) that already took
+    // it keeps the dialog open, and a dialog that must not close on Escape stays open in every browser.
+    if (e.defaultPrevented) {
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    if (closeOnEscape) {
+      onClose();
+    }
+  };
 
-    previouslyFocused.current = document.activeElement;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        // A layer above (the command palette) already took this Escape.
-        if (e.defaultPrevented) {
-          return;
-        }
-        e.stopPropagation();
-        if (closeOnEscapeRef.current) {
-          onCloseRef.current();
-        }
-        return;
-      }
-      if (e.key === 'Tab') {
-        const container = dialogRef.current;
-        if (!container) {
-          return;
-        }
-        const focusable = container.querySelectorAll<HTMLElement>(
-          'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
-        );
-        if (focusable.length === 0) {
-          e.preventDefault();
-          container.focus();
-          return;
-        }
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
-        const active = document.activeElement;
-        if (e.shiftKey && (active === first || active === container)) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && active === last) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
-    };
-    document.addEventListener('keydown', onKey);
-
-    requestAnimationFrame(() => {
-      dialogRef.current?.focus();
-    });
-
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = previousOverflow;
-      const prev = previouslyFocused.current;
-      if (prev instanceof HTMLElement) {
-        prev.focus();
-      }
-    };
-  }, [open]);
-
-  if (!open) {
-    return null;
-  }
-
-  const onScrimClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (e.target === e.currentTarget && closeOnBackdrop) {
+  // A close request that is not a key (the back gesture, a press on the backdrop). The dialog closes by leaving the
+  // page, so the browser's own close is always cancelled.
+  const onCancel = (e: SyntheticEvent<HTMLDialogElement>) => {
+    if (e.target !== e.currentTarget) {
+      return;
+    }
+    e.preventDefault();
+    if (closeOnEscape || closeOnBackdrop) {
       onClose();
     }
   };
 
   return createPortal(
-    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- the scrim: a pointer-only way to close, Escape and the close button serve the keyboard
-    <div
-      onMouseDown={onScrimClick}
-      className="fixed inset-0 z-50 grid items-start justify-items-center pt-[8vh] px-4 bg-black/35 backdrop-blur-sm"
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Escape and the press on the backdrop, the dialog's own keys and pointer
+    <dialog
+      ref={modalRef}
+      {...{ closedby: closedBy }}
+      aria-label={ariaLabel ?? (typeof title === 'string' ? title : undefined)}
+      tabIndex={-1}
+      onKeyDown={onKeyDown}
+      onCancel={onCancel}
+      {...(closeOnBackdrop && !browserClosesOnBackdrop ? backdropPress : {})}
+      style={{ width: `min(100% - 2rem, ${sizeWidth[size]}px)` }}
+      className={cn(
+        'm-0 mx-auto mt-[8vh] max-h-[84vh] max-w-none flex-col overflow-hidden rounded-lg border border-border bg-surface p-0 text-text shadow-pop outline-none open:flex',
+        'backdrop:bg-black/35 backdrop:backdrop-blur-sm',
+      )}
     >
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label={ariaLabel ?? (typeof title === 'string' ? title : undefined)}
-        tabIndex={-1}
-        style={{ width: '100%', maxWidth: sizeWidth[size] }}
-        className={cn(
-          'bg-surface border border-border rounded-lg shadow-pop overflow-hidden flex flex-col max-h-[84vh] outline-none',
-        )}
-      >
-        <div className="flex items-start gap-3 px-5 pt-4 pb-3 border-b border-border bg-gradient-to-b from-surface to-surface-2">
-          <div className="flex-1 min-w-0">
-            <h2 className="m-0 text-base font-semibold text-text tracking-tighter">{title}</h2>
-            {sub && <p className="m-0 mt-1 text-sm text-text-muted">{sub}</p>}
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close dialog"
-            className="shrink-0 -mr-1 -mt-1 size-8 grid place-items-center rounded-sm text-text-muted hover:bg-surface-2 hover:text-text transition"
-          >
-            <X size={16} />
-          </button>
+      <div className="flex items-start gap-3 px-5 pt-4 pb-3 border-b border-border bg-gradient-to-b from-surface to-surface-2">
+        <div className="flex-1 min-w-0">
+          <h2 className="m-0 text-base font-semibold text-text tracking-tighter">{title}</h2>
+          {sub && <p className="m-0 mt-1 text-sm text-text-muted">{sub}</p>}
         </div>
-        <div className="dialog-body p-5 overflow-y-auto flex-1 [--page-head:0px]">{children}</div>
-        {footer && (
-          <div className="flex items-center justify-end gap-1.5 px-5 py-3 border-t border-border bg-surface-2">
-            {footer}
-          </div>
-        )}
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close dialog"
+          className="shrink-0 -mr-1 -mt-1 size-8 grid place-items-center rounded-sm text-text-muted hover:bg-surface-2 hover:text-text transition"
+        >
+          <X size={16} />
+        </button>
       </div>
-    </div>,
+      <div className="dialog-body p-5 overflow-y-auto flex-1 [--page-head:0px]">{children}</div>
+      {footer && (
+        <div className="flex items-center justify-end gap-1.5 px-5 py-3 border-t border-border bg-surface-2">
+          {footer}
+        </div>
+      )}
+    </dialog>,
     document.body,
   );
 }

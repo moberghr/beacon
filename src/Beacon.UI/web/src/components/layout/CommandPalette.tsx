@@ -14,6 +14,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { outsidePress, supportsClosedBy, useModalRef } from '@/components/ui/modal';
 import { useAccess } from '@/auth/useAuth';
 import { useTheme } from '@/lib/useTheme';
 import { setDensity, useDensity } from '@/lib/useDensity';
@@ -48,6 +49,12 @@ function rank(label: string, query: string): number {
  * not search the data.
  */
 export function CommandPalette({ open, onClose }: CommandPaletteProps) {
+  // Mounted only while open, so every opening starts with an empty search.
+  if (!open) return null;
+  return <OpenCommandPalette onClose={onClose} />;
+}
+
+function OpenCommandPalette({ onClose }: Pick<CommandPaletteProps, 'onClose'>) {
   const navigate = useNavigate();
   const access = useAccess();
   const { sections } = useVisibleNav();
@@ -57,7 +64,6 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  const previouslyFocused = useRef<Element | null>(null);
   const listId = useId();
 
   const commands = useMemo<Command[]>(() => {
@@ -110,22 +116,17 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
       .map(x => x.command);
   }, [commands, query]);
 
+  // A native modal dialog: the browser keeps focus in it and returns focus to where it was when it closes.
+  const modalRef = useModalRef(onClose);
+  const backdropPress = useMemo(() => outsidePress(() => onClose()), [onClose]);
+
   useEffect(() => {
-    if (!open) return undefined;
-    previouslyFocused.current = document.activeElement;
-    setQuery('');
-    setActiveIndex(0);
     inputRef.current?.focus();
-    return () => {
-      if (previouslyFocused.current instanceof HTMLElement) previouslyFocused.current.focus();
-    };
-  }, [open]);
+  }, []);
 
   useEffect(() => {
     listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
   }, [activeIndex]);
-
-  if (!open) return null;
 
   const runCommand = (command: Command | undefined) => {
     if (!command) return;
@@ -135,7 +136,9 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
 
   const onKeyDown = (e: ReactKeyboardEvent) => {
     if (e.key === 'Escape') {
+      // Answered here, so the Escape is marked as taken for whatever is open behind the palette.
       e.preventDefault();
+      e.stopPropagation();
       onClose();
     } else if (e.key === 'ArrowDown') {
       e.preventDefault();
@@ -156,21 +159,20 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
   const sectioned = !query.trim();
 
   return createPortal(
-    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- the scrim: a pointer-only way to close
-    <div
-      className="fixed inset-0 z-[60] flex items-start justify-center bg-[oklch(20%_0.02_275/0.32)] px-4 pt-[12vh]"
-      onMouseDown={e => {
-        if (e.target === e.currentTarget) onClose();
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- keys typed anywhere in the dialog move the selection
+    <dialog
+      ref={modalRef}
+      {...{ closedby: 'any' }}
+      aria-label="Search or jump to"
+      onKeyDown={onKeyDown}
+      onCancel={e => {
+        // The dialog closes by leaving the page, so the browser's own close is cancelled.
+        e.preventDefault();
+        onClose();
       }}
+      {...(supportsClosedBy() ? {} : backdropPress)}
+      className="m-0 mx-auto mt-[12vh] max-h-[min(520px,70vh)] w-[min(100%-2rem,560px)] max-w-none flex-col overflow-hidden rounded-lg border border-border bg-surface p-0 text-text shadow-pop outline-none backdrop:bg-[oklch(20%_0.02_275/0.32)] open:flex"
     >
-      {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- keys typed anywhere in the dialog move the selection */}
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Search or jump to"
-        onKeyDown={onKeyDown}
-        className="flex max-h-[min(520px,70vh)] w-full max-w-[560px] flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-pop"
-      >
         <div className="flex items-center gap-2.5 border-b border-border px-4">
           <Search className="size-4 shrink-0 text-text-subtle" aria-hidden />
           <input
@@ -232,8 +234,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
             );
           })}
         </div>
-      </div>
-    </div>,
+    </dialog>,
     document.body,
   );
 }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { hasOpenModal } from '@/components/ui/modal';
 import { Link } from 'react-router-dom';
 import { X } from 'lucide-react';
 import { Pill, SkeletonLines } from '@/components/beacon';
@@ -68,6 +69,10 @@ export function QueryPeek({ queryId, query, loading, mode, focusRequest, onClose
       const inside = target != null && panel.contains(target);
       if (e.key === 'Escape') {
         if (!inside) {
+          // A dialog above the peek owns the key: a native modal one, or the drawer of another part of the page.
+          if (hasOpenModal()) {
+            return;
+          }
           const modal = document.querySelector('[aria-modal="true"]');
           if (modal && modal !== panel) {
             return;

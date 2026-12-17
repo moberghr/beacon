@@ -2,6 +2,7 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { DatabaseEngineType } from '@/lib/enums';
 import { renderWithProviders } from '@/test/render';
+import { Dialog } from '@/components/ui/Dialog';
 import type { QueryListItem } from '../queries';
 import { QueryPeek, listedDataSources } from './QueryPeek';
 
@@ -82,6 +83,29 @@ describe('QueryPeek', () => {
     fireEvent.keyDown(screen.getByRole('textbox', { name: 'Search' }), { key: 'Escape' });
     expect(onClose).not.toHaveBeenCalled();
 
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves Escape to a modal dialog open above it', () => {
+    const onClose = vi.fn();
+    function Harness({ dialogOpen }: { dialogOpen: boolean }) {
+      return (
+        <>
+          <QueryPeek queryId={5} query={query} loading={false} mode="side" focusRequest={0} onClose={onClose} />
+          <Dialog open={dialogOpen} onClose={() => {}} title="Move to folder" closeOnEscape={false}>
+            <p>content</p>
+          </Dialog>
+        </>
+      );
+    }
+    const { rerender } = renderWithProviders(<Harness dialogOpen />);
+
+    // An Escape nothing took, while the dialog is open: the peek behind it stays.
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+
+    rerender(<Harness dialogOpen={false} />);
     fireEvent.keyDown(document.body, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
