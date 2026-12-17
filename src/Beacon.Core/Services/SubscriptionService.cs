@@ -90,7 +90,7 @@ internal class SubscriptionService(
         var recipients = await context.Recipients
             .Where(x => subscriptionData.Recipients.Select(y => y.RecipientId).Contains(x.Id))
             .ToListAsync(cancellationToken);
-        EnsureRecipientsExist(subscriptionData.Recipients, recipients.Count);
+        EnsureRecipientsExist(subscriptionData.Recipients.Select(x => x.RecipientId), recipients.Count);
 
         var subscription = new Subscription
         {
@@ -455,6 +455,7 @@ internal class SubscriptionService(
         var recipients = await context.Recipients
             .Where(x => recipientIds.Contains(x.Id))
             .ToListAsync(cancellationToken);
+        EnsureRecipientsExist(recipientIds.Select(x => (int?)x), recipients.Count);
         if (recipients.Count == 0)
         {
             return;
@@ -519,10 +520,9 @@ internal class SubscriptionService(
 
     // A recipient id that names no live recipient is refused, never dropped: the subscription would deliver to fewer people
     // than its creator chose. The message gives the count only.
-    private static void EnsureRecipientsExist(List<RecipientData> requested, int found)
+    private static void EnsureRecipientsExist(IEnumerable<int?> requested, int found)
     {
         var requestedCount = requested
-            .Select(x => x.RecipientId)
             .Distinct()
             .Count();
         if (found < requestedCount)

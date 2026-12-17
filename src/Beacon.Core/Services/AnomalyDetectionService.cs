@@ -214,6 +214,16 @@ public class AnomalyDetectionService : IAnomalyDetectionService
             throw new InvalidOperationException($"Anomaly detection looks back between 1 and {MaxLookbackDays} days.");
         }
 
+        if (!Enum.IsDefined(config.DetectionMethod))
+        {
+            throw new InvalidOperationException("The anomaly detection method is not a known method.");
+        }
+
+        if (!Enum.IsDefined(config.Sensitivity))
+        {
+            throw new InvalidOperationException("The anomaly sensitivity is not a known level.");
+        }
+
         if (config.MinimumDataPoints < 1)
         {
             throw new InvalidOperationException("Anomaly detection needs at least 1 data point before it alerts.");

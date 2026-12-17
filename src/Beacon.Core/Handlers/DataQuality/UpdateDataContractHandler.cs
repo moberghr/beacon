@@ -6,6 +6,7 @@ using Beacon.Core.ChangeApprovals;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Entities.DataQuality;
 using Beacon.Core.Data.Enums;
+using Beacon.Core.Handlers.DataQuality.CreateDataContract;
 using Beacon.Core.Helpers;
 using Beacon.Core.Models;
 using Beacon.Core.Models.DataQuality;
@@ -232,6 +233,7 @@ internal sealed class UpdateDataContractHandler(
             var recipients = await context.Recipients
                 .Where(r => request.RecipientIds.Contains(r.Id))
                 .ToListAsync(cancellationToken);
+            CreateDataContractHandler.EnsureRecipientsExist(request.RecipientIds, recipients.Count);
             contract.Recipients = recipients;
         }
 

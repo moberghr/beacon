@@ -158,6 +158,21 @@ public class DataContractScheduleTests
     }
 
     [Test]
+    public async Task Update_RefusesRecipientsThatDoNotExist_NamingTheirCount_AndSavesNothing()
+    {
+        var store = new ChangeApprovalStore();
+        var known = store.AddRecipient();
+        var contract = store.AddContract(ChangeApprovalStore.Volume());
+        contract.OwnerUserId = Ada;
+
+        var act = () => UpdateHandler(store).Handle(UpdateCommand(contract.Id, "0 * * * *", "orders contract") with { RecipientIds = [known.Id, 9001, 9002] }, CancellationToken.None);
+
+        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("2 of the 3 recipients do not exist*");
+        store.SaveCount.Should().Be(0);
+        contract.Recipients.Should().BeEmpty();
+    }
+
+    [Test]
     public async Task Create_AcceptsARecipientNamedTwice()
     {
         var store = new ChangeApprovalStore();

@@ -188,7 +188,7 @@ internal sealed class CreateDataContractHandler(
 
     // A recipient id that names no live recipient is refused, never dropped: the contract would alert fewer people than its
     // owner chose. The message gives the count only.
-    private static void EnsureRecipientsExist(List<int>? recipientIds, int found)
+    internal static void EnsureRecipientsExist(List<int>? recipientIds, int found)
     {
         var requested = recipientIds?.Distinct().Count() ?? 0;
         if (found < requested)

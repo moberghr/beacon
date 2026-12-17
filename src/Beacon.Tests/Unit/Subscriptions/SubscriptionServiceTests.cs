@@ -115,6 +115,35 @@ public class SubscriptionServiceTests
             .Which.Should().BeEquivalentTo(new { LookbackDays = lookbackDays, MinimumDataPoints = minimumDataPoints }, x => x.ExcludingMissingMembers());
     }
 
+    [Test]
+    public async Task AddingRecipientsThatDoNotExist_IsRefused_NamingTheirCount_AndNothingIsSaved()
+    {
+        var store = new SubscriptionStore();
+        store.Recipients.Add(new Recipient { Id = 41, Name = "ops", Destination = "x" });
+        var subscription = store.AddSubscription();
+
+        var act = () => Service(store).AddRecipients(subscription.Id, [41, 9001, 9002], CancellationToken.None);
+
+        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("2 of the 3 recipients do not exist*");
+        store.SaveCount.Should().Be(0);
+    }
+
+    [TestCase(99, 7)]
+    [TestCase(7, 99)]
+    public async Task AnomalySettingsWithAnUndefinedEnum_AreRefused_NamingTheField(int method, int sensitivity)
+    {
+        var store = new SubscriptionStore();
+        var data = NewSubscription();
+        data.AnomalyConfig = Anomaly(30, 7);
+        data.AnomalyConfig.DetectionMethod = method == 99 ? (AnomalyDetectionMethod)method : data.AnomalyConfig.DetectionMethod;
+        data.AnomalyConfig.Sensitivity = sensitivity == 99 ? (AnomalySensitivity)sensitivity : data.AnomalyConfig.Sensitivity;
+
+        var act = () => Service(store).CreateSubscription(data, CancellationToken.None);
+
+        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage(method == 99 ? "*detection method*" : "*sensitivity*");
+        store.SaveCount.Should().Be(0);
+    }
+
     // The anomaly service's own save (its other callers) holds the same ranges.
     [TestCase(0, 7)]
     [TestCase(366, 7)]

@@ -87,6 +87,7 @@ public class PlatformInputCapTests
         MaxLengthOf<GitHubRepository>(context, nameof(GitHubRepository.RepositoryUrl)).Should().Be(InputLimits.RepositoryUrlMaxLength);
         MaxLengthOf<ApiKeyCredential>(context, nameof(ApiKeyCredential.Name)).Should().Be(InputLimits.ApiKeyNameMaxLength);
         MaxLengthOf<ChangeApprovalRequest>(context, nameof(ChangeApprovalRequest.ReviewComment)).Should().Be(InputLimits.ReviewCommentMaxLength);
+        MaxLengthOf<QueryApprovalRequest>(context, nameof(QueryApprovalRequest.ReviewComment)).Should().Be(InputLimits.ReviewCommentMaxLength);
     }
 
     [TestCase(null, "A project name is required.")]
@@ -153,6 +154,19 @@ public class PlatformInputCapTests
             null!,
             null!,
             NullLogger<ChangeApprovalService>.Instance);
+        var comment = new string('c', InputLimits.ReviewCommentMaxLength + 1);
+
+        var approve = () => service.ApproveAsync(1, comment, "hash", CancellationToken.None);
+        var reject = () => service.RejectAsync(1, comment, CancellationToken.None);
+
+        await approve.Should().ThrowAsync<BeaconValidationException>().WithMessage($"The comment is longer than {InputLimits.ReviewCommentMaxLength} characters.");
+        await reject.Should().ThrowAsync<BeaconValidationException>().WithMessage($"The comment is longer than {InputLimits.ReviewCommentMaxLength} characters.");
+    }
+
+    [Test]
+    public async Task QueryApprovalDecision_WithAnOversizedComment_IsRefused_BeforeAnythingIsRead()
+    {
+        var service = TestQueryServices.ApprovalService(Mock.Of<IDbContextFactory<BeaconContext>>(MockBehavior.Strict));
         var comment = new string('c', InputLimits.ReviewCommentMaxLength + 1);
 
         var approve = () => service.ApproveAsync(1, comment, "hash", CancellationToken.None);
