@@ -57,6 +57,34 @@ public class BedrockConverseTests
         (sent!.System ?? []).Should().BeEmpty();
     }
 
+    // Converse refuses a conversation whose roles do not alternate (SQL generation sends its context and the question as
+    // two user messages): messages of one role in a row are sent as one message, their texts as its blocks in order.
+    [Test]
+    public async Task Converse_SendsConsecutiveMessagesOfOneRole_AsOneMessage()
+    {
+        ConverseRequest? sent = null;
+        var client = Client(x => sent = x, Response("SELECT 1", StopReason.End_turn));
+        var request = new LlmRequest
+        {
+            SystemPrompt = "You are terse.",
+            Messages =
+            [
+                new ChatMessage(Beacon.Core.Data.Enums.ConversationRole.User, "context") { CacheBreakpoint = true },
+                new ChatMessage(Beacon.Core.Data.Enums.ConversationRole.User, "question"),
+                new ChatMessage(Beacon.Core.Data.Enums.ConversationRole.Assistant, "SELECT 0"),
+                new ChatMessage(Beacon.Core.Data.Enums.ConversationRole.Assistant, "SELECT 2"),
+                new ChatMessage(Beacon.Core.Data.Enums.ConversationRole.User, "repair it")
+            ],
+            MaxTokens = 256,
+            Temperature = 0.2m
+        };
+
+        await new BedrockProvider(client.Object, "deepseek.v3.2").CompleteAsync(request);
+
+        sent!.Messages.Select(x => x.Role.Value).Should().Equal("user", "assistant", "user");
+        sent.Messages.Select(x => string.Join("|", x.Content.Select(y => y.Text))).Should().Equal("context|question", "SELECT 0|SELECT 2", "repair it");
+    }
+
     [Test]
     public async Task Converse_SkipsAReasoningBlock_AndReportsTruncation()
     {

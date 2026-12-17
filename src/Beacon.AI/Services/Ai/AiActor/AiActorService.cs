@@ -232,7 +232,7 @@ public partial class AiActorService : Core.Services.IAiActorService
             {
                 _logger.LogError("Failed to run initial setup for actor {ActorId} ({Failure})", actor.Id, FailureCodes.Describe(ex));
                 actor.Status = AiActorStatus.Failed;
-                actor.LastError = ex.Message;
+                actor.LastError = SetupFailureMessage(ex);
                 await context.SaveChangesAsync(cancellationToken);
             }
         }
@@ -464,19 +464,34 @@ public partial class AiActorService : Core.Services.IAiActorService
         }
         catch (Exception ex)
         {
+            // A failure that may pass is recorded on the execution only: the actor stays active and the next cycle tries
+            // again. Any other failure stops the actor until someone resumes it.
+            var transient = AiTransientFailures.IsTransient(ex);
+            var message = transient ? TransientCycleFailureMessage(ex) : CycleFailureMessage(ex);
+
             execution.Phase = AiActorExecutionPhase.Failed;
-            execution.ErrorMessage = ex.Message;
+            execution.ErrorMessage = message;
             execution.CompletedAt = DateTime.UtcNow;
 
-            actor.Status = AiActorStatus.Failed;
-            actor.LastError = ex.Message;
+            if (!transient)
+            {
+                actor.Status = AiActorStatus.Failed;
+                actor.LastError = message;
+            }
 
             DetachUnsavedProposal(context);
             await TrySaveFailureAsync(context);
 
-            _logger.LogError("Think cycle failed for actor {ActorId} ({Failure})", actorId, FailureCodes.Describe(ex));
+            if (transient)
+            {
+                _logger.LogWarning("Think cycle failed for actor {ActorId} on an error that may pass; the actor stays active ({Failure})", actorId, FailureCodes.Describe(ex));
+            }
+            else
+            {
+                _logger.LogError("Think cycle failed for actor {ActorId} ({Failure})", actorId, FailureCodes.Describe(ex));
+            }
 
-            return AiActorThinkResult.CreateFailure(execution.Id, ex.Message);
+            return AiActorThinkResult.CreateFailure(execution.Id, message);
         }
     }
 
@@ -681,13 +696,13 @@ public partial class AiActorService : Core.Services.IAiActorService
         catch (Exception ex)
         {
             execution.Phase = AiActorExecutionPhase.Failed;
-            execution.ErrorMessage = ex.Message;
+            execution.ErrorMessage = RefinementFailureMessage(ex);
             execution.CompletedAt = DateTime.UtcNow;
             DetachUnsavedProposal(context);
             await TrySaveFailureAsync(context);
 
             _logger.LogError("Refinement failed for actor {ActorId} ({Failure})", actorId, FailureCodes.Describe(ex));
-            return AiActorThinkResult.CreateFailure(execution.Id, ex.Message);
+            return AiActorThinkResult.CreateFailure(execution.Id, execution.ErrorMessage);
         }
     }
 
@@ -812,6 +827,23 @@ public partial class AiActorService : Core.Services.IAiActorService
     }
 
     #region Private Helper Methods
+
+    // What a failed cycle records and returns: Beacon's wording with the failure's type and code (FailureCodes), never the
+    // exception's message, which can quote a provider's answer, SQL or row values (§1.11; executions are a content store).
+
+    /// <summary>A think cycle that failed on something that may pass (<see cref="AiTransientFailures"/>): the actor stays active.</summary>
+    internal static string TransientCycleFailureMessage(Exception failure) =>
+        $"The think cycle failed on an error that may pass; the actor stays active ({FailureCodes.Describe(failure)}).";
+
+    /// <summary>A think cycle that failed otherwise: recorded on its execution and as the failed actor's last error.</summary>
+    internal static string CycleFailureMessage(Exception failure) =>
+        $"The think cycle failed ({FailureCodes.Describe(failure)}).";
+
+    internal static string RefinementFailureMessage(Exception failure) =>
+        $"The refinement failed ({FailureCodes.Describe(failure)}).";
+
+    internal static string SetupFailureMessage(Exception failure) =>
+        $"The initial setup failed ({FailureCodes.Describe(failure)}).";
 
     // The failure record is written even when the cycle was cancelled (the cancelled token would drop it), bounded so a
     // database that does not answer cannot hold the cycle. A save that fails is logged by class and never replaces the
@@ -1197,7 +1229,7 @@ public partial class AiActorService : Core.Services.IAiActorService
         catch (Exception ex)
         {
             execution.Phase = AiActorExecutionPhase.Failed;
-            execution.ErrorMessage = ex.Message;
+            execution.ErrorMessage = SetupFailureMessage(ex);
             execution.CompletedAt = DateTime.UtcNow;
             DetachUnsavedProposal(context);
             await TrySaveFailureAsync(context);

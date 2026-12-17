@@ -41,6 +41,8 @@ public sealed class LlmConnectionTester(LlmRequestQueue requestQueue, IEnumerabl
             return new LlmConnectionTestResult(false, null, config.Model, ex.Message);
         }
 
+        // The ephemeral provider is disposed after the test (Bedrock holds a client of its own).
+        using var ephemeral = provider as IDisposable;
         var stopwatch = Stopwatch.StartNew();
         try
         {

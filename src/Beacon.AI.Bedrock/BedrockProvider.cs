@@ -10,16 +10,28 @@ using Beacon.Core.Helpers;
 
 namespace Beacon.AI.Services.LlmProviders;
 
-public class BedrockProvider : ILlmProvider
+/// <summary>
+/// An LLM provider on AWS Bedrock. Disposing it retires it: its client is disposed once the calls already sending on it
+/// have ended, and a call that starts afterwards is refused, so a replaced configuration's client and credentials are
+/// not used again.
+/// </summary>
+public class BedrockProvider : ILlmProvider, IDisposable
 {
     /// <summary>The largest response body the provider reads (8 MiB, as the HTTP providers); a larger one fails the call.</summary>
     internal const long MaxResponseBytes = 8 * 1024 * 1024;
+
+    /// <summary>Why a call on a provider that was disposed (replaced by a new configuration) is refused.</summary>
+    internal const string RetiredMessage = "The AWS Bedrock provider was replaced by a new LLM configuration. Try again.";
 
     private static readonly JsonSerializerOptions ResponseJson = new() { PropertyNameCaseInsensitive = true };
 
     private readonly IAmazonBedrockRuntime _client;
     private readonly string _modelId;
     private readonly Amazon.Runtime.AWSCredentials? _explicitCredentials;
+    private readonly object _lifetime = new();
+    private int _callsInFlight;
+    private bool _retired;
+    private bool _clientDisposed;
     private readonly Dictionary<string, (decimal input, decimal output)> _pricing = new()
     {
         // Claude 5.x pricing (per million tokens), matched whatever the geo prefix
@@ -205,6 +217,12 @@ public class BedrockProvider : ILlmProvider
         if (request.Messages == null || !request.Messages.Any())
             throw new ArgumentException("Request must contain at least one message", nameof(request));
 
+        // A provider replaced while the request waited for a slot sends nothing: the next request goes to the new one.
+        if (!TryBeginCall())
+        {
+            throw new LlmTransientException(RetiredMessage);
+        }
+
         try
         {
             if (_modelId.Contains("claude", StringComparison.OrdinalIgnoreCase))
@@ -232,6 +250,31 @@ public class BedrockProvider : ILlmProvider
         {
             throw new AiServiceException($"AWS Bedrock API request failed ({FailureCodes.Describe(ex)}).", ex);
         }
+        finally
+        {
+            EndCall();
+        }
+    }
+
+    public void Dispose()
+    {
+        Dispose(true);
+        GC.SuppressFinalize(this);
+    }
+
+    protected virtual void Dispose(bool disposing)
+    {
+        if (!disposing)
+        {
+            return;
+        }
+
+        lock (_lifetime)
+        {
+            _retired = true;
+        }
+
+        DisposeClientWhenIdle();
     }
 
     private async Task<Beacon.Core.Models.Ai.LlmResponse> InvokeClaudeModelAsync(LlmRequest request, CancellationToken cancellationToken)
@@ -308,21 +351,22 @@ public class BedrockProvider : ILlmProvider
 
     private async Task<Beacon.Core.Models.Ai.LlmResponse> InvokeLlamaModelAsync(LlmRequest request, CancellationToken cancellationToken)
     {
-        // Build Llama-specific request format
+        // Build Llama-specific request format: one turn per run of messages of one role, and no text Beacon sends can
+        // write a turn marker of its own (LlamaText).
         var prompt = new System.Text.StringBuilder();
 
         if (!string.IsNullOrEmpty(request.SystemPrompt))
         {
             prompt.AppendLine($"<|begin_of_text|><|start_header_id|>system<|end_header_id|>");
-            prompt.AppendLine(request.SystemPrompt);
+            prompt.AppendLine(LlamaText(request.SystemPrompt));
             prompt.AppendLine("<|eot_id|>");
         }
 
-        foreach (var message in request.Messages)
+        foreach (var turn in Turns(request.Messages))
         {
-            var role = message.Role == Beacon.Core.Data.Enums.ConversationRole.User ? "user" : "assistant";
+            var role = turn.IsUser ? "user" : "assistant";
             prompt.AppendLine($"<|start_header_id|>{role}<|end_header_id|>");
-            prompt.AppendLine(message.Content);
+            prompt.AppendLine(LlamaText(string.Join("\n\n", turn.Texts)));
             prompt.AppendLine("<|eot_id|>");
         }
 
@@ -355,9 +399,9 @@ public class BedrockProvider : ILlmProvider
         if (result.Generation == null)
             throw new AiServiceException("Bedrock Llama API response did not contain a generation");
 
-        // Calculate costs (approximate token counts)
-        var inputTokens = prompt.Length / 4; // Rough estimate
-        var outputTokens = result.Generation.Length / 4; // Rough estimate
+        // The counts the response reports; estimated (about four characters a token) only when it reports none.
+        var inputTokens = result.PromptTokenCount ?? prompt.Length / 4;
+        var outputTokens = result.GenerationTokenCount ?? result.Generation.Length / 4;
 
         var (inputCostPerMillion, outputCostPerMillion) = GetPricing(_modelId);
         var inputCost = (inputTokens / 1_000_000m) * inputCostPerMillion;
@@ -380,14 +424,16 @@ public class BedrockProvider : ILlmProvider
         var converseRequest = new ConverseRequest
         {
             ModelId = _modelId,
-            Messages = request.Messages
+            Messages = Turns(request.Messages)
                 .Select(x =>
                     new Message
                     {
-                        Role = x.Role == Beacon.Core.Data.Enums.ConversationRole.User
+                        Role = x.IsUser
                             ? Amazon.BedrockRuntime.ConversationRole.User
                             : Amazon.BedrockRuntime.ConversationRole.Assistant,
-                        Content = [new Amazon.BedrockRuntime.Model.ContentBlock { Text = x.Content }]
+                        Content = x.Texts
+                            .Select(y => new Amazon.BedrockRuntime.Model.ContentBlock { Text = y })
+                            .ToList()
                     })
                 .ToList(),
             InferenceConfig = new InferenceConfiguration
@@ -477,6 +523,92 @@ public class BedrockProvider : ILlmProvider
             CacheReadInputTokens = cacheReadTokens,
             CacheWriteInputTokens = cacheWriteTokens
         };
+    }
+
+    /// <summary>
+    /// <paramref name="text"/> with every <c>&lt;|</c> taken out: Llama reads a special token (a turn marker such as
+    /// <c>&lt;|eot_id|&gt;</c>; every one is written <c>&lt;|name|&gt;</c>) wherever the prompt holds one, so text Beacon
+    /// sends can then neither close a turn nor open one. One pass, never joining two halves into a new marker: a '|' that
+    /// would follow a kept '&lt;' is left out.
+    /// </summary>
+    internal static string LlamaText(string text)
+    {
+        var result = new System.Text.StringBuilder(text.Length);
+        var previous = '\0';
+        foreach (var x in text)
+        {
+            if (x == '|' && previous == '<')
+            {
+                continue;
+            }
+
+            result.Append(x);
+            previous = x;
+        }
+
+        return result.ToString();
+    }
+
+    // Messages of one role in a row, as one turn holding their texts in order: Converse refuses a conversation whose roles
+    // do not alternate, and SQL generation sends its context and the question as two user messages. Every role but the
+    // user's is sent as the assistant's, as before.
+    private static List<(bool IsUser, List<string> Texts)> Turns(IEnumerable<ChatMessage> messages)
+    {
+        var turns = new List<(bool IsUser, List<string> Texts)>();
+        foreach (var message in messages)
+        {
+            var isUser = message.Role == Beacon.Core.Data.Enums.ConversationRole.User;
+            if (turns.Count > 0 && turns[^1].IsUser == isUser)
+            {
+                turns[^1].Texts.Add(message.Content);
+                continue;
+            }
+
+            turns.Add((isUser, [message.Content]));
+        }
+
+        return turns;
+    }
+
+    private bool TryBeginCall()
+    {
+        lock (_lifetime)
+        {
+            if (_retired)
+            {
+                return false;
+            }
+
+            _callsInFlight++;
+
+            return true;
+        }
+    }
+
+    private void EndCall()
+    {
+        lock (_lifetime)
+        {
+            _callsInFlight--;
+        }
+
+        DisposeClientWhenIdle();
+    }
+
+    // The client is disposed once, after the provider was retired and its last call ended.
+    private void DisposeClientWhenIdle()
+    {
+        lock (_lifetime)
+        {
+            if (!_retired || _callsInFlight > 0 || _clientDisposed)
+            {
+                return;
+            }
+
+            _clientDisposed = true;
+        }
+
+        _client.Dispose();
     }
 
     // The SDK reads the whole response body into memory before it returns (InvokeModel gives no stream to stop early), so
@@ -581,10 +713,10 @@ public class BedrockProvider : ILlmProvider
         public string Generation { get; set; } = null!;
 
         [JsonPropertyName("prompt_token_count")]
-        public int PromptTokenCount { get; set; }
+        public int? PromptTokenCount { get; set; }
 
         [JsonPropertyName("generation_token_count")]
-        public int GenerationTokenCount { get; set; }
+        public int? GenerationTokenCount { get; set; }
 
         [JsonPropertyName("stop_reason")]
         public string? StopReason { get; set; }
