@@ -10,6 +10,7 @@ using NUnit.Framework;
 using Beacon.Core;
 using Beacon.Core.Authentication;
 using Beacon.Core.Authorization;
+using Beacon.Core.Authorization.ExternalAccess;
 using Beacon.Core.ChangeApprovals;
 using Beacon.Core.Configuration;
 using Beacon.Core.Data;
@@ -244,6 +245,63 @@ public class UserAdministrationRulesTests
         await MappedRolesHandler(McpMembershipManagement.Off, "Editor").Handle(new SetUserRolesCommand(BenId, [ViewerRole]), CancellationToken.None);
 
         _userRoles.Should().NotContain(x => x.UserId == BenId && x.RoleId == EditorRole);
+    }
+
+    [TestCase(McpMembershipManagement.Additive)]
+    [TestCase(McpMembershipManagement.Managed)]
+    public async Task ARoleAnAccessMappingGave_IsRemovedAnyway_WithForce_ByAnAdmin_AndTheEventSaysSo(McpMembershipManagement mode)
+    {
+        _userRoles.Add(new BeaconUserRole { UserId = BenId, RoleId = EditorRole, Role = _roles.First(x => x.Id == EditorRole), Source = RoleGrantSource.IdentityProvider });
+
+        await MappedRolesHandler(mode, "Editor").Handle(new SetUserRolesCommand(BenId, [ViewerRole], Force: true), CancellationToken.None);
+
+        _userRoles.Should().NotContain(x => x.UserId == BenId && x.RoleId == EditorRole);
+        var details = _audit.Of(SecurityAuditActions.RolesChanged).Should().ContainSingle().Subject.DetailsJson;
+        details.Should().Contain($"\"removedRoleIds\":[{EditorRole}]").And.Contain("\"forced\":true");
+    }
+
+    [Test]
+    public async Task ForcingARoleRemoval_IsAnAdminsAlone_EvenForAUserAdminWhoMayChangeTheUser()
+    {
+        _userRoles.Add(new BeaconUserRole { UserId = BenId, RoleId = EditorRole, Role = _roles.First(x => x.Id == EditorRole), Source = RoleGrantSource.IdentityProvider });
+
+        var forced = () => MappedRolesHandler(McpMembershipManagement.Managed, "Editor", UserAdmin())
+            .Handle(new SetUserRolesCommand(BenId, [ViewerRole], Force: true), CancellationToken.None);
+        var forcedWithoutRemoval = () => MappedRolesHandler(McpMembershipManagement.Managed, "Editor", UserAdmin())
+            .Handle(new SetUserRolesCommand(BenId, [ViewerRole, EditorRole], Force: true), CancellationToken.None);
+
+        await forced.Should().ThrowAsync<BeaconForbiddenException>().WithMessage(ExternalAccessHandRules.ForceMessage);
+        await forcedWithoutRemoval.Should().ThrowAsync<BeaconForbiddenException>().WithMessage(ExternalAccessHandRules.ForceMessage);
+        _userRoles.Should().Contain(x => x.UserId == BenId && x.RoleId == EditorRole);
+        _audit.Events.Should().BeEmpty();
+    }
+
+    [Test]
+    public async Task AnUnforcedChange_RecordsNoForcedFlag()
+    {
+        await MappedRolesHandler(McpMembershipManagement.Managed, "Editor").Handle(new SetUserRolesCommand(BenId, [EditorRole]), CancellationToken.None);
+
+        _audit.Of(SecurityAuditActions.RolesChanged).Should().ContainSingle().Which.DetailsJson.Should().NotContain("forced");
+    }
+
+    [Test]
+    public async Task TheUsers_OfferARemovalAnyway_OnlyToAnAdmin_AndOnlyForARoleAMappingStillGives()
+    {
+        _userRoles.Add(new BeaconUserRole { UserId = BenId, RoleId = EditorRole, Role = _roles.First(x => x.Id == EditorRole), Source = RoleGrantSource.IdentityProvider });
+
+        var asAdmin = await ListUsers(Admin(), McpMembershipManagement.Managed, "Editor");
+        var asUserAdmin = await ListUsers(UserAdmin(), McpMembershipManagement.Managed, "Editor");
+        var noLongerMapped = await ListUsers(Admin(), McpMembershipManagement.Managed, "Viewer");
+        var modeOff = await ListUsers(Admin(), McpMembershipManagement.Off, "Editor");
+
+        RolesOf(asAdmin).Should().Equal(new Dictionary<int, (bool, bool)> { [ViewerRole] = (true, false), [EditorRole] = (false, true) });
+        RolesOf(asUserAdmin).Should().Equal(new Dictionary<int, (bool, bool)> { [ViewerRole] = (true, false), [EditorRole] = (false, false) });
+        RolesOf(noLongerMapped).Should().Equal(new Dictionary<int, (bool, bool)> { [ViewerRole] = (true, false), [EditorRole] = (true, false) });
+        RolesOf(modeOff).Should().Equal(new Dictionary<int, (bool, bool)> { [ViewerRole] = (true, false), [EditorRole] = (true, false) });
+        asAdmin.Items
+            .Where(x => x.Id != BenId)
+            .SelectMany(x => x.Roles)
+            .Should().OnlyContain(x => !x.CanForceRemove, "only a role a mapping gave is removed anyway");
     }
 
     [Test]
@@ -791,9 +849,37 @@ public class UserAdministrationRulesTests
     private static IBeaconPermissionAccessor Admin() => TestPermissions.Admin;
 
     // Offline: transactions are stand-ins, for the real user service.
-    private SetUserRolesHandler MappedRolesHandler(McpMembershipManagement mode, string mappedGlobalRole)
+    private SetUserRolesHandler MappedRolesHandler(McpMembershipManagement mode, string mappedGlobalRole, IBeaconPermissionAccessor? permissions = null)
     {
-        var options = new McpCallerOptions
+        return new SetUserRolesHandler(
+            Factory(),
+            Rules(permissions ?? Admin(), false),
+            TestProjectAccess.Actors(CallerId, "ext-ana"),
+            new FakeTimeProvider(DateTimeOffset.UtcNow),
+            _audit,
+            NotReviewed(),
+            Options.Create(MappedCallers(mode, mappedGlobalRole)));
+    }
+
+    private Task<PagedList<UserEntry>> ListUsers(IBeaconPermissionAccessor permissions, McpMembershipManagement mode, string mappedGlobalRole)
+    {
+        var handler = new GetUsersHandler(Factory(), permissions, Options.Create(MappedCallers(mode, mappedGlobalRole)));
+
+        return handler.Handle(new GetUsersQuery(), CancellationToken.None);
+    }
+
+    // Ben's roles in the list: whether each may be removed, and removed anyway.
+    private static Dictionary<int, (bool CanRemove, bool CanForceRemove)> RolesOf(PagedList<UserEntry> users)
+    {
+        return users.Items
+            .Where(x => x.Id == BenId)
+            .SelectMany(x => x.Roles)
+            .ToDictionary(x => x.Id, x => (x.CanRemove, x.CanForceRemove));
+    }
+
+    private static McpCallerOptions MappedCallers(McpMembershipManagement mode, string mappedGlobalRole)
+    {
+        return new McpCallerOptions
         {
             Users = new McpUserCallerOptions
             {
@@ -801,15 +887,6 @@ public class UserAdministrationRulesTests
                 AccessMappings = new Dictionary<string, McpAccessMappingOptions> { ["Beacon.Editors"] = new() { GlobalRole = mappedGlobalRole } }
             }
         };
-
-        return new SetUserRolesHandler(
-            Factory(),
-            Rules(Admin(), false),
-            TestProjectAccess.Actors(CallerId, "ext-ana"),
-            new FakeTimeProvider(DateTimeOffset.UtcNow),
-            _audit,
-            NotReviewed(),
-            Options.Create(options));
     }
 
     private IDbContextFactory<BeaconContext> Factory(bool offline = false)

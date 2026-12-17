@@ -161,9 +161,10 @@ internal static class ProjectsEndpoints
             .WithName("SetProjectMember")
             .AdmitBeaconPermission(BeaconPermissions.UserAdmin);
 
-        projects.MapDelete("/{id:int}/members/{userId:int}", async (int id, int userId, IMediator m, CancellationToken ct) =>
+        // force=true removes a membership an identity provider access mapping still gives: a live Admin's alone (handler).
+        projects.MapDelete("/{id:int}/members/{userId:int}", async (int id, int userId, [FromQuery] bool? force, IMediator m, CancellationToken ct) =>
         {
-            await m.Send(new RemoveProjectMemberCommand(id, userId), ct);
+            await m.Send(new RemoveProjectMemberCommand(id, userId, force ?? false), ct);
             return TypedResults.NoContent();
         }).WithName("RemoveProjectMember")
             .AdmitBeaconPermission(BeaconPermissions.UserAdmin);

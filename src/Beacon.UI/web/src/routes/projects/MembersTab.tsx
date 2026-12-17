@@ -30,7 +30,17 @@ export const ADMIN_ONLY_MEMBERSHIP_NOTE = 'Only an Admin can change this members
 /** Why a membership an identity provider access mapping wrote is shown read-only. */
 export const IDP_MANAGED_MEMBERSHIP_NOTE = 'Managed by the identity provider: change the role or group there.';
 
+/** What removing a membership a mapping still gives anyway (an Admin's alone) does not undo. */
+export const FORCE_REMOVAL_NOTE =
+  'An identity provider access mapping gave this membership. If the mapping still applies, the identity provider may add it back at the user\'s next call.';
+
 const fromIdentityProvider = (member: ProjectMemberEntry) => member.source === ProjectMemberSource.IdentityProvider;
+
+interface Removal {
+  member: ProjectMemberEntry;
+  /** Removes a membership a mapping still gives, anyway. */
+  force: boolean;
+}
 
 /**
  * A project's members: who has which role, adding users found by display name, changing roles and removing members. Shown
@@ -40,11 +50,13 @@ export function MembersTab({ projectId }: { projectId: number }) {
   const members = useProjectMembers(projectId);
   const setMember = useSetProjectMember(projectId);
   const removeMember = useRemoveProjectMember(projectId);
-  const [removing, setRemoving] = useState<ProjectMemberEntry | null>(null);
+  const [removing, setRemoving] = useState<Removal | null>(null);
 
   const rows = members.items;
   const allOnOnePage = (members.data?.totalCount ?? 0) <= rows.length;
   const hasActiveProjectAdmin = rows.some(x => x.isActive && x.role === ProjectRole.ProjectAdmin);
+  // The labelled "Remove anyway" action needs a wider last column than the remove icon.
+  const offersForcedRemoval = rows.some(x => x.canForceRemove);
 
   const columns: Column<ProjectMemberEntry>[] = [
     {
@@ -94,28 +106,42 @@ export function MembersTab({ projectId }: { projectId: number }) {
     {
       key: 'actions',
       header: '',
-      render: r => (r.canRemove ?? r.canChange) && (
-        <Button
-          variant="ghost"
-          size="sm"
-          aria-label={`Remove ${userLabel(r.userId, r.displayName)}`}
-          title="Remove member"
-          onClick={() => setRemoving(r)}
-          icon={<X />}
-        />
-      ),
+      render: r => (r.canRemove ?? r.canChange)
+        ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label={`Remove ${userLabel(r.userId, r.displayName)}`}
+            title="Remove member"
+            onClick={() => setRemoving({ member: r, force: false })}
+            icon={<X />}
+          />
+        )
+        : r.canForceRemove && (
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label={`Remove ${userLabel(r.userId, r.displayName)} anyway`}
+            title="Remove this membership although an identity provider access mapping still gives it"
+            onClick={() => setRemoving({ member: r, force: true })}
+          >
+            Remove anyway
+          </Button>
+        ),
     },
   ];
 
   const onConfirmRemove = async () => {
     if (removing == null) return;
     try {
-      await removeMember.mutateAsync(removing.userId);
+      await removeMember.mutateAsync({ userId: removing.member.userId, force: removing.force });
       setRemoving(null);
     } catch {
       // Error toast already raised by the remove mutation hook.
     }
   };
+
+  const removingLabel = removing ? userLabel(removing.member.userId, removing.member.displayName) : '';
 
   return (
     <>
@@ -147,7 +173,7 @@ export function MembersTab({ projectId }: { projectId: number }) {
             rows={rows}
             {...members.tableProps}
             rowKey={r => r.userId}
-            gridTemplate="1.6fr 2fr 0.9fr 60px"
+            gridTemplate={offersForcedRemoval ? '1.6fr 2fr 0.9fr 130px' : '1.6fr 2fr 0.9fr 60px'}
             ariaLabel="Project members"
             empty={
               <EmptyState
@@ -162,13 +188,15 @@ export function MembersTab({ projectId }: { projectId: number }) {
 
       <ConfirmDialog
         open={removing != null}
-        title="Remove member"
+        title={removing?.force ? 'Remove member anyway' : 'Remove member'}
         message={
-          removing
-            ? <>Remove <strong>{userLabel(removing.userId, removing.displayName)}</strong> from this project? If the project is restricted, they lose access to it.</>
-            : ''
+          removing == null
+            ? ''
+            : removing.force
+              ? <>Remove <strong>{removingLabel}</strong> from this project anyway? {FORCE_REMOVAL_NOTE}</>
+              : <>Remove <strong>{removingLabel}</strong> from this project? If the project is restricted, they lose access to it.</>
         }
-        confirmLabel="Remove"
+        confirmLabel={removing?.force ? 'Remove anyway' : 'Remove'}
         destructive
         busy={removeMember.isPending}
         onConfirm={onConfirmRemove}

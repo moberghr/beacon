@@ -133,6 +133,51 @@ describe('MembersTab', () => {
     expect(await screen.findByRole('radiogroup', { name: 'Role of Linus' })).toBeInTheDocument();
     expect(screen.getByText('Entra')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Remove Linus' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Remove Linus anyway' })).not.toBeInTheDocument();
+  });
+
+  it('offers an Admin to remove a mapped membership anyway, behind a confirm that says it may come back', async () => {
+    let deletedUrl: string | null = null;
+    const linus = { ...ada, userId: 6, displayName: 'Linus', role: ProjectRole.Editor, source: ProjectMemberSource.IdentityProvider };
+    mswServer.use(
+      members([ada, { ...linus, canChange: false, canRemove: false, canForceRemove: true }]),
+      http.delete('*/beacon/api/projects/5/members/6', ({ request }) => {
+        deletedUrl = request.url;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+
+    renderWithProviders(<MembersTab projectId={5} />);
+
+    expect(screen.queryByRole('button', { name: 'Remove Linus' })).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove Linus anyway' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Remove member anyway' });
+    expect(within(dialog).getByText(/may add it back at the user's next call/i)).toBeInTheDocument();
+    expect(deletedUrl).toBeNull();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove anyway' }));
+    await waitFor(() => expect(deletedUrl).not.toBeNull());
+    expect(new URL(deletedUrl!).searchParams.get('force')).toBe('true');
+  });
+
+  it('removes an ordinary member without the force', async () => {
+    let deletedUrl: string | null = null;
+    mswServer.use(
+      members([ada]),
+      http.delete('*/beacon/api/projects/5/members/3', ({ request }) => {
+        deletedUrl = request.url;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+
+    renderWithProviders(<MembersTab projectId={5} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove Ada' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^remove$/i }));
+
+    await waitFor(() => expect(deletedUrl).not.toBeNull());
+    expect(new URL(deletedUrl!).searchParams.has('force')).toBe(false);
   });
 
   it('offers no add for a person the caller may not add, and says why', async () => {

@@ -2250,16 +2250,25 @@ export class BeaconApiClient {
   }
 
   /**
+   * @param force (optional)
    * @return No Content
    */
-  removeProjectMember(id: number, userId: number): Promise<void> {
-    let url_ = this.baseUrl + "/beacon/api/projects/{id}/members/{userId}";
+  removeProjectMember(
+    id: number,
+    userId: number,
+    force: boolean | undefined,
+  ): Promise<void> {
+    let url_ = this.baseUrl + "/beacon/api/projects/{id}/members/{userId}?";
     if (id === undefined || id === null)
       throw new Error("The parameter 'id' must be defined.");
     url_ = url_.replace("{id}", encodeURIComponent("" + id));
     if (userId === undefined || userId === null)
       throw new Error("The parameter 'userId' must be defined.");
     url_ = url_.replace("{userId}", encodeURIComponent("" + userId));
+    if (force === null)
+      throw new Error("The parameter 'force' cannot be null.");
+    else if (force !== undefined)
+      url_ += "force=" + encodeURIComponent("" + force) + "&";
     url_ = url_.replace(/[?&]$/, "");
 
     let options_: RequestInit = {
@@ -21486,6 +21495,7 @@ export interface ProjectMemberEntry {
   canChange: boolean;
   source?: ProjectMemberSource;
   canRemove?: boolean;
+  canForceRemove?: boolean;
 
   [key: string]: any;
 }
@@ -22266,6 +22276,7 @@ export interface SetTaskPriorityBody {
 
 export interface SetUserRolesBody {
   roleIds: number[];
+  force?: boolean;
 
   [key: string]: any;
 }
@@ -22917,6 +22928,7 @@ export interface UserRoleEntry {
   level: number;
   fromIdentityProvider?: boolean;
   canRemove?: boolean;
+  canForceRemove?: boolean;
 
   [key: string]: any;
 }
