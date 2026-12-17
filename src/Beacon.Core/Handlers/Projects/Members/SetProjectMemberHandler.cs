@@ -10,6 +10,7 @@ using Beacon.Core.Data;
 using Beacon.Core.Data.Entities.Projects;
 using Beacon.Core.Models;
 using Beacon.Core.SecurityAudit;
+using Beacon.Core.Mcp;
 
 namespace Beacon.Core.Handlers.Projects.Members;
 
@@ -23,7 +24,8 @@ internal sealed class SetProjectMemberHandler(
     TimeProvider timeProvider,
     ISecurityAuditRecorder securityAudit,
     ILogger<SetProjectMemberHandler> logger,
-    IOptions<McpCallerOptions>? callerOptions = null)
+    IOptions<McpCallerOptions>? callerOptions = null,
+    IMcpCallerGrantsProvider? callerGrants = null)
     : IRequestHandler<SetProjectMemberCommand, SetProjectMemberResult>
 {
     public async Task<SetProjectMemberResult> Handle(SetProjectMemberCommand request, CancellationToken cancellationToken)
@@ -58,14 +60,15 @@ internal sealed class SetProjectMemberHandler(
             throw new BeaconNotFoundException($"User {request.UserId} not found.");
         }
 
+        var mappedUsers = await callerGrants.UsersAsync(callerOptions, cancellationToken);
         var hasRow = await context.ProjectMembers
             .Where(x => x.ProjectId == request.ProjectId)
             .Where(x => x.UserId == request.UserId)
             .AnyAsync(cancellationToken);
         if (hasRow)
         {
-            var source = await ExternalAccessHandRules.MemberSourceAsync(context, callerOptions?.Value.Users, request.ProjectId, request.UserId, cancellationToken);
-            ExternalAccessHandRules.EnsureMayChangeMemberRole(callerOptions?.Value.Users, source);
+            var source = await ExternalAccessHandRules.MemberSourceAsync(context, mappedUsers, request.ProjectId, request.UserId, cancellationToken);
+            ExternalAccessHandRules.EnsureMayChangeMemberRole(mappedUsers, source);
         }
 
         // Upsert as an insert first; a concurrent insert of the same member makes it an update.
@@ -90,7 +93,7 @@ internal sealed class SetProjectMemberHandler(
                 () => context.ProjectMembers
                     .Where(x => x.ProjectId == request.ProjectId)
                     .Where(x => x.UserId == request.UserId)
-                    .WhereRoleMayBeChangedByHand(callerOptions?.Value.Users)
+                    .WhereRoleMayBeChangedByHand(mappedUsers)
                     .WhereChangeKeepsAProjectAdmin(
                         context,
                         request.ProjectId,
@@ -110,8 +113,8 @@ internal sealed class SetProjectMemberHandler(
         if (updated == 0)
         {
             // The mappings may have written the row since the check above.
-            var sourceNow = await ExternalAccessHandRules.MemberSourceAsync(context, callerOptions?.Value.Users, request.ProjectId, request.UserId, cancellationToken);
-            ExternalAccessHandRules.EnsureMayChangeMemberRole(callerOptions?.Value.Users, sourceNow);
+            var sourceNow = await ExternalAccessHandRules.MemberSourceAsync(context, mappedUsers, request.ProjectId, request.UserId, cancellationToken);
+            ExternalAccessHandRules.EnsureMayChangeMemberRole(mappedUsers, sourceNow);
 
             throw await RefusedChangeAsync(context, request.ProjectId, request.UserId, cancellationToken);
         }

@@ -36,4 +36,7 @@ public static class McpCallerRefusalCodes
 
     /// <summary>The user's roles and memberships could not be brought up to date.</summary>
     public const string AccessNotUpdated = "access_not_updated";
+
+    /// <summary>The grants stored in Beacon could not be read, so the caller's projects are not known. Try again.</summary>
+    public const string GrantsUnavailable = "grants_unavailable";
 }

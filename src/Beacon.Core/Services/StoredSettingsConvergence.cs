@@ -112,6 +112,7 @@ internal sealed class StoredSettingsConvergence(
         // was cached before it, which a save made while the process started could have outdated.
         AppSettingsService.ResetCache();
         McpSettingsProvider.ResetCache();
+        Mcp.McpCallerGrantsProvider.ResetCache();
 
         if (known != null && known.LatestAdmin != stamp.LatestAdmin)
         {

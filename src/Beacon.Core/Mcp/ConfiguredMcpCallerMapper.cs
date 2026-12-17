@@ -45,7 +45,8 @@ public sealed class ConfiguredMcpCallerMapper(
     IUserManagementService? registeredUserManagementService = null,
     JwtAuthenticationOptions? jwtOptions = null,
     IExternalAccessReconciler? accessReconciler = null,
-    ISecurityAuditRecorder? auditRecorder = null) : IMcpCallerMapper
+    ISecurityAuditRecorder? auditRecorder = null,
+    IMcpCallerGrantsProvider? grantsProvider = null) : IMcpCallerMapper
 {
     /// <summary>A validated token was mapped to no caller; the message carries its <see cref="McpCallerRefusalCodes"/> code.</summary>
     public static readonly EventId RefusedEvent = new(9129, "McpCallerRefused");
@@ -166,9 +167,28 @@ public sealed class ConfiguredMcpCallerMapper(
                 cancellationToken);
         }
 
+        // The grants in force: the configured ones plus those stored in Beacon. Who is admitted is configuration only.
+        McpUserCallerOptions users;
+        try
+        {
+            users = grantsProvider == null
+                ? settings.Users
+                : await grantsProvider.GetEffectiveUsersAsync(cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Without the stored grants the caller's projects are not known: refused, never served with fewer or more.
+            return await RefuseAsync(
+                McpCallerRefusalCodes.GrantsUnavailable,
+                $"the stored caller grants could not be read ({FailureCodes.Describe(ex)})",
+                jwtPrincipal,
+                subjectHash,
+                cancellationToken);
+        }
+
         var roles = GetClaimValues(jwtPrincipal, "roles");
         var groups = GetClaimValues(jwtPrincipal, "groups");
-        if (!IsUserAdmitted(settings.Users, roles, groups))
+        if (!IsUserAdmitted(users, roles, groups))
         {
             return await RefuseAsync(
                 McpCallerRefusalCodes.RoleOrGroupMissing,
@@ -179,9 +199,9 @@ public sealed class ConfiguredMcpCallerMapper(
         }
 
         ProvisionedUser? beaconUser = null;
-        if (settings.Users.AutoProvision)
+        if (users.AutoProvision)
         {
-            var provisioning = await ProvisionUserAsync(jwtPrincipal, tenantId, objectId, subjectHash, settings.Users, cancellationToken);
+            var provisioning = await ProvisionUserAsync(jwtPrincipal, tenantId, objectId, subjectHash, users, cancellationToken);
             if (!provisioning.Accepted)
             {
                 return await RefuseAsync(
@@ -195,11 +215,11 @@ public sealed class ConfiguredMcpCallerMapper(
             beaconUser = provisioning.User;
         }
 
-        NoteGroupOverage(jwtPrincipal, settings.Users, groups, subjectHash);
+        NoteGroupOverage(jwtPrincipal, users, groups, subjectHash);
 
         if (beaconUser != null)
         {
-            var refusal = await ReconcileAccessAsync(jwtPrincipal, settings.Users, beaconUser.Id, roles, groups, subjectHash, cancellationToken);
+            var refusal = await ReconcileAccessAsync(jwtPrincipal, users, beaconUser.Id, roles, groups, subjectHash, cancellationToken);
             if (refusal != null)
             {
                 return await RefuseAsync(
@@ -218,9 +238,9 @@ public sealed class ConfiguredMcpCallerMapper(
             displayName,
             subjectHash,
             beaconUser?.Id,
-            ResolveUserProjects(settings.Users, roles, groups, includeMappedProjects: beaconUser != null && ReconcilesMembers(settings.Users)),
-            settings.Users.Scope,
-            ResolveUserHostClaims(settings.Users, roles, groups))
+            ResolveUserProjects(users, roles, groups, includeMappedProjects: beaconUser != null && ReconcilesMembers(users)),
+            users.Scope,
+            ResolveUserHostClaims(users, roles, groups))
         {
             TokensValidAfter = beaconUser?.TokensValidAfter
         };

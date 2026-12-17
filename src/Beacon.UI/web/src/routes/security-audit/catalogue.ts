@@ -119,6 +119,7 @@ export const SECURITY_AUDIT_CATEGORIES: readonly SecurityAuditCategory[] = [
     label: 'Settings',
     actions: [
       'settings.mcp_settings_changed',
+      'settings.mcp_caller_grants_changed',
       'settings.mcp_project_settings_changed',
       'settings.admin_settings_changed',
     ],
