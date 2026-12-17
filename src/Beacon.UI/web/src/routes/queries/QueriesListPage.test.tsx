@@ -1,11 +1,12 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { mswServer } from '../../../vitest.setup';
 import { DatabaseEngineType } from '@/lib/enums';
 import { formatDateTime, formatRelativeTime } from '@/lib/format';
 import { renderWithProviders } from '@/test/render';
+import { stubViewportWidth } from '@/test/viewport';
 import QueriesListPage from './QueriesListPage';
 
 const fiveMinutesAgo = new Date(Date.now() - 5 * 60_000).toISOString();
@@ -112,6 +113,10 @@ function rowFor(name: string): HTMLElement {
 const location = () => screen.getByTestId('location').textContent;
 
 describe('QueriesListPage', () => {
+  // Wide enough for the preview to sit beside the table.
+  beforeEach(() => stubViewportWidth(1440));
+  afterEach(() => vi.unstubAllGlobals());
+
   it('lists the queries with their runs, average time and last run', async () => {
     serveQueries([dailyOrders, revenueJoin]);
     renderPage();
