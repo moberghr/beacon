@@ -23,6 +23,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
+using Npgsql;
 using NUnit.Framework;
 
 namespace Beacon.Tests.Unit;
@@ -189,6 +190,86 @@ public class MigrationServiceWriterTests
         result.ErrorMessage.Should().NotContain("db-internal-7").And.NotContain("loader");
         StoredErrorMessage().Should().Be(result.ErrorMessage);
         _destination.Commits.Should().Be(0);
+    }
+
+    // A destination failure is told by the engine's own code (its connector's IMigrationErrorClassifier), never by the
+    // words of a message, and reported in Beacon's words only: a missing column is not taken for a missing table because
+    // its message says "does not exist".
+    [Test]
+    public async Task AMissingColumnOnTheWrite_IsReportedAsAMissingColumn_NotAMissingTable()
+    {
+        Job(MigrationMode.Insert);
+        _writer.FailWritingWith = new PostgresException("column \"Name\" of relation \"target\" does not exist", "ERROR", "ERROR", "42703");
+
+        var result = await Service(Classified()).ExecuteMigrationJob(Run(), CancellationToken.None);
+
+        result.Status.Should().Be(MigrationStatus.Failed);
+        result.ErrorMessage.Should().Be("A column of the source rows does not exist in destination table 'target'. The source query's column names must match the table's.");
+        StoredErrorMessage().Should().Be(result.ErrorMessage);
+        _destination.Commits.Should().Be(0);
+        _destination.Rollbacks.Should().Be(1);
+    }
+
+    [Test]
+    public async Task AMissingTableOnTheWrite_IsReportedAsAMissingTable()
+    {
+        Job(MigrationMode.Insert);
+        _writer.FailWritingWith = new PostgresException("relation \"target\" does not exist", "ERROR", "ERROR", "42P01");
+
+        var result = await Service(Classified()).ExecuteMigrationJob(Run(), CancellationToken.None);
+
+        result.Status.Should().Be(MigrationStatus.Failed);
+        result.ErrorMessage.Should().Be($"Destination table 'target' does not exist in database 'source {WriteTarget}'");
+        StoredErrorMessage().Should().Be(result.ErrorMessage);
+    }
+
+    // A connection lost before the write, whose message never says "connect", is still a connection failure, and the
+    // driver's words (the server's address) are not kept.
+    [Test]
+    public async Task AConnectionLostBeforeTheWrite_IsReportedAsAConnectionFailure()
+    {
+        Destination(new RecordingDbConnection
+        {
+            Scalar = OnSearchPath,
+            FailOnCommandText = x => x.Contains("pg_try_advisory_xact_lock", StringComparison.Ordinal),
+            FailCommandWith = new NpgsqlException("Exception while reading from stream (db-internal-7.corp:5432)", new IOException("The server closed the stream"))
+        });
+        Job(MigrationMode.Insert);
+
+        var result = await Service(Classified()).ExecuteMigrationJob(Run(), CancellationToken.None);
+
+        result.Status.Should().Be(MigrationStatus.Failed);
+        result.ErrorMessage.Should().Be($"Unable to connect to destination database 'source {WriteTarget}', or the connection was lost during the run.");
+        StoredErrorMessage().Should().Be(result.ErrorMessage);
+        _writer.Calls.Should().BeEmpty();
+    }
+
+    // A key violation on a table whose name holds "connect" is a write failure, not a connection failure.
+    [Test]
+    public async Task AWriteFailureOnATableNamedConnections_IsNotTakenForAConnectionFailure()
+    {
+        Job(MigrationMode.Insert, "connections");
+        _writer.FailWritingWith = new PostgresException("duplicate key value violates unique constraint \"connections_pkey\"", "ERROR", "ERROR", "23505");
+
+        var result = await Service(Classified()).ExecuteMigrationJob(Run(), CancellationToken.None);
+
+        result.Status.Should().Be(MigrationStatus.Failed);
+        result.ErrorMessage.Should().StartWith("Failed to execute Insert operation on table 'connections': Database error 23505");
+        result.ErrorMessage.Should().NotContain("Unable to connect");
+    }
+
+    // An engine whose connector registers no classifier reports every destination failure with the generic text.
+    [Test]
+    public async Task WithoutAClassifierForTheEngine_AFailureKeepsTheGenericText()
+    {
+        Job(MigrationMode.Insert);
+        _writer.FailWritingWith = new PostgresException("relation \"target\" does not exist", "ERROR", "ERROR", "42P01");
+
+        var result = await Service().ExecuteMigrationJob(Run(), CancellationToken.None);
+
+        result.Status.Should().Be(MigrationStatus.Failed);
+        result.ErrorMessage.Should().StartWith("Failed to execute Insert operation on table 'target': ");
+        result.ErrorMessage.Should().NotContain("Destination table");
     }
 
     [Test]
@@ -740,6 +821,9 @@ public class MigrationServiceWriterTests
     }
 
     private static Dictionary<string, object?> Row(int id, string name) => new() { ["id"] = id, ["name"] = name };
+
+    // The recording writer with the PostgreSQL connector's error classifier, as AddPostgreSqlConnector() registers it.
+    private MigrationBulkWriters Classified() => new([_writer], [new PostgreSqlMigrationErrorClassifier()]);
 
     private MigrationService Service(MigrationBulkWriters? writers = null)
     {

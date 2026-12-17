@@ -102,10 +102,12 @@ public class InMemoryDatabaseManager : IDisposable
 
         // Column names are the aliases of step, source or LLM-written SQL — caller-controlled — so every name is a
         // quoted identifier and every value a positional parameter: no part of a name is ever read as SQL.
-        var firstRow = data.First();
-        var columnNames = firstRow.Keys.ToList();
-        var columnDefinitions = firstRow
-            .Select(x => $"{QuoteIdentifier(x.Key)} {InferSqliteType(x.Value)}")
+        var columns = ColumnsOf(data);
+        var columnNames = columns
+            .Select(x => x.Name)
+            .ToList();
+        var columnDefinitions = columns
+            .Select(x => $"{QuoteIdentifier(x.Name)} {InferSqliteType(x.FirstValue)}")
             .ToList();
         var quotedTableName = QuoteIdentifier(tableName);
 
@@ -146,9 +148,7 @@ public class InMemoryDatabaseManager : IDisposable
         {
             for (var index = 0; index < columnNames.Count; index++)
             {
-                insert.Parameters[index].Value = row.TryGetValue(columnNames[index], out var value)
-                    ? ConvertValueForSqlite(value) ?? DBNull.Value
-                    : DBNull.Value;
+                insert.Parameters[index].Value = ConvertValueForSqlite(ValueOf(row, columnNames[index])) ?? DBNull.Value;
             }
 
             await insert.ExecuteNonQueryAsync();
@@ -395,10 +395,34 @@ public class InMemoryDatabaseManager : IDisposable
 
     /// <summary>
     /// The SQL a final query runs as: each <c>@resultN</c> step reference becomes the in-memory table <c>[resultN]</c>.
-    /// Static so a final query can be gated without opening a database.
+    /// Only references in the SQL itself are rewritten: a string literal is a value and stays as written, and so do quoted
+    /// names and comments, read as SQLite reads them (<see cref="QuotedOrCommentEnd"/>). Static so a final query can be
+    /// gated without opening a database.
     /// </summary>
-    public static string TranslateResultReferences(string finalQuery) =>
-        ResultReferencePattern.Replace(finalQuery, x => $"[result{x.Groups[1].Value}]");
+    public static string TranslateResultReferences(string finalQuery)
+    {
+        var translated = new StringBuilder(finalQuery.Length);
+        var codeStart = 0;
+        var position = 0;
+        while (position < finalQuery.Length)
+        {
+            var end = QuotedOrCommentEnd(finalQuery, position);
+            if (end < 0)
+            {
+                position++;
+                continue;
+            }
+
+            translated.Append(TranslateCode(finalQuery[codeStart..position]));
+            translated.Append(finalQuery, position, end - position);
+            codeStart = end;
+            position = end;
+        }
+
+        translated.Append(TranslateCode(finalQuery[codeStart..]));
+
+        return translated.ToString();
+    }
 
     public string TranslateFinalQuery(string originalQuery) => TranslateResultReferences(originalQuery);
 
@@ -546,6 +570,109 @@ public class InMemoryDatabaseManager : IDisposable
         "@p" + index.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>
+    /// The table's columns: every key of every row, in the order they first appear, one column for keys SQLite takes for
+    /// the same name (it ignores ASCII case), spelled as the key first appears; each with its first value that is not
+    /// null, which its type is inferred from.
+    /// </summary>
+    private static List<LoadedColumn> ColumnsOf(IReadOnlyList<IDictionary<string, object?>> data)
+    {
+        var columns = new List<LoadedColumn>();
+        var byName = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var row in data)
+        {
+            foreach (var (key, value) in row)
+            {
+                var nameKey = SqliteNameKey(key);
+                if (!byName.TryGetValue(nameKey, out var index))
+                {
+                    byName[nameKey] = columns.Count;
+                    columns.Add(new LoadedColumn(key, value));
+                    continue;
+                }
+
+                if (columns[index].FirstValue == null && value != null)
+                {
+                    columns[index] = columns[index] with { FirstValue = value };
+                }
+            }
+        }
+
+        return columns;
+    }
+
+    // The row's value for the column: its key spelled exactly so, else the first key SQLite takes for the same name; null
+    // when the row has neither.
+    private static object? ValueOf(IDictionary<string, object?> row, string column)
+    {
+        if (row.TryGetValue(column, out var value))
+        {
+            return value;
+        }
+
+        var columnKey = SqliteNameKey(column);
+
+        return row
+            .Where(x => SqliteNameKey(x.Key) == columnKey)
+            .Select(x => x.Value)
+            .FirstOrDefault();
+    }
+
+    // A name as SQLite compares column names: ASCII letters folded to lower case, every other character as it is.
+    private static string SqliteNameKey(string name) =>
+        string.Create(name.Length, name, (span, source) =>
+        {
+            for (var i = 0; i < source.Length; i++)
+            {
+                span[i] = source[i] is >= 'A' and <= 'Z' ? (char)(source[i] + ('a' - 'A')) : source[i];
+            }
+        });
+
+    // @resultN references in a stretch of SQL that holds no string literal, quoted name or comment.
+    private static string TranslateCode(string code) =>
+        ResultReferencePattern.Replace(code, x => $"[result{x.Groups[1].Value}]");
+
+    /// <summary>
+    /// Where the string literal, quoted name or comment that starts at <paramref name="position"/> ends (exclusive), read
+    /// as SQLite reads it: <c>'…'</c>, <c>"…"</c>, <c>`…`</c> and <c>[…]</c> end at their next closing quote (a doubled
+    /// quote reads as two quoted stretches side by side), <c>--</c> at the end of its line, <c>/*</c> at the next
+    /// <c>*/</c>; one never closed runs to the end of the text. -1 when none starts there.
+    /// </summary>
+    private static int QuotedOrCommentEnd(string sql, int position)
+    {
+        var rest = sql.AsSpan(position);
+        if (rest.StartsWith("--"))
+        {
+            var lineEnd = sql.IndexOf('\n', position + 2);
+
+            return lineEnd < 0 ? sql.Length : lineEnd + 1;
+        }
+
+        if (rest.StartsWith("/*"))
+        {
+            var close = sql.IndexOf("*/", position + 2, StringComparison.Ordinal);
+
+            return close < 0 ? sql.Length : close + 2;
+        }
+
+        var closingQuote = sql[position] switch
+        {
+            '\'' => '\'',
+            '"' => '"',
+            '`' => '`',
+            '[' => ']',
+            _ => '\0'
+        };
+        if (closingQuote == '\0')
+        {
+            return -1;
+        }
+
+        var quoteEnd = sql.IndexOf(closingQuote, position + 1);
+
+        return quoteEnd < 0 ? sql.Length : quoteEnd + 1;
+    }
+
+    /// <summary>
     /// Runs <paramref name="run"/> under the statement timeout and the caller's token. Microsoft.Data.Sqlite checks a token
     /// only before a statement starts and ignores CommandTimeout for a running one, so a fired token interrupts the
     /// statement on the connection. A stop the timeout caused throws <see cref="InMemoryJoinTimeoutException"/>, and only
@@ -615,6 +742,9 @@ public class InMemoryDatabaseManager : IDisposable
 
     private static bool IsCancellation(Exception ex) =>
         ex is OperationCanceledException or SqliteException { SqliteErrorCode: raw.SQLITE_INTERRUPT };
+
+    // A column of a loaded table, with the first value its rows hold that is not null.
+    private sealed record LoadedColumn(string Name, object? FirstValue);
 }
 
 public class InMemoryDatabaseAnalysis

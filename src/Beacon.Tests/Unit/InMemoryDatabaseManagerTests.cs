@@ -606,6 +606,98 @@ public class InMemoryDatabaseManagerTests
             .Which.Should().Equal(row);
     }
 
+    // A step's rows need not all carry the same keys (an API source's JSON objects, for one): the table has every key of
+    // every row, in the order they first appear, and a row without one holds NULL there.
+    [Test]
+    public async Task CreateTableFromResults_AColumnOnlyLaterRowsCarry_IsLoaded()
+    {
+        using var manager = new InMemoryDatabaseManager(NullLogger<InMemoryDatabaseManager>.Instance);
+
+        await manager.CreateTableFromResults(
+            "result1",
+            [
+                new Dictionary<string, object?> { ["id"] = 1L },
+                new Dictionary<string, object?> { ["id"] = 2L, ["note"] = "b" }
+            ],
+            Project());
+        var (results, _, _) = await manager.ExecuteQueryAsync("SELECT * FROM [result1] ORDER BY id", TimeoutSeconds, MaxRows, CancellationToken.None);
+
+        results.Should().HaveCount(2);
+        results[0].Should().Equal(new Dictionary<string, object?> { ["id"] = 1L, ["note"] = null });
+        results[1].Should().Equal(new Dictionary<string, object?> { ["id"] = 2L, ["note"] = "b" });
+    }
+
+    // SQLite compares column names ignoring ASCII case, so names that differ only so are one column, spelled as it first
+    // appears: a row carrying it in another case still fills it, and a row carrying both spellings loads instead of
+    // failing the table with a duplicate column.
+    [Test]
+    public async Task CreateTableFromResults_KeysDifferingOnlyInCase_LoadAsOneColumn()
+    {
+        using var manager = new InMemoryDatabaseManager(NullLogger<InMemoryDatabaseManager>.Instance);
+
+        await manager.CreateTableFromResults(
+            "result1",
+            [
+                new Dictionary<string, object?> { ["Id"] = 1L },
+                new Dictionary<string, object?> { ["ID"] = 2L },
+                new Dictionary<string, object?> { ["Id"] = 3L, ["id"] = 30L }
+            ],
+            Project());
+        var (results, _, _) = await manager.ExecuteQueryAsync("SELECT * FROM [result1] ORDER BY 1", TimeoutSeconds, MaxRows, CancellationToken.None);
+
+        results.Select(x => x.Keys.Single()).Should().AllBe("Id");
+        results.Select(x => x["Id"]).Should().Equal(1L, 2L, 3L);
+    }
+
+    // A column's type comes from its first value that is not NULL, so a numeric column whose first row holds NULL (or
+    // lacks it) still compares as a number.
+    [Test]
+    public async Task CreateTableFromResults_AColumnWhoseFirstValueIsNull_TakesTheTypeOfItsFirstValue()
+    {
+        using var manager = new InMemoryDatabaseManager(NullLogger<InMemoryDatabaseManager>.Instance);
+
+        await manager.CreateTableFromResults(
+            "result1",
+            [
+                new Dictionary<string, object?> { ["id"] = 1L, ["amount"] = null },
+                new Dictionary<string, object?> { ["id"] = 2L },
+                new Dictionary<string, object?> { ["id"] = 3L, ["amount"] = 5L, ["late"] = 7L }
+            ],
+            Project());
+        var (results, _, _) = await manager.ExecuteQueryAsync("SELECT id, amount, late FROM [result1] WHERE amount = 5 AND late = 7", TimeoutSeconds, MaxRows, CancellationToken.None);
+
+        results.Should().ContainSingle()
+            .Which.Should().Equal(new Dictionary<string, object?> { ["id"] = 3L, ["amount"] = 5L, ["late"] = 7L });
+    }
+
+    // Only step references in the SQL itself become tables: the same text inside a string literal is a value and stays as
+    // written, and a quote inside a comment or a quoted name opens no literal.
+    [TestCase("SELECT * FROM @result1 WHERE note = 'see @result1'", "SELECT * FROM [result1] WHERE note = 'see @result1'")]
+    [TestCase("SELECT 'it''s @result2' AS a FROM @result1", "SELECT 'it''s @result2' AS a FROM [result1]")]
+    [TestCase("-- it's @result1\nSELECT * FROM @result1", "-- it's @result1\nSELECT * FROM [result1]")]
+    [TestCase("SELECT \"don't\" FROM @RESULT1 /* it's */ JOIN @result2 ON 1 = 1", "SELECT \"don't\" FROM [result1] /* it's */ JOIN [result2] ON 1 = 1")]
+    [TestCase("SELECT * FROM @result1 WHERE note = 'never closed @result2", "SELECT * FROM [result1] WHERE note = 'never closed @result2")]
+    public void TranslateResultReferences_RewritesOnlyOutsideStringLiterals(string finalQuery, string expected)
+    {
+        InMemoryDatabaseManager.TranslateResultReferences(finalQuery).Should().Be(expected);
+    }
+
+    [Test]
+    public async Task ExecuteQueryAsync_AStepReferenceInsideALiteral_IsComparedAsTheValue()
+    {
+        using var manager = new InMemoryDatabaseManager(NullLogger<InMemoryDatabaseManager>.Instance);
+        await manager.CreateTableFromResults("result1", [new Dictionary<string, object?> { ["note"] = "see @result1" }], Project());
+
+        var (results, _, _) = await manager.ExecuteQueryAsync(
+            manager.TranslateFinalQuery("SELECT COUNT(*) AS n FROM @result1 WHERE note = 'see @result1'"),
+            TimeoutSeconds,
+            MaxRows,
+            CancellationToken.None);
+
+        results.Should().ContainSingle()
+            .Which["n"].Should().Be(1L);
+    }
+
     [TestCase("a\0b", "result1")]
     [TestCase("id", "res\0ult1")]
     public async Task CreateTableFromResults_NulInAName_IsRefusedBeforeAnythingLoads(string columnName, string tableName)

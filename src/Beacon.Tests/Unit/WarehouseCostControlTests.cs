@@ -7,6 +7,7 @@ using Beacon.Connector.BigQuery;
 using Beacon.Connector.Databricks;
 using Beacon.Connector.Snowflake;
 using Beacon.Core;
+using Beacon.Core.Configuration;
 using Beacon.Core.Data.Entities;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Helpers;
@@ -394,6 +395,37 @@ public class WarehouseCostControlTests
         result.Rows.Should().HaveCount(11_000);
     }
 
+    // Each row is counted as it arrives, as a database read counts it (ResultByteBudget: an INTEGER row here costs 56
+    // bytes), so 1,000 rows pass a 10,000-byte budget long before the end: the read stops and fails naming the limit,
+    // capped or not, and never returns the rows read so far.
+    [TestCase(null)]
+    [TestCase(5_000)]
+    public async Task BigQuery_AResultPastTheByteBudget_FailsNamingTheLimit(int? rowCap)
+    {
+        var client = RunningClient(resultRows: 1_000);
+        var provider = BigQuery(client.Object, """{"ProjectId":"acme-prod"}""", queryOptions: new QueryExecutionOptions { MaxResultBytes = 10_000 });
+
+        var result = rowCap is { } cap
+            ? await ((IRowCappedReadOnlyExecution)provider).ExecuteReadOnlyQueryAsync(Source(DataSourceType.BigQuery), SelectSql, [], cap, CancellationToken.None)
+            : await provider.ExecuteReadOnlyQueryAsync(Source(DataSourceType.BigQuery), SelectSql, []);
+
+        result.Success.Should().BeFalse();
+        result.Rows.Should().BeEmpty();
+        result.ErrorMessage.Should().Be(ResultByteBudget.Message(10_000));
+    }
+
+    [Test]
+    public async Task BigQuery_AResultWithinTheByteBudget_IsReadWhole()
+    {
+        var client = RunningClient(resultRows: 100);
+        var provider = BigQuery(client.Object, """{"ProjectId":"acme-prod"}""", queryOptions: new QueryExecutionOptions { MaxResultBytes = 10_000 });
+
+        var result = await provider.ExecuteReadOnlyQueryAsync(Source(DataSourceType.BigQuery), SelectSql, []);
+
+        result.Success.Should().BeTrue(result.ErrorMessage);
+        result.Rows.Should().HaveCount(100);
+    }
+
     [Test]
     public async Task BigQuery_ACallerCancellation_IsRethrown()
     {
@@ -650,14 +682,14 @@ public class WarehouseCostControlTests
             .Where(x => x.DryRun != true)
             .ToList();
 
-    private static BigQueryProvider BigQuery(BigQueryClient client, string configuration, BigQueryOptions? options = null)
+    private static BigQueryProvider BigQuery(BigQueryClient client, string configuration, BigQueryOptions? options = null, QueryExecutionOptions? queryOptions = null)
     {
         var encryption = new Mock<IEncryptionService>();
         encryption
             .Setup(x => x.Decrypt(It.IsAny<string>()))
             .Returns(configuration);
 
-        return new FixedClientBigQueryProvider(client, encryption.Object, options ?? new BigQueryOptions());
+        return new FixedClientBigQueryProvider(client, encryption.Object, options ?? new BigQueryOptions(), queryOptions ?? new QueryExecutionOptions());
     }
 
     private static DatabricksProvider Databricks(ScriptedHandler handler)
@@ -731,8 +763,8 @@ public class WarehouseCostControlTests
         return factory.Object;
     }
 
-    private sealed class FixedClientBigQueryProvider(BigQueryClient client, IEncryptionService encryption, BigQueryOptions options)
-        : BigQueryProvider(TestTransport.Resolver(encryption), new SqlReadOnlyAstValidator(NullLogger<SqlReadOnlyAstValidator>.Instance), NullLogger<BigQueryProvider>.Instance, Options.Create(options))
+    private sealed class FixedClientBigQueryProvider(BigQueryClient client, IEncryptionService encryption, BigQueryOptions options, QueryExecutionOptions queryOptions)
+        : BigQueryProvider(TestTransport.Resolver(encryption), new SqlReadOnlyAstValidator(NullLogger<SqlReadOnlyAstValidator>.Instance), NullLogger<BigQueryProvider>.Instance, Options.Create(options), Options.Create(queryOptions))
     {
         protected override BigQueryClient CreateClient(BigQueryConfiguration config) => client;
     }

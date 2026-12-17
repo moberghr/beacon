@@ -20,6 +20,7 @@ public static class ServiceCollectionExtensions
         builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IDataSourceTransportInspector, MySqlTransportInspector>());
         builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IDataSourceConnectionOptionInspector, MySqlConnectionOptionInspector>());
         builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IMigrationBulkWriter, MySqlMigrationBulkWriter>());
+        builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IMigrationErrorClassifier, MySqlMigrationErrorClassifier>());
         return builder;
     }
 

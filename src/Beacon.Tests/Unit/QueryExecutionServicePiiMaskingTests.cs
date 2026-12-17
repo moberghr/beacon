@@ -68,8 +68,8 @@ public class QueryExecutionServicePiiMaskingTests
         result.FormattedResult.Should().NotContain(RawEmail).And.Contain("a***m");
     }
 
-    // BigQuery reads `#` as a comment: the row cap goes on a new line and the alias resolves, so only the PII column is
-    // masked. Parsed generically, the cap would land inside the comment and every column would be masked.
+    // BigQuery reads `#` as a comment: the trailing comment is dropped before the row cap and the alias resolves, so only
+    // the PII column is masked. Parsed generically, the cap would land inside the comment and every column would be masked.
     [Test]
     public async Task ExecuteAsync_BigQuerySource_CapsAndMasksInBigQueryDialect()
     {
@@ -84,7 +84,7 @@ public class QueryExecutionServicePiiMaskingTests
         var result = await service.ExecuteAsync(1, "SELECT email AS contact, name FROM users # note", 100, CancellationToken.None);
 
         result.IsSuccess.Should().BeTrue();
-        executed.Should().Equal("SELECT email AS contact, name FROM users # note\nLIMIT 100");
+        executed.Should().Equal("SELECT email AS contact, name FROM users LIMIT 100");
         StructuredRowValues(result).Should().Contain("Alice").And.NotContain(RawEmail);
     }
 
@@ -107,9 +107,9 @@ public class QueryExecutionServicePiiMaskingTests
         StructuredRowValues(result).Should().Contain("Alice").And.NotContain(RawEmail);
     }
 
-    // Each database engine caps the statement in its own dialect: MySQL reads `#` as a comment, so the cap goes on a new
-    // line after it; SQL Server has no LIMIT.
-    [TestCase(DatabaseEngineType.MySQL, "SELECT email AS contact, name FROM users # note", "SELECT email AS contact, name FROM users # note\nLIMIT 100")]
+    // Each database engine caps the statement in its own dialect: MySQL reads `#` as a comment, so the comment is dropped
+    // before the cap; SQL Server has no LIMIT.
+    [TestCase(DatabaseEngineType.MySQL, "SELECT email AS contact, name FROM users # note", "SELECT email AS contact, name FROM users LIMIT 100")]
     [TestCase(DatabaseEngineType.MSSQL, "SELECT email AS contact, name FROM users", "SELECT TOP 100 email AS contact, name FROM users")]
     public async Task ExecuteAsync_DatabaseSource_CapsAndMasksInItsEnginesDialect(DatabaseEngineType engine, string sql, string capped)
     {
