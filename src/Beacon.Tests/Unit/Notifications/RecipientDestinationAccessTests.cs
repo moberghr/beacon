@@ -129,7 +129,8 @@ public class RecipientDestinationAccessTests
                     [typeof(DataContract)] = RecordingBeaconContext.MemorySet(_contracts, _saved),
                     [typeof(ProjectDataSource)] = RecordingBeaconContext.MemorySet(links, _saved)
                 },
-                _saved));
+                _saved,
+                new SqlCapture()));
 
         return factory.Object;
     }

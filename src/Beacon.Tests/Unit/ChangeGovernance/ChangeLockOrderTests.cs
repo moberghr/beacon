@@ -1,3 +1,4 @@
+using System.Data;
 using System.Text.Json;
 using Beacon.Core;
 using Beacon.Core.ChangeApprovals;
@@ -23,8 +24,9 @@ namespace Beacon.Tests.Unit.ChangeGovernance;
 /// The order in which a save of a governed resource reaches the database, on PostgreSQL and SQL Server, captured without
 /// one: under the workflow the transaction starts, the resource's row is taken (a no-op update, as a decision takes it),
 /// then the resource is read under that lock, and only then are its pending requests read and superseded — a save that
-/// read first could decide on a definition a concurrent decision is changing. With the workflow off no row is taken. Each
-/// script stops at the first statement it does not answer; nothing is committed.
+/// read first could decide on a definition a concurrent decision is changing. With the workflow off no row is taken. A
+/// recipient's save runs in a serializable transaction either way (its name check and its write). Each script stops at
+/// the first statement it does not answer; nothing is committed.
 /// </summary>
 [TestFixture]
 public class ChangeLockOrderTests
@@ -53,7 +55,7 @@ public class ChangeLockOrderTests
             CancellationToken.None);
 
         await StopsAtTheCapture(act);
-        ShouldTakeTheRowFirst(capture, sqlServer, Table.Recipients, nameCheck: true);
+        ShouldTakeTheRowFirst(capture, sqlServer, Table.Recipients);
     }
 
     [TestCase(false)]
@@ -63,13 +65,14 @@ public class ChangeLockOrderTests
         var capture = Capture(sqlServer)
             .ThenRowsAffected(1)
             .ThenRow(StoredRecipient())
+            .ThenScalar(false)
             .ThenRow(77, Ada, "older-hash")
             .ThenRowsAffected(1);
 
         var act = () => RecipientService(capture, TestChangeApprovals.On()).UpdateRecipient(RecipientData(), CancellationToken.None);
 
         await StopsAtTheCapture(act);
-        ShouldTakeTheRowFirst(capture, sqlServer, Table.Recipients, nameCheck: false);
+        ShouldTakeTheRowFirst(capture, sqlServer, Table.Recipients);
     }
 
     [TestCase(false)]
@@ -100,7 +103,7 @@ public class ChangeLockOrderTests
 
     [TestCase(false)]
     [TestCase(true)]
-    public async Task UpdateRecipient_WithTheWorkflowOff_TakesNoRowAndStartsNoTransaction(bool sqlServer)
+    public async Task UpdateRecipient_WithTheWorkflowOff_TakesNoRow_InItsSerializableTransaction(bool sqlServer)
     {
         var capture = Capture(sqlServer).ThenNoRows();
 
@@ -109,21 +112,27 @@ public class ChangeLockOrderTests
             CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage($"Recipient {RecipientId} not found.");
-        capture.Timeline.Should().ContainSingle().Which.Should().StartWith("SELECT");
-        capture.TransactionIsolationLevels.Should().BeEmpty();
+        capture.Timeline.Should().HaveCount(2);
+        capture.Timeline[0].Should().Be(SqlCapture.TransactionBegun);
+        capture.Timeline[1].Should().StartWith("SELECT");
+        capture.TransactionIsolationLevels.Should().Equal(IsolationLevel.Serializable);
+        capture.Commits.Should().Be(0);
     }
 
     [TestCase(false)]
     [TestCase(true)]
-    public async Task RecipientServiceUpdate_WithTheWorkflowOff_TakesNoRowAndStartsNoTransaction(bool sqlServer)
+    public async Task RecipientServiceUpdate_WithTheWorkflowOff_TakesNoRow_InItsSerializableTransaction(bool sqlServer)
     {
         var capture = Capture(sqlServer).ThenNoRows();
 
         var act = () => RecipientService(capture, new BeaconConfiguration()).UpdateRecipient(RecipientData(), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>();
-        capture.Timeline.Should().ContainSingle().Which.Should().StartWith("SELECT");
-        capture.TransactionIsolationLevels.Should().BeEmpty();
+        capture.Timeline.Should().HaveCount(2);
+        capture.Timeline[0].Should().Be(SqlCapture.TransactionBegun);
+        capture.Timeline[1].Should().StartWith("SELECT");
+        capture.TransactionIsolationLevels.Should().Equal(IsolationLevel.Serializable);
+        capture.Commits.Should().Be(0);
     }
 
     // The contract's row is taken first in the save's transaction, also with the workflow off: saves of one contract take turns.
@@ -196,15 +205,17 @@ public class ChangeLockOrderTests
         (thrown.Which is SqlCapturedException || thrown.Which.InnerException is SqlCapturedException).Should().BeTrue(thrown.Which.ToString());
     }
 
-    private static void ShouldTakeTheRowFirst(SqlCapture capture, bool sqlServer, Table table, bool nameCheck)
+    // The recipient's row, the recipient, its name check (in the same serializable transaction), then its requests.
+    private static void ShouldTakeTheRowFirst(SqlCapture capture, bool sqlServer, Table table)
     {
         var timeline = capture.Timeline;
         timeline[0].Should().Be(SqlCapture.TransactionBegun);
+        capture.TransactionIsolationLevels.Should().Equal(IsolationLevel.Serializable);
         ShouldBeTheLock(timeline[1], sqlServer, table);
         capture.CommandParameters[0].Values.Should().Contain(RecipientId);
         timeline[2].Should().StartWith("SELECT").And.Contain(sqlServer ? "FROM [beacon].[Recipients]" : "FROM beacon.recipients");
-        var requests = nameCheck ? 4 : 3;
-        ShouldReadThenSupersedeRequests(timeline[requests], timeline[requests + 1], sqlServer);
+        timeline[3].Should().StartWith("SELECT").And.Contain(sqlServer ? "FROM [beacon].[Recipients]" : "FROM beacon.recipients").And.Contain(sqlServer ? "[r].[Name] = @" : "r.name = @");
+        ShouldReadThenSupersedeRequests(timeline[4], timeline[5], sqlServer);
         timeline.Should().NotContain(SqlCapture.TransactionCommitted);
         capture.Commits.Should().Be(0);
     }

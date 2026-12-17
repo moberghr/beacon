@@ -48,15 +48,6 @@ internal sealed class CreateRecipientHandler(
 
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 
-        var nameTaken = await context.Recipients
-            .Where(x => x.Name == request.Name)
-            .AnyAsync(cancellationToken);
-
-        if (nameTaken)
-        {
-            throw new InvalidOperationException($"A recipient named '{request.Name}' already exists.");
-        }
-
         Recipient NewRecipient() => new()
         {
             Name = request.Name,
@@ -69,54 +60,66 @@ internal sealed class CreateRecipientHandler(
             CreatedByUserId = actor.UserId
         };
 
+        // The name check and the insert in one serializable transaction (a retry starts with a new recipient), so two creates
+        // of one name cannot both commit (409). Under the workflow the recipient and its request commit together.
+        var id = await RecipientNameRule.InSerializableTransactionAsync(
+            context,
+            async transaction =>
+            {
+                if (await RecipientNameRule.IsTakenAsync(context, request.Name, null, cancellationToken))
+                {
+                    throw new InvalidOperationException(RecipientNameRule.TakenMessage(request.Name));
+                }
+
+                var created = requester == null
+                    ? await CreateAsync(context, NewRecipient(), cancellationToken)
+                    : await CreateForApprovalAsync(context, requester, NewRecipient(), cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+
+                return created;
+            },
+            cancellationToken);
+
         if (requester == null)
         {
-            var entity = NewRecipient();
-            context.Recipients.Add(entity);
-            await securityAudit.SaveWithEventsAsync(
-                context,
-                () => [RecipientAuditEntries.Created(entity.Id, notificationType, null)],
-                cancellationToken);
-
-            return new CreateRecipientResult(entity.Id);
+            return new CreateRecipientResult(id);
         }
 
-        return new CreateRecipientResult(await CreateForApprovalAsync(context, requester, NewRecipient, cancellationToken))
+        return new CreateRecipientResult(id)
         {
             AwaitingApproval = true,
             Message = CreateRecipientResult.SubmittedForApprovalMessage
         };
     }
 
-    // The recipient and its request in one unit of work: the recipient's save gives it the id its request names, and both
-    // commit together. Through the execution strategy, so a host that enables retry-on-failure gets a retried unit; a
-    // retry starts from a clean tracker and a new recipient.
+    private async Task<int> CreateAsync(BeaconContext context, Recipient entity, CancellationToken cancellationToken)
+    {
+        context.Recipients.Add(entity);
+        await securityAudit.SaveWithEventsAsync(
+            context,
+            () => [RecipientAuditEntries.Created(entity.Id, entity.NotificationType, null)],
+            cancellationToken);
+
+        return entity.Id;
+    }
+
+    // The recipient's save gives it the id its request names; the caller's transaction commits both together.
     private async Task<int> CreateForApprovalAsync(
         BeaconContext context,
         ChangeRequester requester,
-        Func<Recipient> newRecipient,
+        Recipient entity,
         CancellationToken cancellationToken)
     {
-        var strategy = context.Database.CreateExecutionStrategy();
+        context.Recipients.Add(entity);
+        await context.SaveChangesAsync(cancellationToken);
 
-        return await strategy.ExecuteAsync(async () =>
-        {
-            context.ChangeTracker.Clear();
-            await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        var submission = await changeApproval.SubmitNewAsync(context, requester, entity, cancellationToken);
+        await securityAudit.SaveWithEventsAsync(
+            context,
+            () => RecipientAuditEntries.With(RecipientAuditEntries.Created(entity.Id, entity.NotificationType, submission), submission),
+            cancellationToken);
 
-            var entity = newRecipient();
-            context.Recipients.Add(entity);
-            await context.SaveChangesAsync(cancellationToken);
-
-            var submission = await changeApproval.SubmitNewAsync(context, requester, entity, cancellationToken);
-            await securityAudit.SaveWithEventsAsync(
-                context,
-                () => RecipientAuditEntries.With(RecipientAuditEntries.Created(entity.Id, entity.NotificationType, submission), submission),
-                cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-
-            return entity.Id;
-        });
+        return entity.Id;
     }
 }
 

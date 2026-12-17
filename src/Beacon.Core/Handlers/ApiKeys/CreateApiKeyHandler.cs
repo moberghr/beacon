@@ -20,6 +20,17 @@ internal sealed class CreateApiKeyHandler(
         CreateApiKeyCommand request,
         CancellationToken cancellationToken)
     {
+        // A missing name or one longer than its column is a 400 naming the limit, never the value.
+        if (string.IsNullOrWhiteSpace(request.Name))
+        {
+            throw new BeaconValidationException("An API key name is required.");
+        }
+
+        if (request.Name.Length > InputLimits.ApiKeyNameMaxLength)
+        {
+            throw new BeaconValidationException($"The API key name is longer than {InputLimits.ApiKeyNameMaxLength} characters.");
+        }
+
         // Keys are issued from a signed-in session only (a key issuing keys could outlive the key that created it), to
         // the user that session belongs to, so the audit trail and scope enforcement (§1.4) correlate keys to a user.
         var user = await ApiKeyManagementCaller.ResolveAsync(requestPrincipal, userManagementService, cancellationToken);

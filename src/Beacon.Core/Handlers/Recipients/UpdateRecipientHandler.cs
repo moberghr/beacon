@@ -49,27 +49,25 @@ internal sealed class UpdateRecipientHandler(
 
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 
-        // Without the workflow nothing is submitted; a pending request the change made moot was superseded, and is told.
-        if (requester == null)
-        {
-            await changeApproval.NotifySupersededAsync(await UpdateAsync(context, request, null, cancellationToken), cancellationToken);
-            return;
-        }
+        // The name check and the change in one serializable transaction, so a rename cannot commit beside a concurrent save
+        // of the same name (409). Under the workflow the recipient's row is taken first (as a decision takes it), and the
+        // change and its request commit together. Without the workflow nothing is submitted; a pending request the change
+        // made moot was superseded, and is told.
+        var submission = await RecipientNameRule.InSerializableTransactionAsync(
+            context,
+            async transaction =>
+            {
+                if (requester != null)
+                {
+                    await RecipientChangeApproval.LockAsync(context, request.Id, cancellationToken);
+                }
 
-        // Under the workflow: the recipient's row first (as a decision takes it), then the change and its request,
-        // committed together. Through the execution strategy, so a host that enables retry-on-failure gets a retried unit;
-        // a retry starts from a clean tracker.
-        ChangeSubmission? submission = null;
-        var strategy = context.Database.CreateExecutionStrategy();
-        await strategy.ExecuteAsync(async () =>
-        {
-            context.ChangeTracker.Clear();
-            await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+                var submitted = await UpdateAsync(context, request, requester, cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
 
-            await RecipientChangeApproval.LockAsync(context, request.Id, cancellationToken);
-            submission = await UpdateAsync(context, request, requester, cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-        });
+                return submitted;
+            },
+            cancellationToken);
 
         await changeApproval.NotifySupersededAsync(submission, cancellationToken);
     }
@@ -90,14 +88,9 @@ internal sealed class UpdateRecipientHandler(
             throw new InvalidOperationException($"Recipient {request.Id} not found.");
         }
 
-        var nameClash = await context.Recipients
-            .Where(x => x.Id != request.Id)
-            .Where(x => x.Name == request.Name)
-            .AnyAsync(cancellationToken);
-
-        if (nameClash)
+        if (await RecipientNameRule.IsTakenAsync(context, request.Name, request.Id, cancellationToken))
         {
-            throw new InvalidOperationException($"A recipient named '{request.Name}' already exists.");
+            throw new InvalidOperationException(RecipientNameRule.TakenMessage(request.Name));
         }
 
         var notificationType = (NotificationType)request.NotificationType;

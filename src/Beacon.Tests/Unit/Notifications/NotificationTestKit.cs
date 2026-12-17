@@ -140,7 +140,10 @@ internal static class NotificationTestKit
     }
 }
 
-/// <summary>What the handlers see and write: the recipient rows, entities added and the number of saves.</summary>
+/// <summary>
+/// What the handlers see and write: the recipient rows, entities added, the number of saves, and the transactions they
+/// started (stand-ins, recorded in <see cref="Offline"/>).
+/// </summary>
 internal sealed class RecipientStore
 {
     public List<Recipient> Recipients { get; } = [];
@@ -148,19 +151,22 @@ internal sealed class RecipientStore
     public List<Recipient> Added { get; } = [];
 
     public int Saves { get; set; }
+
+    public SqlCapture Offline { get; } = new();
 }
 
 /// <summary>
 /// A <see cref="BeaconContext"/> whose recipients are an in-memory async sequence (§4.7: no in-memory provider). Any other
-/// set is the real EF set, which never connects (<see cref="SqlCapture.NeverConnects"/>): reading one fails at once.
+/// set is the real EF set, which never connects: reading one fails at once. Transactions are stand-ins the store's
+/// <see cref="RecipientStore.Offline"/> capture records.
 /// </summary>
-internal sealed class RecipientTestContext(RecipientStore store) : BeaconContext(ContextOptions, "beacon")
+internal sealed class RecipientTestContext(RecipientStore store) : BeaconContext(ContextOptions(store), "beacon")
 {
-    private static readonly DbContextOptions<RecipientTestContext> ContextOptions =
+    private static DbContextOptions<RecipientTestContext> ContextOptions(RecipientStore store) =>
         new DbContextOptionsBuilder<RecipientTestContext>()
             .UseNpgsql("Host=localhost;Database=unused")
             .UseSnakeCaseNamingConvention()
-            .AddInterceptors(SqlCapture.NeverConnects)
+            .AddInterceptors(store.Offline.OfflineInterceptors())
             .Options;
 
     public override DbSet<TEntity> Set<TEntity>() where TEntity : class

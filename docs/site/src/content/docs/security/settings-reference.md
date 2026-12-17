@@ -324,7 +324,7 @@ These keys bound how often cost-bearing or load-bearing work can be started.
 
 | Key | Type | Default | Allowed | Effect | Regulated profile |
 |---|---|---|---|---|---|
-| `Beacon:Subscriptions:MinIntervalMinutes` | int | `5` | 1 to 1440 | The shortest time between two runs of a subscription's schedule. | not judged |
+| `Beacon:Subscriptions:MinIntervalMinutes` | int | `5` | 1 to 1440 | The shortest time between two runs of a subscription's schedule, and of a data contract's (checked when a contract is created and when an update changes its schedule). | not judged |
 | `Beacon:Subscriptions:MaxAttachmentBytes` | int | `10485760` (10 MiB) | 65536 to 104857600 | The largest file a subscription attaches; a larger export keeps the first rows that fit. | not judged |
 | `Beacon:Metadata:ForcedRefreshCooldownMinutes` | int | `15` | 0 to 1440; 0 turns it off | Minutes a data source refuses another forced metadata refresh (429). | not judged |
 | `Beacon:AiActors:ThinkCooldownMinutes` | int | `15` | 0 to 1440; 0 turns it off | The shortest time between two think cycles of one AI actor. | not judged |

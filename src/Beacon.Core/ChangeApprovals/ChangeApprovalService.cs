@@ -270,6 +270,8 @@ internal sealed class ChangeApprovalService(
 
     public async Task<ChangeApprovalDecision> ApproveAsync(int requestId, string? comment, string? expectedPayloadHash, CancellationToken cancellationToken)
     {
+        EnsureCommentWithinLimit(comment);
+
         var reviewer = await actorAccessor.GetCurrentAsync(cancellationToken);
 
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
@@ -444,6 +446,8 @@ internal sealed class ChangeApprovalService(
 
     public async Task<ChangeApprovalDecision> RejectAsync(int requestId, string? comment, CancellationToken cancellationToken)
     {
+        EnsureCommentWithinLimit(comment);
+
         var reviewer = await actorAccessor.GetCurrentAsync(cancellationToken);
         if (reviewer.UserId == null)
         {
@@ -507,6 +511,15 @@ internal sealed class ChangeApprovalService(
         if (status != ApprovalStatus.Pending)
         {
             throw new BeaconConflictException(QueryApprovalService.AlreadyDecidedMessage);
+        }
+    }
+
+    // A comment longer than its column is a 400 naming the limit, before anything is read or decided.
+    private static void EnsureCommentWithinLimit(string? comment)
+    {
+        if (comment?.Length > InputLimits.ReviewCommentMaxLength)
+        {
+            throw new BeaconValidationException($"The comment is longer than {InputLimits.ReviewCommentMaxLength} characters.");
         }
     }
 
