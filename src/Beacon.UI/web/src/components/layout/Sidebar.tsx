@@ -21,7 +21,7 @@ import { BuildBadge } from '@/components/beacon/BuildBadge';
 import { useTheme } from '@/lib/useTheme';
 import type { Theme } from '@/lib/theme';
 import { ABOUT_ITEM, isNavItemActive, useVisibleNav, type NavAttention, type NavItem } from './nav';
-import { paletteModifier } from './shell';
+import { paletteModifier, useShellMode } from './shell';
 
 /** Sections that start closed; the user's own choice, once made, is kept in localStorage. */
 const CLOSED_BY_DEFAULT = ['MCP', 'Admin'];
@@ -66,6 +66,7 @@ interface SidebarProps {
 
 export function Sidebar({ onOpenPalette, drawerOpen = false, onCloseDrawer }: SidebarProps) {
   const location = useLocation();
+  const rail = useShellMode() === 'rail';
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { data: user } = useAuth();
@@ -271,8 +272,9 @@ export function Sidebar({ onOpenPalette, drawerOpen = false, onCloseDrawer }: Si
                 {hiddenWaiting && <span aria-hidden className="size-1.5 rounded-full bg-warn" />}
                 {open ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
               </button>
-              {/* Closed sections stay in the document, hidden; the rail has no section buttons, so it shows them all. */}
-              <div id={listId} hidden={!open} className={cn('flex-col gap-0.5', open ? 'flex' : 'rail:max-wide:flex')}>
+              {/* Closed sections stay in the document, hidden; the rail has no section buttons, so it shows them all.
+                  The attribute decides, not a class: Tailwind 4 lets no utility show a `hidden` element. */}
+              <div id={listId} hidden={!open && !rail} className="flex flex-col gap-0.5">
                 {section.items.map(item => renderItem(item, attention[item.slug]))}
               </div>
             </div>

@@ -163,7 +163,7 @@ function McpSettingsShell() {
   const scopeSelector = access.isFunctionalOnly ? null : (
     <ProjectPicker
       ariaLabel="Settings scope"
-      className="w-auto min-w-[14rem]"
+      className="w-auto min-w-56"
       value={scope === 'global' ? null : scope}
       clearLabel="Global defaults"
       onSelect={x => {
@@ -1133,7 +1133,7 @@ function ProjectContextPreview() {
         </div>
       )}
       {contextQuery.data && (
-        <pre className="mono bg-surface-2 border border-border rounded-md p-4 text-xs leading-relaxed overflow-x-auto max-h-[500px] whitespace-pre-wrap break-words m-0">
+        <pre className="mono bg-surface-2 border border-border rounded-md p-4 text-xs leading-relaxed overflow-x-auto max-h-[500px] whitespace-pre-wrap wrap-break-word m-0">
           {contextQuery.data.context || '(empty context)'}
         </pre>
       )}

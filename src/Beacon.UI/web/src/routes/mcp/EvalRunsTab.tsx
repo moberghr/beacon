@@ -194,7 +194,7 @@ function RunResults({ runId, running }: { runId: number; running: boolean }) {
                   <td className={cn(tableStyles.cell, 'max-w-[520px]')}>
                     {x.executionError && <div className="text-crit">{showHiddenCharacters(x.executionError)}</div>}
                     {x.generatedSql ? (
-                      <pre className="m-0 whitespace-pre-wrap break-words mono text-2xs">{showHiddenCharacters(x.generatedSql)}</pre>
+                      <pre className="m-0 whitespace-pre-wrap wrap-break-word mono text-2xs">{showHiddenCharacters(x.generatedSql)}</pre>
                     ) : (
                       !x.executionError && <span className="text-text-muted">—</span>
                     )}

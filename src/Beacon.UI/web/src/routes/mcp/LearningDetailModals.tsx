@@ -37,7 +37,7 @@ export function ContentBlock({ label, text, mono = false }: { label: string; tex
         <p className="m-0 text-sm text-text-muted">—</p>
       ) : (
         <pre
-          className={`m-0 whitespace-pre-wrap break-words rounded-xs border border-border bg-surface-2 p-2.5 text-[13px] ${mono ? 'mono' : ''}`}
+          className={`m-0 whitespace-pre-wrap wrap-break-word rounded-xs border border-border bg-surface-2 p-2.5 text-[13px] ${mono ? 'mono' : ''}`}
         >
           {showHiddenCharacters(text)}
         </pre>

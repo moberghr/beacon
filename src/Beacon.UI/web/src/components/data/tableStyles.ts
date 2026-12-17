@@ -18,7 +18,7 @@ export const tableStyles = {
   /** Add to the row a side panel currently shows. */
   rowSelected: 'bg-brand-50 hover:bg-brand-50',
   /** A body cell; vertical padding follows the density token. */
-  cell: 'px-4 py-[var(--row-pad)] align-middle',
+  cell: 'px-4 py-(--row-pad) align-middle',
   /** Add to head and body cells that hold numbers. */
   numeric: 'text-right tabular-nums',
 } as const;

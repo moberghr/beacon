@@ -160,7 +160,7 @@ export default function RecipientsListPage() {
           <div className="bg-surface border border-border rounded-md shadow-sm p-3">
             <input
               type="search"
-              className="w-full bg-surface text-text border border-border-strong rounded-sm px-2.5 py-1.5 text-sm placeholder:text-text-subtle focus:border-brand-500 focus:outline-none focus:shadow-ring"
+              className="w-full bg-surface text-text border border-border-strong rounded-sm px-2.5 py-1.5 text-sm placeholder:text-text-subtle focus:border-brand-500 focus:outline-hidden focus:shadow-ring"
               placeholder="Search by name or description"
               value={search}
               onChange={e => setSearch(e.target.value)}

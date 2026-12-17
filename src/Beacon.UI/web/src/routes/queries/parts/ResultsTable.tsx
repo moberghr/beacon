@@ -35,7 +35,7 @@ export function ResultsTable({
   return (
     <div className={cn('overflow-auto', maxHeightClass)}>
       <table className="w-full border-collapse text-xs">
-        <thead className="sticky top-0 z-[1]">
+        <thead className="sticky top-0 z-1">
           <tr>
             <th className={cn(HEAD_CELL, 'w-10 text-right')}>#</th>
             {columns.map(x => {

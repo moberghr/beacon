@@ -57,7 +57,7 @@ export function AuthLayout({ title, subtitle, children, leadTitle, leadSub }: Au
         </svg>
 
         <div className="max-w-[520px]">
-          <p className="m-0 text-[34px] font-semibold leading-[1.12] tracking-title [text-wrap:balance]">
+          <p className="m-0 text-[34px] font-semibold leading-[1.12] tracking-title text-balance">
             {leadTitle ?? 'Queries that watch your data, and tell people when it changes.'}
           </p>
           <p className="m-0 mt-4 max-w-[420px] text-[15px] leading-[1.55] text-white/75">
@@ -86,13 +86,13 @@ export interface AuthFieldProps extends InputHTMLAttributes<HTMLInputElement> {
 
 export const AuthField = forwardRef<HTMLInputElement, AuthFieldProps>(
   ({ icon, reveal, className, ...props }, ref) => (
-    <div className="relative flex items-center rounded-sm border border-border-strong bg-surface transition-colors focus-within:border-brand-500 focus-within:outline focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-brand-500 dark:focus-within:border-brand-300 dark:focus-within:outline-brand-300">
+    <div className="relative flex items-center rounded-sm border border-border-strong bg-surface transition-colors focus-within:border-brand-500 focus-within:outline-solid focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-brand-500 dark:focus-within:border-brand-300 dark:focus-within:outline-brand-300">
       <span className="pointer-events-none absolute left-[11px] text-text-subtle [&>svg]:block">
         {icon}
       </span>
       <input
         ref={ref}
-        className={`min-w-0 flex-1 border-0 bg-transparent py-2.5 pl-[34px] pr-3 text-sm text-text outline-none focus-visible:outline-none placeholder:text-text-subtle ${className ?? ''}`}
+        className={`min-w-0 flex-1 border-0 bg-transparent py-2.5 pl-[34px] pr-3 text-sm text-text outline-hidden focus-visible:outline-hidden placeholder:text-text-subtle ${className ?? ''}`}
         {...props}
       />
       {reveal && (

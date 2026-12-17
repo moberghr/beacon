@@ -109,7 +109,7 @@ export function ProviderPicker({
             disabled={disabled || !installed}
             className={cn(
               'flex items-start gap-3 p-3 rounded-md border text-left transition',
-              'focus:outline-none focus:shadow-ring disabled:cursor-not-allowed disabled:opacity-70',
+              'focus:outline-hidden focus:shadow-ring disabled:cursor-not-allowed disabled:opacity-70',
               selected
                 ? 'border-brand-500 bg-brand-50/40 shadow-ring'
                 : 'border-border-strong bg-surface hover:border-brand-300 hover:bg-surface-2',

@@ -84,7 +84,7 @@ export function DataTable<T>({
     >
       <div
         role="row"
-        className="sticky top-[var(--page-head,0px)] z-10 grid gap-2.5 px-4 py-2 bg-surface border-b border-border text-xs font-medium text-text-muted"
+        className="sticky top-(--page-head,0px) z-10 grid gap-2.5 px-4 py-2 bg-surface border-b border-border text-xs font-medium text-text-muted"
         style={{ gridTemplateColumns: gridTemplate }}
       >
         {columns.map(c => {
@@ -158,8 +158,8 @@ export function DataTable<T>({
                 key={rowKey(row, index)}
                 role="row"
                 className={cn(
-                  'group/row relative grid gap-2.5 px-4 py-[var(--row-pad)] border-b border-border last:border-b-0 items-center text-sm',
-                  onRowClick && 'cursor-pointer hover:bg-surface-2 focus-visible:outline-offset-[-2px]',
+                  'group/row relative grid gap-2.5 px-4 py-(--row-pad) border-b border-border last:border-b-0 items-center text-sm',
+                  onRowClick && 'cursor-pointer hover:bg-surface-2 focus-visible:-outline-offset-2',
                   isSelected?.(row) && 'bg-brand-50 hover:bg-brand-50',
                 )}
                 style={{ gridTemplateColumns: gridTemplate }}

@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils';
 const fieldBase =
   'w-full bg-surface text-text border border-border-strong rounded-sm ' +
   'px-2.5 py-1.5 text-sm placeholder:text-text-subtle ' +
-  'focus:border-brand-500 focus:outline-none focus:shadow-ring ' +
+  'focus:border-brand-500 focus:outline-hidden focus:shadow-ring ' +
   'disabled:bg-surface-2 disabled:cursor-not-allowed';
 
 export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(

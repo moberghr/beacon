@@ -60,7 +60,7 @@ export default function LogoutPage() {
         subtitle="This ends your Beacon session in this browser."
       >
         <div className="flex flex-wrap items-center gap-2">
-          <AuthSubmit type="button" className="!mt-0" onClick={() => setConfirmed(true)}>
+          <AuthSubmit type="button" className="mt-0!" onClick={() => setConfirmed(true)}>
             Sign out
           </AuthSubmit>
           <Link to="/" className={authSecondaryLinkClass()}>

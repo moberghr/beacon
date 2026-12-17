@@ -199,7 +199,7 @@ export default function McpPlaygroundPage() {
               value={projectId}
               selectedLabel={soleProject?.id === projectId ? soleProject?.name : undefined}
               onSelect={x => setProjectId(x?.id ?? null)}
-              className="min-w-[14rem]"
+              className="min-w-56"
             />
             <Select
               value={toolNames.length === 0 ? '' : tool}
@@ -409,7 +409,7 @@ function MessageBubble({ msg }: { msg: ChatMessage }) {
         {msg.isError && (
           <div className="text-crit font-semibold mb-1">Error</div>
         )}
-        <pre className="whitespace-pre-wrap break-words m-0 text-[13px] mono">
+        <pre className="whitespace-pre-wrap wrap-break-word m-0 text-[13px] mono">
           {msg.text}
         </pre>
         {msg.durationMs !== null && (

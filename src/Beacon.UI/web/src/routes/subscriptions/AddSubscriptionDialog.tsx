@@ -701,7 +701,7 @@ function QueryPicker({ value, onChange, hasError }: QueryPickerProps) {
   const triggerCls = cn(
     'w-full bg-surface text-text border border-border-strong rounded-sm px-2.5 py-1.5 text-sm',
     'flex items-center gap-2 cursor-pointer text-left justify-between',
-    'focus:border-brand-500 focus:outline-none focus:shadow-ring',
+    'focus:border-brand-500 focus:outline-hidden focus:shadow-ring',
     hasError && 'border-crit',
   );
 
@@ -797,7 +797,7 @@ function InfoTip({ children }: { children: ReactNode }) {
         type="button"
         aria-label="More info"
         aria-describedby={id}
-        className="inline-flex cursor-help border-0 bg-transparent p-0.5 text-text-muted hover:text-text focus:outline-none focus-visible:text-brand-600"
+        className="inline-flex cursor-help border-0 bg-transparent p-0.5 text-text-muted hover:text-text focus:outline-hidden focus-visible:text-brand-600"
       >
         <Info className="size-3.5" />
       </button>

@@ -85,7 +85,7 @@ export function AppShell() {
     <div className="grid min-h-dvh grid-cols-1 bg-bg text-text rail:grid-cols-[56px_minmax(0,1fr)] wide:grid-cols-[224px_minmax(0,1fr)]">
       <a
         href="#main"
-        className="sr-only z-[70] rounded-sm bg-surface px-3 py-2 text-sm font-medium text-text shadow-pop focus:not-sr-only focus:fixed focus:left-3 focus:top-3"
+        className="sr-only z-70 rounded-sm bg-surface px-3 py-2 text-sm font-medium text-text shadow-pop focus:not-sr-only focus:fixed focus:left-3 focus:top-3"
       >
         Skip to the page
       </a>
@@ -118,7 +118,7 @@ export function AppShell() {
       </button>
 
       {/* Behind the open drawer the page takes no pointer, focus or reading position. */}
-      <main id="main" tabIndex={-1} inert={drawerShown} className="min-w-0 overflow-x-clip outline-none">
+      <main id="main" tabIndex={-1} inert={drawerShown} className="min-w-0 overflow-x-clip outline-hidden">
         <FunctionalOnlyGate>
           <Outlet />
         </FunctionalOnlyGate>

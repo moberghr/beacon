@@ -108,7 +108,7 @@ export const QueryRunPanel = forwardRef<HTMLDivElement, QueryRunPanelProps>(
             onClose();
           }
         }}
-        className="scroll-mt-4 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
+        className="scroll-mt-4 rounded-md outline-hidden focus-visible:ring-2 focus-visible:ring-brand-500/40"
       >
         <Card className="border-brand-500 ring-1 ring-brand-500/20">
           <CardHead>

@@ -134,7 +134,7 @@ export function QueryPeek({ queryId, query, loading, mode, focusRequest, onClose
       }}
       aria-label="Query preview"
       tabIndex={-1}
-      className="sticky top-[var(--page-head,0px)] max-h-[calc(100vh_-_var(--page-head,0px)_-_1.5rem)] overflow-y-auto rounded-lg border border-border bg-surface"
+      className="sticky top-(--page-head,0px) max-h-[calc(100vh-var(--page-head,0px)-1.5rem)] overflow-y-auto rounded-lg border border-border bg-surface"
     >
       {body}
     </aside>
@@ -154,7 +154,7 @@ function PeekBody({
 }) {
   return (
     <>
-      <div className="sticky top-0 z-[1] flex items-center gap-2 border-b border-border bg-surface px-4 py-2.5">
+      <div className="sticky top-0 z-1 flex items-center gap-2 border-b border-border bg-surface px-4 py-2.5">
         <Link
           to={`/queries/${queryId}`}
           className="inline-flex items-center rounded-sm border border-brand-700 bg-brand-600 px-2.5 py-1 text-sm font-medium text-white shadow-sm transition hover:bg-brand-700"
@@ -190,7 +190,7 @@ function PeekDetails({ query }: { query: QueryListItem }) {
   return (
     <>
       <section className="border-b border-border px-4 py-3">
-        <h2 className="m-0 text-lg font-semibold leading-snug tracking-tightish text-text [overflow-wrap:anywhere]">
+        <h2 className="m-0 text-lg font-semibold leading-snug tracking-tightish text-text wrap-anywhere">
           {query.name}
         </h2>
         {query.description && <p className="m-0 mt-1 text-sm text-text-muted">{query.description}</p>}
@@ -232,7 +232,7 @@ function PeekDetails({ query }: { query: QueryListItem }) {
       <PeekSection title="Details">
         <dl className="m-0 grid grid-cols-[96px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-sm">
           <dt className="text-text-muted">Folder</dt>
-          <dd className="m-0 [overflow-wrap:anywhere]">
+          <dd className="m-0 wrap-anywhere">
             {query.folderPath ?? <span className="text-text-muted">None</span>}
           </dd>
           <dt className="text-text-muted">Created</dt>
@@ -248,7 +248,7 @@ function PeekDetails({ query }: { query: QueryListItem }) {
             ) : (
               <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
                 {sources.map(source => (
-                  <li key={source.name} className="[overflow-wrap:anywhere]">
+                  <li key={source.name} className="wrap-anywhere">
                     {source.name}
                     {source.engine && <span className="text-text-muted">, {source.engine}</span>}
                   </li>

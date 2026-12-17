@@ -103,7 +103,7 @@ export default function QueryFoldersPage() {
             <input
               type="search"
               aria-label="Search folders"
-              className="w-full bg-surface text-text border border-border-strong rounded-sm px-2.5 py-1.5 text-sm placeholder:text-text-subtle focus:border-brand-500 focus:outline-none focus:shadow-ring"
+              className="w-full bg-surface text-text border border-border-strong rounded-sm px-2.5 py-1.5 text-sm placeholder:text-text-subtle focus:border-brand-500 focus:outline-hidden focus:shadow-ring"
               placeholder="Search by name or path"
               value={search}
               onChange={e => setSearch(e.target.value)}

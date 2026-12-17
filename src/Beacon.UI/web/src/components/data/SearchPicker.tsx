@@ -169,7 +169,7 @@ export function SearchPicker<T>({
           className={cn(
             "w-full bg-surface text-text border border-border-strong rounded-sm px-2.5 py-1.5 text-sm",
             "flex items-center gap-2 text-left justify-between disabled:opacity-60",
-            "focus:border-brand-500 focus:outline-none focus:shadow-ring",
+            "focus:border-brand-500 focus:outline-hidden focus:shadow-ring",
             hasError && "border-crit",
           )}
         >
@@ -216,7 +216,7 @@ export function SearchPicker<T>({
               "bg-surface text-text border border-border rounded-sm shadow-pop max-h-72 overflow-auto",
               anchoredList
                 ? "anchored-list"
-                : "absolute top-[calc(100%+4px)] left-0 right-0 z-20 [.dialog-body_&]:static [.dialog-body_&]:mt-1 [.dialog-body_&]:shadow-none",
+                : "absolute top-[calc(100%+4px)] left-0 right-0 z-20 in-[.dialog-body]:static in-[.dialog-body]:mt-1 in-[.dialog-body]:shadow-none",
             )}
           >
             {matches.isLoading && (

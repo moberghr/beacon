@@ -87,12 +87,12 @@ function Loading() {
 }
 
 const HEAD_CELL = 'px-4 py-2 text-left text-xs font-medium text-text-muted whitespace-nowrap';
-const BODY_CELL = 'px-4 py-[var(--row-pad)] align-middle whitespace-nowrap text-text';
+const BODY_CELL = 'px-4 py-(--row-pad) align-middle whitespace-nowrap text-text';
 const NUMERIC = ' text-right tabular-nums';
 
 function Notice({ title, sub }: { title: string; sub?: string }) {
   return (
-    <div role="status" className="flex min-h-[8rem] flex-col items-center justify-center gap-1 p-6 text-center">
+    <div role="status" className="flex min-h-32 flex-col items-center justify-center gap-1 p-6 text-center">
       <p className="m-0 text-sm font-medium text-text">{title}</p>
       {sub && <p className="m-0 text-sm text-text-muted">{sub}</p>}
     </div>

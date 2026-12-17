@@ -171,7 +171,7 @@ function OpenCommandPalette({ onClose }: Pick<CommandPaletteProps, 'onClose'>) {
         onClose();
       }}
       {...(supportsClosedBy() ? {} : backdropPress)}
-      className="m-0 mx-auto mt-[12vh] max-h-[min(520px,70vh)] w-[min(100%-2rem,560px)] max-w-none flex-col overflow-hidden rounded-lg border border-border bg-surface p-0 text-text shadow-pop outline-none backdrop:bg-[oklch(20%_0.02_275/0.32)] open:flex"
+      className="m-0 mx-auto mt-[12vh] max-h-[min(520px,70vh)] w-[min(100%-2rem,560px)] max-w-none flex-col overflow-hidden rounded-lg border border-border bg-surface p-0 text-text shadow-pop outline-hidden backdrop:bg-[oklch(20%_0.02_275/0.32)] open:flex"
     >
         <div className="flex items-center gap-2.5 border-b border-border px-4">
           <Search className="size-4 shrink-0 text-text-subtle" aria-hidden />
@@ -191,7 +191,7 @@ function OpenCommandPalette({ onClose }: Pick<CommandPaletteProps, 'onClose'>) {
             placeholder="Search pages and actions"
             autoComplete="off"
             spellCheck={false}
-            className="h-12 min-w-0 flex-1 bg-transparent text-base text-text outline-none placeholder:text-text-subtle focus-visible:outline-none"
+            className="h-12 min-w-0 flex-1 bg-transparent text-base text-text outline-hidden placeholder:text-text-subtle focus-visible:outline-hidden"
           />
           <span className="kbd" aria-hidden>
             Esc

@@ -6,7 +6,7 @@ const button = cva(
   'inline-flex items-center gap-1.5 font-medium select-none transition ' +
     'border rounded-sm whitespace-nowrap ' +
     'disabled:opacity-50 disabled:cursor-not-allowed ' +
-    'focus-visible:outline-none focus-visible:shadow-ring',
+    'focus-visible:outline-hidden focus-visible:shadow-ring',
   {
     variants: {
       variant: {

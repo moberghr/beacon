@@ -97,11 +97,11 @@ function OpenDialog({
       {...(closeOnBackdrop && !browserClosesOnBackdrop ? backdropPress : {})}
       style={{ width: `min(100% - 2rem, ${sizeWidth[size]}px)` }}
       className={cn(
-        'm-0 mx-auto mt-[8vh] max-h-[84vh] max-w-none flex-col overflow-hidden rounded-lg border border-border bg-surface p-0 text-text shadow-pop outline-none open:flex',
-        'backdrop:bg-black/35 backdrop:backdrop-blur-sm',
+        'm-0 mx-auto mt-[8vh] max-h-[84vh] max-w-none flex-col overflow-hidden rounded-lg border border-border bg-surface p-0 text-text shadow-pop outline-hidden open:flex',
+        'backdrop:bg-black/35 backdrop:backdrop-blur-xs',
       )}
     >
-      <div className="flex items-start gap-3 px-5 pt-4 pb-3 border-b border-border bg-gradient-to-b from-surface to-surface-2">
+      <div className="flex items-start gap-3 px-5 pt-4 pb-3 border-b border-border bg-linear-to-b from-surface to-surface-2">
         <div className="flex-1 min-w-0">
           <h2 className="m-0 text-base font-semibold text-text tracking-tighter">{title}</h2>
           {sub && <p className="m-0 mt-1 text-sm text-text-muted">{sub}</p>}

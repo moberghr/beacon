@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 
 /**
  * How the sidebar is shown at the current width: a drawer on phones, an icon rail on small screens, full from there.
- * The numbers match the `rail` and `wide` screens in tailwind.config.ts.
+ * The numbers match the `rail` and `wide` breakpoints in index.css.
  */
 export type ShellMode = 'drawer' | 'rail' | 'full';
 

@@ -1,6 +1,6 @@
 # Beacon web app
 
-React 18, TypeScript, Vite and Tailwind CSS 3.4. This is the whole Beacon UI.
+React 19, TypeScript, Vite and Tailwind CSS 4. This is the whole Beacon UI.
 
 The source lives here (`src/Beacon.UI/web`). It builds into `src/Beacon.UI/wwwroot/beacon` and ships in the
 `Beacon.UI` Razor Class Library (NuGet `Moberg.Beacon.UI`), which serves it under **`/beacon`**. `BrowserRouter`
@@ -83,8 +83,9 @@ Vitest, React Testing Library and MSW. Tests sit next to the code they test.
 
 - `src/components/beacon/`: the Beacon design-system primitives (`Button`, `Card`, `Pill`, `KPI`, `Banner`,
   `Modal`, `Input`/`Field`, `Seg`, `Kbd`, `PageHeader`, `BeaconHero`). Use these instead of hand-rolled chrome.
-- `src/index.css`: CSS variables under `:root` that the Tailwind config maps onto semantic names (`bg-brand-500`,
-  `bg-surface`, `text-text-muted`, `bg-ok-bg`, …), plus the `@layer components` helpers. Dark theme via
+- `src/index.css`: the Tailwind configuration (`@theme`; there is no `tailwind.config`) and the CSS variables under
+  `:root` that it maps onto semantic names (`bg-brand-500`, `bg-surface`, `text-text-muted`, `bg-ok-bg`, …), plus
+  the `@layer components` helpers. Tailwind 4 needs Chrome 111, Safari 16.4 or Firefox 128. Dark theme via
   `document.documentElement.dataset.theme = 'dark'`.
 - `src/routes/<area>/`: one folder per page area, with its `queries.ts` next to the components.
 - `src/lib/api.ts`, `src/lib/csrf.ts`: the fetch wrapper (cookies and the antiforgery header).

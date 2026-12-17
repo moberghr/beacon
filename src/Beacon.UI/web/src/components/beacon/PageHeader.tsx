@@ -96,7 +96,7 @@ export function PageHeader({
           </nav>
         )}
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-          <h1 className="m-0 min-w-0 text-[24px] font-semibold leading-[1.15] tracking-title text-text [overflow-wrap:anywhere]">
+          <h1 className="m-0 min-w-0 text-[24px] font-semibold leading-[1.15] tracking-title text-text wrap-anywhere">
             {title}
           </h1>
           {count != null && (

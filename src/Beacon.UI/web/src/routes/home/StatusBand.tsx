@@ -186,7 +186,7 @@ function StateText({
         <look.Icon className="size-5" strokeWidth={1.75} />
       </span>
       <div className="min-w-0">
-        <p className="m-0 text-balance text-[15px] font-semibold leading-snug tracking-[-0.01em] text-text">{sentence}</p>
+        <p className="m-0 text-balance text-[15px] font-semibold leading-snug tracking-tightish text-text">{sentence}</p>
         {detail && <p className="m-0 mt-0.5 text-sm text-text-muted">{detail}</p>}
       </div>
     </div>

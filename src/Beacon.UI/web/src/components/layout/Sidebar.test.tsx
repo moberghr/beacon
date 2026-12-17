@@ -1,10 +1,11 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { delay, http, HttpResponse } from 'msw';
 import { toast } from 'sonner';
 import { mswServer } from '../../../vitest.setup';
 import { Sidebar } from './Sidebar';
 import { renderWithProviders } from '@/test/render';
+import { stubViewportWidth } from '@/test/viewport';
 import { functionalOnly, permissionsForRoles, permissionsHandler } from '@/test/permissions';
 
 vi.mock('sonner', () => ({
@@ -37,6 +38,10 @@ function signedInAs(roles: string[], signOutEverywhereEnabled = true) {
 }
 
 describe('Sidebar', () => {
+  // The full sidebar: in the icon rail (jsdom's own 1024 px) closed sections are shown, see the rail test below.
+  beforeEach(() => stubViewportWidth(1280));
+  afterEach(() => vi.unstubAllGlobals());
+
   it('shows the running build the server reports to the signed-in session', async () => {
     sessionOf(true, ['Viewer'], 'Tester');
     mswServer.use(permissionsHandler({ build: { version: '5.0.1', commit: '0ecf936b094ad56483d71341b37b0e7878113a3e' } }));
@@ -365,6 +370,27 @@ describe('Sidebar', () => {
     renderWithProviders(<Sidebar />);
     expect(await screen.findByRole('button', { name: 'Admin' })).toHaveAttribute('aria-expanded', 'true');
     window.localStorage.clear();
+  });
+
+  it('shows the pages of a closed section in the icon rail, which has no section buttons to open it', async () => {
+    window.localStorage.clear();
+    stubViewportWidth(900);
+    signedInAs(['Admin']);
+
+    renderWithProviders(<Sidebar />);
+
+    expect(await screen.findByRole('link', { name: 'User Management' })).toBeInTheDocument();
+  });
+
+  it('hides the pages of a closed section in the phone drawer', async () => {
+    window.localStorage.clear();
+    stubViewportWidth(400);
+    signedInAs(['Admin']);
+
+    renderWithProviders(<Sidebar drawerOpen />);
+
+    expect(await screen.findByRole('button', { name: 'Admin', hidden: true })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('link', { name: 'User Management' })).not.toBeInTheDocument();
   });
 
   it('keeps the section of the current page open and marks the page as current', async () => {

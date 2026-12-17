@@ -240,7 +240,7 @@ export function ReplaceConnectionDialog({
           {test.status === 'idle' && <span className="text-xs text-text-muted">Test the new connection before saving.</span>}
         </div>
         {test.status === 'error' && (
-          <div className="text-xs text-crit whitespace-pre-wrap break-words">{test.message}</div>
+          <div className="text-xs text-crit whitespace-pre-wrap wrap-break-word">{test.message}</div>
         )}
 
         <Banner

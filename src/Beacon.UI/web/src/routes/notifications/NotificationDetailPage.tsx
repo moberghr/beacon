@@ -105,7 +105,7 @@ export default function NotificationDetailPage() {
 
       <Card className="min-w-0 overflow-hidden">
         <CardBody className="min-w-0">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 [&>*]:min-w-0">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 *:min-w-0">
             <Section title="Notification">
               <FieldRow label="Type" value={typeLabel} />
               <FieldRow label="Created" value={formatDateTime(entry.createdTime)} />

@@ -97,7 +97,7 @@ export function Mini({ label, value, loading = false, tone }: MiniProps) {
       ) : (
         <div
           className={cn(
-            'text-lg font-semibold tracking-[-0.01em] tabular-nums',
+            'text-lg font-semibold tracking-tightish tabular-nums',
             tone === 'crit' ? 'text-crit' : tone === 'warn' ? 'text-warn' : 'text-text',
           )}
         >
