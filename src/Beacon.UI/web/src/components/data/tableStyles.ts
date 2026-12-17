@@ -4,7 +4,7 @@
  */
 export const tableStyles = {
   /** The bordered, rounded panel around a table. `overflow-clip` keeps a sticky head working. */
-  frame: 'bg-surface border border-border rounded-lg overflow-clip',
+  frame: 'table-frame bg-surface border border-border rounded-lg overflow-clip',
   /** A native `<table>` inside the frame. */
   table: 'w-full border-collapse text-sm',
   /** Head row background and rule. */

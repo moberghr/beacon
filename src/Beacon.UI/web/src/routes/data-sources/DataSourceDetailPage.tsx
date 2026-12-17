@@ -443,7 +443,7 @@ function SchemaTab({ query }: { query: ReturnType<typeof useDataSourceMetadataQu
         })}
       </aside>
 
-      <section className="flex-1 min-w-0 overflow-auto p-4">
+      <section className="flex-1 min-w-0 overflow-auto p-4 [--page-head:0px]">
         {active && <TableDetails table={active} />}
       </section>
     </CardBody>

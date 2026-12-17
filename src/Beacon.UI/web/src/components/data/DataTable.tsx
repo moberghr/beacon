@@ -199,7 +199,7 @@ export function DataTable<T>({
                   </div>
                 ))}
                 {rowActions && (
-                  <div className="absolute inset-y-0 right-2 hidden items-center gap-0.5 rounded-sm bg-surface-2 pl-2 group-hover/row:flex group-focus-within/row:flex">
+                  <div className="absolute right-2 top-1/2 hidden -translate-y-1/2 items-center gap-0.5 rounded-md border border-border bg-surface p-0.5 shadow-sm group-hover/row:flex group-focus-within/row:flex">
                     {rowActions(row)}
                   </div>
                 )}

@@ -129,7 +129,7 @@ export function Dialog({
   return createPortal(
     <div
       onMouseDown={onScrimClick}
-      className="fixed inset-0 z-50 grid place-items-start justify-center pt-[8vh] px-4 bg-black/35 backdrop-blur-sm"
+      className="fixed inset-0 z-50 grid items-start justify-items-center pt-[8vh] px-4 bg-black/35 backdrop-blur-sm"
     >
       <div
         ref={dialogRef}
@@ -156,7 +156,7 @@ export function Dialog({
             <X size={16} />
           </button>
         </div>
-        <div className="p-5 overflow-y-auto flex-1">{children}</div>
+        <div className="dialog-body p-5 overflow-y-auto flex-1 [--page-head:0px]">{children}</div>
         {footer && (
           <div className="flex items-center justify-end gap-1.5 px-5 py-3 border-t border-border bg-surface-2">
             {footer}

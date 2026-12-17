@@ -322,3 +322,15 @@
   color: var(--text) !important;
   background: var(--surface) !important;
 }
+
+/*
+ * A table that fills a card edge to edge takes the card's frame: no border, radius or shadow of its own. A table in
+ * a padded part of a card keeps its frame.
+ */
+.beacon-card:not([class*=' p-']) > .table-frame,
+.beacon-card:not([class*=' p-']) > .overflow-x-auto > .table-frame,
+.card-flush > .table-frame,
+.card-flush > .overflow-x-auto > .table-frame {
+  border-width: 0;
+  border-radius: 0;
+}

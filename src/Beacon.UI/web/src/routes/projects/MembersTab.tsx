@@ -119,7 +119,7 @@ export function MembersTab({ projectId }: { projectId: number }) {
 
   return (
     <>
-      <CardBody className="flex flex-col gap-4">
+      <CardBody className="flex flex-col gap-4 border-b border-border">
         <AddMember projectId={projectId} />
 
         {members.isError && (

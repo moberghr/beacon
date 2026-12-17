@@ -186,7 +186,7 @@ export function SearchPicker<T>({
           />
           <div
             role="listbox"
-            className="absolute top-[calc(100%+4px)] left-0 right-0 z-20 bg-surface border border-border rounded-sm shadow-pop max-h-72 overflow-auto"
+            className="absolute top-[calc(100%+4px)] left-0 right-0 z-20 bg-surface border border-border rounded-sm shadow-pop max-h-72 overflow-auto [.dialog-body_&]:static [.dialog-body_&]:mt-1 [.dialog-body_&]:shadow-none"
           >
             {matches.isLoading && (
               <div className="text-text-muted p-3 text-sm">Searching…</div>

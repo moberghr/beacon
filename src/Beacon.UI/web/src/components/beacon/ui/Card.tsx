@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils';
 export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn('bg-surface border border-border rounded-md shadow-sm overflow-hidden', className)}
+      className={cn('beacon-card bg-surface border border-border rounded-md shadow-sm overflow-clip', className)}
       {...props}
     />
   );
@@ -36,5 +36,5 @@ export function CardBody({
   flush,
   ...props
 }: React.HTMLAttributes<HTMLDivElement> & { flush?: boolean }) {
-  return <div className={cn(flush ? '' : 'p-4', className)} {...props} />;
+  return <div className={cn(flush ? 'card-flush' : 'p-4', className)} {...props} />;
 }
