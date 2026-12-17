@@ -71,7 +71,7 @@ export default function AiActorsListPage() {
       <PageHeader
         icon={Bot}
         title="AI actors"
-        count={isLoading ? undefined : data?.totalCount ?? 0}
+        count={data?.totalCount}
         description="Automated analysts that watch a data source and raise tasks."
         actions={
           <>

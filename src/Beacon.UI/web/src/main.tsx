@@ -5,10 +5,12 @@ import App from './App';
 import { createQueryClient } from './lib/queryClient';
 import { prefetchRouteChunk } from './routeChunks';
 import { applyTheme, storedTheme } from './lib/theme';
+import { applyDensity } from './lib/useDensity';
 import './index.css';
 
 // Before the first render, so a stored dark choice never paints light. A module, not an inline script (script-src 'self').
 applyTheme(storedTheme());
+applyDensity();
 
 const queryClient = createQueryClient();
 

@@ -122,7 +122,7 @@ function UsersList() {
       <PageHeader
         icon={Users}
         title="User management"
-        count={usersQuery.isLoading ? undefined : totalCount}
+        count={usersQuery.data ? totalCount : undefined}
         description="Who can sign in to Beacon and the roles they hold."
         actions={
           <>

@@ -5,6 +5,7 @@ import { Route, Routes, useLocation } from 'react-router-dom';
 import { mswServer } from '../../../vitest.setup';
 import { renderWithProviders } from '@/test/render';
 import { permissionsForRoles } from '@/test/permissions';
+import { Dialog } from '@/components/ui/Dialog';
 import { CommandPalette } from './CommandPalette';
 
 function signedInAs(roles: string[]) {
@@ -51,6 +52,36 @@ describe('CommandPalette', () => {
   afterEach(() => {
     window.localStorage.clear();
     delete document.documentElement.dataset.theme;
+    delete document.documentElement.dataset.density;
+  });
+
+  it('closes on Escape without closing a dialog behind it', async () => {
+    signedInAs(['Viewer']);
+    const closePalette = vi.fn();
+    const closeDialog = vi.fn();
+    renderWithProviders(
+      <>
+        <Dialog open onClose={closeDialog} title="Behind">
+          <button type="button">Inside</button>
+        </Dialog>
+        <CommandPalette open onClose={closePalette} />
+      </>,
+      { initialEntries: ['/home'] },
+    );
+
+    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Escape' });
+
+    expect(closePalette).toHaveBeenCalledTimes(1);
+    expect(closeDialog).not.toHaveBeenCalled();
+  });
+
+  it('writes the row density on the root element, where native tables read it', async () => {
+    signedInAs(['Viewer']);
+    renderPalette();
+
+    fireEvent.click(await screen.findByRole('option', { name: /Use compact rows in lists/ }));
+
+    expect(document.documentElement.dataset.density).toBe('compact');
   });
 
   it('lists the pages the user can open and leaves out the ones they cannot', async () => {

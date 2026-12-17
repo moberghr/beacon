@@ -30,6 +30,21 @@ function contract(overrides: Record<string, unknown>) {
 }
 
 describe('DataQualityPage', () => {
+  it('shows no contract count when the contracts cannot be read', async () => {
+    mswServer.use(
+      http.get('*/beacon/api/data-quality/overview/paged', () =>
+        HttpResponse.json({ totalCount: 0, pageCount: 0, items: [] }),
+      ),
+      http.get('*/beacon/api/data-quality/contracts', () => HttpResponse.json({ title: 'Failed' }, { status: 500 })),
+    );
+    renderWithProviders(<DataQualityPage />);
+
+    expect(await screen.findByText('Failed to load contracts')).toBeInTheDocument();
+    const header = screen.getByRole('heading', { level: 1, name: 'Data quality' }).closest('header');
+    expect(header).not.toBeNull();
+    expect(within(header as HTMLElement).queryByText('0')).not.toBeInTheDocument();
+  });
+
   it('flags the contracts whose scheduled evaluations are skipped, and counts them per data source', async () => {
     mswServer.use(
       http.get('*/beacon/api/data-quality/overview/paged', () =>

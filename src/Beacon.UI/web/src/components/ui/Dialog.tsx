@@ -65,6 +65,10 @@ export function Dialog({
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        // A layer above (the command palette) already took this Escape.
+        if (e.defaultPrevented) {
+          return;
+        }
         e.stopPropagation();
         if (closeOnEscapeRef.current) {
           onCloseRef.current();

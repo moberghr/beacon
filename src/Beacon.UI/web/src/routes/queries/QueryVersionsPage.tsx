@@ -71,7 +71,7 @@ export default function QueryVersionsPage() {
   const navigate = useNavigate();
   const queryId = id ? Number.parseInt(id, 10) : Number.NaN;
   const list = useQueryVersionsList(queryId);
-  const { data, isLoading, isError, error } = list;
+  const { data, isError, error } = list;
 
   if (Number.isNaN(queryId)) {
     return (
@@ -90,7 +90,7 @@ export default function QueryVersionsPage() {
         icon={Search}
         title="Versions"
         parent={[{ label: 'Queries', to: '/queries' }, { label: `Query #${queryId}`, to: `/queries/${queryId}` }]}
-        count={isLoading ? undefined : data?.totalCount ?? 0}
+        count={data?.totalCount}
       />
 
       {isError && (

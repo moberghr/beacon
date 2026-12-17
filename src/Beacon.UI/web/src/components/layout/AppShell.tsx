@@ -55,7 +55,8 @@ export function AppShell() {
     focusable()[0]?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        closeDrawer();
+        // The command palette above the drawer already took this Escape.
+        if (!e.defaultPrevented) closeDrawer();
         return;
       }
       if (e.key !== 'Tab') return;

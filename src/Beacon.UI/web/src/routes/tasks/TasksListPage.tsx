@@ -55,7 +55,7 @@ export default function TasksListPage() {
       <PageHeader
         icon={Check}
         title="Tasks"
-        count={isLoading ? undefined : totalCount}
+        count={list.data ? totalCount : undefined}
         description="Work raised by subscriptions and AI actors that someone needs to look into."
         actions={
           <Button icon={<RefreshCw />} onClick={() => refetch()} disabled={isLoading}>

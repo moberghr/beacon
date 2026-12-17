@@ -15,12 +15,24 @@ function read(): Density {
   }
 }
 
+/**
+ * Writes the choice on the root element, where the row padding token reads it: `DataTable` and every native table
+ * built from `tableStyles` follow it.
+ */
+export function applyDensity(): void {
+  document.documentElement.dataset.density = read();
+}
+
 function subscribe(listener: () => void): () => void {
+  const onStorage = () => {
+    applyDensity();
+    listener();
+  };
   listeners.add(listener);
-  window.addEventListener('storage', listener);
+  window.addEventListener('storage', onStorage);
   return () => {
     listeners.delete(listener);
-    window.removeEventListener('storage', listener);
+    window.removeEventListener('storage', onStorage);
   };
 }
 
@@ -31,6 +43,7 @@ export function setDensity(density: Density): void {
     // Storage is unavailable: nothing to keep, and nothing to tell the lists either.
     return;
   }
+  applyDensity();
   for (const listener of listeners) listener();
 }
 

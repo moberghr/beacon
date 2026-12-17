@@ -48,7 +48,7 @@ export default function DataQualityPage() {
       <PageHeader
         icon={Shield}
         title="Data quality"
-        count={contractsQ.tableProps.paging.totalCount}
+        count={contractsQ.data ? contractsQ.tableProps.paging.totalCount : undefined}
         description="Monitor data quality across data sources with automated contracts and checks."
         actions={
           <Button variant="primary" type="button" onClick={() => setCreateOpen(true)} icon={<Plus />}>

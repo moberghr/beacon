@@ -24,6 +24,19 @@ describe('Dialog accessibility', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('leaves an Escape that a layer above already handled', () => {
+    const onClose = vi.fn();
+    render(
+      <Dialog open onClose={onClose} title="Settings">
+        <button>Inside</button>
+      </Dialog>,
+    );
+    const handled = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    handled.preventDefault();
+    document.dispatchEvent(handled);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it('traps Tab focus within the dialog', () => {
     render(
       <Dialog open onClose={() => {}} title="Settings">
