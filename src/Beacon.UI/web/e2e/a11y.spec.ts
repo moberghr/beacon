@@ -34,7 +34,10 @@ const themes = ['light', 'dark'] as const;
  * shows is not part of its name (WCAG 2.5.3). Naming it "Folder: All folders" changes the name every caller and test
  * finds it by, so it is its own change. Everything else that fails this rule fails the run.
  */
-const KNOWN_GAP = { rule: 'label-content-name-mismatch', html: 'aria-haspopup="listbox"' };
+const KNOWN_GAP = {
+  rule: 'label-content-name-mismatch',
+  html: /^<button type="button" aria-label="[^"]*" aria-haspopup="listbox"/,
+};
 
 /** Rule ids and the elements they fail on, short enough to read in a failed run. */
 async function violations(page: Page) {
@@ -43,7 +46,7 @@ async function violations(page: Page) {
     .filter(violation => violation.impact === 'serious' || violation.impact === 'critical')
     .map(violation => ({
       id: violation.id,
-      nodes: violation.nodes.filter(node => !(violation.id === KNOWN_GAP.rule && node.html.includes(KNOWN_GAP.html))),
+      nodes: violation.nodes.filter(node => !(violation.id === KNOWN_GAP.rule && KNOWN_GAP.html.test(node.html))),
     }))
     .filter(violation => violation.nodes.length > 0)
     .map(violation => `${violation.id}: ${violation.nodes.map(node => node.target.join(' ')).join(' | ')}`);

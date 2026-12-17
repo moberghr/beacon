@@ -266,7 +266,9 @@ describe('QueriesListPage', () => {
 
     expect(await screen.findByText('No saved queries yet')).toBeInTheDocument();
     // The empty state sits in the table's frame, beside the table: a table holds rows only.
-    const frame = screen.getByRole('table', { name: 'Saved queries' }).parentElement!;
+    const table = screen.getByRole('table', { name: 'Saved queries' });
+    expect(table).not.toContainElement(screen.getByText('No saved queries yet'));
+    const frame = table.parentElement!;
     expect(within(frame).getByRole('button', { name: 'New query' }).closest('a')).toHaveAttribute('href', '/queries/new');
   });
 

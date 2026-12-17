@@ -44,6 +44,26 @@ describe('beaconApi', () => {
     expect(init.body).toBeUndefined();
   });
 
+  it('sends the same body again, with the new token, after an antiforgery refusal', async () => {
+    fetchMock.mockImplementation(async input => {
+      const url = String(input);
+      if (url.endsWith('/beacon/api/csrf')) {
+        document.cookie = 'XSRF-TOKEN=token-2';
+        return json({});
+      }
+      const firstSend = fetchMock.mock.calls.filter(call => String(call[0]).includes('/query-folders')).length === 1;
+      return firstSend ? json({ title: 'Antiforgery token validation failed' }, 400) : json({ id: 4 }, 201);
+    });
+
+    const result = await apiResult(beaconApi().POST('/beacon/api/query-folders', { body: { name: 'Finance', description: null, parentFolderId: null } }));
+
+    const sends = fetchMock.mock.calls.filter(call => String(call[0]).includes('/query-folders'));
+    expect(result).toEqual({ id: 4 });
+    expect(sends).toHaveLength(2);
+    expect(JSON.parse(sends[1][1]?.body as string)).toEqual({ name: 'Finance', description: null, parentFolderId: null });
+    expect(new Headers(sends[1][1]?.headers).get('X-XSRF-TOKEN')).toBe('token-2');
+  });
+
   it('sends a body as JSON with the antiforgery header and the session cookie', async () => {
     fetchMock.mockResolvedValue(json({ id: 3 }, 201));
 

@@ -39,15 +39,45 @@ test.describe('dialog', () => {
 
     // The page behind is inert: a click that would open a page does nothing.
     const newQuery = page.getByRole('link', { name: 'New query' });
-    await newQuery.click({ force: true, trial: false }).catch(() => {});
+    await expect(newQuery).toBeVisible();
+    const box = (await newQuery.boundingBox())!;
+    const hit = await page.evaluate(
+      ([x, y]) => document.elementFromPoint(x, y)?.closest('a, dialog')?.tagName,
+      [box.x + box.width / 2, box.y + box.height / 2],
+    );
+    // What a press at the link's place reaches is the dialog's backdrop, never the link.
+    expect(hit).toBe('DIALOG');
     await expect(page).toHaveURL(/\/queries$/);
-    await expect(dialog).toBeVisible();
   });
 
   test('closes on Escape and returns focus to the button that opened it', async ({ page }) => {
     await openQueries(page);
     const { dialog, opener } = await openMoveDialog(page);
 
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(opener).toBeFocused();
+  });
+
+  test('a row action is reached and shown by the keyboard alone, and gets focus back', async ({ page }) => {
+    await openQueries(page);
+    // No hover: the pointer rests on the page title.
+    await page.getByRole('heading', { level: 1, name: 'Queries' }).hover();
+    const opener = page
+      .getByRole('row')
+      .filter({ has: page.getByTitle('Move to folder') })
+      .first()
+      .getByTitle('Move to folder');
+    const opacity = () => opener.evaluate(element => getComputedStyle(element.parentElement!).opacity);
+
+    expect(await opacity()).toBe('0');
+    await opener.focus();
+    await expect(opener).toBeFocused();
+    expect(await opacity()).toBe('1');
+
+    await page.keyboard.press('Enter');
+    const dialog = page.getByRole('dialog', { name: 'Move query to folder' });
+    await expect(dialog).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
     await expect(opener).toBeFocused();

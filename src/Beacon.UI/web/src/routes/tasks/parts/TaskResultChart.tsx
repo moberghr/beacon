@@ -88,7 +88,7 @@ function Chart({ points }: { points: Point[] }) {
         </linearGradient>
       </defs>
       <line x1={left} x2={right} y1={thresholdY} y2={thresholdY} stroke="var(--warn)" strokeOpacity="0.4" strokeWidth={1} strokeDasharray="3 4" />
-      <text x={right - 4} y={thresholdY - 5} fontFamily="var(--font-mono)" fontSize={9} fill="var(--warn)" textAnchor="end">threshold = 0</text>
+      <text x={right - 4} y={thresholdY - 5} fontFamily="var(--font-mono)" fontSize={9} fill="var(--warn-text)" textAnchor="end">threshold = 0</text>
       {ticks.map((v, i) => (
         <g key={i}>
           <line x1={left} x2={right} y1={yFor(v)} y2={yFor(v)} stroke="var(--border)" strokeOpacity="0.6" />
