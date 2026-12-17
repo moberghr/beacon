@@ -9,6 +9,7 @@ using Beacon.Core.Configuration;
 using Beacon.Core.Data;
 using Beacon.Core.Helpers;
 using Beacon.Core.Models;
+using Beacon.Core.SecurityAudit;
 using Beacon.Core.Services;
 
 namespace Beacon.Core.Mcp;
@@ -43,8 +44,20 @@ public sealed class ConfiguredMcpCallerMapper(
     ILogger<ConfiguredMcpCallerMapper> logger,
     IUserManagementService? registeredUserManagementService = null,
     JwtAuthenticationOptions? jwtOptions = null,
-    IExternalAccessReconciler? accessReconciler = null) : IMcpCallerMapper
+    IExternalAccessReconciler? accessReconciler = null,
+    ISecurityAuditRecorder? auditRecorder = null) : IMcpCallerMapper
 {
+    /// <summary>A validated token was mapped to no caller; the message carries its <see cref="McpCallerRefusalCodes"/> code.</summary>
+    public static readonly EventId RefusedEvent = new(9129, "McpCallerRefused");
+
+    /// <summary>At most this many refusals a minute, in this process, are written to the security audit trail.</summary>
+    internal const int MaxRefusalEventsPerMinute = 60;
+
+    // One Warning per reason and interval; further refusals for the same reason are logged at Information.
+    private static readonly TimeSpan RefusalWarningInterval = TimeSpan.FromMinutes(1);
+
+    private static readonly TimeSpan RefusalEventWindow = TimeSpan.FromMinutes(1);
+
     private readonly IUserManagementService? userManagementService = registeredUserManagementService.OrNull();
 
     // Short on purpose: within this window a disabled Beacon user's caller is still mapped (not provisioned again), but
@@ -63,14 +76,22 @@ public sealed class ConfiguredMcpCallerMapper(
         var tenantId = GetClaim(jwtPrincipal, "tid");
         if (tenantId == null || !settings.AllowedTenants.Contains(tenantId, StringComparer.OrdinalIgnoreCase))
         {
-            logger.LogInformation("MCP caller rejected: token tenant is missing or not in Beacon:Mcp:Callers:AllowedTenants.");
-            return null;
+            return await RefuseAsync(
+                McpCallerRefusalCodes.TenantNotAllowed,
+                "the token's tenant is missing or not in Beacon:Mcp:Callers:AllowedTenants",
+                jwtPrincipal,
+                subjectHash: null,
+                cancellationToken);
         }
 
         if (!HasAllowedAudience(jwtPrincipal))
         {
-            logger.LogInformation("MCP caller rejected: token audience is not one of Beacon's configured bearer audiences.");
-            return null;
+            return await RefuseAsync(
+                McpCallerRefusalCodes.AudienceNotAllowed,
+                "the token's audience is not one of Beacon's configured bearer audiences",
+                jwtPrincipal,
+                subjectHash: null,
+                cancellationToken);
         }
 
         var objectId = GetClaim(jwtPrincipal, "oid");
@@ -78,16 +99,24 @@ public sealed class ConfiguredMcpCallerMapper(
         var subject = objectId ?? clientId ?? GetClaim(jwtPrincipal, "sub");
         if (string.IsNullOrEmpty(subject))
         {
-            logger.LogDebug("MCP caller rejected: token has no oid, azp/appid or sub claim.");
-            return null;
+            return await RefuseAsync(
+                McpCallerRefusalCodes.SubjectMissing,
+                "the token has no oid, azp/appid or sub claim",
+                jwtPrincipal,
+                subjectHash: null,
+                cancellationToken);
         }
 
         var subjectHash = subjectHasher.Hash(tenantId, subject);
         var tokenKind = ClassifyToken(jwtPrincipal);
         if (tokenKind == McpTokenKind.Unrecognized)
         {
-            logger.LogInformation("MCP caller {CallerHash} rejected: not a delegated or app-only access token (ID token or unclassifiable).", subjectHash);
-            return null;
+            return await RefuseAsync(
+                McpCallerRefusalCodes.NotAccessToken,
+                "not a delegated or app-only access token (ID token or unclassifiable)",
+                jwtPrincipal,
+                subjectHash,
+                cancellationToken);
         }
 
         var isAppOnly = tokenKind == McpTokenKind.AppOnly;
@@ -107,18 +136,46 @@ public sealed class ConfiguredMcpCallerMapper(
                     .ToList());
         }
 
-        if (isAppOnly || !settings.Users.Enabled || string.IsNullOrEmpty(objectId))
+        if (isAppOnly)
         {
-            logger.LogInformation("MCP caller {CallerHash} rejected: not a configured system and not an accepted user.", subjectHash);
-            return null;
+            return await RefuseAsync(
+                McpCallerRefusalCodes.SystemNotConfigured,
+                "an app-only token whose client or object id is not in Beacon:Mcp:Callers:Systems",
+                jwtPrincipal,
+                subjectHash,
+                cancellationToken);
+        }
+
+        if (!settings.Users.Enabled)
+        {
+            return await RefuseAsync(
+                McpCallerRefusalCodes.UserCallersOff,
+                "a user token while Beacon:Mcp:Callers:Users:Enabled is off",
+                jwtPrincipal,
+                subjectHash,
+                cancellationToken);
+        }
+
+        if (string.IsNullOrEmpty(objectId))
+        {
+            return await RefuseAsync(
+                McpCallerRefusalCodes.SubjectMissing,
+                "a user token without an oid claim",
+                jwtPrincipal,
+                subjectHash,
+                cancellationToken);
         }
 
         var roles = GetClaimValues(jwtPrincipal, "roles");
         var groups = GetClaimValues(jwtPrincipal, "groups");
         if (!IsUserAdmitted(settings.Users, roles, groups))
         {
-            logger.LogInformation("MCP caller {CallerHash} rejected: user lacks the required role or group.", subjectHash);
-            return null;
+            return await RefuseAsync(
+                McpCallerRefusalCodes.RoleOrGroupMissing,
+                "the user holds none of the required app roles or groups",
+                jwtPrincipal,
+                subjectHash,
+                cancellationToken);
         }
 
         ProvisionedUser? beaconUser = null;
@@ -127,7 +184,12 @@ public sealed class ConfiguredMcpCallerMapper(
             var provisioning = await ProvisionUserAsync(jwtPrincipal, tenantId, objectId, subjectHash, settings.Users, cancellationToken);
             if (!provisioning.Accepted)
             {
-                return null;
+                return await RefuseAsync(
+                    McpCallerRefusalCodes.ProvisioningRefused,
+                    "no Beacon user could be found or created for the caller",
+                    jwtPrincipal,
+                    subjectHash,
+                    cancellationToken);
             }
 
             beaconUser = provisioning.User;
@@ -135,9 +197,18 @@ public sealed class ConfiguredMcpCallerMapper(
 
         NoteGroupOverage(jwtPrincipal, settings.Users, groups, subjectHash);
 
-        if (beaconUser != null && !await ReconcileAccessAsync(jwtPrincipal, settings.Users, beaconUser.Id, roles, groups, subjectHash, cancellationToken))
+        if (beaconUser != null)
         {
-            return null;
+            var refusal = await ReconcileAccessAsync(jwtPrincipal, settings.Users, beaconUser.Id, roles, groups, subjectHash, cancellationToken);
+            if (refusal != null)
+            {
+                return await RefuseAsync(
+                    refusal,
+                    "the user's roles and memberships could not be brought up to date",
+                    jwtPrincipal,
+                    subjectHash,
+                    cancellationToken);
+            }
         }
 
         var displayName = GetClaim(jwtPrincipal, "name") ?? GetClaim(jwtPrincipal, "preferred_username") ?? "user";
@@ -322,8 +393,8 @@ public sealed class ConfiguredMcpCallerMapper(
     // Brings the user's stored role and memberships to what the token's mappings give, before the caller is returned,
     // so a removal holds on the call that detects it. An unchanged caller (the fingerprint) costs no database work. A
     // token older than the newest one seen for the user changes nothing: it cannot grant back what a newer one removed.
-    // False refuses the call: access that could not be brought up to date is never served.
-    private async Task<bool> ReconcileAccessAsync(
+    // A refusal code refuses the call: access that could not be brought up to date is never served.
+    private async Task<string?> ReconcileAccessAsync(
         ClaimsPrincipal principal,
         McpUserCallerOptions users,
         int userId,
@@ -334,7 +405,7 @@ public sealed class ConfiguredMcpCallerMapper(
     {
         if (users.ManageMembership == McpMembershipManagement.Off)
         {
-            return true;
+            return null;
         }
 
         if (accessReconciler == null)
@@ -343,13 +414,13 @@ public sealed class ConfiguredMcpCallerMapper(
             logger.LogWarning(
                 "MCP caller {CallerHash} rejected: access mappings are on, but no access reconciler is registered.",
                 subjectHash);
-            return false;
+            return McpCallerRefusalCodes.AccessReconcilerMissing;
         }
 
         var issuedAt = IssuedAt(principal);
         if (issuedAt == null)
         {
-            return true;
+            return null;
         }
 
         var groupsKnown = groups.Count > 0 || !principal.HasClaim(x => x.Type == "_claim_names" || x.Type == "hasgroups");
@@ -365,14 +436,14 @@ public sealed class ConfiguredMcpCallerMapper(
             // An older token than the newest one applied changes nothing.
             if (issuedAt.Value.UtcTicks < state.NewestIssuedAtTicks)
             {
-                return true;
+                return null;
             }
 
             if (state.Fingerprint == fingerprint)
             {
                 state.NoteIssuedAt(issuedAt.Value);
 
-                return true;
+                return null;
             }
         }
 
@@ -385,7 +456,7 @@ public sealed class ConfiguredMcpCallerMapper(
                 cache.Set(cacheKey, new AccessState(fingerprint, newest), BeaconCacheEntries.For(AccessFingerprintDuration));
             }
 
-            return true;
+            return null;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -393,7 +464,7 @@ public sealed class ConfiguredMcpCallerMapper(
                 "MCP caller {CallerHash} rejected: its roles and memberships could not be brought up to date ({Failure}).",
                 subjectHash,
                 FailureCodes.Describe(ex));
-            return false;
+            return McpCallerRefusalCodes.AccessNotUpdated;
         }
     }
 
@@ -506,6 +577,70 @@ public sealed class ConfiguredMcpCallerMapper(
     }
 
     private sealed record ProvisionedUser(int Id, DateTime? TokensValidAfter);
+
+    // Says why in the log and the security audit trail, never to the client: the code, the caller's keyed hash and the
+    // token's tenant id (only when it is a GUID). Always answers "no caller".
+    private async Task<McpCaller?> RefuseAsync(
+        string code,
+        string explanation,
+        ClaimsPrincipal principal,
+        string? subjectHash,
+        CancellationToken cancellationToken)
+    {
+        var warningKey = BeaconCacheEntries.Key($"mcp-caller-refusal-warned:{code}");
+        var level = LogLevel.Information;
+        if (!cache.TryGetValue(warningKey, out _))
+        {
+            cache.Set(warningKey, true, BeaconCacheEntries.For(RefusalWarningInterval));
+            level = LogLevel.Warning;
+        }
+
+        logger.Log(
+            level,
+            RefusedEvent,
+            "MCP caller {CallerHash} refused: {Reason} ({Explanation}; tenant {TenantId}). Further refusals for this reason within a minute are logged at Information.",
+            subjectHash ?? "-",
+            code,
+            explanation,
+            Guid.TryParse(GetClaim(principal, "tid"), out var tenantId) ? tenantId.ToString() : "-");
+
+        if (auditRecorder == null || !TryClaimRefusalEvent())
+        {
+            return null;
+        }
+
+        await auditRecorder.RecordAsync(
+            new SecurityAuditEntry(SecurityAuditActions.McpCallerRefused)
+                .Ending(SecurityAuditOutcomes.Refused)
+                .By(subjectHash == null ? SecurityAuditActor.Anonymous : SecurityAuditActor.OfCaller(subjectHash))
+                .With(new SecurityAuditDetails().AddCode("reason", code)),
+            cancellationToken);
+
+        return null;
+    }
+
+    private bool TryClaimRefusalEvent()
+    {
+        var key = BeaconCacheEntries.Key("mcp-caller-refusal-events");
+        if (!cache.TryGetValue(key, out RefusalEventCounter? counter) || counter == null)
+        {
+            // Two first refusals at once may each start a counter; the cap is then exceeded by at most that race.
+            counter = new RefusalEventCounter();
+            cache.Set(key, counter, BeaconCacheEntries.For(RefusalEventWindow));
+        }
+
+        return counter.TryClaim();
+    }
+
+    private sealed class RefusalEventCounter
+    {
+        private int _used;
+
+        public bool TryClaim()
+        {
+            return Interlocked.Increment(ref _used) <= MaxRefusalEventsPerMinute;
+        }
+    }
 
     private static string? GetClaim(ClaimsPrincipal principal, string type)
     {

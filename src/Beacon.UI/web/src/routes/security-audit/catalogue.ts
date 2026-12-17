@@ -23,6 +23,7 @@ export const SECURITY_AUDIT_CATEGORIES: readonly SecurityAuditCategory[] = [
       'auth.session_ended',
       'auth.sso_signed_in',
       'auth.sso_refused',
+      'auth.mcp_caller_refused',
       'auth.setup_token_refused',
       'auth.user_locked_out',
     ],

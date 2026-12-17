@@ -50,6 +50,7 @@ public class AdminGatedRoutesTests
         ["POST /beacon/api/security-audit/verify"] = BeaconPermissions.AuditorPolicy,
         ["GET /beacon/api/mcp/settings"] = BeaconPermissions.AuditorOrSecurityAdminPolicy,
         ["GET /beacon/api/mcp/settings/locks"] = BeaconPermissions.AuditorOrSecurityAdminPolicy,
+        ["GET /beacon/api/mcp/settings/callers"] = BeaconPermissions.AuditorOrSecurityAdminPolicy,
         ["GET /beacon/api/mcp/projects/{projectId:int}/settings"] = BeaconPermissions.AuditorOrSecurityAdminPolicy,
         ["GET /beacon/api/admin-settings/"] = BeaconPermissions.AuditorOrSecurityAdminPolicy,
         ["GET /beacon/api/admin-settings/llm-providers"] = BeaconPermissions.AuditorOrSecurityAdminPolicy,

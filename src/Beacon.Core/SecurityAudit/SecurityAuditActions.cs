@@ -116,6 +116,9 @@ public static class SecurityAuditActions
     public const string SessionEnded = "auth.session_ended";
     public const string SsoSignedIn = "auth.sso_signed_in";
     public const string SsoRefused = "auth.sso_refused";
+
+    /// <summary>A validated bearer token on <c>/beacon/mcp</c> that was mapped to no caller, with the reason code.</summary>
+    public const string McpCallerRefused = "auth.mcp_caller_refused";
     public const string SetupTokenRefused = "auth.setup_token_refused";
     public const string UserLockedOut = "auth.user_locked_out";
 

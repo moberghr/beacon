@@ -94,6 +94,7 @@ Every action belongs to one category, the part of its name before the dot.
 | `auth.session_ended` | Beacon ended a session: refused at sign-in or at a check against the user store (the user was disabled, archived or their sessions revoked), with the reason. |
 | `auth.sso_signed_in` | A single sign-on was admitted. |
 | `auth.sso_refused` | A single sign-on was refused, with the reason; the subject only as its keyed hash. |
+| `auth.mcp_caller_refused` | A validated bearer token on `/beacon/mcp` was mapped to no caller (`refused`), with the reason code (`tenant_not_allowed`, `audience_not_allowed`, `subject_missing`, `not_access_token`, `system_not_configured`, `user_callers_off`, `role_or_group_missing`, `provisioning_refused`, `access_reconciler_missing`, `access_not_updated`); the caller only as its keyed hash. At most 60 a minute per instance are recorded; every refusal is logged (event 9129). |
 | `auth.setup_token_refused` | First-run setup was attempted with a setup token that does not match. |
 | `auth.user_locked_out` | An internal user's password sign-in was locked after too many wrong passwords in a row (`Beacon:RateLimits:Lockout`); names the user, with the number of attempts, the lockout length in minutes and when it ends. With `Beacon:RateLimits:BreakGlassThrottle` on, also a break-glass account's delay (`breakGlassDelay`, `delaySeconds`), recorded in place of that wrong password's `auth.password_sign_in_failed`. |
 

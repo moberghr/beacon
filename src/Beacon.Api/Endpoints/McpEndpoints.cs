@@ -29,6 +29,11 @@ internal static class McpEndpoints
             .WithName("GetMcpDeploymentLocks")
             .RequireBeaconPermission(BeaconPermissions.AuditorOrSecurityAdminPolicy);
 
+        // Who may call MCP with a bearer token, as the deployment configured it (Beacon:Mcp:Callers): read only.
+        mcp.MapGet("/settings/callers", (IMediator m, CancellationToken ct) => m.Send(new GetMcpCallerConfigurationQuery(), ct))
+            .WithName("GetMcpCallerConfiguration")
+            .RequireBeaconPermission(BeaconPermissions.AuditorOrSecurityAdminPolicy);
+
         mcp.MapPut("/settings", async (UpdateMcpSettingsBody body, IMediator m, CancellationToken ct) =>
         {
             await m.Send(new UpdateMcpSettingsCommand(body.Data), ct);
