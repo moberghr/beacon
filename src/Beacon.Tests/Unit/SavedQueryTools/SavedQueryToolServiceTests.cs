@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Text.Json;
 using Beacon.Core;
 using Beacon.Core.Authorization;
@@ -272,6 +273,64 @@ public class SavedQueryToolServiceTests
         Audits.Should().ContainSingle().Which.ErrorMessage.Should().Be("internal detail");
     }
 
+    // A database error can quote row values: thrown as is or wrapped in another exception, its text reaches neither the
+    // caller nor the audit row unredacted.
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ADatabaseErrorInTheChain_IsRedactedForTheCallerAndTheAudit(bool wrapped)
+    {
+        _tools.Add(LoanBook([1]));
+        const string raw = "23505: duplicate key value violates unique constraint \"loans_borrower_key\" DETAIL: Key (borrower_email)=(ada@example.com) already exists.";
+        var database = new FakeDbException(raw);
+        Exception thrown = wrapped ? new InvalidOperationException(raw, database) : database;
+        _executor
+            .Setup(x => x.ExecuteAsync(It.IsAny<SavedQueryToolDefinition>(), It.IsAny<int>(), It.IsAny<IReadOnlyDictionary<string, object?>>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(thrown);
+
+        var result = await Service([1]).CallAsync("q_loan_book", Json("""{ "from": "2026-01-01", "to": "2026-02-01" }"""), CancellationToken.None);
+
+        result.IsError.Should().BeTrue();
+        Text(result).Should().StartWith("Query failed: Database error 23505 (integrity constraint violation)").And.NotContain("ada@example.com");
+        Audits.Should().ContainSingle().Which.ErrorMessage.Should().StartWith("Database error 23505 (integrity constraint violation)").And.NotContain("ada@example.com");
+    }
+
+    // An offset is the same instant whether the time follows a 'T' or a space, never read through the server's time
+    // zone; a bare value stays unspecified. A '+' decoded as a space leaves no offset to read: refused, not guessed.
+    [TestCase("2026-01-31T10:00:00+02:00")]
+    [TestCase("2026-01-31 10:00:00+02:00")]
+    [TestCase("2026-01-31 10:00:00 +02:00")]
+    [TestCase("2026-01-31 08:00:00Z")]
+    public async Task ADateTimeWithAnOffset_BindsTheUtcInstant_WhateverSeparatesDateAndTime(string to)
+    {
+        _tools.Add(LoanBook([1]));
+        IReadOnlyDictionary<string, object?>? bound = null;
+        _executor
+            .Setup(x => x.ExecuteAsync(It.IsAny<SavedQueryToolDefinition>(), It.IsAny<int>(), It.IsAny<IReadOnlyDictionary<string, object?>>(), It.IsAny<CancellationToken>()))
+            .Callback((SavedQueryToolDefinition _, int _, IReadOnlyDictionary<string, object?> values, CancellationToken _) => bound = values)
+            .ReturnsAsync(new SavedQueryToolExecution(true, null, [], false, 1000, ["loans"], 10));
+
+        var result = await Service([1]).CallAsync("q_loan_book", Json($$"""{ "from": "2026-01-01 10:00:00", "to": "{{to}}" }"""), CancellationToken.None);
+
+        result.IsError.Should().NotBe(true, Text(result));
+        bound!["to"].Should().Be(new DateTime(2026, 1, 31, 8, 0, 0, DateTimeKind.Utc));
+        ((DateTime)bound["to"]!).Kind.Should().Be(DateTimeKind.Utc);
+        bound["from"].Should().Be(new DateTime(2026, 1, 1, 10, 0, 0));
+        ((DateTime)bound["from"]!).Kind.Should().Be(DateTimeKind.Unspecified);
+    }
+
+    [Test]
+    public async Task AnOffsetWhosePlusWasDecodedAsASpace_IsRefused_NotReadAsAnotherTime()
+    {
+        _tools.Add(LoanBook([1]));
+
+        var result = await Service([1]).CallAsync("q_loan_book", Json("""{ "from": "2026-01-01", "to": "2026-01-31T10:00:00 02:00" }"""), CancellationToken.None);
+
+        result.IsError.Should().BeTrue();
+        Text(result).Should().Contain("'to' must be an ISO 8601 date or date-time string");
+        _executor.Verify(x => x.ExecuteAsync(It.IsAny<SavedQueryToolDefinition>(), It.IsAny<int>(), It.IsAny<IReadOnlyDictionary<string, object?>>(), It.IsAny<CancellationToken>()), Times.Never);
+        Audits.Should().ContainSingle().Which.ErrorMessage.Should().Contain("'to' must be an ISO 8601");
+    }
+
     [Test]
     public async Task InCatalogMode_SearchFindsAToolAndRunSavedQueryRunsIt_AuditedUnderItsToolName()
     {
@@ -299,6 +358,36 @@ public class SavedQueryToolServiceTests
 
         result.IsError.Should().BeTrue();
         Audits.Should().ContainSingle(x => x.Tool == SavedQueryToolService.RunToolName);
+    }
+
+    [TestCase("""{ "name": "loan_book", "arguments": "{\"from\":\"2026-01-01\",\"to\":\"2026-02-01\"}" }""")]
+    [TestCase("""{ "name": "loan_book", "arguments": ["2026-01-01", "2026-02-01"] }""")]
+    [TestCase("""{ "name": "loan_book", "arguments": 1 }""")]
+    public async Task RunSavedQuery_WithArgumentsThatAreNotAnObject_IsRefused_NotRunWithout_AndAudited(string json)
+    {
+        _tools.Add(LoanBook([1]));
+
+        var result = await Service([1], namedToolLimit: 0).CallAsync(SavedQueryToolService.RunToolName, Json(json), CancellationToken.None);
+
+        result.IsError.Should().BeTrue();
+        Text(result).Should().StartWith("Invalid arguments: 'arguments' must be a JSON object");
+        _executor.Verify(x => x.ExecuteAsync(It.IsAny<SavedQueryToolDefinition>(), It.IsAny<int>(), It.IsAny<IReadOnlyDictionary<string, object?>>(), It.IsAny<CancellationToken>()), Times.Never);
+        // No project is established yet, so the row records the error's class, not its text.
+        Audits.Should().ContainSingle(x => x.Tool == SavedQueryToolService.RunToolName)
+            .Which.ErrorMessage.Should().Be("validation");
+    }
+
+    [TestCase("""{ "name": "loan_book", "arguments": null }""")]
+    [TestCase("""{ "name": "loan_book" }""")]
+    public async Task RunSavedQuery_WithNullOrNoArguments_ReachesTheQuerysOwnArgumentCheck(string json)
+    {
+        _tools.Add(LoanBook([1]));
+
+        var result = await Service([1], namedToolLimit: 0).CallAsync(SavedQueryToolService.RunToolName, Json(json), CancellationToken.None);
+
+        result.IsError.Should().BeTrue();
+        Text(result).Should().NotContain("'arguments' must be a JSON object");
+        Audits.Should().ContainSingle(x => x.Tool == "q_loan_book");
     }
 
     // MaxConcurrentQueriesPerKey: a run over the caller's limit is refused before the executor, and audited (§1.7).
@@ -407,4 +496,6 @@ public class SavedQueryToolServiceTests
 
     private static string Text(CallToolResult result) =>
         string.Join("\n", result.Content.OfType<TextContentBlock>().Select(x => x.Text));
+
+    private sealed class FakeDbException(string message) : DbException(message);
 }

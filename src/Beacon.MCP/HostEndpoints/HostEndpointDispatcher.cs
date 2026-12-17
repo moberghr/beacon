@@ -47,9 +47,10 @@ internal sealed record HostEndpointDispatchResult(
 /// minted server-side for that principal, the middleware the host registered for dispatched calls
 /// (<see cref="HostEndpointMiddlewarePipeline"/>, then the <see cref="IHostEndpointDispatchMiddleware"/> chain), a capped
 /// response buffer and a timeout. The call's <see cref="HostEndpointCallLimiter"/> slot is freed with the scope, when
-/// the endpoint has ended. The endpoint's <see cref="Endpoint.RequestDelegate"/> then runs its own model binding and
-/// filter pipeline. The host's own request pipeline does not run: only what the host registered for dispatch, after
-/// the authorization check, and never as another principal than the one authorized.
+/// the endpoint and everything a middleware started have ended, also what a middleware started without awaiting it.
+/// The endpoint's <see cref="Endpoint.RequestDelegate"/> then runs its own model binding and filter pipeline. The
+/// host's own request pipeline does not run: only what the host registered for dispatch, after the authorization
+/// check, and never as another principal than the one authorized (checked again right before the endpoint).
 /// </summary>
 internal sealed class HostEndpointDispatcher(
     IServiceProvider services,
@@ -110,7 +111,7 @@ internal sealed class HostEndpointDispatcher(
         CancellationTokenSource? linked = null;
         CappedResponseStream? responseBody = null;
         IHttpContextAccessor? accessor = null;
-        Task? invocation = null;
+        var steps = new CallSteps();
 
         try
         {
@@ -135,31 +136,35 @@ internal sealed class HostEndpointDispatcher(
             await ValidateMinimalApiAntiforgeryAsync(tool.Endpoint, httpContext, scope.Value.ServiceProvider);
 
             // The host's dispatch middleware, chained in registration order around the endpoint, so ambient state
-            // one sets before `await next()` (Thread.CurrentPrincipal) is visible to the endpoint's filters.
+            // one sets before `await next()` (Thread.CurrentPrincipal) is visible to the endpoint's filters. Their
+            // terminal checks the request once more right before the endpoint: a dispatch middleware ran after the
+            // host middleware's check. Every step is tracked, so the call ends only when all it started have ended.
             var endpointInvoked = false;
-            Func<Task> pipeline = () =>
+            HostEndpointPipelineCall? call = null;
+            var pipeline = steps.Track(() => call!.RunEndpointAsync(() =>
             {
                 endpointInvoked = true;
 
                 return tool.Endpoint.RequestDelegate!(httpContext);
-            };
+            }));
 
             var middlewares = scope.Value.ServiceProvider.GetServices<IHostEndpointDispatchMiddleware>().ToList();
             for (var i = middlewares.Count - 1; i >= 0; i--)
             {
                 var middleware = middlewares[i];
                 var next = pipeline;
-                pipeline = () => middleware.InvokeAsync(httpContext, caller, next, linked.Token);
+                pipeline = steps.Track(() => middleware.InvokeAsync(httpContext, caller, next, linked.Token));
             }
+
+            // Taken here, before any middleware runs: the request as authorized above.
+            call = new HostEndpointPipelineCall(httpContext, tool.Endpoint, pipeline);
 
             // The host's own middleware, outside the dispatch middlewares. Its terminal runs them and the endpoint
             // only while the request is still the one authorized above.
-            HostEndpointPipelineCall? hostCall = null;
             if (hostPipeline != null)
             {
-                hostCall = new HostEndpointPipelineCall(httpContext, tool.Endpoint, pipeline);
-                httpContext.Features.Set(hostCall);
-                pipeline = () => hostPipeline(httpContext);
+                httpContext.Features.Set(call);
+                pipeline = steps.Track(() => hostPipeline(httpContext));
             }
 
             // Outermost, where the host's UseExceptionHandler() would sit around its own pipeline.
@@ -170,17 +175,20 @@ internal sealed class HostEndpointDispatcher(
                 pipeline = () => HandleWithHostExceptionHandlersAsync(httpContext, responseBody, guarded, scope.Value.ServiceProvider, () => exceptionHandled = true, linked.Token);
             }
 
-            invocation = pipeline();
-            await invocation.WaitAsync(linked.Token);
+            await steps.Track(pipeline)().WaitAsync(linked.Token);
 
-            if (hostCall?.EnteredAgain == true)
+            // A middleware that returned without awaiting what it started (a dropped next): the call, its slot and its
+            // scope last until that has ended too. Nothing a middleware starts after this runs.
+            await steps.WaitAndCloseAsync(linked.Token);
+
+            if (call.EnteredAgain)
             {
                 logger.LogWarning("Host endpoint tool {Tool}: a host middleware called next more than once; the endpoint ran once", tool.ToolName);
             }
 
-            if (hostCall?.Refusal != null)
+            if (call.Refusal != null)
             {
-                logger.LogWarning("Host endpoint tool {Tool} refused: a host middleware changed the authorized request ({Reason})", tool.ToolName, hostCall.Refusal);
+                logger.LogWarning("Host endpoint tool {Tool} refused: a host middleware changed the authorized request ({Reason})", tool.ToolName, call.Refusal);
 
                 return HostEndpointDispatchResult.Of(HostEndpointDispatchOutcome.Refused);
             }
@@ -233,10 +241,12 @@ internal sealed class HostEndpointDispatcher(
         }
         finally
         {
-            if (invocation is { IsCompleted: false })
+            var running = steps.Close();
+            if (!running.IsCompleted)
             {
-                // The endpoint ignored its RequestAborted token: keep its scope, and its call slot, until it finishes.
-                _ = invocation.ContinueWith(
+                // The endpoint ignored its RequestAborted token, or a middleware dropped what it started: keep the
+                // scope, and the call slot, until all of it has finished.
+                _ = running.ContinueWith(
                     _ => CleanupAsync(scope, accessor, timeout, linked, slot),
                     CancellationToken.None,
                     TaskContinuationOptions.None,
@@ -569,6 +579,85 @@ internal sealed class HostEndpointDispatcher(
         public bool IsValid { get; } = isValid;
 
         public Exception? Error => isValid ? null : new AntiforgeryValidationException("The antiforgery token minted for the Beacon tool call did not validate.");
+    }
+
+    /// <summary>
+    /// The steps one call has started: the pipeline, the host middleware's continuation, each dispatch middleware and
+    /// the endpoint. A middleware that returns without awaiting the <c>next</c> it started leaves that step running;
+    /// the call, with its scope and slot, ends only when every started step has. Once closed, a step a middleware
+    /// starts late does not run.
+    /// </summary>
+    private sealed class CallSteps
+    {
+        private readonly List<Task> _running = [];
+        private bool _closed;
+
+        public Func<Task> Track(Func<Task> step) => () =>
+        {
+            var ended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            lock (_running)
+            {
+                if (_closed)
+                {
+                    return Task.CompletedTask;
+                }
+
+                _running.Add(ended.Task);
+            }
+
+            Task task;
+            try
+            {
+                task = step();
+            }
+            catch (Exception)
+            {
+                ended.TrySetResult();
+                throw;
+            }
+
+            task.ContinueWith(
+                _ => ended.TrySetResult(),
+                CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
+
+            return task;
+        };
+
+        /// <summary>Waits until every started step has ended, also those started while waiting, then closes.</summary>
+        public async Task WaitAndCloseAsync(CancellationToken cancellationToken)
+        {
+            while (true)
+            {
+                Task[] running;
+                lock (_running)
+                {
+                    running = _running
+                        .Where(x => !x.IsCompleted)
+                        .ToArray();
+                    if (running.Length == 0)
+                    {
+                        _closed = true;
+
+                        return;
+                    }
+                }
+
+                await Task.WhenAll(running).WaitAsync(cancellationToken);
+            }
+        }
+
+        /// <summary>Closes at once: no step starts any more. The task ends when every step already started has.</summary>
+        public Task Close()
+        {
+            lock (_running)
+            {
+                _closed = true;
+
+                return Task.WhenAll(_running);
+            }
+        }
     }
 }
 

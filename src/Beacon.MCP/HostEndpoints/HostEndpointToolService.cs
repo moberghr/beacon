@@ -40,6 +40,12 @@ internal sealed class HostEndpointToolService(
     public const string SearchToolName = "search_api";
     public const string CallToolName = "call_api";
 
+    /// <summary>
+    /// Appended to a write tool's error when its call ended without the endpoint's answer (timed out, cancelled, failed,
+    /// or answered past the size cap): the endpoint may have run to its commit, so the agent must not retry blindly.
+    /// </summary>
+    internal const string WriteOutcomeUnknown = " The change may have been applied: check the host application before you retry.";
+
     internal const int ErrorExcerptChars = 500;
     internal const int MaxSearchResults = 50;
     internal const int DefaultSearchResults = 10;
@@ -144,6 +150,17 @@ internal sealed class HostEndpointToolService(
 
         if (toolName == CallToolName)
         {
+            var argumentError = CallArgumentError(arguments);
+            if (argumentError != null)
+            {
+                var sw = Stopwatch.StartNew();
+                var access = await ResolveAccessAsync(cancellationToken);
+                var refusal = access.Error ?? argumentError;
+                await AuditAsync(CallToolName, arguments, access.ProjectId, sw, refusal);
+
+                return ToolHelper.Error(refusal);
+            }
+
             var name = arguments != null && arguments.TryGetValue("name", out var nameElement) && nameElement.ValueKind == JsonValueKind.String
                 ? nameElement.GetString()
                 : null;
@@ -215,6 +232,7 @@ internal sealed class HostEndpointToolService(
         // The dispatcher frees the slot when the endpoint has ended, which can be after a timed-out call has returned.
         // The slot is taken after the cheap-to-refuse steps above; moving it earlier would need a release on each of them.
         HostEndpointDispatchResult result;
+        var dispatched = false;
         try
         {
             var slot = await callLimiter.AcquireAsync("caller:" + access.Caller!.SubjectHash, cancellationToken);
@@ -225,18 +243,20 @@ internal sealed class HostEndpointToolService(
                 return ToolHelper.Error(HostEndpointCallLimiter.RefusalMessage);
             }
 
+            dispatched = true;
             result = await dispatcher.DispatchAsync(tool, parts, principal, access.Caller!, slot, cancellationToken);
         }
         catch (OperationCanceledException)
         {
-            await AuditAsync(auditTool, arguments, access.ProjectId, sw, "Cancelled by the caller.");
+            await AuditAsync(auditTool, arguments, access.ProjectId, sw, dispatched ? WithWriteNotice(tool, "Cancelled by the caller.") : "Cancelled by the caller.");
             throw;
         }
         catch (Exception ex)
         {
             // §1.11 — the type is enough; the message can quote arguments or row data.
             logger.LogWarning("Host endpoint tool {Tool} dispatch failed with {ExceptionType}", tool.ToolName, ex.GetType().Name);
-            const string failed = "The host endpoint call failed with an unexpected error.";
+            const string failedText = "The host endpoint call failed with an unexpected error.";
+            var failed = dispatched ? WithWriteNotice(tool, failedText) : failedText;
             await AuditAsync(auditTool, arguments, access.ProjectId, sw, failed);
 
             return ToolHelper.Error(failed);
@@ -382,13 +402,13 @@ internal sealed class HostEndpointToolService(
             case HostEndpointDispatchOutcome.Refused:
                 return (ToolHelper.Error("Refused by the host application."), "Refused by the host application (permission).");
             case HostEndpointDispatchOutcome.TimedOut:
-                var timedOut = $"The host endpoint timed out after {timeout.TotalSeconds:0.#} s.";
+                var timedOut = WithWriteNotice(tool, $"The host endpoint timed out after {timeout.TotalSeconds:0.#} s.");
                 return (ToolHelper.Error(timedOut), timedOut);
             case HostEndpointDispatchOutcome.ResponseTooLarge:
-                var tooLarge = $"The host endpoint's response exceeded the {maxResponseBytes} byte limit; narrow the request.";
-                return (ToolHelper.Error(tooLarge), "Response exceeded the size limit.");
+                var tooLarge = WithWriteNotice(tool, $"The host endpoint's response exceeded the {maxResponseBytes} byte limit; narrow the request.");
+                return (ToolHelper.Error(tooLarge), WithWriteNotice(tool, "Response exceeded the size limit."));
             case HostEndpointDispatchOutcome.Failed:
-                return (ToolHelper.Error($"The host endpoint behind {tool.ToolName} failed with an unexpected error."), "Execution failed with an unexpected error.");
+                return (ToolHelper.Error(WithWriteNotice(tool, $"The host endpoint behind {tool.ToolName} failed with an unexpected error.")), WithWriteNotice(tool, "Execution failed with an unexpected error."));
         }
 
         var status = result.StatusCode;
@@ -440,6 +460,34 @@ internal sealed class HostEndpointToolService(
         };
 
         return (ToolHelper.Success(text, structured), null);
+    }
+
+    // A write tool's call that ended without the endpoint's answer may still have changed data: the text says so.
+    private static string WithWriteNotice(HostEndpointToolDescriptor tool, string message) =>
+        tool.ReadOnly ? message : message + WriteOutcomeUnknown;
+
+    /// <summary>
+    /// <c>call_api</c>'s own arguments: a <c>name</c> that is not a string, or tool <c>arguments</c> that are neither an
+    /// object nor null, are refused, never read as absent, so a call never runs with other arguments than those sent.
+    /// </summary>
+    private static string? CallArgumentError(IDictionary<string, JsonElement>? arguments)
+    {
+        if (arguments == null)
+        {
+            return null;
+        }
+
+        if (arguments.TryGetValue("name", out var name) && name.ValueKind != JsonValueKind.String)
+        {
+            return $"Invalid arguments: 'name' must be a string, the tool name {SearchToolName} returned.";
+        }
+
+        if (arguments.TryGetValue("arguments", out var inner) && inner.ValueKind is not (JsonValueKind.Object or JsonValueKind.Null))
+        {
+            return "Invalid arguments: 'arguments' must be a JSON object matching the tool's input schema (a string holding JSON is not accepted).";
+        }
+
+        return null;
     }
 
     private static bool IsJson(string? contentType)

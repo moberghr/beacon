@@ -39,6 +39,9 @@ internal sealed partial class HostEndpointToolDiscovery(
 
     private static readonly JsonSerializerOptions SchemaOptions = CreateSchemaOptions();
 
+    // Credentials, framing, forwarding (a host's UseForwardedHeaders would take the client address or scheme from them)
+    // and method overrides (UseHttpMethodOverride would turn a read-only POST into another verb): never a tool argument
+    // or a dispatch header. Every X-Forwarded-* header is refused too (IsForbiddenHeader).
     internal static readonly IReadOnlySet<string> ForbiddenHeaders = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         "Authorization",
@@ -46,8 +49,13 @@ internal sealed partial class HostEndpointToolDiscovery(
         "Cookie",
         "Host",
         "Content-Type",
-        "Content-Length"
+        "Content-Length",
+        "Transfer-Encoding",
+        "Forwarded",
+        "X-HTTP-Method-Override"
     };
+
+    private const string ForwardedHeaderPrefix = "X-Forwarded-";
 
     private static readonly IReadOnlySet<Type> SpecialTypes = new HashSet<Type>
     {
@@ -62,6 +70,10 @@ internal sealed partial class HostEndpointToolDiscovery(
 
     [GeneratedRegex("^[a-z][a-z0-9_]{2,47}$", RegexOptions.None, matchTimeoutMilliseconds: 250)]
     private static partial Regex NamePattern();
+
+    /// <summary>A header that can be neither a tool argument nor a dispatch header: <see cref="ForbiddenHeaders"/> or any X-Forwarded-* header.</summary>
+    internal static bool IsForbiddenHeader(string name) =>
+        ForbiddenHeaders.Contains(name) || name.StartsWith(ForwardedHeaderPrefix, StringComparison.OrdinalIgnoreCase);
 
     /// <param name="authenticationSchemes">
     /// The authentication schemes the endpoint's combined authorization policy names (empty for an anonymous endpoint).
@@ -825,7 +837,7 @@ internal sealed partial class HostEndpointToolDiscovery(
         string? description,
         ICustomAttributeProvider? attributes = null)
     {
-        if (source == HostEndpointParameterSource.Header && ForbiddenHeaders.Contains(httpName))
+        if (source == HostEndpointParameterSource.Header && IsForbiddenHeader(httpName))
         {
             throw new HostEndpointToolDefinitionException($"header '{httpName}' cannot be a tool argument");
         }

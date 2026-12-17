@@ -122,6 +122,10 @@ payload within 256 KB, then `rowsOmittedForSize` is also true).
 | `search_saved_queries` | `query` (string, keywords matched against names and descriptions; empty lists every tool), `limit` (integer, default 10, max 50) | names, descriptions and input schemas |
 | `run_saved_query` | `name` (string, required), `arguments` (object matching the query's input schema, including `project_id` when the schema lists one) | the same result as the named tool |
 
+`run_saved_query` refuses (and audits) `arguments` that are not a JSON object (a string holding JSON, an array, a
+number) with an `Invalid arguments:` error; it never runs the query without the arguments it was sent. `arguments`
+left out or `null` means none.
+
 Configure the limit in `AddBeaconServices(..., options => options.SavedQueryTools.NamedToolLimit = 40)`.
 
 The project brief (`get_context` with `format: "agents_md"`) lists the project's saved-query tools with their

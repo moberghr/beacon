@@ -104,42 +104,29 @@ internal static class SavedQueryArgumentConverter
     }
 
     // An explicit offset or Z is honored and normalized to UTC; a bare date or local date-time stays unspecified, so
-    // it compares with timestamp-without-time-zone columns as written.
+    // it compares with timestamp-without-time-zone columns as written. The parser (RoundtripKind) tells whether the text
+    // carries an offset, wherever it stands: a date and time separated by a space carry one as well as an ISO 'T' form,
+    // and a value with one is never read through the server's time zone.
     public static bool TryParseDateTime(string text, out DateTime value)
     {
         value = default;
-        var hasOffset = text.EndsWith('Z') || text.EndsWith('z') || HasNumericOffset(text);
-
-        if (hasOffset)
+        if (!DateTime.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed))
         {
-            if (!DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.None, out var offset))
-            {
-                return false;
-            }
+            return false;
+        }
 
-            value = offset.UtcDateTime;
+        if (parsed.Kind == DateTimeKind.Unspecified)
+        {
+            value = parsed;
             return true;
         }
 
-        if (!DateTime.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.None, out var local))
+        if (!DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.None, out var offset))
         {
             return false;
         }
 
-        value = DateTime.SpecifyKind(local, DateTimeKind.Unspecified);
+        value = offset.UtcDateTime;
         return true;
-    }
-
-    private static bool HasNumericOffset(string text)
-    {
-        var timeIndex = text.IndexOf('T');
-        if (timeIndex < 0)
-        {
-            return false;
-        }
-
-        var time = text[(timeIndex + 1)..];
-
-        return time.Contains('+') || time.Contains('-');
     }
 }

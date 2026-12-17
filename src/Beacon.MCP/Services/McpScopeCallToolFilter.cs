@@ -57,7 +57,7 @@ internal static class McpScopeCallToolFilter
                 McpAuditService.BoundedToolName(tool),
                 user?.FindFirst(McpCallerClaimTypes.ApiKeyId)?.Value);
 
-            await AuditRefusalAsync(request.Services, tool, refusal, cancellationToken);
+            await AuditRefusalAsync(request.Services, tool, refusal);
 
             var message = McpAuditCallToolFilter.ShouldWithhold(request.Services, resultIsError: true, tool)
                 ? McpAuditCallToolFilter.WithheldMessage
@@ -91,11 +91,11 @@ internal static class McpScopeCallToolFilter
         return BeaconScopes.SatisfiesExecuteScope(user) ? null : MissingScopeMessage;
     }
 
+    // Written with CancellationToken.None: a client that disconnects right after the refusal must not take its audit row with it.
     private static async Task AuditRefusalAsync(
         IServiceProvider? services,
         string? tool,
-        string refusal,
-        CancellationToken cancellationToken)
+        string refusal)
     {
         var audit = services?.GetService<McpAuditService>();
         if (audit == null)
@@ -114,6 +114,6 @@ internal static class McpScopeCallToolFilter
             executionTimeMs: 0,
             resultRowCount: null,
             errorMessage: refusal,
-            ct: cancellationToken);
+            ct: CancellationToken.None);
     }
 }
