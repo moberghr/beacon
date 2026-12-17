@@ -6,13 +6,15 @@ using Microsoft.Extensions.Options;
 using Beacon.Core.Authorization;
 using Beacon.Core.Authorization.ExternalAccess;
 using Beacon.Core.Configuration;
+using Beacon.Core.Mcp;
 
 namespace Beacon.Core.Handlers.Users;
 
 internal sealed class GetUsersHandler(
     IDbContextFactory<BeaconContext> contextFactory,
     IBeaconPermissionAccessor permissionAccessor,
-    IOptions<McpCallerOptions>? callerOptions = null)
+    IOptions<McpCallerOptions>? callerOptions = null,
+    IMcpCallerGrantsProvider? callerGrants = null)
     : IRequestHandler<GetUsersQuery, PagedList<UserEntry>>
 {
     public async Task<PagedList<UserEntry>> Handle(GetUsersQuery request, CancellationToken cancellationToken)
@@ -31,7 +33,8 @@ internal sealed class GetUsersHandler(
                 (x.DisplayName != null && x.DisplayName.Contains(request.Search)));
         }
 
-        var protectedRoles = ExternalAccessHandRules.ProtectedGlobalRoles(callerOptions?.Value.Users);
+        var mappedUsers = await callerGrants.UsersAsync(callerOptions, cancellationToken);
+        var protectedRoles = ExternalAccessHandRules.ProtectedGlobalRoles(mappedUsers);
 
         return await query
             .Select(x =>

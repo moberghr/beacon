@@ -36,6 +36,18 @@ export const handlers = [
   ),
   // No MCP setting pinned by the deployment unless a test says so.
   http.get('*/beacon/api/mcp/settings/locks', () => HttpResponse.json({ lockedFields: [] })),
+  // No token caller configured unless a test says so.
+  // No grants configured or stored unless a test says so; the caller is an Admin.
+  http.get('*/beacon/api/mcp/settings/callers/grants', () =>
+    HttpResponse.json({
+      canEdit: true,
+      manageMembership: 'Off',
+      configured: { groupProjects: [], accessMappings: [] },
+      stored: { groupProjects: [], accessMappings: [] },
+    }),
+  ),
+  http.put('*/beacon/api/mcp/settings/callers/grants', () => new HttpResponse(null, { status: 204 })),
+  http.get('*/beacon/api/mcp/settings/callers', () => HttpResponse.json({ inEffect: true })),
   // Every built-in MCP tool served (as in the full Beacon); the MCP gateway serves the document tools only.
   http.get('*/beacon/api/mcp/tools', () =>
     HttpResponse.json({

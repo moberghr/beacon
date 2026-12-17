@@ -4865,6 +4865,155 @@ export class BeaconApiClient {
   /**
    * @return OK
    */
+  getMcpCallerConfiguration(): Promise<GetMcpCallerConfigurationResult> {
+    let url_ = this.baseUrl + "/beacon/api/mcp/settings/callers";
+    url_ = url_.replace(/[?&]$/, "");
+
+    let options_: RequestInit = {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+      },
+    };
+
+    return this.http.fetch(url_, options_).then((_response: Response) => {
+      return this.processGetMcpCallerConfiguration(_response);
+    });
+  }
+
+  protected processGetMcpCallerConfiguration(
+    response: Response,
+  ): Promise<GetMcpCallerConfigurationResult> {
+    const status = response.status;
+    let _headers: any = {};
+    if (response.headers && response.headers.forEach) {
+      response.headers.forEach((v: any, k: any) => (_headers[k] = v));
+    }
+    if (status === 200) {
+      return response.text().then((_responseText) => {
+        let result200: any = null;
+        result200 =
+          _responseText === ""
+            ? null
+            : (JSON.parse(
+                _responseText,
+                this.jsonParseReviver,
+              ) as GetMcpCallerConfigurationResult);
+        return result200;
+      });
+    } else if (status !== 200 && status !== 204) {
+      return response.text().then((_responseText) => {
+        return throwException(
+          "An unexpected server error occurred.",
+          status,
+          _responseText,
+          _headers,
+        );
+      });
+    }
+    return Promise.resolve<GetMcpCallerConfigurationResult>(null as any);
+  }
+
+  /**
+   * @return OK
+   */
+  getMcpCallerGrants(): Promise<GetMcpCallerGrantsResult> {
+    let url_ = this.baseUrl + "/beacon/api/mcp/settings/callers/grants";
+    url_ = url_.replace(/[?&]$/, "");
+
+    let options_: RequestInit = {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+      },
+    };
+
+    return this.http.fetch(url_, options_).then((_response: Response) => {
+      return this.processGetMcpCallerGrants(_response);
+    });
+  }
+
+  protected processGetMcpCallerGrants(
+    response: Response,
+  ): Promise<GetMcpCallerGrantsResult> {
+    const status = response.status;
+    let _headers: any = {};
+    if (response.headers && response.headers.forEach) {
+      response.headers.forEach((v: any, k: any) => (_headers[k] = v));
+    }
+    if (status === 200) {
+      return response.text().then((_responseText) => {
+        let result200: any = null;
+        result200 =
+          _responseText === ""
+            ? null
+            : (JSON.parse(
+                _responseText,
+                this.jsonParseReviver,
+              ) as GetMcpCallerGrantsResult);
+        return result200;
+      });
+    } else if (status !== 200 && status !== 204) {
+      return response.text().then((_responseText) => {
+        return throwException(
+          "An unexpected server error occurred.",
+          status,
+          _responseText,
+          _headers,
+        );
+      });
+    }
+    return Promise.resolve<GetMcpCallerGrantsResult>(null as any);
+  }
+
+  /**
+   * @return No Content
+   */
+  updateMcpCallerGrants(body: UpdateMcpCallerGrantsCommand): Promise<void> {
+    let url_ = this.baseUrl + "/beacon/api/mcp/settings/callers/grants";
+    url_ = url_.replace(/[?&]$/, "");
+
+    const content_ = JSON.stringify(body);
+
+    let options_: RequestInit = {
+      body: content_,
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+      },
+    };
+
+    return this.http.fetch(url_, options_).then((_response: Response) => {
+      return this.processUpdateMcpCallerGrants(_response);
+    });
+  }
+
+  protected processUpdateMcpCallerGrants(response: Response): Promise<void> {
+    const status = response.status;
+    let _headers: any = {};
+    if (response.headers && response.headers.forEach) {
+      response.headers.forEach((v: any, k: any) => (_headers[k] = v));
+    }
+    if (status === 204) {
+      return response.text().then((_responseText) => {
+        return;
+      });
+    } else if (status !== 200 && status !== 204) {
+      return response.text().then((_responseText) => {
+        return throwException(
+          "An unexpected server error occurred.",
+          status,
+          _responseText,
+          _headers,
+        );
+      });
+    }
+    return Promise.resolve<void>(null as any);
+  }
+
+  /**
+   * @return OK
+   */
   getMcpProjectSettings(
     projectId: number,
   ): Promise<GetMcpProjectSettingsResult> {
@@ -20229,6 +20378,44 @@ export interface GetMcpAuditLogsResult {
   [key: string]: any;
 }
 
+export interface GetMcpCallerGrantsResult {
+  canEdit?: boolean;
+  manageMembership?: string;
+  unreadableEntries?: number;
+  version?: number;
+  configured?: McpCallerGrantSet;
+  stored?: McpCallerGrantSet;
+
+  [key: string]: any;
+}
+
+export interface McpCallerGrantSet {
+  groupProjects: McpGroupProjectsConfiguration[];
+  accessMappings: McpAccessMappingConfiguration[];
+
+  [key: string]: any;
+}
+
+export interface UpdateMcpCallerGrantsCommand {
+  groupProjects: McpGroupProjectsConfiguration[] | null;
+  accessMappings: McpAccessMappingConfiguration[] | null;
+  expectedVersion: number;
+
+  [key: string]: any;
+}
+
+export interface GetMcpCallerConfigurationResult {
+  inEffect?: boolean;
+  bearerEnabled?: boolean;
+  issuers?: string[];
+  audiences?: string[];
+  allowedTenants?: string[];
+  users?: McpUserCallerConfiguration;
+  systems?: McpSystemCallerConfiguration[];
+
+  [key: string]: any;
+}
+
 export interface GetMcpDeploymentLocksResult {
   lockedFields: string[];
   locks?: McpDeploymentLock[];
@@ -20666,6 +20853,21 @@ export interface LearningStatsResult {
   [key: string]: any;
 }
 
+export interface McpAccessMappingConfiguration {
+  key: string;
+  globalRole: string | null;
+  projects: McpAccessMappingProject[];
+
+  [key: string]: any;
+}
+
+export interface McpAccessMappingProject {
+  projectId: string;
+  role: string;
+
+  [key: string]: any;
+}
+
 export interface LinkProjectDataSourcesRequest {
   dataSourceIds: number[];
 
@@ -20782,6 +20984,20 @@ export enum McpDocPatchTarget {
   DocumentationSection = 2,
 }
 
+export interface McpGroupProjectsConfiguration {
+  key: string;
+  projectIds: number[];
+
+  [key: string]: any;
+}
+
+export interface McpHostClaimMappingConfiguration {
+  key: string;
+  claimTypes: string[];
+
+  [key: string]: any;
+}
+
 export enum McpEvalFailureTag {
   None = 0,
   RetrievalFailure = 1,
@@ -20888,6 +21104,34 @@ export interface McpSettingsData {
   maxExplainCost?: number | null;
   maxConcurrentQueriesPerKey?: number;
   allowExplicitFeedbackContent?: boolean;
+
+  [key: string]: any;
+}
+
+export interface McpSystemCallerConfiguration {
+  name?: string;
+  clientId?: string | null;
+  objectId?: string | null;
+  projectIds?: number[];
+  scope?: string;
+  hostClaimTypes?: string[];
+
+  [key: string]: any;
+}
+
+export interface McpUserCallerConfiguration {
+  enabled?: boolean;
+  requiredRoles?: string[];
+  requiredGroups?: string[];
+  allowAnyTenantUser?: boolean;
+  projectIds?: number[];
+  groupProjects?: McpGroupProjectsConfiguration[];
+  accessMappings?: McpAccessMappingConfiguration[];
+  manageMembership?: string;
+  scope?: string;
+  autoProvision?: boolean;
+  defaultRoleName?: string;
+  hostClaimMappings?: McpHostClaimMappingConfiguration[];
 
   [key: string]: any;
 }

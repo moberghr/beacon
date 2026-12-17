@@ -780,7 +780,7 @@ public class ConfiguredMcpCallerMapperTests
                 It.IsAny<CancellationToken>()),
             Times.Exactly(2),
             "the one retry for a parallel first call stays");
-        log.Entries.Should().ContainSingle()
+        log.Entries.Where(x => x.EventId != ConfiguredMcpCallerMapper.RefusedEvent.Id).Should().ContainSingle()
             .Which.Message.Should().Contain(Hasher.Hash(TenantId, UserOid)).And.Contain("23505").And.NotContain("ana@contoso.example");
     }
 
@@ -804,7 +804,7 @@ public class ConfiguredMcpCallerMapperTests
         var caller = await mapper.MapAsync(UserToken(), CancellationToken.None);
 
         caller.Should().BeNull();
-        log.Entries.Should().ContainSingle()
+        log.Entries.Where(x => x.EventId != ConfiguredMcpCallerMapper.RefusedEvent.Id).Should().ContainSingle()
             .Which.Message.Should().Contain(Hasher.Hash(TenantId, UserOid)).And.Contain(nameof(BeaconException)).And.NotContain("ana@contoso.example");
     }
 

@@ -263,6 +263,12 @@ public class AccessMappingCallerTests
         services.AddSingleton(UserService().Object);
         services.AddSingleton(reconciler.Object);
         services.AddSingleton(JwtOptions());
+        services.AddSingleton(new Mock<Beacon.Core.SecurityAudit.ISecurityAuditRecorder>().Object);
+        var grants = new Mock<IMcpCallerGrantsProvider>();
+        grants
+            .Setup(x => x.GetEffectiveUsersAsync(It.IsAny<CancellationToken>()))
+            .Returns(new ValueTask<McpUserCallerOptions>(Options(McpMembershipManagement.Managed).Users));
+        services.AddSingleton(grants.Object);
         await using var provider = services.BuildServiceProvider();
         await using var first = provider.CreateAsyncScope();
         await using var second = provider.CreateAsyncScope();
@@ -319,7 +325,7 @@ public class AccessMappingCallerTests
         refused.Should().BeNull("a token without iat cannot be ordered, so its roles and memberships are never brought up to date");
         served.Should().NotBeNull("with the mode off nothing is reconciled");
         reconciler.Invocations.Count(x => x.Method.Name == nameof(IExternalAccessReconciler.ReconcileAsync)).Should().Be(0);
-        log.Entries.Should().ContainSingle()
+        log.Entries.Where(x => x.EventId != ConfiguredMcpCallerMapper.RefusedEvent.Id).Should().ContainSingle()
             .Which.Should().Match<RecordedLog>(x => x.Level == LogLevel.Information && x.Message.Contains(Hasher.Hash(TenantId, UserOid)));
     }
 
@@ -426,7 +432,7 @@ public class AccessMappingCallerTests
             UserService().Object,
             JwtOptions(),
             reconciler?.Object,
-            gate);
+            accessGate: gate);
     }
 
     private static Mock<IUserManagementService> UserService()

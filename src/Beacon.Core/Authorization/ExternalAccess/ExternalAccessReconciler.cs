@@ -13,6 +13,7 @@ using Beacon.Core.Data.Entities.Projects;
 using Beacon.Core.Models;
 using Beacon.Core.SecurityAudit;
 using Beacon.Core.Services;
+using Beacon.Core.Mcp;
 
 namespace Beacon.Core.Authorization.ExternalAccess;
 
@@ -56,7 +57,8 @@ internal sealed class ExternalAccessReconciler(
     IProjectMembershipSource membershipSource,
     ISecurityAuditRecorder securityAudit,
     TimeProvider timeProvider,
-    ILogger<ExternalAccessReconciler> logger) : IExternalAccessReconciler
+    ILogger<ExternalAccessReconciler> logger,
+    IMcpCallerGrantsProvider? grantsProvider = null) : IExternalAccessReconciler
 {
     public const string AuditSource = "idp_mapping";
 
@@ -74,7 +76,10 @@ internal sealed class ExternalAccessReconciler(
         DateTimeOffset? tokenIssuedAt,
         CancellationToken cancellationToken)
     {
-        var users = options.Value.Users;
+        // The mappings in force: the configured ones plus those stored in Beacon.
+        var users = grantsProvider == null
+            ? options.Value.Users
+            : await grantsProvider.GetEffectiveUsersAsync(cancellationToken);
         if (users.ManageMembership == McpMembershipManagement.Off)
         {
             return ExternalAccessResult.NotApplicable;
@@ -85,11 +90,14 @@ internal sealed class ExternalAccessReconciler(
             return ExternalAccessResult.OlderToken;
         }
 
+        // A stored mapping Beacon cannot read is not a removed one: while one is unreadable nothing is taken away.
+        var mappingsComplete = grantsProvider == null
+            || (await grantsProvider.GetStoredAsync(cancellationToken)).UnreadableEntries == 0;
         var matchedKeys = ExternalAccessMappings.MatchedKeys(users, roles, groups);
         var request = new Request(
             userId,
             // Without a groups claim the token cannot show that a group was left: add what its app roles give, remove nothing.
-            groupsKnown ? users.ManageMembership : McpMembershipManagement.Additive,
+            groupsKnown && mappingsComplete ? users.ManageMembership : McpMembershipManagement.Additive,
             ExternalAccessMappings.GrantOf(users, matchedKeys),
             matchedKeys.Count,
             tokenIssuedAt.Value.UtcDateTime);

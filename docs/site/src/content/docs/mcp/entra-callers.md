@@ -42,6 +42,28 @@ A caller that is neither a configured system nor an accepted user is **unknown**
 
 The mapped principal carries `auth_method=mcp_caller`, so the Execute-scope rules for scoped callers apply to it as they do to API keys. A browser session (cookie or SSO, Beacon's or the host's) is not a scoped caller and is refused on `/beacon/mcp` with `403`; browsers use the [MCP Playground](/mcp/server/#mcp-playground).
 
+### Why a caller was refused
+
+The client is never told why: it gets the `403`. The reason goes to the log and to the security audit trail.
+
+- **Log:** event `9129` (`McpCallerRefused`) with the reason code, the caller's keyed hash and the token's tenant id. The first refusal for a reason in a minute is a Warning, the rest Information.
+- **Audit trail:** `auth.mcp_caller_refused` with the same reason code and the caller's keyed hash, at most 60 a minute per instance.
+
+| Reason | What to check |
+|---|---|
+| `tenant_not_allowed` | The token's `tid` is missing or not in `AllowedTenants`. |
+| `audience_not_allowed` | The token's `aud` is not one of the bearer audiences Beacon validates. |
+| `subject_missing` | The token has no `oid`, `azp`/`appid` or `sub`, or a user token has no `oid`. |
+| `not_access_token` | An ID token, or a token that cannot be classified (see [Token classification](#token-classification)). |
+| `system_not_configured` | An app-only token whose client or object id is not in `Systems`. |
+| `user_callers_off` | A user token while `Users:Enabled` is off. |
+| `role_or_group_missing` | The user holds none of `RequiredRoles` or `RequiredGroups`. |
+| `provisioning_refused` | No Beacon user could be found or created for the caller. |
+| `access_reconciler_missing`, `access_not_updated` | `ManageMembership` is on and the user's roles and memberships could not be brought up to date. |
+| `grants_unavailable` | The grants stored in Beacon could not be read (the database was unreachable), so the caller's projects are not known. The next call tries again. |
+
+What is configured is shown, read only, on **MCP → Settings → Callers** to an Auditor or a SecurityAdmin (`GET /beacon/api/mcp/settings/callers`): the bearer issuers and audiences, the allowed tenants, the user rules, the mappings and the systems. Host claims are shown by type only. Nothing there can be changed through Beacon.
+
 ### What a caller reaches
 
 The configured projects are what a caller is mapped to. What it reaches in them is decided on every call by Beacon's [project access](/security/authorization/#project-access), as for API keys and signed-in users:
@@ -261,6 +283,21 @@ Every write is a security audit event (`identity.roles_changed`, `access.member_
   applied and the `Projects` part writes nothing. Beacon warns about this at startup.
 - A host that replaces the caller mapper does not get this: the mappings are read by the built-in mapper.
 :::
+
+## Grants stored in Beacon
+
+`Users:GroupProjects` and `Users:AccessMappings` can also be extended in Beacon itself, on **MCP → Settings → Callers**, without a deployment. An Admin adds entries there; everything else under `Beacon:Mcp:Callers` (tenants, required roles and groups, systems, `ProjectIds`, `ManageMembership`, host claims) stays deployment configuration.
+
+- **Stored grants only add.** The configured entries always stay in force and are shown read only. When a key is in both, its holders get the project ids of both and, for the global role and for each project, the higher of Viewer and Editor. Keys are compared without regard to case.
+- **They cannot admit anyone.** A stored grant gives projects or roles to a caller the deployment already admits; it never changes who is admitted.
+- **Only an Admin saves them**, checked against the live roles. A SecurityAdmin or an Auditor can read them. A grant gives project data and global roles, which no functional permission gives, so a SecurityAdmin cannot save one.
+- **Same limits as the configuration:** Viewer or Editor only, never Admin, a functional role or ProjectAdmin. A key is an app role value or a group object id, at most 160 characters, without `:`. Every named project must exist. At most 200 entries per list.
+- **Access mappings still need `ManageMembership`.** While it is `Off` a stored mapping writes nothing, like a configured one. Under `Managed`, removing a stored mapping removes the roles and memberships it gave at each user's next call, unless another mapping still gives them.
+- **Hand edits follow them too:** a member row or global role a stored mapping names cannot be removed by hand while the mapping stands (`409`).
+
+A save takes effect at once on the instance that handled it and within about a minute on the others, a removal included: until then another instance still serves a grant that was just removed. A caller is reconciled against the new mappings at its next call. The editor saves the whole list, so a save names the version it loaded: when someone else saved in between it is refused (`409`) and the page loads the current grants. Every changed entry is kept in the settings history with its value before and after, and the save records one `settings.mcp_caller_grants_changed` security event with counts and project ids, never an app role value or a group id. A stored entry Beacon cannot read grants nothing: it is logged as a warning, the page says how many there are, and saving the grants removes it. While one is unreadable, `Managed` removes nothing (it behaves as `Additive`), so an unreadable mapping never takes access away.
+
+The routes are `GET` and `PUT /beacon/api/mcp/settings/callers/grants`; the `PUT` replaces the stored grants as a whole. They are not served in gateway mode.
 
 ## Connect Claude (claude.ai / Claude Desktop custom connector)
 

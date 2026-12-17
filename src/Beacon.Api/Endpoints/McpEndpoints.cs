@@ -29,6 +29,25 @@ internal static class McpEndpoints
             .WithName("GetMcpDeploymentLocks")
             .RequireBeaconPermission(BeaconPermissions.AuditorOrSecurityAdminPolicy);
 
+        // Who may call MCP with a bearer token, as the deployment configured it (Beacon:Mcp:Callers): read only.
+        mcp.MapGet("/settings/callers", (IMediator m, CancellationToken ct) => m.Send(new GetMcpCallerConfigurationQuery(), ct))
+            .WithName("GetMcpCallerConfiguration")
+            .RequireBeaconPermission(BeaconPermissions.AuditorOrSecurityAdminPolicy);
+
+        // Project grants of MCP user callers: the configured ones (read only) and the ones stored in Beacon.
+        mcp.MapGet("/settings/callers/grants", (IMediator m, CancellationToken ct) => m.Send(new GetMcpCallerGrantsQuery(), ct))
+            .WithName("GetMcpCallerGrants")
+            .RequireBeaconPermission(BeaconPermissions.AuditorOrSecurityAdminPolicy);
+
+        // Admin only: a grant gives project data and global roles, which no functional permission gives.
+        mcp.MapPut("/settings/callers/grants", async (UpdateMcpCallerGrantsCommand body, IMediator m, CancellationToken ct) =>
+        {
+            await m.Send(body, ct);
+            return TypedResults.NoContent();
+        })
+            .WithName("UpdateMcpCallerGrants")
+            .RequireBeaconAdmin();
+
         mcp.MapPut("/settings", async (UpdateMcpSettingsBody body, IMediator m, CancellationToken ct) =>
         {
             await m.Send(new UpdateMcpSettingsCommand(body.Data), ct);

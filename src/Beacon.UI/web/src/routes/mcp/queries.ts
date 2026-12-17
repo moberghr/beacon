@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient, type QueryKey 
 import { toast } from 'sonner';
 import { describeError, httpErrorInfo, unwrap } from '@/lib/api';
 import { beaconApi } from '@/api/client';
+import type { GetMcpCallerConfigurationResult, GetMcpCallerGrantsResult } from '@/api/generated/beacon-api';
 import { usePagedList } from '@/lib/usePagedList';
 import { fetchPagedList } from '@/lib/paging';
 import { GroundingRecheckKind, McpDocPatchStatus, McpDocPatchTarget, McpPatternStatus, McpPatternType } from '@/lib/enums';
@@ -362,6 +363,8 @@ export interface RunMcpToolResult {
 
 export const MCP_SETTINGS_KEY = ['mcp', 'settings'] as const;
 export const MCP_DEPLOYMENT_LOCKS_KEY = ['mcp', 'settings', 'locks'] as const;
+export const MCP_CALLER_CONFIGURATION_KEY = ['mcp', 'settings', 'callers'] as const;
+export const MCP_CALLER_GRANTS_KEY = ['mcp', 'settings', 'callers', 'grants'] as const;
 export const mcpProjectSettingsKey = (projectId: number) =>
   ['mcp', 'project-settings', projectId] as const;
 export const MCP_TOOLS_KEY = ['mcp', 'tools'] as const;
@@ -403,6 +406,171 @@ export function useMcpDeploymentLocks() {
       return { lockedFields: result.lockedFields, locks: result.locks ?? [] };
     },
   });
+}
+
+export interface McpCallerConfiguration {
+  /** False when the host registered its own caller mapper: these settings then decide nothing. */
+  inEffect: boolean;
+  bearerEnabled: boolean;
+  issuers: string[];
+  audiences: string[];
+  allowedTenants: string[];
+  users: {
+    enabled: boolean;
+    requiredRoles: string[];
+    requiredGroups: string[];
+    allowAnyTenantUser: boolean;
+    projectIds: number[];
+    groupProjects: { key: string; projectIds: number[] }[];
+    accessMappings: { key: string; globalRole: string | null; projects: { projectId: string; role: string }[] }[];
+    /** 'Off', 'Additive' or 'Managed'. */
+    manageMembership: string;
+    scope: string;
+    autoProvision: boolean;
+    defaultRoleName: string;
+    hostClaimMappings: { key: string; claimTypes: string[] }[];
+  };
+  systems: {
+    name: string;
+    clientId: string | null;
+    objectId: string | null;
+    projectIds: number[];
+    scope: string;
+    hostClaimTypes: string[];
+  }[];
+}
+
+/** Who may call MCP with a bearer token, as the deployment configured it (Beacon:Mcp:Callers). Read only. */
+export function useMcpCallerConfiguration() {
+  return useQuery({
+    queryKey: MCP_CALLER_CONFIGURATION_KEY,
+    queryFn: async (): Promise<McpCallerConfiguration> => {
+      const result = unwrap<GetMcpCallerConfigurationResult>(await beaconApi().getMcpCallerConfiguration());
+      const users = result.users ?? {};
+      return {
+        inEffect: result.inEffect ?? false,
+        bearerEnabled: result.bearerEnabled ?? false,
+        issuers: result.issuers ?? [],
+        audiences: result.audiences ?? [],
+        allowedTenants: result.allowedTenants ?? [],
+        users: {
+          enabled: users.enabled ?? false,
+          requiredRoles: users.requiredRoles ?? [],
+          requiredGroups: users.requiredGroups ?? [],
+          allowAnyTenantUser: users.allowAnyTenantUser ?? false,
+          projectIds: users.projectIds ?? [],
+          groupProjects: (users.groupProjects ?? []).map(x => ({ key: x.key, projectIds: x.projectIds ?? [] })),
+          accessMappings: (users.accessMappings ?? []).map(x => ({
+            key: x.key,
+            globalRole: x.globalRole ?? null,
+            projects: (x.projects ?? []).map(y => ({ projectId: y.projectId, role: y.role })),
+          })),
+          manageMembership: users.manageMembership ?? 'Off',
+          scope: users.scope ?? '',
+          autoProvision: users.autoProvision ?? false,
+          defaultRoleName: users.defaultRoleName ?? '',
+          hostClaimMappings: (users.hostClaimMappings ?? []).map(x => ({ key: x.key, claimTypes: x.claimTypes ?? [] })),
+        },
+        systems: (result.systems ?? []).map(x => ({
+          name: x.name ?? '',
+          clientId: x.clientId ?? null,
+          objectId: x.objectId ?? null,
+          projectIds: x.projectIds ?? [],
+          scope: x.scope ?? '',
+          hostClaimTypes: x.hostClaimTypes ?? [],
+        })),
+      };
+    },
+  });
+}
+
+/** Projects an app role or group gives its holders. */
+export interface McpGroupProjectsGrant {
+  key: string;
+  projectIds: number[];
+}
+
+/** The global role and project roles an app role or group gives its holders (Viewer or Editor). */
+export interface McpAccessMappingGrant {
+  key: string;
+  globalRole: string | null;
+  projects: { projectId: number; role: string }[];
+}
+
+export interface McpCallerGrantSet {
+  groupProjects: McpGroupProjectsGrant[];
+  accessMappings: McpAccessMappingGrant[];
+}
+
+export interface McpCallerGrants {
+  /** True for an Admin: only an Admin saves the stored grants. */
+  canEdit: boolean;
+  /** 'Off', 'Additive' or 'Managed'. While Off, access mappings write nothing. */
+  manageMembership: string;
+  /** Set by the deployment; read only. */
+  configured: McpCallerGrantSet;
+  /** Stored in Beacon; they add to the configured ones. */
+  stored: McpCallerGrantSet;
+  /** Stored entries Beacon could not read: they grant nothing and are not listed. */
+  unreadableEntries: number;
+  /** Moves with every save; a save sends it back so one made on outdated grants is refused. */
+  version: number;
+}
+
+function toGrantSet(set: GetMcpCallerGrantsResult['configured']): McpCallerGrantSet {
+  return {
+    groupProjects: (set?.groupProjects ?? []).map(x => ({ key: x.key, projectIds: x.projectIds ?? [] })),
+    accessMappings: (set?.accessMappings ?? []).map(x => ({
+      key: x.key,
+      globalRole: x.globalRole ?? null,
+      projects: (x.projects ?? []).map(y => ({ projectId: Number(y.projectId), role: y.role })),
+    })),
+  };
+}
+
+/** The project grants of MCP user callers: the deployment's (read only) and the ones stored in Beacon. */
+export function useMcpCallerGrants() {
+  return useQuery({
+    queryKey: MCP_CALLER_GRANTS_KEY,
+    queryFn: async (): Promise<McpCallerGrants> => {
+      const result = unwrap<GetMcpCallerGrantsResult>(await beaconApi().getMcpCallerGrants());
+      // A save replaces the stored grants as a whole: an answer without them must never read as "nothing stored".
+      if (!result.stored || !result.configured) {
+        throw new Error('The caller grants answer is incomplete.');
+      }
+      return {
+        unreadableEntries: result.unreadableEntries ?? 0,
+        version: result.version ?? 0,
+        canEdit: result.canEdit ?? false,
+        manageMembership: result.manageMembership ?? 'Off',
+        configured: toGrantSet(result.configured),
+        stored: toGrantSet(result.stored),
+      };
+    },
+  });
+}
+
+/** Replaces the stored grants as a whole. Admin only; the server refuses anyone else. */
+export function useUpdateMcpCallerGrants() {
+  const qc = useQueryClient();
+  return useMutation(
+    createSimpleMutation<McpCallerGrantSet & { expectedVersion: number }, void>({
+      qc,
+      mutationFn: grants =>
+        beaconApi().updateMcpCallerGrants({
+          expectedVersion: grants.expectedVersion,
+          groupProjects: grants.groupProjects,
+          accessMappings: grants.accessMappings.map(x => ({
+            key: x.key,
+            globalRole: x.globalRole,
+            projects: x.projects.map(y => ({ projectId: String(y.projectId), role: y.role })),
+          })),
+        }),
+      invalidate: [MCP_CALLER_GRANTS_KEY],
+      successMsg: 'Caller grants saved',
+      errorFallback: 'Saving the caller grants failed',
+    }),
+  );
 }
 
 export function useUpdateMcpSettings() {
