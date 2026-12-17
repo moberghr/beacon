@@ -244,8 +244,8 @@ What it does and does not touch:
 - **Applied before the call is answered.** A changed set of roles and groups is written before the caller is
   returned, so a role removed in Entra stops working on the first call that carries a token without it. An
   unchanged caller costs no database work for five minutes. If the write fails the call is refused. A token
-  without a readable `iat` (Entra always sends one) is served on the stored roles and memberships and
-  changes nothing.
+  without a readable `iat` (Entra always sends one) is refused while access mappings are on: it cannot be
+  ordered against the last token applied.
 - **An older token changes nothing.** A token issued before the last one applied for the user cannot grant
   back what the newer one removed.
 - **Group overage.** A token without its `groups` claim cannot show that a group was left, so for that call
@@ -261,6 +261,12 @@ In the UI such rows carry an **Entra** marker. While a mapping still names the p
 row by hand is refused (409): the caller's next call would write it again, so remove the role or group in
 Entra, or the mapping. In `Managed` mode the project role of such a membership cannot be changed by hand
 either. In `Additive` mode it can, and the row becomes a manual one.
+
+An Admin can still remove such a row with **Remove anyway** (`DELETE /beacon/api/projects/{id}/members/{userId}?force=true`,
+or `force: true` on `PUT /beacon/api/users/{id}/roles`); anyone else sending the force is refused (403). It is meant for a
+row a mapping can no longer remove, such as one left behind while the user's token carries no `groups` claim (group
+overage). It is not a way to take access away: if the user's token still carries the mapped role or group, the next
+reconciliation writes the row again. The removal is audited like any other, with `forced` = `true` on its event.
 
 Every write is a security audit event (`identity.roles_changed`, `access.member_added`,
 `access.member_role_changed`, `access.member_removed`) by the system actor, with `source` =

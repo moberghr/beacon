@@ -157,7 +157,7 @@ MFA or partner scheme.
 | Query / form, simple types | one argument per value; collections as arrays (sent as repeated keys) |
 | Query / form, a model (`[FromForm] LoanFilter filter`, or an unannotated model on a plain MVC controller) | flattened: one argument per property (`CustomerId`, `Period.From`, up to 3 levels); collections of objects are skipped |
 | `[FromBody]` | one argument named after the parameter, its schema from `System.Text.Json`'s `JsonSchemaExporter` |
-| `[FromHeader]` | one argument named after the header. `Authorization`, `Cookie`, `Host` and content headers are refused |
+| `[FromHeader]` | one argument named after the header. `Authorization`, `Cookie`, `Host`, content and framing headers (`Transfer-Encoding`), forwarding headers (`Forwarded`, `X-Forwarded-*`) and `X-HTTP-Method-Override` are refused; a value with a control character (a line break) is refused as invalid arguments |
 | A custom model binder (Kendo's `[DataSourceRequest]`) | one object argument whose members are sent as raw fields: `{ "page": 1, "pageSize": 20, "sort": "CreatedDate-desc" }` |
 | `CancellationToken`, `HttpContext`, `[FromServices]`, DI-injected minimal API parameters | not arguments |
 
@@ -206,7 +206,9 @@ plus arguments). Read-only tools carry `readOnlyHint = true`, `destructiveHint =
 `call_api` is read-only only while every tool it can reach for this caller is; once it can reach a write tool it
 carries `readOnlyHint = false` (and `destructiveHint = true` if any of them is destructive), so clients confirm every
 `call_api` call. Each `search_api` result carries `read_only` (and, for a write tool, `destructive` and `idempotent`).
-The eight built-in tools are unaffected.
+`call_api` refuses (and audits) a `name` that is not a string or `arguments` that are not a JSON object (a string
+holding JSON, an array, a number) with an `Invalid arguments:` error; it never runs the tool without the arguments it
+was sent. `arguments` left out or `null` means none. The eight built-in tools are unaffected.
 
 ## Write tools
 
@@ -254,6 +256,11 @@ public IActionResult WithdrawLeave(int id) { ... }
   record-level authorization ("only your own leave") against the host principal your `IMcpHostPrincipalFactory`
   builds: treat a tool call like any other request from that user. Antiforgery passes the same way as for reads
   (see [Antiforgery](#antiforgery)), so it is not a defence here.
+- **No answer is not "nothing happened".** A write call that times out, is cancelled after dispatch, fails without
+  the endpoint's answer or answers past `MaxResponseBytes` may still have committed (an endpoint that ignores
+  `RequestAborted` keeps running). Its error ends with `The change may have been applied: check the host application
+  before you retry.`, and its audit row carries the same wording, so an agent does not repeat a non-idempotent write
+  blindly. A read tool's errors are unchanged.
 - **Audit.** Write calls are audited under the tool name `api_<name>:write` (see [Audit and privacy](#audit-and-privacy)).
 
 `IBeaconToolMetadata.Destructive` and `Idempotent` are default interface members: a host's own implementation of the
@@ -440,23 +447,27 @@ builder.Services.AddHostEndpointTools(x =>
   connection info, host `localhost`). `Response.OnStarting` and `OnCompleted` callbacks do not fire on it, so a
   middleware that adds headers, commits or audits in such a callback does nothing here.
 - A middleware cannot change who the call runs as. `UseMiddleware<AuthenticationMiddleware>()`,
-  `UseMiddleware<AuthorizationMiddleware>()` and their subclasses fail at registration. Right before the endpoint
-  runs, Beacon compares the request with the one it authorized: another `HttpContext`, another `User`, an identity
-  or a claim added or removed in place, another `RequestServices` or another endpoint refuses the call
-  (`Refused by the host application.`, audited, one Warning naming the tool). Decide the principal in
-  `IMcpHostPrincipalFactory`, not in middleware. Beacon cannot inspect an inline `Use(...)` step at startup, so for
-  it that comparison is the only check.
-- Authorization judged the request as Beacon built it. Do not rewrite the path, query, route values or body in a
-  middleware: the endpoint would run on values a resource-based policy never saw.
+  `UseMiddleware<AuthorizationMiddleware>()` and their subclasses fail at registration. After your middleware, and
+  again right before the endpoint runs (after the `IHostEndpointDispatchMiddleware` chain), Beacon compares the
+  request with the one it authorized: another `HttpContext`, another `User`, an identity or a claim added or removed
+  in place, a claim's value type, an identity's label or name or role claim type changed, another `RequestServices`,
+  another endpoint or changed route values refuse the call (`Refused by the host application.`, audited, one Warning
+  naming the tool). Decide the principal in `IMcpHostPrincipalFactory`, not in middleware. Beacon cannot inspect an
+  inline `Use(...)` step at startup, so for it that comparison is the only check.
+- Authorization judged the request as Beacon built it. Do not rewrite the path, query or body in a middleware: the
+  endpoint would run on values a resource-based policy never saw (route values are compared, see above).
 - A middleware that does not call `next` refuses the call, whatever it wrote to the response. One that throws fails
   the call with the generic error, also when an `IExceptionHandler` takes the exception: the endpoint never ran, so
   the handler's response is not passed on. One that calls `next` twice runs the endpoint once and keeps that result
-  (a Warning names the tool). What a middleware writes counts toward `MaxResponseBytes`, and one that never returns
-  ends at `RequestTimeout` and holds its call slot until it does return.
+  (a Warning names the tool). One that starts `next` and returns without awaiting it does not end the call: the
+  call, its scope and its slot last until what it started has ended, and the result is the endpoint's; a `next`
+  started after the call ended (timed out, say) does not run. What a middleware writes counts toward
+  `MaxResponseBytes`, and one that never returns ends at `RequestTimeout` and holds its call slot until it does return.
 
 `AddRequestHeader(name, value)` sets a header on every dispatched request. The function receives the MCP caller, the
 host principal the call runs as and the tool, and runs once per call; `null` leaves the header out. `Authorization`,
-`Proxy-Authorization`, `Cookie`, `Host`, `Content-Type` and `Content-Length` are refused at registration. Startup
+`Proxy-Authorization`, `Cookie`, `Host`, `Content-Type`, `Content-Length`, `Transfer-Encoding`, `Forwarded`,
+`X-Forwarded-*` and `X-HTTP-Method-Override` are refused at registration. Startup
 fails when the name is your antiforgery header or a header argument of an exposed tool (also one bound with
 `BindFromCaller`): set a header one way only. A value with control characters, or a function that throws, fails the
 call before the endpoint runs.
@@ -477,8 +488,11 @@ Registered middlewares are chained in registration order, with the endpoint's re
 authorization check. As in ASP.NET Core middleware, ambient state set before `await next()`
 (`Thread.CurrentPrincipal`, an `AsyncLocal`) is visible to the endpoint and its filters; async work before it is
 fine. A middleware that does not call `next` refuses the call; one that throws fails it. Both return a generic tool
-error and are audited. The dispatch runs in its own execution context, so the MCP request's own ambient principal is
-never changed.
+error and are audited. Right before the endpoint the request is compared with the one authorized, as for your own
+middleware above: a dispatch middleware that changes `User` (its identities or claims), `RequestServices`, the
+endpoint or the route values refuses the call. One that returns without awaiting `next` keeps the call and its slot
+until the endpoint has ended. The dispatch runs in its own execution context, so the MCP request's own ambient
+principal is never changed.
 
 Take a host whose `[Permission(AdminPermission.X)]` is an `IAsyncAuthorizationFilter` that checks
 `Identity.Current.HasPermission(...)`, where `Identity.Current` reads `Thread.CurrentPrincipal`, which the host's own

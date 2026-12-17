@@ -4,6 +4,9 @@ using Beacon.Core.Mcp;
 using Beacon.Core.SecurityAudit;
 using Beacon.Core.Services.Embed;
 using FluentAssertions;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
 
 namespace Beacon.Tests.Unit.Embed;
@@ -141,6 +144,41 @@ public class EmbedTokenAuthMiddlewareTests
         foreign.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await foreign.Content.ReadAsStringAsync()).Should().Be("{\"error\":\"embed_unavailable\"}");
         own.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    // The render's Origin against the request's own origin and Beacon:PublicBaseUrl, compared as origins: scheme and host in
+    // any case, a default port written or not. Nothing else is accepted.
+    [TestCase("https://beacon.example.com", "https", "beacon.example.com:443", null, true)]
+    [TestCase("https://beacon.example.com:443", "https", "beacon.example.com", null, true)]
+    [TestCase("https://beacon.example.com", "https", "Beacon.Example.COM", null, true)]
+    [TestCase("http://localhost", "http", "localhost:80", null, true)]
+    [TestCase("https://beacon.example.com", "http", "internal:8080", "https://Beacon.example.com:443/app/", true)]
+    [TestCase("http://[::1]:5000", "http", "[::1]:5000", null, true)]
+    [TestCase("http://[::1]", "http", "[::1]:80", null, true)]
+    [TestCase("http://[::2]:5000", "http", "[::1]:5000", null, false)]
+    [TestCase("http://[::1]:5001", "http", "[::1]:5000", null, false)]
+    [TestCase("http://beacon", "http", "[beacon]", null, false)]
+    [TestCase("https://beacon.example.com:8443", "https", "beacon.example.com", null, false)]
+    [TestCase("http://beacon.example.com", "https", "beacon.example.com", null, false)]
+    [TestCase("https://beacon.example.com/", "https", "beacon.example.com", null, false)]
+    [TestCase("https://user@beacon.example.com", "https", "beacon.example.com", null, false)]
+    [TestCase("null", "https", "beacon.example.com", null, false)]
+    [TestCase("https://beacon.example.com.evil.example", "https", "beacon.example.com", null, false)]
+    [TestCase("https://elsewhere.example.net", "http", "internal:8080", "https://beacon.example.com", false)]
+    public void ARendersOrigin_IsComparedAsAnOrigin(string origin, string scheme, string host, string? publicBaseUrl, bool expected)
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Beacon:PublicBaseUrl"] = publicBaseUrl })
+            .Build();
+        var context = new DefaultHttpContext
+        {
+            RequestServices = new ServiceCollection().AddSingleton<IConfiguration>(configuration).BuildServiceProvider()
+        };
+        context.Request.Scheme = scheme;
+        context.Request.Host = new HostString(host);
+        context.Request.Headers.Origin = origin;
+
+        EmbedTokenAuthMiddleware.IsSameOrigin(context).Should().Be(expected);
     }
 
     [Test]

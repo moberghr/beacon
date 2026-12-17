@@ -129,12 +129,46 @@ public class SqlRowLimitRewriterTests
     }
 
     [Test]
-    public void Apply_TrailingLineComment_AppendsOnNewLine()
+    public void Apply_TrailingLineComment_IsDroppedAndTheClauseFollowsTheStatement()
     {
         var result = SqlRowLimitRewriter.Apply("SELECT a FROM t -- all rows", 100, "PostgreSQL");
 
-        result.Sql.Should().Be("SELECT a FROM t -- all rows\nLIMIT 100");
+        result.Sql.Should().Be("SELECT a FROM t LIMIT 100");
         result.Outcome.Should().Be(SqlRowLimitOutcome.Applied);
+    }
+
+    // D4: the clause follows the statement's last token — never a terminator or a comment after it — in every engine's
+    // comment syntax, and the result is one statement whose outer bound is the cap.
+    [TestCase("SELECT a FROM t; -- all rows", "PostgreSQL", "SELECT a FROM t LIMIT 100")]
+    [TestCase("SELECT a FROM t;  /* all rows */", "PostgreSQL", "SELECT a FROM t LIMIT 100")]
+    [TestCase("SELECT a FROM t -- all rows\n;", "PostgreSQL", "SELECT a FROM t LIMIT 100")]
+    [TestCase("SELECT a FROM t; -- one\n-- two", "PostgreSQL", "SELECT a FROM t LIMIT 100")]
+    [TestCase("SELECT 'x; -- y' AS a FROM t; -- note", "PostgreSQL", "SELECT 'x; -- y' AS a FROM t LIMIT 100")]
+    [TestCase("SELECT a FROM t; # all rows", "MySQL", "SELECT a FROM t LIMIT 100")]
+    [TestCase("SELECT a FROM t ; -- all rows", "MySQL", "SELECT a FROM t LIMIT 100")]
+    [TestCase("SELECT a FROM t; // all rows", "Snowflake", "SELECT a FROM t LIMIT 100")]
+    [TestCase("SELECT a FROM t; # all rows", "BigQuery", "SELECT a FROM t LIMIT 100")]
+    [TestCase("SELECT a FROM t; -- all rows", "Databricks", "SELECT a FROM t LIMIT 100")]
+    [TestCase("SELECT a FROM t; -- all rows", "SQLite", "SELECT a FROM t LIMIT 100")]
+    [TestCase("SELECT a FROM t ORDER BY a; -- all rows", "MSSQL", "SELECT a FROM t ORDER BY a OFFSET 0 ROWS FETCH NEXT 100 ROWS ONLY")]
+    [TestCase("SELECT a FROM t ORDER BY a OFFSET 5 ROWS; /* all */", "AzureSynapse", "SELECT a FROM t ORDER BY a OFFSET 5 ROWS FETCH NEXT 100 ROWS ONLY")]
+    [TestCase("WITH x AS (SELECT a FROM t) SELECT a FROM x; -- all rows", "MSSQL", "WITH x AS (SELECT a FROM t) SELECT a FROM x ORDER BY (SELECT NULL) OFFSET 0 ROWS FETCH NEXT 100 ROWS ONLY")]
+    public void Apply_TrailingSemicolonAndComment_TheClauseFollowsTheStatement(string sql, string dialect, string expected)
+    {
+        var result = SqlRowLimitRewriter.Apply(sql, 100, dialect);
+
+        result.Outcome.Should().Be(SqlRowLimitOutcome.Applied);
+        result.Sql.Should().Be(expected);
+        SqlRowLimitRewriter.Apply(result.Sql, 100, dialect).Outcome.Should().Be(SqlRowLimitOutcome.AlreadyLimited);
+    }
+
+    // Trailing text the comment stripper keeps (an executable comment) leaves the end untold: the clause goes on as before.
+    [Test]
+    public void Apply_TrailingTextThatIsNotOnlyComments_IsNotCut()
+    {
+        var result = SqlRowLimitRewriter.Apply("SELECT a FROM t /*+ hint */", 100, "PostgreSQL");
+
+        result.Sql.Should().Be("SELECT a FROM t /*+ hint */ LIMIT 100");
     }
 
     [Test]

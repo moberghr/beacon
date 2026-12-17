@@ -150,8 +150,9 @@ themselves never go into the event; an Auditor reads them in the settings histor
 the project ids they name and the settings-history rows that hold each entry before and after. It never carries an
 app role value or a group id.
 
-**Saved queries** (`queries`): `queries.lock_changed` (a query locked or unlocked) and `queries.mcp_tool_changed` (a
-query exposed to MCP callers as a tool, renamed, or withdrawn).
+**Saved queries** (`queries`): `queries.lock_changed` (a query locked or unlocked), `queries.mcp_tool_changed` (a
+query exposed to MCP callers as a tool, renamed, or withdrawn) and `queries.query_archived` (a query archived, with the
+ids of the subscriptions archived with it).
 
 **Approvals** (`approvals`): a change submitted for a second person's review, and the decision on it.
 `approvals.query_change_submitted`, `approvals.query_change_approved`, `approvals.query_change_rejected` (query

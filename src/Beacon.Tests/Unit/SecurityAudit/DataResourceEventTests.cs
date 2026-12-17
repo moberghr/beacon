@@ -327,6 +327,57 @@ public class DataResourceEventTests
         subscription.ModifiedByUserId.Should().Be(Ada, "archiving a query archives its subscriptions, by the same caller");
     }
 
+    // The archive is committed first (the scheduler's store shares no transaction with Beacon's), then each archived
+    // subscription's job is removed, as deleting one subscription does: no recurring job is left behind.
+    [Test]
+    public async Task ArchivingAQuery_StagesQueryArchived_AndRemovesItsSubscriptionsJobsAfterTheSave()
+    {
+        var subscriptions = new List<Subscription>
+        {
+            new() { Id = 60, QueryId = 9, CronExpression = "0 * * * *" },
+            new() { Id = 61, QueryId = 9, CronExpression = "0 8 * * *" }
+        };
+        var query = new Query { Id = 9, Name = "Orders", Steps = [], Subscriptions = subscriptions };
+        var saves = 0;
+        var factory = new Mock<IDbContextFactory<BeaconContext>>();
+        factory
+            .Setup(x => x.CreateDbContextAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => new RecordingBeaconContext(new Dictionary<Type, object> { [typeof(Query)] = RecordingBeaconContext.MemorySet(new List<Query> { query }, []) }, [], onSave: () => saves++));
+        var savesBeforeRemove = new List<int>();
+        var scheduler = new Mock<IBeaconScheduler>();
+        scheduler
+            .Setup(x => x.Remove(It.IsAny<int>(), It.IsAny<string>()))
+            .Callback(() => savesBeforeRemove.Add(saves))
+            .Returns(Task.CompletedTask);
+
+        await TestQueryServices.QueryService(factory.Object, actors: Caller(), audit: _audit, scheduler: scheduler.Object).DeleteQuery(9, CancellationToken.None);
+
+        scheduler.Verify(x => x.Remove(60, "Orders"), Times.Once);
+        scheduler.Verify(x => x.Remove(61, "Orders"), Times.Once);
+        savesBeforeRemove.Should().Equal([1, 1], "each job is removed after the one save that archived the query");
+        var archived = _audit.Single("Orders");
+        archived.Should().BeEquivalentTo(
+            new { Action = SecurityAuditActions.QueryArchived, ResourceType = SecurityAuditResources.Query, ResourceId = "9", ActorUserId = (int?)AdaId },
+            x => x.ExcludingMissingMembers());
+        archived.DetailsJson.Should().Be("{\"subscriptionIds\":[60,61]}");
+        _audit.Ways.Should().Equal("staged");
+    }
+
+    [Test]
+    public async Task ArchivingAQueryThatIsNotStored_IsRefused_AndRemovesNoJob()
+    {
+        var factory = new Mock<IDbContextFactory<BeaconContext>>();
+        factory
+            .Setup(x => x.CreateDbContextAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => new RecordingBeaconContext(new Dictionary<Type, object> { [typeof(Query)] = RecordingBeaconContext.MemorySet(new List<Query>(), []) }, []));
+        var scheduler = new Mock<IBeaconScheduler>(MockBehavior.Strict);
+
+        var act = () => TestQueryServices.QueryService(factory.Object, actors: Caller(), audit: _audit, scheduler: scheduler.Object).DeleteQuery(9, CancellationToken.None);
+
+        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("Query 9 not found.");
+        _audit.Events.Should().BeEmpty();
+    }
+
     private static IBeaconActorAccessor Caller() => RecordingSecurityAudit.Accessor(RecordingSecurityAudit.User(AdaId, Ada, isAdmin: true));
 
     private static DataContractRuleData Volume() =>

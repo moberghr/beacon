@@ -14,7 +14,10 @@ namespace Beacon.Core.HostEndpoints;
 /// <remarks>
 /// Ambient state set before <c>await next()</c> (<c>Thread.CurrentPrincipal</c>, an <c>AsyncLocal</c>) is visible to
 /// the endpoint and its filters, exactly as in ASP.NET Core middleware. Not calling <c>next</c> refuses the call; an
-/// exception fails it. Both return a generic tool error and are audited.
+/// exception fails it. Both return a generic tool error and are audited. Right before the endpoint the request is
+/// compared with the one authorized: a changed <c>User</c> (its identities or claims), <c>RequestServices</c>, endpoint
+/// or route values refuses the call. Returning without awaiting <c>next</c> keeps the call, and its concurrency slot,
+/// until the endpoint has ended.
 /// </remarks>
 public interface IHostEndpointDispatchMiddleware
 {

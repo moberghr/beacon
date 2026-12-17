@@ -29,6 +29,12 @@ internal sealed class SetUserRolesHandler(
     {
         await rules.DemandMayChangeUserAsync(request.UserId, cancellationToken);
 
+        // Removing a role a mapping still gives, anyway: a live Admin's alone.
+        if (request.Force)
+        {
+            await rules.DemandMayForceAsync(request.UserId, cancellationToken);
+        }
+
         var roleIds = (request.RoleIds ?? [])
             .Distinct()
             .ToList();
@@ -73,9 +79,9 @@ internal sealed class SetUserRolesHandler(
         }
 
         // A role an identity provider access mapping gave is not removed by hand while a mapping still names it: the
-        // user's next call would grant it again.
+        // user's next call would grant it again. A live Admin's removal anyway (Force) is not held.
         var mappedUsers = await callerGrants.UsersAsync(callerOptions, cancellationToken);
-        var protectedRoles = ExternalAccessHandRules.ProtectedGlobalRoles(mappedUsers);
+        var protectedRoles = ExternalAccessHandRules.ProtectedGlobalRoles(mappedUsers, request.Force);
         var removesMappedRole = currentRoles
             .Where(x => removed.Contains(x.RoleId))
             .Where(x => x.Source == RoleGrantSource.IdentityProvider)
@@ -104,12 +110,12 @@ internal sealed class SetUserRolesHandler(
         var now = timeProvider.GetUtcNow().UtcDateTime;
         if (requester == null)
         {
-            await StageRoleChangesAsync(context, user, currentRoles, applied, removed, actor.UserId, now, cancellationToken);
+            await StageRoleChangesAsync(context, user, currentRoles, applied, removed, actor.UserId, now, request.Force, cancellationToken);
             await context.SaveChangesAsync(cancellationToken);
         }
         else
         {
-            var submission = await SaveWithGrantAsync(context, request.UserId, applied, removed, requester, adminGrant!.Id, actor.UserId, now, cancellationToken);
+            var submission = await SaveWithGrantAsync(context, request.UserId, applied, removed, requester, adminGrant!.Id, actor.UserId, now, request.Force, cancellationToken);
             adminRoleGrants.LogSubmitted(submission, request.UserId);
             await adminRoleGrants.NotifySupersededAsync(submission, cancellationToken);
         }
@@ -128,6 +134,7 @@ internal sealed class SetUserRolesHandler(
         int adminRoleId,
         string? assignedByUserId,
         DateTime now,
+        bool forced,
         CancellationToken cancellationToken)
     {
         var strategy = context.Database.CreateExecutionStrategy();
@@ -148,7 +155,7 @@ internal sealed class SetUserRolesHandler(
             var currentRoles = await context.UserRoles
                 .Where(x => x.UserId == userId)
                 .ToListAsync(cancellationToken);
-            await StageRoleChangesAsync(context, user, currentRoles, applied, removed, assignedByUserId, now, cancellationToken);
+            await StageRoleChangesAsync(context, user, currentRoles, applied, removed, assignedByUserId, now, forced, cancellationToken);
 
             var submission = await adminRoleGrants.SubmitAsync(context, requester, user, adminRoleId, cancellationToken);
             await securityAudit.SaveWithEventsAsync(context, () => ChangeApprovalAuditEntries.Submitted(submission), cancellationToken);
@@ -159,6 +166,7 @@ internal sealed class SetUserRolesHandler(
     }
 
     // The roles removed and added, a new security stamp and the role change's event, staged; nothing when neither changes.
+    // A removal anyway (forced) says so in the event, as a flag.
     private async Task StageRoleChangesAsync(
         BeaconContext context,
         BeaconUser user,
@@ -167,6 +175,7 @@ internal sealed class SetUserRolesHandler(
         List<int> removed,
         string? assignedByUserId,
         DateTime now,
+        bool forced,
         CancellationToken cancellationToken)
     {
         if (added.Count == 0 && removed.Count == 0)
@@ -192,13 +201,14 @@ internal sealed class SetUserRolesHandler(
             });
         }
 
+        var details = new SecurityAuditDetails()
+            .Add("addedRoleIds", added)
+            .Add("removedRoleIds", removed);
         await securityAudit.StageAsync(
             context,
             new SecurityAuditEntry(SecurityAuditActions.RolesChanged)
                 .On(SecurityAuditResources.User, user.Id)
-                .With(new SecurityAuditDetails()
-                    .Add("addedRoleIds", added)
-                    .Add("removedRoleIds", removed)),
+                .With(forced ? details.Add("forced", true) : details),
             cancellationToken);
     }
 
@@ -219,7 +229,9 @@ internal sealed class SetUserRolesHandler(
 /// the Admin role (<see cref="ApprovalWorkflowOptions.CoversAdminRoleGrants"/>), adding the Admin role does not apply it:
 /// the other roles change, and the grant waits for another live Admin's approval (a caller Beacon cannot name: 403).
 /// Removing the Admin role, and functional roles, apply at once. A user that does not exist answers 404, a role that does
-/// not exist 400.
+/// not exist 400. Removing a role an identity provider access mapping still gives is a 409, unless <c>Force</c>: a live
+/// Admin removes it anyway (anyone else sending it: 403), recorded with <c>forced</c>; it lifts only that rule, and the
+/// user's next call grants the role again while their token still carries the mapped role or group.
 /// </summary>
 [ProjectScopeExempt("user management, gated by the UserAdmin permission; no project data", Policy = BeaconPermissions.UserAdminPolicy)]
-public record SetUserRolesCommand(int UserId, int[] RoleIds) : IRequest;
+public record SetUserRolesCommand(int UserId, int[] RoleIds, bool Force = false) : IRequest;

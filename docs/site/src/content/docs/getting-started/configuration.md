@@ -228,6 +228,10 @@ The forwarded-headers keys are read by the **sample host** only. A host embeddin
 }
 ```
 
+### Hosting under a path base
+
+Serve Beacon at the root of its host name, with its routes under `/beacon` (and `/.well-known` for MCP discovery). A host that calls `UsePathBase` (for example `/portal`, so that Beacon answers at `/portal/beacon`) is not supported: the React shell's assets are built for `/beacon/`, and the login, first-run setup and single sign-on redirects go to `/beacon/...` without the path base, so a signed-out browser is sent outside it. Behind a reverse proxy, forward `/beacon` to the host unchanged rather than mounting it under a prefix.
+
 ### Base URL configuration
 
 `BaseUrl` is the address of the Beacon UI in outgoing links (Teams, Slack, webhooks: `{BaseUrl}/notifications/{id}`). The UI lives under `/beacon`, so include it:
@@ -920,7 +924,7 @@ For every setting with examples and what a refusal looks like, see [Rate and req
 
 ## Request size and time limits
 
-Bound from `Beacon:RequestLimits`, validated at startup. They apply to Beacon's own routes only (`/beacon/api`, the hub under it and `/beacon/mcp`), through `UseBeaconAuthentication()`, and a host's own limit wins where it is stricter: a lower Kestrel `MaxRequestBodySize` is never raised. `0` turns one bound off. They do not touch the 5-minute Kestrel keep-alive and header timeouts or the 5-minute `HttpClient` timeout that AI calls need (see [Host setup](/integrate/host-setup/)).
+Bound from `Beacon:RequestLimits`, validated at startup. They apply to Beacon's own routes only (`/beacon/api`, the hub under it and `/beacon/mcp`), through `UseBeaconAuthentication()` or, in an [MCP gateway](/mcp/gateway/), `UseBeaconMcpGateway()`, and a host's own limit wins where it is stricter: a lower Kestrel `MaxRequestBodySize` is never raised. The timeout exemption of a long-running route is read from the endpoint routing selected, so a host that calls `UseRouting()` itself calls it before either. `0` turns one bound off. They do not touch the 5-minute Kestrel keep-alive and header timeouts or the 5-minute `HttpClient` timeout that AI calls need (see [Host setup](/integrate/host-setup/)).
 
 | Key | Type | Default | What it does |
 |---|---|---|---|
@@ -966,7 +970,7 @@ Bound from `Beacon:Subscriptions`, validated at startup.
 
 | Key | Type | Default | Range | What it does |
 |---|---|---|---|---|
-| `MinIntervalMinutes` | int | `5` | 1–1440 | The shortest time between two runs of a subscription's cron schedule (in UTC). Creating a subscription with a schedule that fires more often (an AI actor's included), or changing one to it, is refused; a subscription saved before keeps its schedule through other edits and a reactivation |
+| `MinIntervalMinutes` | int | `5` | 1–1440 | The shortest time between two runs of a subscription's or a data contract's cron schedule (in UTC). Creating a subscription (an AI actor's included) or a data contract with a schedule that fires more often, or changing one to it, is refused; a subscription or contract saved before keeps its schedule through other edits, and a subscription through a reactivation |
 | `MaxAttachmentBytes` | int | `10485760` (10 MB) | 65,536–104,857,600 | The largest file a subscription attaches to its email. A larger CSV or XLSX keeps only its first rows that fit (a CSV exactly as many; an XLSX file can keep somewhat fewer), and the email says how many of the rows it delivers the file holds; a first row larger than the limit leaves the column headers only, and headers larger than the limit leave no attachment. The email itself is about 1.33 times the attachment's size (base64 encoding), so keep the limit below your mail server's message limit |
 
 See [Subscriptions](/features/subscriptions/).

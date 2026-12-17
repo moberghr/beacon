@@ -2,16 +2,22 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using FluentAssertions;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
 using NUnit.Framework;
+using Beacon.Core;
 using Beacon.Core.Authentication;
 using Beacon.Core.Authorization.ExternalAccess;
 using Beacon.Core.Configuration;
 using Beacon.Core.Mcp;
 using Beacon.Core.Models.UserManagement;
 using Beacon.Core.Services;
+using Beacon.Core.Worker;
+using Beacon.Tests.Common;
 
 namespace Beacon.Tests.Unit.ExternalAccess;
 
@@ -192,6 +198,138 @@ public class AccessMappingCallerTests
     }
 
     [Test]
+    public async Task ParallelCallsOfOneUser_EachOnItsOwnMapper_ReconcileOnce_AndAreAllServed()
+    {
+        var calls = 0;
+        var reconciler = Reconciler();
+        reconciler
+            .Setup(x => x.ReconcileAsync(It.IsAny<int>(), It.IsAny<IReadOnlySet<string>>(), It.IsAny<IReadOnlySet<string>>(), It.IsAny<bool>(), It.IsAny<DateTimeOffset?>(), It.IsAny<CancellationToken>()))
+            .Returns(async () =>
+            {
+                Interlocked.Increment(ref calls);
+                await Task.Delay(TimeSpan.FromMilliseconds(200));
+
+                return ExternalAccessResult.Reconciled;
+            });
+        var cache = new MemoryCache(new MemoryCacheOptions());
+        var gate = new McpAccessReconcileGate();
+
+        // The mapper is scoped: each request has its own, sharing only the singleton gate and the cache.
+        var callers = await Task.WhenAll(Enumerable.Range(0, 8)
+            .Select(_ => Task.Run(() => Mapper(McpMembershipManagement.Managed, reconciler, cache, gate)
+                .MapAsync(Token(roles: ["Beacon.Editors"]), CancellationToken.None))));
+
+        callers.Should().OnlyContain(x => x != null, "the calls that waited reuse the first call's reconciliation instead of conflicting with it");
+        calls.Should().Be(1);
+        gate.Count.Should().Be(0, "no entry is left once nobody holds or waits for the user's lock");
+    }
+
+    [Test]
+    public async Task ACallCancelledWhileWaiting_LeavesNoEntry_AndDoesNotBlockTheNextCall()
+    {
+        var reconciler = Reconciler();
+        var cache = new MemoryCache(new MemoryCacheOptions());
+        var gate = new McpAccessReconcileGate();
+        var held = await gate.WaitAsync(UserId, CancellationToken.None);
+        using var cancellation = new CancellationTokenSource();
+        var waiting = Mapper(McpMembershipManagement.Managed, reconciler, cache, gate)
+            .MapAsync(Token(roles: ["Beacon.Editors"]), cancellation.Token);
+
+        await cancellation.CancelAsync();
+        await FluentActions.Awaiting(() => waiting).Should().ThrowAsync<OperationCanceledException>("a cancelled call is not a refusal");
+        held.Dispose();
+        gate.Count.Should().Be(0, "neither the cancelled waiter nor the released holder keeps the user's entry");
+
+        var next = await Mapper(McpMembershipManagement.Managed, reconciler, cache, gate)
+            .MapAsync(Token(roles: ["Beacon.Editors"]), CancellationToken.None)
+            .WaitAsync(TimeSpan.FromSeconds(10));
+
+        next.Should().NotBeNull();
+        reconciler.Invocations.Count(x => x.Method.Name == nameof(IExternalAccessReconciler.ReconcileAsync)).Should().Be(1, "only the call that got its turn reconciled");
+        gate.Count.Should().Be(0);
+    }
+
+    [Test]
+    public async Task CoresRegistration_GivesTheMapperOfEveryScope_TheOneGate()
+    {
+        var reconciler = Reconciler();
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Beacon:EncryptionKey"] = TestEncryptionKey.Value })
+            .Build();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddBeaconServices(configuration, x => x.AddBeaconScheduler<NoOpScheduler>());
+        services.AddSingleton(Microsoft.Extensions.Options.Options.Create(Options(McpMembershipManagement.Managed)));
+        services.AddSingleton(UserService().Object);
+        services.AddSingleton(reconciler.Object);
+        services.AddSingleton(JwtOptions());
+        services.AddSingleton(new Mock<Beacon.Core.SecurityAudit.ISecurityAuditRecorder>().Object);
+        var grants = new Mock<IMcpCallerGrantsProvider>();
+        grants
+            .Setup(x => x.GetEffectiveUsersAsync(It.IsAny<CancellationToken>()))
+            .Returns(new ValueTask<McpUserCallerOptions>(Options(McpMembershipManagement.Managed).Users));
+        services.AddSingleton(grants.Object);
+        await using var provider = services.BuildServiceProvider();
+        await using var first = provider.CreateAsyncScope();
+        await using var second = provider.CreateAsyncScope();
+        var gate = first.ServiceProvider.GetRequiredService<McpAccessReconcileGate>();
+
+        // The user's turn held on the first scope's gate holds the second scope's mapper: it waits on that same gate.
+        var held = await gate.WaitAsync(UserId, CancellationToken.None);
+        var waiting = second.ServiceProvider.GetRequiredService<IMcpCallerMapper>()
+            .MapAsync(Token(roles: ["Beacon.Editors"]), CancellationToken.None);
+        await Task.Delay(TimeSpan.FromMilliseconds(200));
+        var completedWhileHeld = waiting.IsCompleted;
+        held.Dispose();
+        var caller = await waiting.WaitAsync(TimeSpan.FromSeconds(10));
+
+        second.ServiceProvider.GetRequiredService<McpAccessReconcileGate>().Should().BeSameAs(gate, "one gate for the process, not one per scope");
+        second.ServiceProvider.GetRequiredService<IMcpCallerMapper>().Should().BeOfType<ConfiguredMcpCallerMapper>();
+        completedWhileHeld.Should().BeFalse("the scope's mapper took the container's gate and waited for the user's turn");
+        caller.Should().NotBeNull();
+        reconciler.Invocations.Count(x => x.Method.Name == nameof(IExternalAccessReconciler.ReconcileAsync)).Should().Be(1);
+    }
+
+    [Test]
+    public async Task ATokenTheReconcilerFoundOlder_IsNotReconciledAgain_ButANewerOneIs()
+    {
+        var reconciler = Reconciler();
+        reconciler
+            .SetupSequence(x => x.ReconcileAsync(It.IsAny<int>(), It.IsAny<IReadOnlySet<string>>(), It.IsAny<IReadOnlySet<string>>(), It.IsAny<bool>(), It.IsAny<DateTimeOffset?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ExternalAccessResult.OlderToken)
+            .ReturnsAsync(ExternalAccessResult.Reconciled);
+        var mapper = Mapper(McpMembershipManagement.Managed, reconciler);
+
+        var older = await mapper.MapAsync(Token(roles: ["Beacon.Editors"]), CancellationToken.None);
+        var sameToken = await mapper.MapAsync(Token(roles: ["Beacon.Editors"]), CancellationToken.None);
+        var evenOlder = await mapper.MapAsync(Token(roles: [], issuedAt: IssuedAt - 60), CancellationToken.None);
+        var afterOlderTokens = reconciler.Invocations.Count(x => x.Method.Name == nameof(IExternalAccessReconciler.ReconcileAsync));
+        var newer = await mapper.MapAsync(Token(roles: ["Beacon.Editors"], issuedAt: IssuedAt + 60), CancellationToken.None);
+
+        new[] { older, sameToken, evenOlder, newer }.Should().OnlyContain(x => x != null, "an older token is served, as before");
+        afterOlderTokens.Should().Be(1, "a token no newer than one found older changes nothing either, so it costs no transaction");
+        reconciler.Invocations.Count(x => x.Method.Name == nameof(IExternalAccessReconciler.ReconcileAsync)).Should().Be(2, "a newer token may be the newest one: it is reconciled");
+    }
+
+    [Test]
+    public async Task ATokenWithoutAnIssueTime_IsRefusedWhileTheModeIsOn()
+    {
+        var reconciler = Reconciler();
+        var log = new LogRecorder();
+
+        var refused = await Mapper(McpMembershipManagement.Managed, reconciler, logger: log.For<ConfiguredMcpCallerMapper>())
+            .MapAsync(Token(roles: ["Beacon.Editors"], issuedAt: null), CancellationToken.None);
+        var served = await Mapper(McpMembershipManagement.Off, reconciler)
+            .MapAsync(Token(roles: ["Beacon.Editors"], issuedAt: null), CancellationToken.None);
+
+        refused.Should().BeNull("a token without iat cannot be ordered, so its roles and memberships are never brought up to date");
+        served.Should().NotBeNull("with the mode off nothing is reconciled");
+        reconciler.Invocations.Count(x => x.Method.Name == nameof(IExternalAccessReconciler.ReconcileAsync)).Should().Be(0);
+        log.Entries.Where(x => x.EventId != ConfiguredMcpCallerMapper.RefusedEvent.Id).Should().ContainSingle()
+            .Which.Should().Match<RecordedLog>(x => x.Level == LogLevel.Information && x.Message.Contains(Hasher.Hash(TenantId, UserOid)));
+    }
+
+    [Test]
     public void TheMode_NeedsAutoProvision()
     {
         var options = Options(McpMembershipManagement.Additive);
@@ -279,7 +417,25 @@ public class AccessMappingCallerTests
         };
     }
 
-    internal static ConfiguredMcpCallerMapper Mapper(McpMembershipManagement mode, Mock<IExternalAccessReconciler>? reconciler)
+    internal static ConfiguredMcpCallerMapper Mapper(
+        McpMembershipManagement mode,
+        Mock<IExternalAccessReconciler>? reconciler,
+        IMemoryCache? cache = null,
+        McpAccessReconcileGate? gate = null,
+        ILogger<ConfiguredMcpCallerMapper>? logger = null)
+    {
+        return new ConfiguredMcpCallerMapper(
+            Microsoft.Extensions.Options.Options.Create(Options(mode)),
+            cache ?? new MemoryCache(new MemoryCacheOptions()),
+            Hasher,
+            logger ?? NullLogger<ConfiguredMcpCallerMapper>.Instance,
+            UserService().Object,
+            JwtOptions(),
+            reconciler?.Object,
+            accessGate: gate);
+    }
+
+    private static Mock<IUserManagementService> UserService()
     {
         var userService = new Mock<IUserManagementService>();
         userService
@@ -292,7 +448,13 @@ public class AccessMappingCallerTests
                 It.IsAny<string>(),
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(new BeaconUserData { Id = UserId, ExternalId = UserOid, UserName = "ana" });
-        var jwtOptions = new JwtAuthenticationOptions
+
+        return userService;
+    }
+
+    private static JwtAuthenticationOptions JwtOptions()
+    {
+        return new JwtAuthenticationOptions
         {
             EnableBearerAuthentication = true,
             Validation = new JwtValidationOptions
@@ -302,18 +464,9 @@ public class AccessMappingCallerTests
                 ValidAudience = Audience
             }
         };
-
-        return new ConfiguredMcpCallerMapper(
-            Microsoft.Extensions.Options.Options.Create(Options(mode)),
-            new MemoryCache(new MemoryCacheOptions()),
-            Hasher,
-            NullLogger<ConfiguredMcpCallerMapper>.Instance,
-            userService.Object,
-            jwtOptions,
-            reconciler?.Object);
     }
 
-    private static ClaimsPrincipal Token(string[] roles, string[]? groups = null, long issuedAt = IssuedAt, Claim[]? extra = null)
+    private static ClaimsPrincipal Token(string[] roles, string[]? groups = null, long? issuedAt = IssuedAt, Claim[]? extra = null)
     {
         var claims = new List<Claim>
         {
@@ -324,13 +477,24 @@ public class AccessMappingCallerTests
             new("azp", "44444444-4444-4444-4444-444444444444"),
             new("scp", "Mcp.Access"),
             new("preferred_username", "ana@contoso.example"),
-            new("name", "Ana Analyst"),
-            new("iat", issuedAt.ToString(System.Globalization.CultureInfo.InvariantCulture))
+            new("name", "Ana Analyst")
         };
+        if (issuedAt != null)
+        {
+            claims.Add(new Claim("iat", issuedAt.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        }
+
         claims.AddRange(roles.Select(x => new Claim("roles", x)));
         claims.AddRange((groups ?? []).Select(x => new Claim("groups", x)));
         claims.AddRange(extra ?? []);
 
         return new ClaimsPrincipal(new ClaimsIdentity(claims, "Bearer"));
+    }
+
+    private sealed class NoOpScheduler : IBeaconScheduler
+    {
+        public Task AddOrUpdate(int subscriptionId, string subscriptionName, string cron) => Task.CompletedTask;
+
+        public Task Remove(int subscriptionId, string subscriptionName) => Task.CompletedTask;
     }
 }

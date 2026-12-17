@@ -134,19 +134,24 @@ internal static class OidcEventHandlers
     public static Task HandleRemoteFailureAsync(RemoteFailureContext context)
     {
         var logger = context.HttpContext.RequestServices.GetRequiredService<ILogger<OpenIdConnectEvents>>();
+        // The login page the host configured (Beacon:Authentication:LoginPath), as every other redirect to it.
+        var loginPage = BeaconLoginPage.PathFor(
+            AuthenticationPathOptions.BeaconPath,
+            context.HttpContext.RequestServices.GetService<BeaconConfiguration>() ?? new BeaconConfiguration());
+
         // A sign-in refused for want of multi-factor authentication, and a subject Beacon refused (not admitted, disabled
         // or archived), each get their own message on the login page; the exceptions carry no detail, so there is nothing
         // to log beyond the reason already logged above.
         if (context.Failure is OidcMfaRequiredException)
         {
-            context.Response.Redirect("/beacon/login?ssoError=mfa_required");
+            context.Response.Redirect($"{loginPage}?ssoError=mfa_required");
             context.HandleResponse();
             return Task.CompletedTask;
         }
 
         if (context.Failure is OidcNotAdmittedException)
         {
-            context.Response.Redirect("/beacon/login?ssoError=not_admitted");
+            context.Response.Redirect($"{loginPage}?ssoError=not_admitted");
             context.HandleResponse();
             return Task.CompletedTask;
         }
@@ -156,7 +161,7 @@ internal static class OidcEventHandlers
             context.Failure == null ? "none" : FailureCodes.Describe(context.Failure),
             ProtocolErrorOf(context.Failure));
 
-        context.Response.Redirect("/beacon/login?ssoError=1");
+        context.Response.Redirect($"{loginPage}?ssoError=1");
         context.HandleResponse();
         return Task.CompletedTask;
     }

@@ -8,6 +8,7 @@ using Moq;
 using NUnit.Framework;
 using Beacon.Core;
 using Beacon.Core.Authorization;
+using Beacon.Core.Authorization.ExternalAccess;
 using Beacon.Core.Authorization.ProjectAccess;
 using Beacon.Core.Configuration;
 using Beacon.Core.Data;
@@ -808,6 +809,113 @@ public class ProjectMembershipHandlersTests
         capture.Commands[2].Should().StartWith("DELETE FROM beacon.project_members").And.Contain("source <> 1");
     }
 
+    [Test]
+    public async Task RemoveMember_ByAnAdminWithoutForce_OfAMembershipAMappingStillGives_IsStillAConflict()
+    {
+        var capture = new SqlCapture()
+            .ThenRow(ProjectId, DBNull.Value)
+            .ThenRow((int)ProjectMemberSource.IdentityProvider);
+
+        var act = () => Remove(capture, TestProjectAccess.Unrestricted, permissions: TestPermissions.Admin, callers: Mapped(McpMembershipManagement.Managed))
+            .Handle(new RemoveProjectMemberCommand(ProjectId, MemberId), CancellationToken.None);
+
+        await act.Should().ThrowAsync<BeaconConflictException>().WithMessage("*granted again*");
+        capture.Commands.Should().NotContain(x => x.StartsWith("DELETE"));
+    }
+
+    [Test]
+    public async Task RemoveMember_WithForce_ByAnyoneButAnAdmin_IsForbidden_BeforeAnyWrite()
+    {
+        var capture = new SqlCapture()
+            .ThenRow(ProjectId, DBNull.Value)
+            .ThenRow((int)ProjectMemberSource.IdentityProvider);
+        var audit = new RecordingSecurityAudit(Caller());
+
+        var asProjectAdmin = () => Remove(capture, ProjectAdminScope(), audit: audit, callers: Mapped(McpMembershipManagement.Managed))
+            .Handle(new RemoveProjectMemberCommand(ProjectId, MemberId, Force: true), CancellationToken.None);
+        var userAdminCapture = new SqlCapture()
+            .ThenRow(ProjectId, DBNull.Value)
+            .ThenNoRows()
+            .ThenRow((int)ProjectMemberSource.IdentityProvider);
+        var asUserAdmin = () => Remove(userAdminCapture, ProjectAccessScope.None, permissions: TestPermissions.Holding(BeaconPermissions.UserAdmin), audit: audit, callers: Mapped(McpMembershipManagement.Managed))
+            .Handle(new RemoveProjectMemberCommand(ProjectId, MemberId, Force: true), CancellationToken.None);
+
+        await asProjectAdmin.Should().ThrowAsync<BeaconForbiddenException>().WithMessage(ExternalAccessHandRules.ForceMessage);
+        await asUserAdmin.Should().ThrowAsync<BeaconForbiddenException>().WithMessage(ExternalAccessHandRules.ForceMessage);
+        capture.Commands.Concat(userAdminCapture.Commands).Should().NotContain(x => x.StartsWith("DELETE"));
+        audit.Events.Should().BeEmpty();
+    }
+
+    [TestCase(McpMembershipManagement.Additive)]
+    [TestCase(McpMembershipManagement.Managed)]
+    public async Task RemoveMember_WithForce_ByAnAdmin_RemovesAMembershipAMappingStillGives_AndSaysSo(McpMembershipManagement mode)
+    {
+        var capture = new SqlCapture()
+            .ThenRow(ProjectId, DBNull.Value)
+            .ThenRow((int)ProjectMemberSource.IdentityProvider)
+            .ThenRowsAffected(1);
+        var audit = new RecordingSecurityAudit(Caller());
+
+        await Remove(capture, TestProjectAccess.Unrestricted, permissions: TestPermissions.Admin, audit: audit, callers: Mapped(mode))
+            .Handle(new RemoveProjectMemberCommand(ProjectId, MemberId, Force: true), CancellationToken.None);
+
+        capture.Commands[2].Should().StartWith("DELETE FROM beacon.project_members").And.NotContain("source <> 1", "the force lifts the rule in the statement too");
+        audit.Single().Should().BeEquivalentTo(
+            new { Action = SecurityAuditActions.MemberRemoved, ProjectId = (int?)ProjectId, DetailsJson = "{\"memberUserId\":8,\"forced\":true}" },
+            x => x.ExcludingMissingMembers());
+    }
+
+    [Test]
+    public async Task RemoveMember_WithForce_ThatRemovedNothing_IsAnsweredAsAnyOther_NotAsAMappedMembership()
+    {
+        var capture = new SqlCapture()
+            .ThenRow(ProjectId, DBNull.Value)
+            .ThenRow((int)ProjectMemberSource.IdentityProvider)
+            .ThenRowsAffected(0)
+            .ThenRow((int)ProjectMemberSource.IdentityProvider)
+            .ThenScalar(false);
+
+        var act = () => Remove(capture, TestProjectAccess.Unrestricted, permissions: TestPermissions.Admin, callers: Mapped(McpMembershipManagement.Managed))
+            .Handle(new RemoveProjectMemberCommand(ProjectId, MemberId, Force: true), CancellationToken.None);
+
+        await act.Should().ThrowAsync<BeaconNotFoundException>("the re-check after the delete honours the force as well");
+    }
+
+    [Test]
+    public async Task TheMembers_OfferARemovalAnyway_OnlyToAnAdmin_AndOnlyForAMembershipAMappingStillGives()
+    {
+        const int miaId = 9;
+        const int noraId = 10;
+        var users = new List<BeaconUser>
+        {
+            new() { Id = MemberId, ExternalId = "ext-ben", UserName = "ben", DisplayName = "Ben", IsEnabled = true },
+            new() { Id = miaId, ExternalId = "ext-mia", UserName = "mia", DisplayName = "Mia", IsEnabled = true },
+            new() { Id = noraId, ExternalId = "ext-nora", UserName = "nora", DisplayName = "Nora", IsEnabled = true }
+        };
+        var mapped = ProjectMemberSource.IdentityProvider;
+        var factory = Recording(
+            [],
+            users: users,
+            members: [Member(MemberId, ProjectRole.Editor, "Ben"), Member(miaId, ProjectRole.Editor, "Mia", mapped), Member(noraId, ProjectRole.Viewer, "Nora", mapped)]);
+
+        var asAdmin = await Members(factory, TestProjectAccess.Unrestricted, Source(), TestPermissions.Admin, Mapped(McpMembershipManagement.Managed))
+            .Handle(new GetProjectMembersQuery { ProjectId = ProjectId }, CancellationToken.None);
+        var asProjectAdmin = await Members(factory, ProjectAdminScope(), Source(), callers: Mapped(McpMembershipManagement.Managed))
+            .Handle(new GetProjectMembersQuery { ProjectId = ProjectId }, CancellationToken.None);
+        var noLongerMapped = await Members(factory, TestProjectAccess.Unrestricted, Source(), TestPermissions.Admin, Mapped(McpMembershipManagement.Managed, mappedProject: 99))
+            .Handle(new GetProjectMembersQuery { ProjectId = ProjectId }, CancellationToken.None);
+
+        asAdmin.Items.ToDictionary(x => x.UserId, x => (x.CanRemove, x.CanForceRemove)).Should().Equal(new Dictionary<int, (bool, bool)>
+        {
+            [MemberId] = (true, false),
+            [miaId] = (false, true),
+            [noraId] = (false, true)
+        });
+        asProjectAdmin.Items.Should().OnlyContain(x => !x.CanForceRemove, "only an Admin removes anyway");
+        asProjectAdmin.Items.Where(x => x.UserId != MemberId).Should().OnlyContain(x => !x.CanRemove);
+        noLongerMapped.Items.Should().OnlyContain(x => x.CanRemove && !x.CanForceRemove, "a membership no mapping names is removed as any other");
+    }
+
     private static McpCallerOptions Mapped(McpMembershipManagement mode, int mappedProject = ProjectId)
     {
         return new McpCallerOptions
@@ -832,7 +940,7 @@ public class ProjectMembershipHandlersTests
             .ThenRows([10, 4, true]);
     }
 
-    private static ProjectMember Member(int userId, ProjectRole role, string? displayName = "someone")
+    private static ProjectMember Member(int userId, ProjectRole role, string? displayName = "someone", ProjectMemberSource source = ProjectMemberSource.Manual)
     {
         var user = new BeaconUser
         {
@@ -844,7 +952,7 @@ public class ProjectMembershipHandlersTests
             UserRoles = [new BeaconUserRole { UserId = userId, Role = new BeaconRole { Name = "Editor", Level = 2 } }]
         };
 
-        return new ProjectMember { ProjectId = ProjectId, UserId = userId, Role = role, User = user };
+        return new ProjectMember { ProjectId = ProjectId, UserId = userId, Role = role, User = user, Source = source };
     }
 
     private static IDbContextFactory<BeaconContext> Recording(
@@ -944,7 +1052,12 @@ public class ProjectMembershipHandlersTests
         return Members(capture.Factory(), scope, source);
     }
 
-    private static GetProjectMembersHandler Members(IDbContextFactory<BeaconContext> factory, ProjectAccessScope scope, IProjectMembershipSource source, IBeaconPermissionAccessor? permissions = null)
+    private static GetProjectMembersHandler Members(
+        IDbContextFactory<BeaconContext> factory,
+        ProjectAccessScope scope,
+        IProjectMembershipSource source,
+        IBeaconPermissionAccessor? permissions = null,
+        McpCallerOptions? callers = null)
     {
         return new GetProjectMembersHandler(
             factory,
@@ -953,7 +1066,8 @@ public class ProjectMembershipHandlersTests
             TestProjectAccess.Actors(),
             permissions ?? TestPermissions.None,
             Options.Create(new RoleMappingOptions()),
-            NullLogger<GetProjectMembersHandler>.Instance);
+            NullLogger<GetProjectMembersHandler>.Instance,
+            callers == null ? null : Options.Create(callers));
     }
 
     private static SearchProjectMemberCandidatesHandler Candidates(

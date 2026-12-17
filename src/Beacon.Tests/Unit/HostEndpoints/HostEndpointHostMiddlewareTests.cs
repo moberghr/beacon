@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Security.Claims;
 using FluentAssertions;
 using Microsoft.AspNetCore.Authentication;
@@ -5,9 +6,11 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
 using Beacon.Core.HostEndpoints;
+using Beacon.Core.Mcp;
 using Beacon.MCP.HostEndpoints;
 using static Beacon.Tests.Unit.HostEndpoints.HostEndpointDispatchTests;
 
@@ -125,6 +128,10 @@ public class HostEndpointHostMiddlewareTests
     [TestCase("user-replaced")]
     [TestCase("identity-added")]
     [TestCase("claim-added")]
+    [TestCase("claim-value-type-changed")]
+    [TestCase("label-changed")]
+    [TestCase("name-claim-type-changed")]
+    [TestCase("route-values-changed")]
     [TestCase("services-swapped")]
     [TestCase("endpoint-changed")]
     [TestCase("other-context")]
@@ -133,27 +140,12 @@ public class HostEndpointHostMiddlewareTests
         var probe = new Probe();
         await using var host = await StartAsync(probe, x => x.Use((context, next) =>
         {
-            var admin = new ClaimsIdentity([new Claim(HostEndpointTestHost.PermissionClaim, "everything")], "Forged");
-            switch (change)
+            if (change == "other-context")
             {
-                case "user-replaced":
-                    context.User = new ClaimsPrincipal(admin);
-                    break;
-                case "identity-added":
-                    context.User.AddIdentity(admin);
-                    break;
-                case "claim-added":
-                    ((ClaimsIdentity)context.User.Identity!).AddClaim(new Claim(HostEndpointTestHost.PermissionClaim, "everything"));
-                    break;
-                case "services-swapped":
-                    context.RequestServices = new ServiceCollection().BuildServiceProvider();
-                    break;
-                case "endpoint-changed":
-                    context.SetEndpoint(null);
-                    break;
-                default:
-                    return next(new DefaultHttpContext { RequestServices = context.RequestServices, User = context.User });
+                return next(new DefaultHttpContext { RequestServices = context.RequestServices, User = context.User });
             }
+
+            ChangeTheAuthorizedRequest(context, change);
 
             return next(context);
         }));
@@ -164,6 +156,158 @@ public class HostEndpointHostMiddlewareTests
         Text(result).Should().Be("Refused by the host application.");
         probe.Runs.Should().Be(0);
         host.AuditLogs.Should().ContainSingle().Which.ErrorMessage.Should().StartWith("Refused by the host application");
+    }
+
+    // The dispatch middlewares run after the host middleware's check: the request is compared again right before the endpoint.
+    [TestCase("user-replaced")]
+    [TestCase("claim-added")]
+    [TestCase("name-claim-type-changed")]
+    [TestCase("route-values-changed")]
+    [TestCase("services-swapped")]
+    [TestCase("endpoint-changed")]
+    public async Task ADispatchMiddlewareThatChangesTheAuthorizedRequest_IsRefusedBeforeTheEndpoint_AndAudited(string change)
+    {
+        var probe = new Probe();
+        await using var host = await StartAsync(
+            probe,
+            _ => { },
+            x => x.AddSingleton<IHostEndpointDispatchMiddleware>(new ChangingDispatchMiddleware(change)));
+
+        var result = await Service(host).CallAsync(Tool, null, CancellationToken.None);
+
+        result.IsError.Should().BeTrue();
+        Text(result).Should().Be("Refused by the host application.");
+        probe.Runs.Should().Be(0);
+        host.AuditLogs.Should().ContainSingle().Which.ErrorMessage.Should().StartWith("Refused by the host application");
+    }
+
+    [TestCase("host")]
+    [TestCase("dispatch")]
+    public async Task AMiddlewareThatDropsNext_KeepsTheSlotUntilTheEndpointEnds_AndReturnsItsAnswer(string where)
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var runs = 0;
+        await using var host = await HostEndpointTestHost.StartAsync(
+            [],
+            mapDefaultMinimalApis: false,
+            configure: x =>
+            {
+                x.MaxConcurrentCallsPerCaller = 1;
+                x.QueueWait = TimeSpan.Zero;
+                x.RequestTimeout = TimeSpan.FromSeconds(5);
+                if (where == "host")
+                {
+                    x.Use((context, next) =>
+                    {
+                        _ = next(context);
+
+                        return Task.CompletedTask;
+                    });
+                }
+            },
+            services: x =>
+            {
+                if (where == "dispatch")
+                {
+                    x.AddSingleton<IHostEndpointDispatchMiddleware, DroppingDispatchMiddleware>();
+                }
+            },
+            map: x => x.MapGet("/held", async () =>
+                {
+                    Interlocked.Increment(ref runs);
+                    started.TrySetResult();
+                    await release.Task;
+
+                    return Results.Ok(new { done = true });
+                })
+                .RequireAuthorization(HostEndpointTestHost.ViewThingPolicy)
+                .WithBeaconTool("held", "Waits for the test.", readOnly: true));
+        var service = Service(host);
+
+        var first = service.CallAsync("api_held", null, CancellationToken.None);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var second = await service.CallAsync("api_held", null, CancellationToken.None);
+        release.SetResult();
+        var firstResult = await first;
+
+        Text(second).Should().Contain("Too many host endpoint calls");
+        firstResult.IsError.Should().NotBe(true, Text(firstResult));
+        firstResult.StructuredContent!.Value.GetProperty("done").GetBoolean().Should().BeTrue();
+        runs.Should().Be(1);
+    }
+
+    // The endpoint throws after the pipeline returned: nothing awaited it, and the call is still a failure, never a 200.
+    [TestCase("host")]
+    [TestCase("dispatch")]
+    public async Task AMiddlewareThatDropsNext_FailsAWriteCall_WhenTheEndpointThrowsAfterTheMiddlewareReturned(string where)
+    {
+        var runs = 0;
+        await using var host = await HostEndpointTestHost.StartAsync(
+            [],
+            mapDefaultMinimalApis: false,
+            configure: x =>
+            {
+                x.AllowWriteTools = true;
+                x.RequestTimeout = TimeSpan.FromSeconds(5);
+                if (where == "host")
+                {
+                    x.Use((context, next) =>
+                    {
+                        _ = next(context);
+
+                        return Task.CompletedTask;
+                    });
+                }
+            },
+            services: x =>
+            {
+                if (where == "dispatch")
+                {
+                    x.AddSingleton<IHostEndpointDispatchMiddleware, DroppingDispatchMiddleware>();
+                }
+            },
+            map: x => x.MapPost("/fails-late", async () =>
+                {
+                    Interlocked.Increment(ref runs);
+                    await Task.Delay(100);
+
+                    throw new InvalidOperationException("endpoint detail that must not leak");
+                })
+                .RequireAuthorization(HostEndpointTestHost.ViewThingPolicy)
+                .WithBeaconTool("fails_late", "Fails after its middleware returned.", readOnly: false));
+        var service = host.CreateService(HostEndpointTestHost.OuterRequest(HostEndpointTestHost.UserCaller(null, CanView)));
+
+        var result = await service.CallAsync("api_fails_late", null, CancellationToken.None);
+
+        result.IsError.Should().BeTrue();
+        Text(result).Should().Be("The host endpoint behind api_fails_late failed with an unexpected error." + HostEndpointToolService.WriteOutcomeUnknown);
+        runs.Should().Be(1);
+        var row = host.AuditLogs.Should().ContainSingle().Subject;
+        row.Tool.Should().Be("api_fails_late:write");
+        row.ErrorMessage.Should().Be("Execution failed with an unexpected error." + HostEndpointToolService.WriteOutcomeUnknown);
+    }
+
+    [Test]
+    public async Task ADispatchMiddlewareThatReturnsNoTask_FailsTheCall_AndReleasesItsSlot()
+    {
+        var probe = new Probe();
+        await using var host = await StartAsync(
+            probe,
+            x =>
+            {
+                x.MaxConcurrentCallsPerCaller = 1;
+                x.QueueWait = TimeSpan.Zero;
+            },
+            x => x.AddSingleton<IHostEndpointDispatchMiddleware, NoTaskDispatchMiddleware>());
+        var service = Service(host);
+
+        var first = await service.CallAsync(Tool, null, CancellationToken.None);
+        var second = await service.CallAsync(Tool, null, CancellationToken.None);
+
+        Text(first).Should().Be("The host endpoint behind api_probe failed with an unexpected error.");
+        Text(second).Should().Be(Text(first), "the first call's slot was released, so the second ran (and failed the same way)");
+        probe.Runs.Should().Be(0);
     }
 
     [Test]
@@ -297,13 +441,83 @@ public class HostEndpointHostMiddlewareTests
     [TestCase("Host")]
     [TestCase("Content-Type")]
     [TestCase("Content-Length")]
+    [TestCase("Transfer-Encoding")]
+    [TestCase("Forwarded")]
+    [TestCase("X-Forwarded-For")]
+    [TestCase("x-forwarded-proto")]
+    [TestCase("X-HTTP-Method-Override")]
     [TestCase("X Bad")]
-    public void ACredentialOrFramingHeader_IsRefusedAtRegistration(string name)
+    public void ACredentialFramingForwardingOrMethodOverrideHeader_IsRefusedAtRegistration(string name)
     {
         var options = new HostEndpointToolOptions();
 
         options.Invoking(x => x.AddRequestHeader(name, _ => "v")).Should().Throw<InvalidOperationException>();
         options.RequestHeaders.Should().BeEmpty();
+    }
+
+    [TestCase("X-Forwarded-Host")]
+    [TestCase("X-HTTP-Method-Override")]
+    [TestCase("Forwarded")]
+    public async Task AForwardingOrMethodOverrideHeader_CannotBeAToolArgument(string header)
+    {
+        var start = () => HostEndpointTestHost.StartAsync(
+            [],
+            mapDefaultMinimalApis: false,
+            map: x => (header switch
+            {
+                "Forwarded" => x.MapGet("/headed", ([FromHeader(Name = "Forwarded")] string? value) => Results.Ok(new { value })),
+                "X-Forwarded-Host" => x.MapGet("/headed", ([FromHeader(Name = "X-Forwarded-Host")] string? value) => Results.Ok(new { value })),
+                _ => x.MapGet("/headed", ([FromHeader(Name = "X-HTTP-Method-Override")] string? value) => Results.Ok(new { value }))
+            })
+                .RequireAuthorization(HostEndpointTestHost.ViewThingPolicy)
+                .WithBeaconTool("headed", "Echoes a header.", readOnly: true));
+
+        (await start.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should().Contain(header);
+    }
+
+    [Test]
+    public async Task AHeaderArgumentWithAControlCharacter_IsRefusedAsInvalidArguments_BeforeTheEndpoint_AndAudited()
+    {
+        var runs = 0;
+        await using var host = await HostEndpointTestHost.StartAsync(
+            [],
+            mapDefaultMinimalApis: false,
+            map: x => x.MapGet("/headed", ([FromHeader(Name = "X-Region")] string? region) =>
+                {
+                    Interlocked.Increment(ref runs);
+
+                    return Results.Ok(new { region });
+                })
+                .RequireAuthorization(HostEndpointTestHost.ViewThingPolicy)
+                .WithBeaconTool("headed", "Echoes a header.", readOnly: true));
+
+        var result = await Service(host).CallAsync("api_headed", Args(new { region = "eu\r\nX-Injected: yes" }), CancellationToken.None);
+
+        result.IsError.Should().BeTrue();
+        Text(result).Should().StartWith("Invalid arguments:").And.Contain("'region'").And.Contain("control character");
+        runs.Should().Be(0);
+        host.AuditLogs.Should().ContainSingle().Which.ErrorMessage.Should().StartWith("Invalid arguments:");
+    }
+
+    // The path a real request would carry once the server decoded it: the route values as sent, never their escaped form
+    // (the builder's URL-encoded path becomes the request's through PathString's string conversion, FromUriComponent).
+    [Test]
+    public async Task TheDispatchedPath_IsTheDecodedPath_ARealRequestWouldCarry()
+    {
+        const string name = "q1 report %2e%2e.json";
+        await using var host = await HostEndpointTestHost.StartAsync(
+            [],
+            mapDefaultMinimalApis: false,
+            map: x => x.MapGet("/files/{name}", (HttpContext context, string name) => Results.Ok(new { name, path = context.Request.Path.Value }))
+                .RequireAuthorization(HostEndpointTestHost.ViewThingPolicy)
+                .WithBeaconTool("file", "One file.", readOnly: true));
+
+        var result = await Service(host).CallAsync("api_file", Args(new { name }), CancellationToken.None);
+
+        result.IsError.Should().NotBe(true, Text(result));
+        var body = result.StructuredContent!.Value;
+        body.GetProperty("name").GetString().Should().Be(name);
+        body.GetProperty("path").GetString().Should().Be("/files/" + name);
     }
 
     [Test]
@@ -389,15 +603,85 @@ public class HostEndpointHostMiddlewareTests
                 services?.Invoke(x);
             },
             map: x => x.MapGet("/probe", (HttpContext context, ScopeMarker marker) => Results.Ok(new
-                {
-                    run = probe.Run(),
-                    tenant = Tenant.Value,
-                    marker = marker.Value,
-                    reason = context.Request.Headers["X-Access-Reason"].ToString(),
-                    absent = !context.Request.Headers.ContainsKey("X-Absent")
-                }))
+            {
+                run = probe.Run(),
+                tenant = Tenant.Value,
+                marker = marker.Value,
+                reason = context.Request.Headers["X-Access-Reason"].ToString(),
+                absent = !context.Request.Headers.ContainsKey("X-Absent")
+            }))
                 .RequireAuthorization(HostEndpointTestHost.ViewThingPolicy)
                 .WithBeaconTool("probe", "Echoes what the endpoint saw.", readOnly: true));
+
+    // Changes the request Beacon authorized in place, as a careless or hostile middleware could.
+    private static void ChangeTheAuthorizedRequest(HttpContext context, string change)
+    {
+        var identity = (ClaimsIdentity)context.User.Identity!;
+        switch (change)
+        {
+            case "user-replaced":
+                context.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(HostEndpointTestHost.PermissionClaim, "everything")], "Forged"));
+                break;
+            case "identity-added":
+                context.User.AddIdentity(new ClaimsIdentity([new Claim(HostEndpointTestHost.PermissionClaim, "everything")], "Forged"));
+                break;
+            case "claim-added":
+                identity.AddClaim(new Claim(HostEndpointTestHost.PermissionClaim, "everything"));
+                break;
+            case "claim-value-type-changed":
+                // The last claim again, same type, value and issuer, at the same place: only its value type differs.
+                var last = identity.Claims.Last();
+                identity.RemoveClaim(last);
+                identity.AddClaim(new Claim(last.Type, last.Value, ClaimValueTypes.Integer, last.Issuer, last.OriginalIssuer));
+                break;
+            case "label-changed":
+                identity.Label = "forged";
+                break;
+            case "name-claim-type-changed":
+                typeof(ClaimsIdentity)
+                    .GetField("_nameClaimType", BindingFlags.Instance | BindingFlags.NonPublic)!
+                    .SetValue(identity, HostEndpointTestHost.PermissionClaim);
+                break;
+            case "route-values-changed":
+                context.Request.RouteValues["id"] = "42";
+                break;
+            case "services-swapped":
+                context.RequestServices = new ServiceCollection().BuildServiceProvider();
+                break;
+            case "endpoint-changed":
+                context.SetEndpoint(null);
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(change), change, null);
+        }
+    }
+
+    private sealed class ChangingDispatchMiddleware(string change) : IHostEndpointDispatchMiddleware
+    {
+        public Task InvokeAsync(HttpContext syntheticContext, McpCaller caller, Func<Task> next, CancellationToken cancellationToken)
+        {
+            ChangeTheAuthorizedRequest(syntheticContext, change);
+
+            return next();
+        }
+    }
+
+    // Starts the rest of the call and returns at once, without awaiting it.
+    private sealed class DroppingDispatchMiddleware : IHostEndpointDispatchMiddleware
+    {
+        public Task InvokeAsync(HttpContext syntheticContext, McpCaller caller, Func<Task> next, CancellationToken cancellationToken)
+        {
+            _ = next();
+
+            return Task.CompletedTask;
+        }
+    }
+
+    // Returns no task at all, as a careless host middleware could.
+    private sealed class NoTaskDispatchMiddleware : IHostEndpointDispatchMiddleware
+    {
+        public Task InvokeAsync(HttpContext syntheticContext, McpCaller caller, Func<Task> next, CancellationToken cancellationToken) => null!;
+    }
 
     private sealed class Probe
     {

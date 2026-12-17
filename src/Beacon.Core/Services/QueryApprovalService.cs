@@ -205,6 +205,8 @@ internal class QueryApprovalService(
 
     public async Task<QueryApprovalDecision> ApproveAsync(int requestId, string? comment, string? expectedContentHash, CancellationToken cancellationToken = default)
     {
+        EnsureCommentWithinLimit(comment);
+
         var reviewer = await actorAccessor.GetCurrentAsync(cancellationToken);
 
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
@@ -401,6 +403,8 @@ internal class QueryApprovalService(
 
     public async Task<QueryApprovalDecision> RejectAsync(int requestId, string? comment, CancellationToken cancellationToken = default)
     {
+        EnsureCommentWithinLimit(comment);
+
         var reviewer = await actorAccessor.GetCurrentAsync(cancellationToken);
         EnsureIdentified(reviewer, requestId);
 
@@ -515,6 +519,15 @@ internal class QueryApprovalService(
         return context.Queries
             .Where(x => x.Id == queryId)
             .ExecuteUpdateAsync(x => x.SetProperty(y => y.ActiveVersionId, y => y.ActiveVersionId), cancellationToken);
+    }
+
+    // A comment longer than its column is a 400 naming the limit, before anything is read or decided.
+    private static void EnsureCommentWithinLimit(string? comment)
+    {
+        if (comment?.Length > InputLimits.ReviewCommentMaxLength)
+        {
+            throw new BeaconValidationException($"The comment is longer than {InputLimits.ReviewCommentMaxLength} characters.");
+        }
     }
 
     // Who decides, checked again inside the decision's transaction, after the query's lock (a decision may wait for it), from

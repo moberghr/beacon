@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Beacon.Core.Data;
@@ -31,30 +32,60 @@ public class TaskService(
         logger.LogDebug("CreateOrUpdateTask called - SubscriptionId: {SubscriptionId}, ResultCount: {ResultCount}",
             subscriptionId, resultCount);
 
+        // A subscription has one open task: the lookup and the insert run in a serializable transaction, so a scheduled and
+        // a manual run cannot both open one. The run that loses the race tries once more on a fresh context, where it reads
+        // the other run's task and updates it.
+        try
+        {
+            return await CreateOrUpdateOnceAsync(subscriptionId, resultCount, cancellationToken);
+        }
+        catch (Exception ex) when (DbSerializationConflict.IsSerializationConflict(ex))
+        {
+            logger.LogInformation("The open task of subscription {SubscriptionId} was written concurrently; trying once more", subscriptionId);
+
+            return await CreateOrUpdateOnceAsync(subscriptionId, resultCount, cancellationToken);
+        }
+    }
+
+    // One attempt, on its own context, through the execution strategy (a host's retry-on-failure retries it from a clean
+    // tracker).
+    private async Task<int> CreateOrUpdateOnceAsync(int subscriptionId, int resultCount, CancellationToken cancellationToken)
+    {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 
-        var existingTask = await FindUnresolvedTaskAsync(context, subscriptionId, cancellationToken);
+        var strategy = context.Database.CreateExecutionStrategy();
 
-        if (existingTask != null)
+        return await strategy.ExecuteAsync(async () =>
         {
-            await UpdateTaskWithResultCountAsync(context, existingTask, resultCount, cancellationToken);
+            context.ChangeTracker.Clear();
+            await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
 
+            var existingTask = await FindUnresolvedTaskAsync(context, subscriptionId, cancellationToken);
+
+            if (existingTask != null)
+            {
+                await UpdateTaskWithResultCountAsync(context, existingTask, resultCount, cancellationToken);
+
+                await context.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+
+                return existingTask.Id;
+            }
+
+            // Don't create a new task if result count is 0 (nothing to alert on)
+            if (resultCount == 0)
+            {
+                return 0;
+            }
+
+            // Create new task (never auto-resolve new tasks in this flow)
+            var task = CreateNewTask(subscriptionId, resultCount, autoResolveIfZero: false);
+            context.QueryTasks.Add(task);
             await context.SaveChangesAsync(cancellationToken);
-            return existingTask.Id;
-        }
+            await transaction.CommitAsync(cancellationToken);
 
-        // Don't create a new task if result count is 0 (nothing to alert on)
-        if (resultCount == 0)
-        {
-            return 0;
-        }
-
-        // Create new task (never auto-resolve new tasks in this flow)
-        var task = CreateNewTask(subscriptionId, resultCount, autoResolveIfZero: false);
-        context.QueryTasks.Add(task);
-        await context.SaveChangesAsync(cancellationToken);
-
-        return task.Id;
+            return task.Id;
+        });
     }
 
     /// <summary>

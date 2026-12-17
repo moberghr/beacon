@@ -19,6 +19,7 @@ public static class ServiceCollectionExtensions
         builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IDataSourceTransportInspector, SqlServerTransportInspector>());
         builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IDataSourceConnectionOptionInspector, SqlServerConnectionOptionInspector>());
         builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IMigrationBulkWriter, SqlServerMigrationBulkWriter>());
+        builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IMigrationErrorClassifier, SqlServerMigrationErrorClassifier>());
         return builder;
     }
 

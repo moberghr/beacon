@@ -10,6 +10,7 @@ using Beacon.Core.Services;
 using Beacon.Core.Services.Providers;
 using Beacon.Core.Services.Security;
 using Beacon.Core.Services.Validation;
+using Beacon.Core.Worker;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -94,6 +95,8 @@ internal static class TestQueryServices
     /// <param name="gate">The execution gate in place of the real one built here — a <see cref="RecordingSqlGate"/>, say;
     /// the steps' runner and the final query's join use it alike.</param>
     /// <param name="statementTimeout">The runner's own statement timeout in place of the default.</param>
+    /// <param name="audit">The security audit recorder in place of a <see cref="RecordingSecurityAudit"/> nobody reads.</param>
+    /// <param name="scheduler">The host scheduler; none by default, as a host that registers none.</param>
     public static QueryService QueryService(
         IDbContextFactory<BeaconContext> contextFactory,
         IDataSourceConnectionResolver? connections = null,
@@ -112,7 +115,9 @@ internal static class TestQueryServices
         ISqlExecutionGate? gate = null,
         TimeSpan? statementTimeout = null,
         ILogger<QueryService>? logger = null,
-        ISqlExecutionAudit? executionAudit = null)
+        ISqlExecutionAudit? executionAudit = null,
+        ISecurityAuditRecorder? audit = null,
+        IBeaconScheduler? scheduler = null)
     {
         var guard = hostGuard ?? new HostDataSourceGuard(new TestHostDataSources());
         var databases = configuredDatabases ?? TestConfiguredDatabases.None;
@@ -135,7 +140,9 @@ internal static class TestQueryServices
             new StepSqlSaveCheck(contextFactory, executionGate, databases),
             new QueryGuardrailService(),
             sharedSourceSettings ?? DefaultSettings(),
-            QueryOptions, TimeProvider.System)
+            QueryOptions, TimeProvider.System,
+            audit ?? new RecordingSecurityAudit(),
+            scheduler)
         {
             ExecutionRowCeiling = executionRowCeiling ?? Constants.Query.MaxExecutionRows,
             FinalQueryTimeoutSeconds = finalQueryTimeoutSeconds ?? Constants.Query.StatementTimeoutSeconds

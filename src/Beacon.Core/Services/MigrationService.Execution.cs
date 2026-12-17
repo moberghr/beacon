@@ -171,8 +171,9 @@ internal partial class MigrationService
         var databaseEngineType = destinationDataSource.DatabaseEngineType.Value;
 
         // Before anything decrypts the destination's credentials: the engine's writer must be registered by its connector
-        // package.
+        // package. Its error classifier, when it registers one, tells a destination failure by the engine's error code.
         var writer = writers.Require(databaseEngineType);
+        var classifier = writers.ClassifierOf(databaseEngineType);
 
         // Every identifier is validated before the destination is connected to (§1.10).
         var (schema, table) = ParseSchemaAndTableName(destinationTable);
@@ -262,13 +263,10 @@ internal partial class MigrationService
                 throw new InvalidOperationException($"Failed to execute {mode} operation on table '{destinationTable}': {FailureText(ex, DestinationNames(schema, table, rows))}", ex);
             }
         }
-        catch (Exception ex) when (ex is not MigrationRunFailedException && ex.Message.Contains("does not exist"))
+        catch (Exception ex) when (ex is not MigrationRunFailedException
+            && ClassifiedFailure(classifier, ex, destinationDataSource.Name, destinationTable) is { } classified)
         {
-            throw new InvalidOperationException($"Destination table '{destinationTable}' does not exist in database '{destinationDataSource.Name}'", ex);
-        }
-        catch (Exception ex) when (ex is not MigrationRunFailedException && (ex.Message.Contains("connect") || ex.Message.Contains("connection")))
-        {
-            throw new InvalidOperationException($"Unable to connect to destination database '{destinationDataSource.Name}': {FailureText(ex)}", ex);
+            throw new InvalidOperationException(classified, ex);
         }
         catch (Exception ex) when (ex is not InvalidOperationException)
         {
@@ -288,6 +286,23 @@ internal partial class MigrationService
                 await connection.DisposeAsync();
             }
         }
+    }
+
+    // What a run reports for a destination failure the engine's classifier told by its error code: Beacon's words, never the
+    // driver's message (§1.11). Null for any other failure, or on an engine without a classifier, which keeps the generic
+    // text.
+    private static string? ClassifiedFailure(IMigrationErrorClassifier? classifier, Exception ex, string dataSourceName, string destinationTable)
+    {
+        return classifier?.Classify(ex) switch
+        {
+            MigrationErrorKind.MissingTable =>
+                $"Destination table '{destinationTable}' does not exist in database '{dataSourceName}'",
+            MigrationErrorKind.MissingColumn =>
+                $"A column of the source rows does not exist in destination table '{destinationTable}'. The source query's column names must match the table's.",
+            MigrationErrorKind.ConnectionFailure =>
+                $"Unable to connect to destination database '{dataSourceName}', or the connection was lost during the run.",
+            _ => null
+        };
     }
 
     // A session lock (MySQL) is released once the transaction ended; a failed release ends with the session, which the

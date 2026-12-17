@@ -295,7 +295,9 @@ public class DeliveryEventTests
         var data = NewSubscription(recipientIds: [41, 43]);
         data.SubscriptionId = subscription.Id;
         data.CronExpression = "0 9 * * *";
+#pragma warning disable CS0618 // The retired UpdateSubscription is served until 6.0, and still records its event.
         await world.Service(_audit, _time).UpdateSubscription(data, CancellationToken.None);
+#pragma warning restore CS0618
 
         var updated = _audit.Single();
         updated.Action.Should().Be(SecurityAuditActions.SubscriptionUpdated);

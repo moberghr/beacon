@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using FluentAssertions;
 using NUnit.Framework;
 using Beacon.Core.Services.Security;
+using Beacon.Core.Services.Validation;
 
 namespace Beacon.Tests.Unit;
 
@@ -127,6 +128,163 @@ public class QueryGuardrailServiceTests
             _service.ValidateQuery(sql, options).IsValid
                 .Should().Be(!former.IsMatch(sql), "input #{0}: {1}", i, sql);
         }
+    }
+
+    private static readonly string[] Dialects = ["PostgreSQL", "MySQL", "MSSQL", "AzureSynapse", "Snowflake", "BigQuery", "Databricks", "SQLite"];
+
+    private static IEnumerable<TestCaseData> EveryDialect(params string[] statements)
+    {
+        foreach (var statement in statements)
+        {
+            foreach (var dialect in Dialects)
+            {
+                yield return new TestCaseData(statement, dialect);
+            }
+        }
+    }
+
+    private static QueryGuardrailOptions ReadOnlyIn(string? dialect) => new() { ReadOnly = true, DetectPii = false, Dialect = dialect };
+
+    private static IEnumerable<TestCaseData> WriteWordsInsideStringLiterals() => EveryDialect(
+        "SELECT * FROM t WHERE note = 'please delete; drop this'",
+        "SELECT id FROM t WHERE comment = 'insert into the queue; update later' AND kind = 'x'",
+        "SELECT 'truncate table x' AS a, 'merge into y' AS b, 'exec sp_x' AS c FROM t");
+
+    // Every refusal the guardrail made before literals were masked, in every dialect, and a write beside a literal.
+    private static IEnumerable<TestCaseData> WritesOutsideStringLiterals() => EveryDialect(
+        "INSERT INTO orders (id) VALUES (1)",
+        "UPDATE orders SET status = 'x'",
+        "DELETE FROM orders",
+        "DROP TABLE orders",
+        "TRUNCATE TABLE orders",
+        "MERGE INTO t USING s ON t.id = s.id WHEN MATCHED THEN UPDATE SET v = 1",
+        "SELECT 1; DROP TABLE orders",
+        "SELECT 1;\n\tDELETE orders",
+        "SELECT 1 /*!50000;*/ /*!50000DELETE*/ FROM orders",
+        "/*!50000DELETE*/ FROM t",
+        "SELECT 1 /* x */ ; /* y */ DROP TABLE orders",
+        "VALUES (1)",
+        "SELECT 'x'; DELETE FROM t",
+        "SELECT 'a' AS x; DROP TABLE t; SELECT 'b' AS y",
+        "SELECT ''; DELETE FROM t; SELECT ''",
+        "SELECT 'note' AS a; UPDATE t SET a = 'b'",
+        "SELECT \"x\" AS a; DELETE FROM t",
+        "SELECT 'a\\'; DROP TABLE t; --'",
+        "SELECT 'a\\'; DROP TABLE t; SELECT '",
+        "SELECT \"a\\\"; DROP TABLE t; SELECT \"",
+        "SELECT 'unclosed; drop table t",
+        "SELECT '\U0001F600 please'; DELETE FROM t; SELECT 'x'",
+        "SELECT 1 /*+ it's */ ; DELETE FROM t ; SELECT 'x'",
+        "SELECT 0x44; DROP TABLE t");
+
+    // D1: a write keyword or a semicolon inside a string literal is a value, not a statement.
+    [TestCaseSource(nameof(WriteWordsInsideStringLiterals))]
+    public void ValidateQuery_WriteWordsInsideAStringLiteral_PassTheRegexStage(string sql, string dialect)
+    {
+        var result = _service.ValidateQuery(sql, ReadOnlyIn(dialect));
+
+        result.IsValid.Should().BeTrue(result.Error);
+    }
+
+    [TestCaseSource(nameof(WritesOutsideStringLiterals))]
+    public void ValidateQuery_AWriteOutsideAStringLiteral_IsStillRefused(string sql, string dialect)
+    {
+        var result = _service.ValidateQuery(sql, ReadOnlyIn(dialect));
+
+        result.IsValid.Should().BeFalse($"{dialect} must still refuse it");
+        result.Error.Should().NotBeNullOrWhiteSpace();
+    }
+
+    // Each engine's own literal forms: dollar quotes, N'…', E'…', doubled quotes, backslash escapes, triple quotes, raw and
+    // byte strings, double-quoted strings.
+    [TestCase("SELECT $$; DELETE FROM t$$ AS note", "PostgreSQL")]
+    [TestCase("SELECT $body$ drop table t; $body$ AS note", "PostgreSQL")]
+    [TestCase("SELECT 'it''s; drop table t' AS note", "PostgreSQL")]
+    [TestCase("SELECT N'please delete from t; drop it' AS note", "MSSQL")]
+    [TestCase("SELECT 'it''s; drop table t' AS note", "MSSQL")]
+    [TestCase("SELECT N'please delete from t; drop it' AS note", "AzureSynapse")]
+    [TestCase("SELECT \"please delete from t; drop it\" AS note", "MySQL")]
+    [TestCase("SELECT 'a\\nb; drop table t' AS note", "MySQL")]
+    [TestCase("SELECT 'it''s; drop table t' AS note", "MySQL")]
+    [TestCase("SELECT \"it\"\"s; drop table t\" AS note", "MySQL")]
+    [TestCase("SELECT \"please delete from t; drop it\" AS note", "BigQuery")]
+    [TestCase("SELECT '''update t set a = 1; drop table t''' AS note", "BigQuery")]
+    [TestCase("SELECT '''a' ; DROP TABLE t ; SELECT 'x''' AS note", "BigQuery")]
+    [TestCase("SELECT r'delete from t; \\d' AS note", "BigQuery")]
+    [TestCase("SELECT b'drop table t' AS note", "BigQuery")]
+    [TestCase("SELECT 'a\\nb; drop table t' AS note", "BigQuery")]
+    [TestCase("SELECT $$; delete from t$$ AS note", "Snowflake")]
+    [TestCase("SELECT 'it''s; drop table t' AS note", "Snowflake")]
+    [TestCase("SELECT \"delete from t; drop it\" AS note", "Databricks")]
+    [TestCase("SELECT 'a\\nb; drop table t' AS note", "Databricks")]
+    [TestCase("SELECT 'it''s; drop table t' AS note", "SQLite")]
+    [TestCase("SELECT o.id, o.total::numeric(10,2) AS t, COUNT(*) FROM orders o WHERE o.note = 'please delete; drop' AND o.created_time >= $1 GROUP BY 1 ORDER BY 2 DESC", "PostgreSQL")]
+    [TestCase("SELECT TOP 5 [o].[id] FROM dbo.orders AS o WHERE o.note = N'please delete; drop' AND o.a = @p1 AND o.b >= 0x1F", "MSSQL")]
+    [TestCase("SELECT `o`.`id` FROM orders o WHERE o.note = 'please delete; drop' AND o.a = ? LIMIT 10", "MySQL")]
+    [TestCase("SELECT id, v:a::string FROM orders WHERE note = 'please delete; drop' AND a = :p", "Snowflake")]
+    public void ValidateQuery_WriteWordsInsideAnEnginesOwnLiteralForm_PassTheRegexStage(string sql, string dialect)
+    {
+        var result = _service.ValidateQuery(sql, ReadOnlyIn(dialect));
+
+        result.IsValid.Should().BeTrue(result.Error);
+    }
+
+    // The neighbours: a literal form the engine does not have (dollar quotes outside PostgreSQL and Snowflake, a tag on
+    // Snowflake, triple quotes outside BigQuery, a doubled quote where the engine does not double quotes), a `$` that belongs
+    // to a name, a quoted name, and SQL that cannot be read (unknown dialect, none, a surrogate pair, a PostgreSQL E'…'
+    // string, after which the tokenizer misplaces the next tokens) are judged as written.
+    [TestCase("SELECT $$; DROP TABLE t; $$ AS a", "MSSQL")]
+    [TestCase("SELECT $$; DROP TABLE t; $$ AS a", "AzureSynapse")]
+    [TestCase("SELECT $$; DROP TABLE t; $$ AS a", "MySQL")]
+    [TestCase("SELECT $$; DROP TABLE t; $$ AS a", "BigQuery")]
+    [TestCase("SELECT $$; DROP TABLE t; $$ AS a", "Databricks")]
+    [TestCase("SELECT $$; DROP TABLE t; $$ AS a", "SQLite")]
+    [TestCase("SELECT $t$; DROP TABLE t; $t$ AS a", "Snowflake")]
+    [TestCase("SELECT a$x$ ; DROP TABLE t; $x$ AS b", "PostgreSQL")]
+    [TestCase("SELECT a$x$ ; DROP TABLE t; $x$ AS b", "BigQuery")]
+    [TestCase("SELECT a$x$ ; DROP TABLE t; $x$ AS b", "SQLite")]
+    [TestCase("SELECT '''a' ; DROP TABLE t ; SELECT 'x''' AS note", "PostgreSQL")]
+    [TestCase("SELECT '''a' ; DROP TABLE t ; SELECT 'x''' AS note", "MySQL")]
+    [TestCase("SELECT '''a' ; DROP TABLE t ; SELECT 'x''' AS note", "Databricks")]
+    [TestCase("SELECT 'it''s; drop table t' AS note", "BigQuery")]
+    [TestCase("SELECT 'it''s; drop table t' AS note", "Databricks")]
+    [TestCase("SELECT \"drop table t\" FROM t", "PostgreSQL")]
+    [TestCase("SELECT [delete from x] FROM t", "MSSQL")]
+    [TestCase("SELECT `delete from x` FROM t", "MySQL")]
+    [TestCase("SELECT * FROM t WHERE note = 'please delete; drop this'", "Oracle")]
+    [TestCase("SELECT * FROM t WHERE note = 'please delete; drop this'", null)]
+    [TestCase("SELECT * FROM t WHERE note = '\U0001F600 please delete; drop this'", "PostgreSQL")]
+    [TestCase("SELECT E'line\\none; drop table t' AS note", "PostgreSQL")]
+    public void ValidateQuery_SqlTheMaskCannotRead_IsJudgedAsWritten(string sql, string? dialect)
+    {
+        var result = _service.ValidateQuery(sql, ReadOnlyIn(dialect));
+
+        result.IsValid.Should().BeFalse();
+    }
+
+    [TestCase("SELECT 'a;b', \"c;d\" FROM t /*+ it's */ WHERE x = N'drop'", "MSSQL", "SELECT '   ', \"c;d\" FROM t /*+ it's */ WHERE x = N'    '")]
+    [TestCase("SELECT $q$a;b$q$, 'it''s', X'41' -- it's\nFROM t", "PostgreSQL", "SELECT $q$   $q$, '     ', X'  ' -- it's\nFROM t")]
+    [TestCase("SELECT '''a'b''', r\"x;y\", `a;b` FROM t # it's", "BigQuery", "SELECT '''   ''', r\"   \", `a;b` FROM t # it's")]
+    [TestCase("SELECT \"a\"\"b\", 'c' FROM t /*!50000 it's */", "SQLite", "SELECT \"a\"\"b\", ' ' FROM t /*!50000 it's */")]
+    public void TryMaskStringLiterals_BlanksOnlyTheTextInsideLiterals(string sql, string dialect, string expected)
+    {
+        SqlCommentStripper.TryMaskStringLiterals(sql, dialect, out var masked).Should().BeTrue();
+        masked.Should().Be(expected);
+    }
+
+    [TestCase("SELECT 'a'", null)]
+    [TestCase("SELECT 'a'", "Oracle")]
+    [TestCase("SELECT 'never closed", "PostgreSQL")]
+    [TestCase("SELECT 'a\\'", "MySQL")]
+    [TestCase("SELECT 1 /*!50000 DELETE */ FROM t", "MySQL")]
+    [TestCase("SELECT $$x$$", "MSSQL")]
+    [TestCase("SELECT 'a''b'", "BigQuery")]
+    [TestCase("SELECT '\U0001F600'", "PostgreSQL")]
+    [TestCase("SELECT E'x' AS a", "PostgreSQL")]
+    public void TryMaskStringLiterals_SqlItCannotRead_SaysSo(string sql, string? dialect)
+    {
+        SqlCommentStripper.TryMaskStringLiterals(sql, dialect, out var masked).Should().BeFalse();
+        masked.Should().BeNull();
     }
 
     [Test]

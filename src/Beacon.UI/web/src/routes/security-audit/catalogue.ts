@@ -127,7 +127,7 @@ export const SECURITY_AUDIT_CATEGORIES: readonly SecurityAuditCategory[] = [
   {
     code: 'queries',
     label: 'Saved queries',
-    actions: ['queries.lock_changed', 'queries.mcp_tool_changed'],
+    actions: ['queries.lock_changed', 'queries.mcp_tool_changed', 'queries.query_archived'],
   },
   {
     code: 'approvals',

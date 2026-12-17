@@ -18,6 +18,8 @@ export interface UserRoleEntry {
   fromIdentityProvider?: boolean;
   /** False while such a mapping still names the role: removing it here would be undone on the user's next call. */
   canRemove?: boolean;
+  /** True for such a role when the caller is an Admin: it may be removed anyway, and may come back on the next call. */
+  canForceRemove?: boolean;
 }
 
 export interface UserEntry {
@@ -149,9 +151,10 @@ export function useUpdateUser() {
 export function useSetUserRoles() {
   const qc = useQueryClient();
   return useMutation(
-    createSimpleMutation<{ id: number; roleIds: number[] }, void>({
+    createSimpleMutation<{ id: number; roleIds: number[]; force?: boolean }, void>({
       qc,
-      mutationFn: ({ id, roleIds }) => beaconApi().setUserRoles(id, { roleIds }),
+      // force: removes a role an identity provider access mapping still gives (an Admin's alone).
+      mutationFn: ({ id, roleIds, force }) => beaconApi().setUserRoles(id, force ? { roleIds, force } : { roleIds }),
       invalidate: [USERS_ALL_KEY],
       errorFallback: 'Saving the roles failed',
       errorToast: false,

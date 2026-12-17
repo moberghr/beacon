@@ -386,6 +386,32 @@ public class BeaconHostSecurityTests
         response.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
+    // An IPv6 literal: the request's Host carries the brackets, the parsed origin does not; they are one origin all the same.
+    [Test]
+    public async Task AnIpv6LiteralHost_MatchesItsOwnOrigin_AndAConfiguredOne_AndNothingElse()
+    {
+        await using var unconfigured = await SecurityHost.StartAsync(new() { ["Beacon:Security:OriginGuard"] = EnforceGuard });
+        await using var configured = await SecurityHost.StartAsync(new()
+        {
+            ["Beacon:Security:OriginGuard"] = EnforceGuard,
+            ["Beacon:Security:AllowedOrigins:0"] = "http://[::1]:5000"
+        });
+
+        var same = await unconfigured.SendAsync(HttpMethod.Post, "http://[::1]:5000/beacon/api/data", origin: "http://[::1]:5000");
+        var otherAddress = await unconfigured.SendAsync(HttpMethod.Post, "http://[::1]:5000/beacon/api/data", origin: "http://[::2]:5000");
+        var otherPort = await unconfigured.SendAsync(HttpMethod.Post, "http://[::1]:5000/beacon/api/data", origin: "http://[::1]:5001");
+        var configuredSame = await configured.SendAsync(HttpMethod.Post, "http://[::1]:5000/beacon/api/data", origin: "http://[::1]:5000");
+        var configuredRead = await configured.SendAsync(HttpMethod.Get, "http://[::1]:5000/beacon/api/anonymous", fetchSite: "same-origin");
+        var configuredOtherHost = await configured.SendAsync(HttpMethod.Get, "http://[::2]:5000/beacon/api/anonymous", fetchSite: "same-origin");
+
+        same.StatusCode.Should().Be(HttpStatusCode.OK);
+        otherAddress.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        otherPort.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        configuredSame.StatusCode.Should().Be(HttpStatusCode.OK);
+        configuredRead.StatusCode.Should().Be(HttpStatusCode.OK);
+        configuredOtherHost.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
     [Test]
     public async Task ConfiguredOrigin_WithAPort_IsAllowed()
     {

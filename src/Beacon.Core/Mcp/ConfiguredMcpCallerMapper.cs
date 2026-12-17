@@ -46,7 +46,8 @@ public sealed class ConfiguredMcpCallerMapper(
     JwtAuthenticationOptions? jwtOptions = null,
     IExternalAccessReconciler? accessReconciler = null,
     ISecurityAuditRecorder? auditRecorder = null,
-    IMcpCallerGrantsProvider? grantsProvider = null) : IMcpCallerMapper
+    IMcpCallerGrantsProvider? grantsProvider = null,
+    McpAccessReconcileGate? accessGate = null) : IMcpCallerMapper
 {
     /// <summary>A validated token was mapped to no caller; the message carries its <see cref="McpCallerRefusalCodes"/> code.</summary>
     public static readonly EventId RefusedEvent = new(9129, "McpCallerRefused");
@@ -413,7 +414,8 @@ public sealed class ConfiguredMcpCallerMapper(
     // Brings the user's stored role and memberships to what the token's mappings give, before the caller is returned,
     // so a removal holds on the call that detects it. An unchanged caller (the fingerprint) costs no database work. A
     // token older than the newest one seen for the user changes nothing: it cannot grant back what a newer one removed.
-    // A refusal code refuses the call: access that could not be brought up to date is never served.
+    // Parallel calls of one user take turns through the gate, and a call that waited finds what the one before it
+    // applied. A refusal code refuses the call: access that could not be brought up to date is never served.
     private async Task<string?> ReconcileAccessAsync(
         ClaimsPrincipal principal,
         McpUserCallerOptions users,
@@ -440,7 +442,12 @@ public sealed class ConfiguredMcpCallerMapper(
         var issuedAt = IssuedAt(principal);
         if (issuedAt == null)
         {
-            return null;
+            // The reconciler cannot order such a token against the last one applied and changes nothing for it, so the
+            // stored rows would never be brought to what the token gives.
+            logger.LogInformation(
+                "MCP caller {CallerHash} rejected: access mappings are on and the token carries no readable issue time (iat).",
+                subjectHash);
+            return McpCallerRefusalCodes.AccessNotUpdated;
         }
 
         var groupsKnown = groups.Count > 0 || !principal.HasClaim(x => x.Type == "_claim_names" || x.Type == "hasgroups");
@@ -450,21 +457,17 @@ public sealed class ConfiguredMcpCallerMapper(
                 .Prepend(groupsKnown ? "groups" : "overage")
                 .Prepend(ExternalAccessMappings.ConfigurationStamp(users)));
 
-        var cacheKey = BeaconCacheEntries.Key($"mcp-caller-access:{userId}");
-        if (cache.TryGetValue(cacheKey, out AccessState? state) && state != null)
+        var stateKey = BeaconCacheEntries.Key($"mcp-caller-access:{userId}");
+        var olderTokenKey = BeaconCacheEntries.Key($"mcp-caller-older-token:{userId}");
+        if (NeedsNoReconciliation(stateKey, olderTokenKey, issuedAt.Value, fingerprint, out var state))
         {
-            // An older token than the newest one applied changes nothing.
-            if (issuedAt.Value.UtcTicks < state.NewestIssuedAtTicks)
-            {
-                return null;
-            }
+            return null;
+        }
 
-            if (state.Fingerprint == fingerprint)
-            {
-                state.NoteIssuedAt(issuedAt.Value);
-
-                return null;
-            }
+        using var turn = accessGate == null ? null : await accessGate.WaitAsync(userId, cancellationToken);
+        if (turn != null && NeedsNoReconciliation(stateKey, olderTokenKey, issuedAt.Value, fingerprint, out state))
+        {
+            return null;
         }
 
         try
@@ -473,7 +476,18 @@ public sealed class ConfiguredMcpCallerMapper(
             if (result == ExternalAccessResult.Reconciled)
             {
                 var newest = Math.Max(issuedAt.Value.UtcTicks, state?.NewestIssuedAtTicks ?? 0);
-                cache.Set(cacheKey, new AccessState(fingerprint, newest), BeaconCacheEntries.For(AccessFingerprintDuration));
+                cache.Set(stateKey, new AccessState(fingerprint, newest), BeaconCacheEntries.For(AccessFingerprintDuration));
+            }
+
+            if (result == ExternalAccessResult.OlderToken)
+            {
+                // A newer token was applied (here or on another instance): a token no newer than this one changes nothing
+                // either and is not reconciled again for a while. Kept apart from AccessState and its fingerprint, so a
+                // newer token is always reconciled.
+                var olderThan = cache.TryGetValue(olderTokenKey, out long known)
+                    ? Math.Max(known, issuedAt.Value.UtcTicks)
+                    : issuedAt.Value.UtcTicks;
+                cache.Set(olderTokenKey, olderThan, BeaconCacheEntries.For(AccessFingerprintDuration));
             }
 
             return null;
@@ -486,6 +500,29 @@ public sealed class ConfiguredMcpCallerMapper(
                 FailureCodes.Describe(ex));
             return McpCallerRefusalCodes.AccessNotUpdated;
         }
+    }
+
+    // True when the token leaves nothing to apply: it is older than the newest token applied, it matches the last
+    // reconciled fingerprint, or it is no newer than a token the reconciler found older than the one it last applied.
+    private bool NeedsNoReconciliation(string stateKey, string olderTokenKey, DateTimeOffset issuedAt, string fingerprint, out AccessState? state)
+    {
+        if (cache.TryGetValue(stateKey, out state) && state != null)
+        {
+            // An older token than the newest one applied changes nothing.
+            if (issuedAt.UtcTicks < state.NewestIssuedAtTicks)
+            {
+                return true;
+            }
+
+            if (state.Fingerprint == fingerprint)
+            {
+                state.NoteIssuedAt(issuedAt);
+
+                return true;
+            }
+        }
+
+        return cache.TryGetValue(olderTokenKey, out long olderThanTicks) && issuedAt.UtcTicks <= olderThanTicks;
     }
 
     private static DateTimeOffset? IssuedAt(ClaimsPrincipal principal)
@@ -565,7 +602,21 @@ public sealed class ConfiguredMcpCallerMapper(
         }
         catch (BeaconException ex)
         {
-            logger.LogWarning("MCP caller {CallerHash} rejected by user provisioning: {Reason}", subjectHash, ex.Message);
+            // Never the message: it can name the user.
+            logger.LogWarning(
+                "MCP caller {CallerHash} rejected by user provisioning ({Failure}).",
+                subjectHash,
+                FailureCodes.Describe(ex));
+            return (false, null);
+        }
+        catch (DbUpdateException ex) when (DbUniqueViolation.IsUniqueViolation(ex))
+        {
+            // Still a unique violation once the row of a parallel first call can be read: another user holds the user
+            // name or e-mail this one would take.
+            logger.LogWarning(
+                "MCP caller {CallerHash} rejected by user provisioning: the user could not be created ({Failure}).",
+                subjectHash,
+                FailureCodes.Describe(ex));
             return (false, null);
         }
     }

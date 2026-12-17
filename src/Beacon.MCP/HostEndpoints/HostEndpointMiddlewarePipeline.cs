@@ -11,8 +11,9 @@ namespace Beacon.MCP.HostEndpoints;
 /// The host middleware a dispatched call runs through (<see cref="HostEndpointToolOptions.UseMiddleware{TMiddleware}"/>,
 /// <see cref="HostEndpointToolOptions.Use"/>), built once over the root provider as the host's own pipeline is. Its
 /// terminal runs the call's continuation (the dispatch middlewares and the endpoint) only while the request is still
-/// the one Beacon authorized: the same <see cref="HttpContext"/>, principal, identities, claims, request services and
-/// endpoint. Anything else refuses the call before the endpoint runs.
+/// the one Beacon authorized: the same <see cref="HttpContext"/>, principal, identities, claims, request services,
+/// endpoint and route values (<see cref="HostEndpointPipelineCall"/>, which checks again right before the endpoint).
+/// Anything else refuses the call before the endpoint runs.
 /// </summary>
 internal static class HostEndpointMiddlewarePipeline
 {
@@ -85,19 +86,27 @@ internal static class HostEndpointMiddlewarePipeline
     }
 }
 
-/// <summary>One dispatched call on its way through the host middleware: who it was authorized as, and what runs after.</summary>
+/// <summary>
+/// One dispatched call on its way to its endpoint: who it was authorized as, and what runs after. The request is
+/// compared with the one authorized at the host middleware's terminal and again right before the endpoint, after the
+/// <see cref="Beacon.Core.HostEndpoints.IHostEndpointDispatchMiddleware"/> chain: the same <see cref="HttpContext"/>, request services,
+/// endpoint and route values, and the same principal, identities (each with its name and role claim types and label)
+/// and claims (type, value, value type and issuer, in order).
+/// </summary>
 internal sealed class HostEndpointPipelineCall
 {
     public const string ContextChanged = "context_changed";
     public const string PrincipalChanged = "principal_changed";
     public const string ServicesChanged = "services_changed";
     public const string EndpointChanged = "endpoint_changed";
+    public const string RouteValuesChanged = "route_values_changed";
 
     private readonly HttpContext _httpContext;
     private readonly ClaimsPrincipal _principal;
     private readonly IReadOnlyList<IdentitySnapshot> _identities;
     private readonly IServiceProvider _requestServices;
     private readonly Endpoint _endpoint;
+    private readonly IReadOnlyList<KeyValuePair<string, object?>> _routeValues;
     private readonly Func<Task> _continuation;
     private int _entries;
 
@@ -108,6 +117,7 @@ internal sealed class HostEndpointPipelineCall
         _identities = Snapshot(httpContext.User);
         _requestServices = httpContext.RequestServices;
         _endpoint = endpoint;
+        _routeValues = RouteValuesOf(httpContext);
         _continuation = continuation;
     }
 
@@ -117,6 +127,7 @@ internal sealed class HostEndpointPipelineCall
     /// <summary>A middleware called <c>next</c> more than once; the endpoint ran only the first time.</summary>
     public bool EnteredAgain { get; private set; }
 
+    /// <summary>The host middleware's terminal: runs the continuation (the dispatch middlewares and the endpoint) once.</summary>
     public Task RunAsync(HttpContext httpContext)
     {
         if (Interlocked.Increment(ref _entries) > 1)
@@ -126,10 +137,21 @@ internal sealed class HostEndpointPipelineCall
             return Task.CompletedTask;
         }
 
+        return ProceedAsync(httpContext, _continuation);
+    }
+
+    /// <summary>
+    /// The dispatch middlewares' terminal: runs <paramref name="endpoint"/> only while the request is still the one
+    /// authorized, since a dispatch middleware ran after the host middleware's check.
+    /// </summary>
+    public Task RunEndpointAsync(Func<Task> endpoint) => ProceedAsync(_httpContext, endpoint);
+
+    private Task ProceedAsync(HttpContext httpContext, Func<Task> next)
+    {
         Refusal = Verify(httpContext);
         if (Refusal == null)
         {
-            return _continuation();
+            return next();
         }
 
         // What the middleware's second half sees for an endpoint that did not run; the dispatcher discards the response.
@@ -158,6 +180,11 @@ internal sealed class HostEndpointPipelineCall
             return EndpointChanged;
         }
 
+        if (!SameRouteValues(RouteValuesOf(httpContext), _routeValues))
+        {
+            return RouteValuesChanged;
+        }
+
         if (!ReferenceEquals(httpContext.User, _principal))
         {
             return PrincipalChanged;
@@ -172,6 +199,9 @@ internal sealed class HostEndpointPipelineCall
         for (var i = 0; i < identities.Count; i++)
         {
             if (!ReferenceEquals(identities[i].Identity, _identities[i].Identity)
+                || identities[i].NameClaimType != _identities[i].NameClaimType
+                || identities[i].RoleClaimType != _identities[i].RoleClaimType
+                || identities[i].Label != _identities[i].Label
                 || !identities[i].Claims.SequenceEqual(_identities[i].Claims))
             {
                 return PrincipalChanged;
@@ -186,10 +216,43 @@ internal sealed class HostEndpointPipelineCall
             .Select(x =>
                 new IdentitySnapshot(
                     x,
+                    x.NameClaimType,
+                    x.RoleClaimType,
+                    x.Label,
                     x.Claims
-                        .Select(y => (y.Type, y.Value, y.Issuer))
+                        .Select(y => (y.Type, y.Value, y.ValueType, y.Issuer))
                         .ToList()))
             .ToList();
 
-    private sealed record IdentitySnapshot(ClaimsIdentity Identity, IReadOnlyList<(string Type, string Value, string Issuer)> Claims);
+    // Compared as a set of keys and values: the order a middleware rebuilds the dictionary in changes nothing.
+    private static IReadOnlyList<KeyValuePair<string, object?>> RouteValuesOf(HttpContext httpContext) =>
+        httpContext.Request.RouteValues
+            .OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+    private static bool SameRouteValues(IReadOnlyList<KeyValuePair<string, object?>> current, IReadOnlyList<KeyValuePair<string, object?>> authorized)
+    {
+        if (current.Count != authorized.Count)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < current.Count; i++)
+        {
+            if (!string.Equals(current[i].Key, authorized[i].Key, StringComparison.OrdinalIgnoreCase)
+                || !Equals(current[i].Value, authorized[i].Value))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private sealed record IdentitySnapshot(
+        ClaimsIdentity Identity,
+        string NameClaimType,
+        string RoleClaimType,
+        string? Label,
+        IReadOnlyList<(string Type, string Value, string ValueType, string Issuer)> Claims);
 }

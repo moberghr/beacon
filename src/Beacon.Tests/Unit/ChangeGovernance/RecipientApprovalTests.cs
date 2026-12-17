@@ -1,3 +1,4 @@
+using System.Data;
 using System.Text.Json;
 using Beacon.Core;
 using Beacon.Core.Authorization;
@@ -81,7 +82,8 @@ public class RecipientApprovalTests
 
         store.Recipients.Should().ContainSingle().Which.ApprovedDestinationHash.Should().BeNull();
         store.Requests.Should().BeEmpty();
-        store.Offline.TransactionIsolationLevels.Should().BeEmpty();
+        store.Offline.TransactionIsolationLevels.Should().Equal([IsolationLevel.Serializable], "the name check and the insert share one transaction");
+        store.Offline.Commits.Should().Be(1);
     }
 
     // Grandfathered: a recipient stored before keeps delivering to its destination; a new destination waits for approval.
@@ -196,7 +198,8 @@ public class RecipientApprovalTests
 
         recipient.ApprovedDestinationHash.Should().BeNull();
         store.Requests.Should().BeEmpty();
-        store.Offline.TransactionIsolationLevels.Should().BeEmpty();
+        store.Offline.TransactionIsolationLevels.Should().Equal([IsolationLevel.Serializable], "the name check and the change share one transaction");
+        store.Offline.Commits.Should().Be(1);
     }
 
     [Test]

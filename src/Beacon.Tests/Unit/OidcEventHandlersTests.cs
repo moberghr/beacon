@@ -858,6 +858,23 @@ public class OidcEventHandlersTests
         context.Response.Headers.Location.ToString().Should().Be("/beacon/login?ssoError=1");
     }
 
+    [Test]
+    public async Task HandleRemoteFailureAsync_SendsEveryFailure_ToTheConfiguredLoginPage()
+    {
+        var configuration = new BeaconConfiguration { Authentication = { LoginPath = "/sign-in" } };
+        var mfa = BuildRemoteFailureContext(new OidcMfaRequiredException(), configuration: configuration);
+        var notAdmitted = BuildRemoteFailureContext(new OidcNotAdmittedException(), configuration: configuration);
+        var other = BuildRemoteFailureContext(new InvalidOperationException("Correlation failed."), configuration: configuration);
+
+        await OidcEventHandlers.HandleRemoteFailureAsync(mfa);
+        await OidcEventHandlers.HandleRemoteFailureAsync(notAdmitted);
+        await OidcEventHandlers.HandleRemoteFailureAsync(other);
+
+        mfa.Response.Headers.Location.ToString().Should().Be("/beacon/sign-in?ssoError=mfa_required");
+        notAdmitted.Response.Headers.Location.ToString().Should().Be("/beacon/sign-in?ssoError=not_admitted");
+        other.Response.Headers.Location.ToString().Should().Be("/beacon/sign-in?ssoError=1");
+    }
+
     [TestCase("access_denied", "access_denied")]
     [TestCase("invalid_grant", "invalid_grant")]
     [TestCase("bad code <script>", "unreadable")]
@@ -918,10 +935,15 @@ public class OidcEventHandlersTests
         context.Properties!.IsPersistent.Should().BeTrue();
     }
 
-    private static RemoteFailureContext BuildRemoteFailureContext(Exception failure, LogRecorder? logs = null)
+    private static RemoteFailureContext BuildRemoteFailureContext(Exception failure, LogRecorder? logs = null, BeaconConfiguration? configuration = null)
     {
         var services = new ServiceCollection();
         services.TryAddSingleton<ISecurityAuditRecorder>(new RecordingSecurityAudit());
+        if (configuration != null)
+        {
+            services.AddSingleton(configuration);
+        }
+
         if (logs != null)
         {
             services.AddSingleton(LoggerFactory.Create(x => x.AddProvider(logs)));

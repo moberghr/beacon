@@ -66,14 +66,20 @@ internal sealed class QueryGuardrailService : IQueryGuardrailService
             // remark does not read as a write; executable comments and hints stay and are judged like any other text.
             var statement = SqlCommentStripper.Strip(trimmedSql, options.Dialect).Trim();
 
+            // The write and stacked-statement patterns judge the statement with the text inside its string literals blanked,
+            // so a value such as 'please delete; drop this' does not read as a statement; the comments that stayed (executable
+            // comments, hints) and quoted names are kept. SQL the dialect's tokenizer cannot read so is judged as written.
+            var code = SqlCommentStripper.TryMaskStringLiterals(statement, options.Dialect, out var masked) ? masked : statement;
+
             // Check for write operations
-            if (IsMatchFailClosed(WriteOperationPattern, statement))
+            if (IsMatchFailClosed(WriteOperationPattern, code))
             {
                 return new QueryValidationResult(false, "Write operations are not allowed. Only SELECT queries are permitted.", false);
             }
 
-            // Check for dangerous patterns (stacked queries with writes, comments hiding writes)
-            if (IsMatchFailClosed(DangerousPattern, statement) || IsMatchFailClosed(CommentHiddenWritePattern, statement))
+            // Check for dangerous patterns (stacked queries with writes, comments hiding writes). The comment pattern keeps
+            // judging the statement as the comment stripper left it, literals included.
+            if (IsMatchFailClosed(DangerousPattern, code) || IsMatchFailClosed(CommentHiddenWritePattern, statement))
             {
                 return new QueryValidationResult(false, "Query contains potentially dangerous patterns.", false);
             }

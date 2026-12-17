@@ -6,6 +6,7 @@ using Google.Apis.Auth.OAuth2;
 using Google.Cloud.BigQuery.V2;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Beacon.Core.Configuration;
 using Beacon.Core.Data.Entities;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.HostData;
@@ -22,7 +23,8 @@ public class BigQueryProvider(
     IDataSourceConnectionResolver connectionResolver,
     SqlReadOnlyAstValidator readOnlyValidator,
     ILogger<BigQueryProvider> logger,
-    IOptions<BigQueryOptions> options) : IDataSourceProvider, IRowCappedReadOnlyExecution
+    IOptions<BigQueryOptions> options,
+    IOptions<QueryExecutionOptions> queryOptions) : IDataSourceProvider, IRowCappedReadOnlyExecution
 {
     private const int MaxResultRows = 10000;
 
@@ -32,14 +34,27 @@ public class BigQueryProvider(
     // How long a best-effort job cancellation may take once the wait for it has ended.
     private static readonly TimeSpan CancelTimeout = TimeSpan.FromSeconds(10);
 
-    [Obsolete("Pass the BigQueryOptions as well; this constructor applies no deployment ceiling on bytes billed.")]
+    [Obsolete("Pass the BigQueryOptions and the QueryExecutionOptions as well; this constructor applies no deployment ceiling on bytes billed and the default result byte budget.")]
     public BigQueryProvider(
         IDataSourceConnectionResolver connectionResolver,
         SqlReadOnlyAstValidator readOnlyValidator,
         ILogger<BigQueryProvider> logger)
-        : this(connectionResolver, readOnlyValidator, logger, Options.Create(new BigQueryOptions()))
+        : this(connectionResolver, readOnlyValidator, logger, Options.Create(new BigQueryOptions()), Options.Create(new QueryExecutionOptions()))
     {
     }
+
+    [Obsolete("Pass the QueryExecutionOptions as well; this constructor applies the default result byte budget (Beacon:Query:MaxResultBytes).")]
+    public BigQueryProvider(
+        IDataSourceConnectionResolver connectionResolver,
+        SqlReadOnlyAstValidator readOnlyValidator,
+        ILogger<BigQueryProvider> logger,
+        IOptions<BigQueryOptions> options)
+        : this(connectionResolver, readOnlyValidator, logger, options, Options.Create(new QueryExecutionOptions()))
+    {
+    }
+
+    // The most bytes one result may hold while it is read (Beacon:Query:MaxResultBytes).
+    private long MaxResultBytes { get; } = queryOptions.Value.MaxResultBytes;
 
     public DataSourceType SupportedType => DataSourceType.BigQuery;
     public string GetQueryLanguageName() => "BigQuery SQL";
@@ -127,6 +142,7 @@ public class BigQueryProvider(
             var rows = new List<Dictionary<string, object?>>();
             var schema = result.Schema;
             var readLimit = rowLimit ?? MaxResultRows;
+            var budget = new ResultByteBudget(MaxResultBytes);
 
             await foreach (var row in result.GetRowsAsync().WithCancellation(cancellationToken))
             {
@@ -140,11 +156,22 @@ public class BigQueryProvider(
                     break;
                 }
 
+                // Each value is counted as it is read, as a database read counts it, so the read stops at the value that
+                // passes the budget (Beacon:Query:MaxResultBytes) and fails: no row or value is ever cut short.
+                budget.AddRow(schema.Fields.Count);
                 var dict = new Dictionary<string, object?>();
-                for (int i = 0; i < schema.Fields.Count; i++)
+                for (int i = 0; i < schema.Fields.Count && !budget.Exceeded; i++)
                 {
-                    dict[schema.Fields[i].Name] = row[schema.Fields[i].Name];
+                    var value = row[schema.Fields[i].Name];
+                    dict[schema.Fields[i].Name] = value;
+                    budget.AddValue(value);
                 }
+
+                if (budget.Exceeded)
+                {
+                    throw new ResultTooLargeException(MaxResultBytes);
+                }
+
                 rows.Add(dict);
             }
 
@@ -166,6 +193,24 @@ public class BigQueryProvider(
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
+        }
+        catch (ResultTooLargeException ex)
+        {
+            // The read stopped as the result passed the byte budget. The message names the limit only.
+            logger.LogWarning(
+                "A result from BigQuery data source {DataSourceId} passed the {MaxResultBytes}-byte read limit; the read was stopped and failed",
+                dataSource.Id,
+                MaxResultBytes);
+            stopwatch.Stop();
+
+            return new ProviderQueryResult
+            {
+                Rows = new List<Dictionary<string, object?>>(),
+                TotalRows = 0,
+                ExecutionTimeMs = stopwatch.Elapsed.TotalMilliseconds,
+                Success = false,
+                ErrorMessage = ex.Message
+            };
         }
         catch (Exception ex)
         {

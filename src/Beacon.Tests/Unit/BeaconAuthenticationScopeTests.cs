@@ -139,6 +139,23 @@ public class BeaconAuthenticationScopeTests
     }
 
     [Test]
+    public async Task UnderAPathBase_TheLoginAndSetupRedirects_LeaveTheBaseOut()
+    {
+        // Why hosting under UsePathBase is documented as unsupported (configuration, "Hosting under a path base"): these
+        // redirects, like the shell's assets, are rooted at /beacon, so a signed-out browser leaves the host's base.
+        await using var host = await ScopeHost.StartAsync(pathBase: "/portal");
+        await using var firstRun = await ScopeHost.StartAsync(pathBase: "/portal", firstRun: true);
+
+        var page = await host.SendAsync("/portal/beacon/home", credential: null);
+        var login = await firstRun.SendAsync("/portal/beacon/login", credential: null);
+
+        page.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        page.Headers.Location!.OriginalString.Should().Be("/beacon/login");
+        login.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        login.Headers.Location!.OriginalString.Should().Be("/beacon/setup");
+    }
+
+    [Test]
     public async Task ApiKey_RunsBeforeTheCookie()
     {
         await using var host = await ScopeHost.StartAsync();

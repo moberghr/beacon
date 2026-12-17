@@ -73,6 +73,7 @@ internal static class McpProjectContextFilter
             var audit = request.Services!.GetService<McpAuditService>();
             if (audit != null)
             {
+                // CancellationToken.None: a client that disconnects must not take the refusal's audit row with it.
                 await audit.LogToolCallAsync(
                     userId: context.UserId,
                     tool: request.Params?.Name ?? McpAuditService.InvalidToolName,
@@ -82,7 +83,7 @@ internal static class McpProjectContextFilter
                     executionTimeMs: 0,
                     resultRowCount: null,
                     errorMessage: ProjectContextFactory.AccessUndeterminedMessage,
-                    ct: cancellationToken);
+                    ct: CancellationToken.None);
             }
 
             return new CallToolResult

@@ -901,7 +901,8 @@ public class TaskWorkRulesTests
                     [typeof(QueryTask)] = RecordingBeaconContext.MemorySet(_tasks, []),
                     [typeof(BeaconUser)] = RecordingBeaconContext.MemorySet(_users, [])
                 },
-                []));
+                [],
+                new SqlCapture()));
 
         return factory.Object;
     }

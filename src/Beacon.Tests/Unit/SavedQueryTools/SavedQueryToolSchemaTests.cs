@@ -82,6 +82,23 @@ public class SavedQueryToolSchemaTests
         projectId.Should().Be(1);
     }
 
+    // An open-ended range written with a zero offset: read as UTC directly, never through the server's time zone, where
+    // the last day overflows east of UTC and the first one west of it. Fails on any server that is not on UTC.
+    [TestCase("9999-12-31T23:59:59+00:00", 9999, 12, 31, 23, 59, 59)]
+    [TestCase("9999-12-31 23:59:59 +00:00", 9999, 12, 31, 23, 59, 59)]
+    [TestCase("0001-01-01T00:00:00+00:00", 1, 1, 1, 0, 0, 0)]
+    public void ADateTimeAtTheEndOfTheRange_WithAZeroOffset_BindsAsUtc(string text, int year, int month, int day, int hour, int minute, int second)
+    {
+        var tool = Tool("d", [Step(1, 10, "SELECT {d}", Parameter("d", ParameterType.DateTime))], [1]);
+        var args = new Dictionary<string, JsonElement> { ["d"] = JsonSerializer.SerializeToElement(text) };
+
+        var error = SavedQueryToolSchema.ConvertArguments(tool, args, out var values, out _);
+
+        error.Should().BeNull();
+        values["d"].Should().Be(new DateTime(year, month, day, hour, minute, second, DateTimeKind.Utc));
+        ((DateTime)values["d"]!).Kind.Should().Be(DateTimeKind.Utc);
+    }
+
     [Test]
     public void AnIntegralNumber_BecomesALong_AndANumericStringIsAccepted()
     {

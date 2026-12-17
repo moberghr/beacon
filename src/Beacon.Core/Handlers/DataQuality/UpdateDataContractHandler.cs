@@ -6,6 +6,8 @@ using Beacon.Core.ChangeApprovals;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Entities.DataQuality;
 using Beacon.Core.Data.Enums;
+using Beacon.Core.Handlers.DataQuality.CreateDataContract;
+using Beacon.Core.Helpers;
 using Beacon.Core.Models;
 using Beacon.Core.Models.DataQuality;
 using Beacon.Core.Services;
@@ -25,7 +27,8 @@ internal sealed class UpdateDataContractHandler(
     CustomSqlChangeApproval changeApproval,
     ISecurityAuditRecorder securityAudit,
     TimeProvider timeProvider,
-    ILogger<UpdateDataContractHandler> logger) : IRequestHandler<UpdateDataContractCommand>
+    ILogger<UpdateDataContractHandler> logger,
+    ISubscriptionScheduleCheck? scheduleCheck = null) : IRequestHandler<UpdateDataContractCommand>
 {
     /// <summary>Why a save is refused when the contract's Custom SQL rules changed while it was being saved.</summary>
     internal const string RulesChangedMessage =
@@ -37,6 +40,9 @@ internal sealed class UpdateDataContractHandler(
 
     public async Task Handle(UpdateDataContractCommand request, CancellationToken cancellationToken)
     {
+        // A five-field cron expression on every save; the minimum interval is checked below, against the stored schedule.
+        SubscriptionSchedule.EnsureValid(request.CronExpression);
+
         var actor = await actorAccessor.GetCurrentAsync(cancellationToken);
 
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
@@ -103,6 +109,13 @@ internal sealed class UpdateDataContractHandler(
             .Where(c => c.Id == request.DataContractId)
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new BeaconException($"Data contract {request.DataContractId} not found");
+
+        // The minimum interval holds for a changed schedule only, as for a subscription: a contract stored with a faster one
+        // stays editable (it can still be renamed or disabled).
+        if (contract.CronExpression != request.CronExpression)
+        {
+            (scheduleCheck ?? SubscriptionScheduleCheck.Default).EnsureAllowed(request.CronExpression);
+        }
 
         // The rules this save replaces, on the data source they ran on: an unchanged Custom SQL rule keeps its approval.
         // Read untracked: they are retired below, never removed, so the results of past evaluations keep pointing at the
@@ -220,6 +233,7 @@ internal sealed class UpdateDataContractHandler(
             var recipients = await context.Recipients
                 .Where(r => request.RecipientIds.Contains(r.Id))
                 .ToListAsync(cancellationToken);
+            CreateDataContractHandler.EnsureRecipientsExist(request.RecipientIds, recipients.Count);
             contract.Recipients = recipients;
         }
 

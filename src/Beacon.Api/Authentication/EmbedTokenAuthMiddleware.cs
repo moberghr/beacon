@@ -1,3 +1,4 @@
+using Beacon.Api.Security;
 using Beacon.Core.Helpers;
 using Beacon.Core.SecurityAudit;
 using Beacon.Core.Services.Embed;
@@ -150,7 +151,8 @@ public sealed class EmbedTokenAuthMiddleware(RequestDelegate next)
     }
 
     // A render comes from Beacon's own embed page: a browser sends no Origin for it, or Beacon's own. Any other origin is a
-    // page elsewhere calling the route, which the frame headers cannot stop.
+    // page elsewhere calling the route, which the frame headers cannot stop. Compared as origins, as the origin check does:
+    // scheme and host in any case, a default port written or not; an Origin that is not a plain http(s) origin is refused.
     internal static bool IsSameOrigin(HttpContext context)
     {
         var origin = context.Request.Headers.Origin.ToString();
@@ -159,16 +161,20 @@ public sealed class EmbedTokenAuthMiddleware(RequestDelegate next)
             return true;
         }
 
-        var own = $"{context.Request.Scheme}://{context.Request.Host.Value}";
-        if (string.Equals(origin, own, StringComparison.OrdinalIgnoreCase))
+        var parsed = BeaconOrigin.TryParseHeader(origin);
+        if (parsed == null)
+        {
+            return false;
+        }
+
+        if (parsed == BeaconOrigin.FromRequest(context.Request))
         {
             return true;
         }
 
         var publicBaseUrl = context.RequestServices.GetService<IConfiguration>()?["Beacon:PublicBaseUrl"];
 
-        return Uri.TryCreate(publicBaseUrl, UriKind.Absolute, out var baseUri)
-            && string.Equals(origin, baseUri.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase);
+        return parsed == BeaconOrigin.TryParseBaseUrl(publicBaseUrl);
     }
 
     private static string? CredentialOf(HttpRequest request, string scheme)

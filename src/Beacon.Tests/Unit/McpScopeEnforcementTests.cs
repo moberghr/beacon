@@ -216,6 +216,53 @@ public class McpScopeEnforcementTests
     }
 
     [Test]
+    public async Task RefusedCall_IsAudited_EvenWhenTheCallerHasGoneAway()
+    {
+        var caller = ScopedCaller("api_key", "Read");
+        using var provider = AuditingServices([], required: true, caller: caller);
+        using var scope = provider.CreateScope();
+        using var disconnected = new CancellationTokenSource();
+        await disconnected.CancelAsync();
+
+        var result = await InvokeAsync(caller, () => { }, scope.ServiceProvider, disconnected.Token);
+
+        scope.ServiceProvider.GetRequiredService<McpAuditOutcome>().Written.Should().BeTrue();
+        HostEndpointDispatchTests.Text(result).Should().Be(McpScopeCallToolFilter.MissingScopeMessage);
+    }
+
+    [Test]
+    public async Task UndeterminedAccessRefusal_IsAudited_EvenWhenTheCallerHasGoneAway()
+    {
+        var auditLogs = new List<McpAuditLog>();
+        var caller = ScopedCaller("api_key", "Execute");
+        var registration = AuditingRegistration(auditLogs, required: true, caller: caller);
+        registration.AddTransient<McpAuditService>();
+        registration.AddScoped<McpAuditOutcome>();
+        registration.AddMcpAuditEvidence();
+        registration.AddScoped(_ => new McpProjectContext { UserId = 7, AccessUndetermined = true });
+        using var provider = registration.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        using var disconnected = new CancellationTokenSource();
+        await disconnected.CancelAsync();
+        var handler = McpProjectContextFilter.CreateUndeterminedAccessCallToolFilter()((_, _) =>
+            ValueTask.FromResult(new CallToolResult { Content = [new TextContentBlock { Text = "rows" }] }));
+        var request = new RequestContext<CallToolRequestParams>(
+            Mock.Of<McpServer>(),
+            new JsonRpcRequest { Method = "tools/call" },
+            new CallToolRequestParams { Name = ToolName })
+        {
+            Services = scope.ServiceProvider,
+            User = caller
+        };
+
+        var result = await handler(request, disconnected.Token);
+
+        HostEndpointDispatchTests.Text(result).Should().Be(ProjectContextFactory.AccessUndeterminedMessage);
+        scope.ServiceProvider.GetRequiredService<McpAuditOutcome>().Written.Should().BeTrue();
+        auditLogs.Should().ContainSingle().Which.UserId.Should().Be(7);
+    }
+
+    [Test]
     public async Task ExecuteKey_IsRefusedAndAudited_OnceTheAuthorizationProviderWithdrawsTheOwnersWritePermission()
     {
         // The real key middleware mints the caller, for a key issued while the provider granted its owner (an Editor,
@@ -570,7 +617,11 @@ public class McpScopeEnforcementTests
         return context.User;
     }
 
-    private static async Task<CallToolResult> InvokeAsync(ClaimsPrincipal? user, Action onTool, IServiceProvider? services = null)
+    private static async Task<CallToolResult> InvokeAsync(
+        ClaimsPrincipal? user,
+        Action onTool,
+        IServiceProvider? services = null,
+        CancellationToken cancellationToken = default)
     {
         var handler = McpScopeCallToolFilter.Create()((_, _) =>
         {
@@ -586,7 +637,7 @@ public class McpScopeEnforcementTests
             User = user
         };
 
-        return await handler(request, CancellationToken.None);
+        return await handler(request, cancellationToken);
     }
 
     private static async Task InvokeMessageFilterAsync(JsonRpcMessage message, ClaimsPrincipal? user, Action onNext, IServiceProvider? services = null)
@@ -719,8 +770,13 @@ public class McpScopeEnforcementTests
             return base.Set<TEntity>();
         }
 
-        public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) =>
-            _failSave ? throw new InvalidOperationException("audit sink unavailable") : Task.FromResult(0);
+        // As a database context does: a cancelled token ends the save before anything is written.
+        public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            return _failSave ? throw new InvalidOperationException("audit sink unavailable") : Task.FromResult(0);
+        }
     }
 
     /// <summary>Writes 401/403 directly so no authentication scheme is needed for Forbid/Challenge.</summary>

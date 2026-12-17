@@ -43,12 +43,15 @@ internal sealed class DeleteDataContractHandler(
             DataQualityRuleGuard.EnsureAdmin(userContext);
         }
 
-        await scheduler.RemoveDataQualityJob(contract.Id, contract.Name);
-
         contract.Archive();
         contract.RecordChangeBy(actor, timeProvider);
         await securityAudit.StageAsync(context, DataContractAuditEntries.Archived(contract.Id), cancellationToken);
         await context.SaveChangesAsync(cancellationToken);
+
+        // The archive is committed before the job is removed: Beacon's store and the scheduler's share no transaction. If the
+        // removal then fails, the job of an archived contract finds nothing to evaluate; the reverse order could unschedule a
+        // contract whose archive was never saved.
+        await scheduler.RemoveDataQualityJob(contract.Id, contract.Name);
     }
 }
 

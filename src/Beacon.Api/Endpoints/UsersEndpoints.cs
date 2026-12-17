@@ -47,10 +47,11 @@ internal static class UsersEndpoints
             return TypedResults.NoContent();
         }).WithName("ToggleUserEnabled").RequireBeaconPermission(BeaconPermissions.UserAdminPolicy);
 
-        // Replaces the user's roles. Only an Admin assigns or removes the Admin role or a functional role.
+        // Replaces the user's roles. Only an Admin assigns or removes the Admin role or a functional role, and only an Admin
+        // removes anyway (force) a role an identity provider access mapping still gives.
         users.MapPut("/{id:int}/roles", async (int id, SetUserRolesBody body, IMediator m, CancellationToken ct) =>
         {
-            await m.Send(new SetUserRolesCommand(id, body.RoleIds), ct);
+            await m.Send(new SetUserRolesCommand(id, body.RoleIds, body.Force), ct);
             return TypedResults.NoContent();
         }).WithName("SetUserRoles").RequireBeaconPermission(BeaconPermissions.UserAdminPolicy);
 
@@ -70,7 +71,7 @@ internal static class UsersEndpoints
     }
 }
 
-internal sealed record SetUserRolesBody(int[] RoleIds);
+internal sealed record SetUserRolesBody(int[] RoleIds, bool Force = false);
 
 internal sealed record UpdateUserBody(
     string UserName,
