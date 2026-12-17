@@ -1428,6 +1428,30 @@ const mcpHandlers = [
         { fieldName: 'EnforceReadOnly', lockName: 'ForceReadOnly' },
       ],
     })),
+  // Read-only view of the deployment's caller configuration: the mock host admits no token caller.
+  http.get('/beacon/api/mcp/settings/callers', () =>
+    HttpResponse.json({
+      inEffect: true,
+      bearerEnabled: false,
+      issuers: [],
+      audiences: [],
+      allowedTenants: [],
+      users: {
+        enabled: false,
+        requiredRoles: [],
+        requiredGroups: [],
+        allowAnyTenantUser: false,
+        projectIds: [],
+        groupProjects: [],
+        accessMappings: [],
+        manageMembership: 'Off',
+        scope: 'Execute',
+        autoProvision: true,
+        defaultRoleName: 'Viewer',
+        hostClaimMappings: [],
+      },
+      systems: [],
+    })),
   http.get('/beacon/api/mcp/settings', () =>
     HttpResponse.json({
       askSystemPrompt: null,

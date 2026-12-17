@@ -294,6 +294,19 @@ describe('McpSettingsPage', () => {
     expect(body!.data).toEqual({ ...GLOBAL, maxRowLimit: 9000, enforceReadOnly: true });
   });
 
+  it('shows the deployment caller configuration, read only, on the Callers tab', async () => {
+    mswServer.use(
+      http.get('*/beacon/api/mcp/settings/callers', () =>
+        HttpResponse.json({ inEffect: true, bearerEnabled: true, allowedTenants: [], users: { enabled: true } })),
+    );
+    await renderPage();
+
+    fireEvent.click(screen.getByText('Callers'));
+
+    expect(await screen.findByText('No tenant is allowed')).toBeInTheDocument();
+    expect(screen.getByText(/only the host's configuration can/)).toBeInTheDocument();
+  });
+
   describe('row data sent to the LLM provider', () => {
     it('shows sample-value collection and value grounding on the Guardrails tab, and saves a change', async () => {
       let body: { data: Record<string, unknown> } | undefined;

@@ -42,6 +42,27 @@ A caller that is neither a configured system nor an accepted user is **unknown**
 
 The mapped principal carries `auth_method=mcp_caller`, so the Execute-scope rules for scoped callers apply to it as they do to API keys. A browser session (cookie or SSO, Beacon's or the host's) is not a scoped caller and is refused on `/beacon/mcp` with `403`; browsers use the [MCP Playground](/mcp/server/#mcp-playground).
 
+### Why a caller was refused
+
+The client is never told why: it gets the `403`. The reason goes to the log and to the security audit trail.
+
+- **Log:** event `9129` (`McpCallerRefused`) with the reason code, the caller's keyed hash and the token's tenant id. The first refusal for a reason in a minute is a Warning, the rest Information.
+- **Audit trail:** `auth.mcp_caller_refused` with the same reason code and the caller's keyed hash, at most 60 a minute per instance.
+
+| Reason | What to check |
+|---|---|
+| `tenant_not_allowed` | The token's `tid` is missing or not in `AllowedTenants`. |
+| `audience_not_allowed` | The token's `aud` is not one of the bearer audiences Beacon validates. |
+| `subject_missing` | The token has no `oid`, `azp`/`appid` or `sub`, or a user token has no `oid`. |
+| `not_access_token` | An ID token, or a token that cannot be classified (see [Token classification](#token-classification)). |
+| `system_not_configured` | An app-only token whose client or object id is not in `Systems`. |
+| `user_callers_off` | A user token while `Users:Enabled` is off. |
+| `role_or_group_missing` | The user holds none of `RequiredRoles` or `RequiredGroups`. |
+| `provisioning_refused` | No Beacon user could be found or created for the caller. |
+| `access_reconciler_missing`, `access_not_updated` | `ManageMembership` is on and the user's roles and memberships could not be brought up to date. |
+
+What is configured is shown, read only, on **MCP → Settings → Callers** to an Auditor or a SecurityAdmin (`GET /beacon/api/mcp/settings/callers`): the bearer issuers and audiences, the allowed tenants, the user rules, the mappings and the systems. Host claims are shown by type only. Nothing there can be changed through Beacon.
+
 ### What a caller reaches
 
 The configured projects are what a caller is mapped to. What it reaches in them is decided on every call by Beacon's [project access](/security/authorization/#project-access), as for API keys and signed-in users:

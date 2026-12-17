@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient, type QueryKey 
 import { toast } from 'sonner';
 import { describeError, httpErrorInfo, unwrap } from '@/lib/api';
 import { beaconApi } from '@/api/client';
+import type { GetMcpCallerConfigurationResult } from '@/api/generated/beacon-api';
 import { usePagedList } from '@/lib/usePagedList';
 import { fetchPagedList } from '@/lib/paging';
 import { GroundingRecheckKind, McpDocPatchStatus, McpDocPatchTarget, McpPatternStatus, McpPatternType } from '@/lib/enums';
@@ -362,6 +363,7 @@ export interface RunMcpToolResult {
 
 export const MCP_SETTINGS_KEY = ['mcp', 'settings'] as const;
 export const MCP_DEPLOYMENT_LOCKS_KEY = ['mcp', 'settings', 'locks'] as const;
+export const MCP_CALLER_CONFIGURATION_KEY = ['mcp', 'settings', 'callers'] as const;
 export const mcpProjectSettingsKey = (projectId: number) =>
   ['mcp', 'project-settings', projectId] as const;
 export const MCP_TOOLS_KEY = ['mcp', 'tools'] as const;
@@ -401,6 +403,82 @@ export function useMcpDeploymentLocks() {
     queryFn: async (): Promise<McpDeploymentLocks> => {
       const result = unwrap<{ lockedFields: string[]; locks?: McpDeploymentLock[] }>(await beaconApi().getMcpDeploymentLocks());
       return { lockedFields: result.lockedFields, locks: result.locks ?? [] };
+    },
+  });
+}
+
+export interface McpCallerConfiguration {
+  /** False when the host registered its own caller mapper: these settings then decide nothing. */
+  inEffect: boolean;
+  bearerEnabled: boolean;
+  issuers: string[];
+  audiences: string[];
+  allowedTenants: string[];
+  users: {
+    enabled: boolean;
+    requiredRoles: string[];
+    requiredGroups: string[];
+    allowAnyTenantUser: boolean;
+    projectIds: number[];
+    groupProjects: { key: string; projectIds: number[] }[];
+    accessMappings: { key: string; globalRole: string | null; projects: { projectId: string; role: string }[] }[];
+    /** 'Off', 'Additive' or 'Managed'. */
+    manageMembership: string;
+    scope: string;
+    autoProvision: boolean;
+    defaultRoleName: string;
+    hostClaimMappings: { key: string; claimTypes: string[] }[];
+  };
+  systems: {
+    name: string;
+    clientId: string | null;
+    objectId: string | null;
+    projectIds: number[];
+    scope: string;
+    hostClaimTypes: string[];
+  }[];
+}
+
+/** Who may call MCP with a bearer token, as the deployment configured it (Beacon:Mcp:Callers). Read only. */
+export function useMcpCallerConfiguration() {
+  return useQuery({
+    queryKey: MCP_CALLER_CONFIGURATION_KEY,
+    queryFn: async (): Promise<McpCallerConfiguration> => {
+      const result = unwrap<GetMcpCallerConfigurationResult>(await beaconApi().getMcpCallerConfiguration());
+      const users = result.users ?? {};
+      return {
+        inEffect: result.inEffect ?? false,
+        bearerEnabled: result.bearerEnabled ?? false,
+        issuers: result.issuers ?? [],
+        audiences: result.audiences ?? [],
+        allowedTenants: result.allowedTenants ?? [],
+        users: {
+          enabled: users.enabled ?? false,
+          requiredRoles: users.requiredRoles ?? [],
+          requiredGroups: users.requiredGroups ?? [],
+          allowAnyTenantUser: users.allowAnyTenantUser ?? false,
+          projectIds: users.projectIds ?? [],
+          groupProjects: (users.groupProjects ?? []).map(x => ({ key: x.key, projectIds: x.projectIds ?? [] })),
+          accessMappings: (users.accessMappings ?? []).map(x => ({
+            key: x.key,
+            globalRole: x.globalRole ?? null,
+            projects: (x.projects ?? []).map(y => ({ projectId: y.projectId, role: y.role })),
+          })),
+          manageMembership: users.manageMembership ?? 'Off',
+          scope: users.scope ?? '',
+          autoProvision: users.autoProvision ?? false,
+          defaultRoleName: users.defaultRoleName ?? '',
+          hostClaimMappings: (users.hostClaimMappings ?? []).map(x => ({ key: x.key, claimTypes: x.claimTypes ?? [] })),
+        },
+        systems: (result.systems ?? []).map(x => ({
+          name: x.name ?? '',
+          clientId: x.clientId ?? null,
+          objectId: x.objectId ?? null,
+          projectIds: x.projectIds ?? [],
+          scope: x.scope ?? '',
+          hostClaimTypes: x.hostClaimTypes ?? [],
+        })),
+      };
     },
   });
 }
