@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -58,6 +59,10 @@ internal sealed class ExternalAccessReconciler(
     ILogger<ExternalAccessReconciler> logger) : IExternalAccessReconciler
 {
     public const string AuditSource = "idp_mapping";
+
+    // The mapped project ids the missing-project warning already named in this process: the mappings are configuration,
+    // so it would otherwise repeat on every reconciliation of every mapped user.
+    private static readonly ConcurrentDictionary<int, byte> MissingProjectsWarned = new();
 
     public bool ManagesMembership => ProjectMembershipRules.IsManagedByBeacon(membershipSource);
 
@@ -169,11 +174,20 @@ internal sealed class ExternalAccessReconciler(
             reconcileMembers,
             liveProjectIds.ToHashSet());
 
-        if (plan.SkippedProjectIds.Count > 0)
+        var newlyMissingProjectIds = new List<int>();
+        foreach (var projectId in plan.SkippedProjectIds)
+        {
+            if (MissingProjectsWarned.TryAdd(projectId, 0))
+            {
+                newlyMissingProjectIds.Add(projectId);
+            }
+        }
+
+        if (newlyMissingProjectIds.Count > 0)
         {
             logger.LogWarning(
                 "Access mappings name project(s) {ProjectIds} that do not exist: no membership written for user {UserId}.",
-                string.Join(",", plan.SkippedProjectIds),
+                string.Join(",", newlyMissingProjectIds),
                 request.UserId);
         }
 

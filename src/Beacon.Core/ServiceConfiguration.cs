@@ -702,6 +702,7 @@ public static class ServiceConfiguration
         services.AddSingleton<IValidateOptions<Configuration.McpCallerOptions>, Configuration.McpCallerOptionsValidator>();
         services.TryAddScoped<Authorization.ExternalAccess.IExternalAccessReconciler, Authorization.ExternalAccess.ExternalAccessReconciler>();
         services.TryAddScoped<Mcp.IMcpCallerMapper, Mcp.ConfiguredMcpCallerMapper>();
+        services.TryAddSingleton<Mcp.McpAccessReconcileGate>();
 
         // The request's principal as Core reads it. A singleton (implementations read per call; the web one through the
         // async-local IHttpContextAccessor), so every lifetime can take it. Core's default serves no request; Beacon.Api

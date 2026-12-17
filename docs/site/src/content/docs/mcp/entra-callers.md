@@ -222,8 +222,8 @@ What it does and does not touch:
 - **Applied before the call is answered.** A changed set of roles and groups is written before the caller is
   returned, so a role removed in Entra stops working on the first call that carries a token without it. An
   unchanged caller costs no database work for five minutes. If the write fails the call is refused. A token
-  without a readable `iat` (Entra always sends one) is served on the stored roles and memberships and
-  changes nothing.
+  without a readable `iat` (Entra always sends one) is refused while access mappings are on: it cannot be
+  ordered against the last token applied.
 - **An older token changes nothing.** A token issued before the last one applied for the user cannot grant
   back what the newer one removed.
 - **Group overage.** A token without its `groups` claim cannot show that a group was left, so for that call

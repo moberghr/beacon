@@ -5,6 +5,7 @@ using FluentAssertions;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.EntityFrameworkCore;
@@ -748,6 +749,65 @@ public class ConfiguredMcpCallerMapperTests
         caller!.BeaconUserId.Should().Be(21, "the losing request re-reads the user the winning request created");
     }
 
+    [Test]
+    public async Task UserMode_ProvisioningStillAUniqueViolationAfterTheRetry_IsARefusal_NotAnError()
+    {
+        var userService = new Mock<IUserManagementService>();
+        userService
+            .Setup(x => x.GetOrCreateExternalUserAsync(
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<string?>(),
+                It.IsAny<string?>(),
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new DbUpdateException("Key (user_name)=(ana@contoso.example) already exists.", new PostgresException("duplicate key", "ERROR", "ERROR", "23505")));
+        var log = new LogRecorder();
+        var mapper = CreateMapper(UsersEnabled(x => x.AutoProvision = true), userService.Object, logger: log.For<ConfiguredMcpCallerMapper>());
+
+        var caller = await mapper.MapAsync(UserToken(), CancellationToken.None);
+
+        caller.Should().BeNull("another user holds the user name or e-mail this one would take");
+        userService.Verify(
+            x => x.GetOrCreateExternalUserAsync(
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<string?>(),
+                It.IsAny<string?>(),
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()),
+            Times.Exactly(2),
+            "the one retry for a parallel first call stays");
+        log.Entries.Should().ContainSingle()
+            .Which.Message.Should().Contain(Hasher.Hash(TenantId, UserOid)).And.Contain("23505").And.NotContain("ana@contoso.example");
+    }
+
+    [Test]
+    public async Task UserMode_ProvisioningRefused_IsLoggedWithoutTheExceptionsMessage()
+    {
+        var userService = new Mock<IUserManagementService>();
+        userService
+            .Setup(x => x.GetOrCreateExternalUserAsync(
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<string?>(),
+                It.IsAny<string?>(),
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new BeaconException("The account ana@contoso.example has been disabled."));
+        var log = new LogRecorder();
+        var mapper = CreateMapper(UsersEnabled(x => x.AutoProvision = true), userService.Object, logger: log.For<ConfiguredMcpCallerMapper>());
+
+        var caller = await mapper.MapAsync(UserToken(), CancellationToken.None);
+
+        caller.Should().BeNull();
+        log.Entries.Should().ContainSingle()
+            .Which.Message.Should().Contain(Hasher.Hash(TenantId, UserOid)).And.Contain(nameof(BeaconException)).And.NotContain("ana@contoso.example");
+    }
+
     [TestCase("Admin", false)]
     [TestCase("approver", false)]
     [TestCase("Viewer", true)]
@@ -829,7 +889,8 @@ public class ConfiguredMcpCallerMapperTests
         McpCallerOptions options,
         IUserManagementService? userService = null,
         JwtAuthenticationOptions? jwtOptions = null,
-        bool withJwtOptions = true)
+        bool withJwtOptions = true,
+        ILogger<ConfiguredMcpCallerMapper>? logger = null)
     {
         if (options.AllowedTenants.Count == 0)
         {
@@ -840,7 +901,7 @@ public class ConfiguredMcpCallerMapperTests
             Options.Create(options),
             new MemoryCache(new MemoryCacheOptions()),
             Hasher,
-            NullLogger<ConfiguredMcpCallerMapper>.Instance,
+            logger ?? NullLogger<ConfiguredMcpCallerMapper>.Instance,
             userService,
             withJwtOptions ? jwtOptions ?? BearerOptions() : null);
     }
