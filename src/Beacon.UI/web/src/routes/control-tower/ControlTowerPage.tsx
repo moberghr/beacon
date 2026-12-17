@@ -341,7 +341,7 @@ export default function ControlTowerPage() {
                   value={searchInput}
                   onChange={e => setSearchInput(e.target.value)}
                   onKeyDown={e => {
-                    if (e.key === 'Enter') applySearch();
+                    if (e.key === 'Enter' && !e.nativeEvent.isComposing) applySearch();
                   }}
                   onBlur={applySearch}
                   placeholder="Search subscription"

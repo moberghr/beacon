@@ -29,7 +29,7 @@ const FOCUSABLE =
 /** The data sources a query's steps read, once each in step order, with their engine when they are a database. */
 export function listedDataSources(query: Pick<QueryListItem, 'steps'>): { name: string; engine: string | null }[] {
   const sources = new Map<string, string | null>();
-  const steps = [...(query.steps ?? [])].sort((a, b) => a.stepOrder - b.stepOrder);
+  const steps = (query.steps ?? []).toSorted((a, b) => a.stepOrder - b.stepOrder);
   for (const step of steps) {
     if (!sources.has(step.dataSourceName)) {
       const engine = step.databaseEngineType != null ? DATABASE_ENGINE_LABEL[step.databaseEngineType] : null;
@@ -180,7 +180,7 @@ function PeekBody({
 
 function PeekDetails({ query }: { query: QueryListItem }) {
   const sources = listedDataSources(query);
-  const steps = [...(query.steps ?? [])].sort((a, b) => a.stepOrder - b.stepOrder);
+  const steps = (query.steps ?? []).toSorted((a, b) => a.stepOrder - b.stepOrder);
   const runs = describeRuns(query.recentRuns);
   return (
     <>

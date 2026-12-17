@@ -56,7 +56,7 @@ export default function DocumentationTab({ projectId, canCurateHere }: { project
     );
   }
 
-  const sections = [...latest.sections].sort((a, b) => a.sortOrder - b.sortOrder);
+  const sections = latest.sections.toSorted((a, b) => a.sortOrder - b.sortOrder);
   // Editing a section or regenerating the documentation changes what every caller's prompts are grounded on: a project
   // admin's (or an Admin's) to do.
   const canCurate = canCurateHere && data?.canCurate === true;

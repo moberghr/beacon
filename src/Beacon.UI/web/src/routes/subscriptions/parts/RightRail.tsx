@@ -121,8 +121,7 @@ export function RightRail({ subscription, executions, onSelectTab }: RightRailPr
           ) : (
             (() => {
               const latest = list
-                .slice()
-                .sort((a, b) => +new Date(b.createdTime) - +new Date(a.createdTime))[0];
+                .toSorted((a, b) => +new Date(b.createdTime) - +new Date(a.createdTime))[0];
               return (
                 <>
                   <CheckRow

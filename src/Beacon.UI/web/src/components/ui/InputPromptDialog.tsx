@@ -95,7 +95,7 @@ export function InputPromptDialog({
               if (error) setError(null);
             }}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') {
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
                 e.preventDefault();
                 handleSubmit();
               }

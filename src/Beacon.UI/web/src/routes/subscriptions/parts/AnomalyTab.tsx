@@ -42,8 +42,7 @@ export function AnomalyTab({ subscription }: AnomalyTabProps) {
   const data = chart.data;
   const recentEvents = (data?.points ?? [])
     .filter(p => p.isAnomaly || p.notificationSent)
-    .slice()
-    .sort((a, b) => +new Date(b.dateTime) - +new Date(a.dateTime))
+    .toSorted((a, b) => +new Date(b.dateTime) - +new Date(a.dateTime))
     .slice(0, 10);
 
   return (

@@ -33,8 +33,8 @@ export function stepDiffsOf(detail: ApprovalRequestDetail): StepDiff[] {
     return detail.autoDiff.stepDiffs ?? [];
   }
 
-  return [...(detail.proposedVersion.steps ?? [])]
-    .sort((a, b) => a.stepOrder - b.stepOrder)
+  return (detail.proposedVersion.steps ?? [])
+    .toSorted((a, b) => a.stepOrder - b.stepOrder)
     .map((step, index) => ({
       stepOrder: index + 1,
       diffType: StepDiffType.Added,

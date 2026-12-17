@@ -23,7 +23,7 @@ interface QueryStepsCardProps {
 }
 
 export function QueryStepsCard({ query, editHref }: QueryStepsCardProps) {
-  const steps = [...query.steps].sort((a, b) => a.stepOrder - b.stepOrder);
+  const steps = query.steps.toSorted((a, b) => a.stepOrder - b.stepOrder);
   const totalParams = steps.reduce((sum, s) => sum + s.parameters.length, 0);
   const stepsLabel = `${steps.length} step${steps.length === 1 ? '' : 's'}, ${totalParams} param${totalParams === 1 ? '' : 's'}`;
 

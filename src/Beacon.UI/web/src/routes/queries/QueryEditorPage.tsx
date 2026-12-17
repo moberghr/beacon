@@ -93,8 +93,8 @@ function fromDetail(detail: QueryDetail): EditorState {
   return {
     name: detail.name,
     description: detail.description ?? '',
-    steps: [...detail.steps]
-      .sort((a, b) => a.stepOrder - b.stepOrder)
+    steps: detail.steps
+      .toSorted((a, b) => a.stepOrder - b.stepOrder)
       .map(stepFromWire),
     finalQuery: detail.finalQuery,
     finalQueryDataSourceId: detail.finalQueryDataSourceId,

@@ -174,7 +174,7 @@ export default function McpPlaygroundPage() {
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) {
-    if (e.key === 'Enter' && !e.shiftKey && tool !== 'query') {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && tool !== 'query') {
       e.preventDefault();
       send();
     }
