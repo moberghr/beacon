@@ -192,7 +192,10 @@ public class McpFirstCallProvisioningTests
                         [typeof(ProjectMember)] = RecordingBeaconContext.MemorySet(new List<ProjectMember>(), Saved),
                         [typeof(ProjectDocumentation)] = RecordingBeaconContext.MemorySet(new List<ProjectDocumentation>(), Saved),
                         [typeof(GitHubRepository)] = RecordingBeaconContext.MemorySet(new List<GitHubRepository>(), Saved),
-                        [typeof(SecurityAuditEvent)] = RecordingBeaconContext.MemorySet(new List<SecurityAuditEvent>(), Saved)
+                        [typeof(SecurityAuditEvent)] = RecordingBeaconContext.MemorySet(new List<SecurityAuditEvent>(), Saved),
+                        // The caller mapper reads the grants stored in Beacon (none here) next to the configured ones.
+                        [typeof(AppSetting)] = RecordingBeaconContext.MemorySet(new List<AppSetting>(), Saved),
+                        [typeof(AppSettingHistory)] = RecordingBeaconContext.MemorySet(new List<AppSettingHistory>(), Saved)
                     },
                     Saved,
                     new SqlCapture(),

@@ -10,6 +10,7 @@ using Beacon.Core.Data;
 using Beacon.Core.Data.Entities;
 using Beacon.Core.Models;
 using Beacon.Core.SecurityAudit;
+using Beacon.Core.Mcp;
 
 namespace Beacon.Core.Handlers.Users;
 
@@ -20,7 +21,8 @@ internal sealed class SetUserRolesHandler(
     TimeProvider timeProvider,
     ISecurityAuditRecorder securityAudit,
     AdminRoleGrantApproval adminRoleGrants,
-    IOptions<McpCallerOptions>? callerOptions = null)
+    IOptions<McpCallerOptions>? callerOptions = null,
+    IMcpCallerGrantsProvider? callerGrants = null)
     : IRequestHandler<SetUserRolesCommand>
 {
     public async Task Handle(SetUserRolesCommand request, CancellationToken cancellationToken)
@@ -72,7 +74,8 @@ internal sealed class SetUserRolesHandler(
 
         // A role an identity provider access mapping gave is not removed by hand while a mapping still names it: the
         // user's next call would grant it again.
-        var protectedRoles = ExternalAccessHandRules.ProtectedGlobalRoles(callerOptions?.Value.Users);
+        var mappedUsers = await callerGrants.UsersAsync(callerOptions, cancellationToken);
+        var protectedRoles = ExternalAccessHandRules.ProtectedGlobalRoles(mappedUsers);
         var removesMappedRole = currentRoles
             .Where(x => removed.Contains(x.RoleId))
             .Where(x => x.Source == RoleGrantSource.IdentityProvider)

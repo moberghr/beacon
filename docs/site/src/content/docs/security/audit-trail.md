@@ -145,6 +145,10 @@ destination or the secret changed, and the change request that governs it), `del
 `settings.mcp_project_settings_changed` and `settings.admin_settings_changed`), naming the keys that changed, the
 settings-history rows that hold the values before and after, and a keyed digest of each value (above). The values
 themselves never go into the event; an Auditor reads them in the settings history.
+`settings.mcp_caller_grants_changed` records a save of the stored MCP caller grants (see
+[Entra callers](/mcp/entra-callers/)): how many project grants and access mappings were added, changed and removed,
+the project ids they name and the settings-history rows that hold each entry before and after. It never carries an
+app role value or a group id.
 
 **Saved queries** (`queries`): `queries.lock_changed` (a query locked or unlocked) and `queries.mcp_tool_changed` (a
 query exposed to MCP callers as a tool, renamed, or withdrawn).

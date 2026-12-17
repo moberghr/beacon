@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react';
 import { Banner, Pill } from '@/components/beacon';
+import { McpCallerGrantsEditor } from './McpCallerGrantsEditor';
 import { useMcpCallerConfiguration, type McpCallerConfiguration } from './queries';
 
 /**
  * Who may call MCP with a bearer token, as the deployment configured it (`Beacon:Mcp:Callers`). Read only: these
- * settings decide who is admitted at all, so only the host's configuration changes them.
+ * settings decide who is admitted at all, so only the host's configuration changes them. The project grants per app
+ * role or group are the exception: {@link McpCallerGrantsEditor} lets an Admin add stored ones.
  */
 export function McpCallerConfigurationPanel() {
   const { data, isLoading, isError } = useMcpCallerConfiguration();
@@ -21,8 +23,9 @@ export function McpCallerConfigurationPanel() {
     <div className="flex flex-col gap-4">
       <p className="m-0 text-xs text-text-muted">
         Set by the deployment (<span className="mono">Beacon:Mcp:Callers</span> and the bearer token validation). Nobody
-        can change it here, an Admin included; only the host&apos;s configuration can. A token that is refused is logged
-        and recorded in the security audit trail as <span className="mono">auth.mcp_caller_refused</span> with its reason.
+        can change who is admitted here, an Admin included; only the host&apos;s configuration can. An Admin can add
+        project grants for app roles and groups below. A token that is refused is logged and recorded in the security
+        audit trail as <span className="mono">auth.mcp_caller_refused</span> with its reason.
       </p>
 
       <StateBanner data={data} />
@@ -65,40 +68,7 @@ export function McpCallerConfigurationPanel() {
         <Row label="Roles and memberships from mappings">{data.users.manageMembership}</Row>
       </Section>
 
-      <Section title="Projects by app role or group">
-        {data.users.groupProjects.length === 0 ? (
-          <Empty>No app role or group gives projects.</Empty>
-        ) : (
-          data.users.groupProjects.map(x => (
-            <Row key={x.key} label={<span className="mono">{x.key}</span>}>
-              <Values values={x.projectIds.map(projectLabel)} empty="No projects" />
-            </Row>
-          ))
-        )}
-      </Section>
-
-      <Section title="Access mappings">
-        {data.users.accessMappings.length === 0 ? (
-          <Empty>No app role or group gives a role or a project membership.</Empty>
-        ) : (
-          data.users.accessMappings.map(x => (
-            <Row key={x.key} label={<span className="mono">{x.key}</span>}>
-              <Values
-                values={[
-                  ...(x.globalRole ? [`Global role: ${x.globalRole}`] : []),
-                  ...x.projects.map(y => `Project ${y.projectId}: ${y.role}`),
-                ]}
-                empty="Gives nothing"
-              />
-            </Row>
-          ))
-        )}
-        {data.users.accessMappings.length > 0 && data.users.manageMembership === 'Off' && (
-          <p className="m-0 text-xs text-text-muted">
-            Not applied: <span className="mono">Users:ManageMembership</span> is Off.
-          </p>
-        )}
-      </Section>
+      <McpCallerGrantsEditor />
 
       <Section title="Host claims by app role or group">
         {data.users.hostClaimMappings.length === 0 ? (

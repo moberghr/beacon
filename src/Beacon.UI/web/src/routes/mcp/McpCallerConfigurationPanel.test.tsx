@@ -33,7 +33,19 @@ const CONFIGURED = {
 };
 
 function serve(body: unknown) {
-  mswServer.use(http.get('*/beacon/api/mcp/settings/callers', () => HttpResponse.json(body as Record<string, unknown>)));
+  const users = (body as typeof CONFIGURED).users;
+  mswServer.use(
+    http.get('*/beacon/api/mcp/settings/callers', () => HttpResponse.json(body as Record<string, unknown>)),
+    // The grants route serves the same deployment entries the configuration names, and nothing stored.
+    http.get('*/beacon/api/mcp/settings/callers/grants', () =>
+      HttpResponse.json({
+        canEdit: false,
+        manageMembership: users?.manageMembership ?? 'Off',
+        configured: { groupProjects: users?.groupProjects ?? [], accessMappings: users?.accessMappings ?? [] },
+        stored: { groupProjects: [], accessMappings: [] },
+      }),
+    ),
+  );
 }
 
 describe('McpCallerConfigurationPanel', () => {
@@ -50,9 +62,11 @@ describe('McpCallerConfigurationPanel', () => {
     expect(users.getByText('Yes, as Viewer')).toBeInTheDocument();
     expect(users.getByText('Additive')).toBeInTheDocument();
 
-    const mappings = within(screen.getByRole('region', { name: 'Access mappings' }));
+    const mappings = within(await screen.findByRole('region', { name: 'Access mappings' }));
     expect(mappings.getByText('Global role: Viewer')).toBeInTheDocument();
     expect(mappings.getByText('Project 12: Editor')).toBeInTheDocument();
+    expect(mappings.getByText('Deployment')).toBeInTheDocument();
+    expect(screen.getByText('Only an Admin can add or change stored grants.')).toBeInTheDocument();
 
     const systems = within(screen.getByRole('region', { name: 'Systems' }));
     expect(systems.getByText('aiproxy')).toBeInTheDocument();

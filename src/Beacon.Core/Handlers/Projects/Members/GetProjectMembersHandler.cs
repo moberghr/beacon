@@ -8,6 +8,7 @@ using Beacon.Core.Authorization.ProjectAccess;
 using Beacon.Core.Configuration;
 using Beacon.Core.Data;
 using Beacon.Core.Helpers;
+using Beacon.Core.Mcp;
 
 namespace Beacon.Core.Handlers.Projects.Members;
 
@@ -19,7 +20,8 @@ internal sealed class GetProjectMembersHandler(
     IBeaconPermissionAccessor permissionAccessor,
     IOptions<RoleMappingOptions> roleMapping,
     ILogger<GetProjectMembersHandler> logger,
-    IOptions<McpCallerOptions>? callerOptions = null)
+    IOptions<McpCallerOptions>? callerOptions = null,
+    IMcpCallerGrantsProvider? callerGrants = null)
     : IRequestHandler<GetProjectMembersQuery, PagedList<ProjectMemberEntry>>
 {
     public async Task<PagedList<ProjectMemberEntry>> Handle(GetProjectMembersQuery request, CancellationToken cancellationToken)
@@ -70,7 +72,7 @@ internal sealed class GetProjectMembersHandler(
             roleMapping.Value,
             cancellationToken);
 
-        var users = callerOptions?.Value.Users;
+        var users = await callerGrants.UsersAsync(callerOptions, cancellationToken);
 
         return page.Map(x =>
             new ProjectMemberEntry(

@@ -188,6 +188,7 @@ public static class SecurityAuditActions
 
     // Settings
     public const string McpSettingsChanged = "settings.mcp_settings_changed";
+    public const string McpCallerGrantsChanged = "settings.mcp_caller_grants_changed";
     public const string McpProjectSettingsChanged = "settings.mcp_project_settings_changed";
     public const string AdminSettingsChanged = "settings.admin_settings_changed";
 
