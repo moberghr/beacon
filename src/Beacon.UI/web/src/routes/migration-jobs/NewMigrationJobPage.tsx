@@ -78,7 +78,7 @@ export default function NewMigrationJobPage() {
           <CardBody>
             <span className="text-text-muted">
               Migration jobs need at least two database data sources (source and destination).{' '}
-              <Link to="/data-sources" className="text-brand-600 hover:underline">Configure data sources</Link>.
+              <Link to="/data-sources" className="text-brand-600 dark:text-brand-300 hover:underline">Configure data sources</Link>.
             </span>
           </CardBody>
         </Card>

@@ -265,8 +265,9 @@ describe('QueriesListPage', () => {
     renderPage();
 
     expect(await screen.findByText('No saved queries yet')).toBeInTheDocument();
-    const table = screen.getByRole('table', { name: 'Saved queries' });
-    expect(within(table).getByRole('button', { name: 'New query' }).closest('a')).toHaveAttribute('href', '/queries/new');
+    // The empty state sits in the table's frame, beside the table: a table holds rows only.
+    const frame = screen.getByRole('table', { name: 'Saved queries' }).parentElement!;
+    expect(within(frame).getByRole('button', { name: 'New query' }).closest('a')).toHaveAttribute('href', '/queries/new');
   });
 
   it('says when nothing matches the filters and clears them', async () => {

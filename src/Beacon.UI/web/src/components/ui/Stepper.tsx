@@ -38,7 +38,7 @@ export function Stepper({ steps, current, onStepClick, className }: StepperProps
         const bulletCls = cn(
           'shrink-0 size-6 grid place-items-center rounded-full text-2xs font-semibold mono border transition',
           isActive && 'bg-brand-500 text-white border-brand-600 shadow-ring',
-          isDone && 'bg-brand-100 text-brand-700 border-brand-200',
+          isDone && 'bg-brand-100 text-brand-700 dark:text-brand-300 border-brand-200',
           !isActive && !isDone && 'bg-surface text-text-subtle border-border-strong',
         );
         const titleCls = cn(

@@ -189,7 +189,7 @@ function PersonRow({
       <div
         className={cn(
           'shrink-0 size-7 grid place-items-center rounded-sm text-2xs font-semibold',
-          muted ? 'bg-surface-2 text-text-muted' : 'bg-brand-100 text-brand-700',
+          muted ? 'bg-surface-2 text-text-muted' : 'bg-brand-100 text-brand-700 dark:text-brand-300',
         )}
       >
         {muted ? <Users className="size-3" /> : initials(name)}

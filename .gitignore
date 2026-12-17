@@ -373,6 +373,10 @@ src/Beacon.UI/web/dist/
 # React build output — produced by BuildReactApp into src/Beacon.UI/wwwroot/beacon/.
 # Hashes change every build; don't track them.
 src/Beacon.UI/wwwroot/beacon/
+
+# Playwright output (npm run test:e2e)
+src/Beacon.UI/web/test-results/
+src/Beacon.UI/web/playwright-report/
 src/Beacon.UI/web/*.tsbuildinfo
 src/Beacon.UI/web/vite.config.js
 src/Beacon.UI/web/vite.config.d.ts

@@ -227,7 +227,9 @@ function OpenCommandPalette({ onClose }: Pick<CommandPaletteProps, 'onClose'>) {
                 >
                   <command.Icon className="size-4 shrink-0 opacity-70" strokeWidth={1.75} aria-hidden />
                   <span className="min-w-0 flex-1 truncate">{command.label}</span>
-                  {command.hint && <span className="text-xs text-text-subtle">{command.hint}</span>}
+                  {command.hint && (
+                    <span className={cn('text-xs', active ? 'text-text-muted' : 'text-text-subtle')}>{command.hint}</span>
+                  )}
                   {active && <CornerDownLeft className="size-3.5 text-text-subtle" aria-hidden />}
                 </div>
               </div>

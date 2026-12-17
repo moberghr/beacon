@@ -219,7 +219,7 @@ export default function HomePage() {
             <Activity className="size-3.5 text-text-muted" aria-hidden />
             <CardTitle>Recent activity</CardTitle>
             <CardActions>
-              <Link to="/control-tower" className="text-xs font-medium text-brand-600 hover:underline">
+              <Link to="/control-tower" className="text-xs font-medium text-brand-600 dark:text-brand-300 hover:underline">
                 View all
               </Link>
             </CardActions>

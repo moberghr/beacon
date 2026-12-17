@@ -46,7 +46,7 @@ export function SubscriptionInfoCard({ subscription }: SubscriptionInfoCardProps
               value={
                 <Link
                   to={`/queries/${subscription.queryId}`}
-                  className="mono text-brand-600"
+                  className="mono text-brand-600 dark:text-brand-300"
                 >
                   {subscription.queryName}
                 </Link>

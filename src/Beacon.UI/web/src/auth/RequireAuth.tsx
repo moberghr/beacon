@@ -104,7 +104,7 @@ export function RequireAuth({ children }: RequireAuthProps) {
           <Button type="button" onClick={() => permissions.refetch()} disabled={permissions.isFetching}>
             Check again
           </Button>
-          <Link to="/logout" state={{ fromApp: true }} className="text-sm font-medium text-brand-600">
+          <Link to="/logout" state={{ fromApp: true }} className="text-sm font-medium text-brand-600 dark:text-brand-300">
             Sign out
           </Link>
         </div>

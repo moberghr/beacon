@@ -797,7 +797,7 @@ function InfoTip({ children }: { children: ReactNode }) {
         type="button"
         aria-label="More info"
         aria-describedby={id}
-        className="inline-flex cursor-help border-0 bg-transparent p-0.5 text-text-muted hover:text-text focus:outline-hidden focus-visible:text-brand-600"
+        className="inline-flex cursor-help border-0 bg-transparent p-0.5 text-text-muted hover:text-text focus:outline-hidden focus-visible:text-brand-600 dark:focus-visible:text-brand-300"
       >
         <Info className="size-3.5" />
       </button>

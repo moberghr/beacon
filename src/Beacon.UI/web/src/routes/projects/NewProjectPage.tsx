@@ -170,7 +170,7 @@ export default function NewProjectPage() {
               getLabel={x => x.name}
               noun="data sources"
               emptyContent={
-                <>No data sources configured yet. <Link to="/data-sources" className="text-brand-600">Add one</Link> first.</>
+                <>No data sources configured yet. <Link to="/data-sources" className="text-brand-600 dark:text-brand-300">Add one</Link> first.</>
               }
               renderItem={ds => (
                 <>

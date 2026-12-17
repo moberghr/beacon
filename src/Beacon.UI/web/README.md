@@ -75,9 +75,18 @@ the app compiles with TypeScript 7.
 npm run test         # vitest run
 npm run lint         # oxlint with type-aware rules (.oxlintrc.json); CI fails on any finding
 npm run test:watch   # vitest in watch mode
+npm run test:e2e     # Playwright on Chromium, against the mock API (starts `npm run dev:mock` on port 5273)
 ```
 
 Vitest, React Testing Library and MSW. Tests sit next to the code they test.
+
+The browser tests in `e2e/` cover what jsdom cannot: native modal dialogs (focus, Escape, backdrop, the picker list and
+toasts above a dialog), layout at three widths, and axe checks (WCAG A and AA, serious and critical findings) in both
+themes. Install the browser once with `npx playwright install chromium`. Stop a running `npm run dev` first: Vite
+refuses a second dev process for the same project. CI runs them on every pull request.
+
+Status colours as text (`text-ok`, `text-warn`, `text-crit`, `text-info`) are darker than the same colour as a fill
+(`bg-ok`, a dot, a bar), so they keep 4.5:1 on a card and on their own tint; a white label sits on `bg-crit-solid`.
 
 ## Where things live
 

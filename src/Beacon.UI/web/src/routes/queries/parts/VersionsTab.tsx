@@ -41,7 +41,7 @@ export function VersionsTab({ queryId }: VersionsTabProps) {
       render: v => (
         <Link
           to={`/queries/${queryId}/versions/${v.id}`}
-          className="text-brand-600 font-medium"
+          className="text-brand-600 dark:text-brand-300 font-medium"
         >
           {v.name ?? '—'}
         </Link>

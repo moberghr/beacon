@@ -9,6 +9,8 @@ export default defineConfig({
     globals: true,
     setupFiles: ['./vitest.setup.ts'],
     css: false,
+    // e2e/ holds the Playwright suite (`npm run test:e2e`), which runs in a browser.
+    exclude: ['e2e/**', 'node_modules/**', 'tools/**'],
   },
   resolve: {
     alias: {

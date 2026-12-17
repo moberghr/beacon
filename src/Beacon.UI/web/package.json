@@ -15,6 +15,7 @@
     "lint": "oxlint --type-aware --deny-warnings",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:e2e": "playwright test",
     "codegen": "npm --prefix tools/codegen ci --no-audit --no-fund && npm --prefix tools/codegen run generate"
   },
   "dependencies": {
@@ -41,6 +42,8 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.0",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",

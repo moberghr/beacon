@@ -39,7 +39,7 @@ export function MigrationOverviewCard() {
           <CardActions>
             <Link
               to="/migration-history"
-              className="text-xs font-medium text-brand-600 hover:underline"
+              className="text-xs font-medium text-brand-600 dark:text-brand-300 hover:underline"
             >
               Open jobs
             </Link>

@@ -129,7 +129,7 @@ export function TaskTabsCard({
                   <tbody>
                     {executions.map(x => (
                       <tr key={x.id} className={tableStyles.row}>
-                        <Td><span className="mono text-brand-600">#{x.id}</span></Td>
+                        <Td><span className="mono text-brand-600 dark:text-brand-300">#{x.id}</span></Td>
                         <Td>{formatDateTime(x.executedAt)}</Td>
                         <Td numeric>{formatDuration(x.durationMs)}</Td>
                         <Td numeric>{formatNumber(x.rowCount)}</Td>
@@ -188,7 +188,7 @@ export function TaskTabsCard({
                     {related.map(r => (
                       <tr key={r.id} className={tableStyles.row}>
                         <Td>
-                          <Link to={`/tasks/${r.id}`} className="mono text-brand-600">#{r.id}</Link>
+                          <Link to={`/tasks/${r.id}`} className="mono text-brand-600 dark:text-brand-300">#{r.id}</Link>
                         </Td>
                         <Td className="text-text-subtle">{formatDateTime(r.createdAt)}</Td>
                         <Td numeric>{formatNumber(r.latestResultCount)}</Td>

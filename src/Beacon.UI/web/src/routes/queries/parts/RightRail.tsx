@@ -143,7 +143,7 @@ export function RightRail({ query, editHref, previewed = false }: RightRailProps
           <div className="font-medium">Tip: iteration</div>
           <div className="text-xs text-text-muted mt-0.5">
             Use the{' '}
-            <Link to={editHref} className="text-brand-600">editor</Link>
+            <Link to={editHref} className="text-brand-600 underline dark:text-brand-300">editor</Link>
             {' '}to modify steps and SQL. Press <Kbd>⌘</Kbd><Kbd>↵</Kbd> to preview results.
           </div>
         </div>
@@ -187,7 +187,7 @@ function PersonRow({
           'size-7 rounded-full inline-flex items-center justify-center text-2xs font-semibold',
           muted
             ? 'bg-surface-2 text-text-muted border border-border'
-            : 'bg-brand-100 text-brand-700 border border-brand-200',
+            : 'bg-brand-100 text-brand-700 dark:text-brand-300 border border-brand-200',
         )}
       >
         {muted ? <Users size={12} /> : initials(name)}

@@ -19,7 +19,7 @@ const COLUMNS: Column<QuerySubscriptionListItem>[] = [
     key: 'name',
     header: 'Name',
     render: s => (
-      <Link to={`/subscriptions/${s.subscriptionId}`} className="text-brand-600 font-medium">
+      <Link to={`/subscriptions/${s.subscriptionId}`} className="text-brand-600 dark:text-brand-300 font-medium">
         {s.name}
       </Link>
     ),

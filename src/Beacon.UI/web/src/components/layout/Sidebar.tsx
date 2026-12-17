@@ -235,13 +235,12 @@ export function Sidebar({ onOpenPalette, drawerOpen = false, onCloseDrawer }: Si
             type="button"
             onClick={onOpenPalette}
             title={`Search or jump to (${modifier} K)`}
-            aria-label="Search or jump to"
             aria-keyshortcuts="Meta+K Control+K"
             className="flex h-8 w-full items-center gap-2 rounded-sm border border-border bg-surface-sunk px-2.5 text-sm text-text-muted hover:border-border-strong hover:text-text rail:max-wide:justify-center rail:max-wide:px-0"
           >
             <IconSearch className="size-3.5 shrink-0" />
             <span className={cn('flex-1 text-left', railHidden)}>Search or jump to</span>
-            <span className={cn('kbd', railHidden)} aria-hidden>
+            <span className={cn('kbd', railHidden)}>
               {modifier} K
             </span>
           </button>

@@ -136,7 +136,7 @@ const feedTone: Record<string, { bg: string; fg: string }> = {
   warn: { bg: 'bg-warn-bg', fg: 'text-warn' },
   crit: { bg: 'bg-crit-bg', fg: 'text-crit' },
   info: { bg: 'bg-info-bg', fg: 'text-info' },
-  brand: { bg: 'bg-brand-50', fg: 'text-brand-600' },
+  brand: { bg: 'bg-brand-50', fg: 'text-brand-600 dark:text-brand-300' },
 };
 
 export interface FeedItemProps {

@@ -27,7 +27,7 @@ const COLUMNS: Column<SubscriptionExecutionEntry>[] = [
     sortKey: 'createdTime',
     render: e => (
       <div className="flex flex-col gap-0.5">
-        <Link to={`/notifications/${e.id}`} className="text-brand-600 font-medium">
+        <Link to={`/notifications/${e.id}`} className="text-brand-600 dark:text-brand-300 font-medium">
           #{e.id}
         </Link>
         <span className="text-text-muted text-xs">

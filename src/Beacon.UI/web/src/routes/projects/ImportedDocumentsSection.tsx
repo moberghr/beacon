@@ -94,7 +94,7 @@ function KnowledgeSourcePageLine({ document }: { document: ImportedDocumentSumma
           target="_blank"
           rel="noopener noreferrer"
           aria-label={`Open the page of ${document.title} (opens in a new tab)`}
-          className="inline-flex items-center gap-1 text-brand-600 hover:underline"
+          className="inline-flex items-center gap-1 text-brand-600 dark:text-brand-300 hover:underline"
         >
           Open the page <ExternalLink className="size-3" aria-hidden />
         </a>

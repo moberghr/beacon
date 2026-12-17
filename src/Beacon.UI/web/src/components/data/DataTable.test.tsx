@@ -106,7 +106,10 @@ describe('DataTable loading and row extras', () => {
     );
     expect(screen.getByRole('status')).toHaveTextContent('Loading Widgets');
     expect(screen.queryByText('No widgets yet')).not.toBeInTheDocument();
-    expect(screen.getByRole('table', { name: 'Widgets' })).toHaveAttribute('aria-busy', 'true');
+    const table = screen.getByRole('table', { name: 'Widgets' });
+    expect(table).toHaveAttribute('aria-busy', 'true');
+    // The loading status is not a row, so it is not inside the table.
+    expect(table).not.toContainElement(screen.getByRole('status'));
   });
 
   it('shows the empty state once the page arrived with no rows', () => {

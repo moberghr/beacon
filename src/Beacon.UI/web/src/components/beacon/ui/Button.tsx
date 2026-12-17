@@ -24,7 +24,7 @@ const button = cva(
           'hover:bg-surface-2 hover:text-text',
         ].join(' '),
         resolve: ['bg-ok text-white border-transparent', 'hover:brightness-95 shadow-sm'].join(' '),
-        danger: ['bg-crit text-white border-transparent', 'hover:brightness-95 shadow-sm'].join(' '),
+        danger: ['bg-crit-solid text-white border-transparent', 'hover:brightness-95 shadow-sm'].join(' '),
       },
       size: {
         sm: 'text-xs px-2 py-1',

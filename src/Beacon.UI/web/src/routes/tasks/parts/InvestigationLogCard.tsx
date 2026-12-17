@@ -125,7 +125,7 @@ export function InvestigationLogCard({ taskId, textareaId }: { taskId: number; t
 
 function Avatar({ name }: { name?: string | null }) {
   return (
-    <div className="shrink-0 size-8 grid place-items-center rounded-sm bg-brand-100 text-brand-700 text-2xs font-semibold">
+    <div className="shrink-0 size-8 grid place-items-center rounded-sm bg-brand-100 text-brand-700 dark:text-brand-300 text-2xs font-semibold">
       {initials(name)}
     </div>
   );

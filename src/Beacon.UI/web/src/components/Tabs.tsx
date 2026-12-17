@@ -69,7 +69,7 @@ export function Tabs<K extends string>({ tabs, active, onChange, trailing }: Tab
                 className={cn(
                   'inline-flex items-center justify-center min-w-[20px] h-[16px] px-1 rounded-xs text-[10px] mono',
                   isActive
-                    ? 'bg-brand-100 text-brand-700'
+                    ? 'bg-brand-100 text-brand-700 dark:text-brand-300'
                     : 'bg-surface-2 text-text-muted border border-border',
                 )}
               >

@@ -103,7 +103,7 @@ export function TaskInfoCard({ task }: { task: TaskDetail }) {
           <KV
             label="Query"
             value={
-              <Link to={`/queries/${task.queryId}`} className="mono text-brand-600">
+              <Link to={`/queries/${task.queryId}`} className="mono text-brand-600 dark:text-brand-300">
                 {task.queryName}
               </Link>
             }

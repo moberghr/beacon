@@ -118,7 +118,7 @@ export default function DataQualityPage() {
               {contracts.map(c => (
                 <tr key={c.id} className={tableStyles.row}>
                   <td className={tableStyles.cell}>
-                    <Link to={`/data-quality/${c.id}`} className="text-brand-600 hover:underline">{c.name}</Link>
+                    <Link to={`/data-quality/${c.id}`} className="text-brand-600 dark:text-brand-300 hover:underline">{c.name}</Link>
                   </td>
                   <td className={cn(tableStyles.cell, 'text-text-muted')}>{c.schemaName}.{c.tableName}</td>
                   <td className={tableStyles.cell}>{c.dataSourceName}</td>

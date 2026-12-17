@@ -80,7 +80,7 @@ describe('pages that show what waits for approval', () => {
 
     const row = (await screen.findByText('Nightly copy')).closest('[role="row"]') as HTMLElement;
     expect(within(row).getByText('Awaiting approval')).toBeInTheDocument();
-    await waitFor(() => expect(within(row).getByRole('link', { name: 'Review the pending change' })).toHaveAttribute('href', '/approvals/changes/31'));
+    await waitFor(() => expect(within(row).getByRole('link', { name: 'Awaiting approval: review the pending change' })).toHaveAttribute('href', '/approvals/changes/31'));
     const other = screen.getByText('Approved copy').closest('[role="row"]') as HTMLElement;
     expect(within(other).queryByText('Awaiting approval')).not.toBeInTheDocument();
   });
@@ -210,7 +210,7 @@ describe('pages that show a rejected change and what to do about it', () => {
     const row = (await screen.findByText('Nightly copy')).closest('[role="row"]') as HTMLElement;
     expect(within(row).getByText('Rejected')).toBeInTheDocument();
     expect(within(row).getByText('Rejected — delete and recreate the job: “Writes into the finance schema”')).toBeInTheDocument();
-    await waitFor(() => expect(within(row).getByRole('link', { name: 'Open the rejected change' })).toHaveAttribute('href', '/approvals/changes/30'));
+    await waitFor(() => expect(within(row).getByRole('link', { name: 'Rejected: open the rejected change' })).toHaveAttribute('href', '/approvals/changes/30'));
   });
 
   it("says on a rejected job's page to delete and recreate it, with the reviewer's comment", async () => {
@@ -298,7 +298,7 @@ describe('pages that show a rejected change and what to do about it', () => {
 
     renderWithProviders(<RecipientsTab subscription={subscription} canWrite isAdmin={false} />);
 
-    expect(await screen.findByRole('link', { name: 'Review the pending change' })).toHaveAttribute('href', '/approvals/changes/12');
+    expect(await screen.findByRole('link', { name: 'Awaiting approval: review the pending change' })).toHaveAttribute('href', '/approvals/changes/12');
     expect(screen.getByText('Deliveries skip this recipient until its destination is approved.')).toBeInTheDocument();
   });
 });
@@ -403,7 +403,7 @@ describe('a data source whose connection waits for approval, and rejected connec
 
     const row = (await screen.findByText('ledger-db')).closest('[role="row"]') as HTMLElement;
     expect(within(row).getByText('Awaiting approval')).toHaveAttribute('title', expect.stringMatching(/makes no connection with the data source/));
-    await waitFor(() => expect(within(row).getByRole('link', { name: 'Review the pending change' })).toHaveAttribute('href', '/approvals/changes/41'));
+    await waitFor(() => expect(within(row).getByRole('link', { name: 'Awaiting approval: review the pending change' })).toHaveAttribute('href', '/approvals/changes/41'));
   });
 
   it('marks the requester\'s own waiting source without a link when they are not an Approver', async () => {
@@ -417,7 +417,7 @@ describe('a data source whose connection waits for approval, and rejected connec
     const row = (await screen.findByText('ledger-db')).closest('[role="row"]') as HTMLElement;
     expect(within(row).getByText('Awaiting approval')).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: /new data source/i })).toBeInTheDocument();
-    expect(within(row).queryByRole('link', { name: 'Review the pending change' })).not.toBeInTheDocument();
+    expect(within(row).queryByRole('link', { name: 'Awaiting approval: review the pending change' })).not.toBeInTheDocument();
   });
 
   it('says what to do about a rejected connection, linking an Approver to the change', async () => {

@@ -425,10 +425,10 @@ describe('Sidebar', () => {
 
     const { rerender } = renderWithProviders(<Sidebar />);
     expect(await screen.findByText('Tester')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Search or jump to' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Search or jump to/ })).not.toBeInTheDocument();
 
     rerender(<Sidebar onOpenPalette={onOpenPalette} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Search or jump to' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Search or jump to/ }));
     expect(onOpenPalette).toHaveBeenCalledTimes(1);
   });
 });

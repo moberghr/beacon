@@ -52,6 +52,13 @@
   --color-ok-fill: var(--ok-fill);
   --color-warn-fill: var(--warn-fill);
   --color-crit-fill: var(--crit-fill);
+  --color-crit-solid: var(--crit-solid);
+
+  /* Status colours as text are darker than as a dot or a bar: `text-ok` keeps 4.5:1 on a card and on its own tint. */
+  --text-color-ok: var(--ok-text);
+  --text-color-warn: var(--warn-text);
+  --text-color-crit: var(--crit-text);
+  --text-color-info: var(--info-text);
 }
 
 /*
@@ -225,6 +232,12 @@
   --crit-bg: oklch(96% 0.04 25);
   --info:    oklch(60% 0.13 240);
   --info-bg: oklch(96% 0.03 240);
+  /* The same hues as text (WCAG AA on --surface, --bg and the -bg tints), and the red a white label sits on. */
+  --ok-text:    oklch(51% 0.13 155);
+  --warn-text:  oklch(53% 0.15 70);
+  --crit-text:  oklch(54% 0.19 25);
+  --info-text:  oklch(52% 0.13 240);
+  --crit-solid: oklch(54% 0.19 25);
 
   /* Surfaces */
   /* Soft grey canvas (~#f4f5f7) against pure-white cards for more depth — Figma polish.
@@ -236,8 +249,9 @@
   --border:        var(--n-150);
   --border-strong: var(--n-200);
   --text:          var(--n-900);
-  --text-muted:    var(--n-500);
-  --text-subtle:   var(--n-400);
+  /* Both keep 4.5:1 on the canvas, the cards and the status tints (WCAG AA), which --n-500 and --n-400 do not. */
+  --text-muted:    oklch(47% 0.014 275);
+  --text-subtle:   oklch(53% 0.014 275);
 
   /* Solid marks (run strips, chart bars): softer than the status text colours. */
   --ok-fill:   oklch(72% 0.11 158);
@@ -262,7 +276,7 @@
   --border-strong: oklch(30% 0.012 275);
   --text:          oklch(96% 0.005 275);
   --text-muted:    oklch(68% 0.012 275);
-  --text-subtle:   oklch(50% 0.012 275);
+  --text-subtle:   oklch(61% 0.012 275); /* 4.5:1 on --surface-2, the lightest dark surface */
   --brand-50:  oklch(24% 0.06 278);
   --brand-100: oklch(28% 0.10 278);
   --ok-bg:   oklch(24% 0.05 155);
@@ -274,6 +288,10 @@
   --warn:    oklch(80% 0.14 75);
   --crit:    oklch(72% 0.17 25);
   --info:    oklch(74% 0.12 240);
+  --ok-text:   var(--ok);
+  --warn-text: var(--warn);
+  --crit-text: var(--crit);
+  --info-text: var(--info);
   --ok-fill:   oklch(62% 0.11 158);
   --warn-fill: oklch(70% 0.14 75);
   --crit-fill: oklch(60% 0.18 27);
