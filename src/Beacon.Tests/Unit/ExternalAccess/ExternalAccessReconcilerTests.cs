@@ -1,6 +1,5 @@
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Moq;
@@ -268,6 +267,23 @@ public class ExternalAccessReconcilerTests
     }
 
     [Test]
+    public async Task AMappedProjectThatDoesNotExist_IsWarnedAboutOncePerProcess()
+    {
+        // Used by this test only: the ids already warned about are remembered for the whole process.
+        const int missingProject = 98_761;
+        var world = new World(McpMembershipManagement.Additive);
+        world.MapToProject("Beacon.Ghosts", missingProject);
+
+        await world.ReconcileAsync(roles: ["Beacon.Ghosts"]);
+        await world.ReconcileAsync(roles: ["Beacon.Ghosts"], issuedAt: Now.AddMinutes(1));
+
+        world.Log.Entries
+            .Where(x => x.Message.Contains("do not exist", StringComparison.Ordinal))
+            .Should().ContainSingle("configuration does not change between reconciliations, so it is named once")
+            .Which.Message.Should().Contain(missingProject.ToString()).And.Contain($"user {Ada}");
+    }
+
+    [Test]
     public void ProjectsLeftWithoutAdmin_Translates()
     {
         using var postgres = NpgsqlTestContext.Create();
@@ -345,6 +361,8 @@ public class ExternalAccessReconcilerTests
 
         public RecordingSecurityAudit Audit { get; } = new();
 
+        public LogRecorder Log { get; } = new();
+
         public int SaveCount { get; private set; }
 
         public int ContextsCreated { get; private set; }
@@ -396,7 +414,16 @@ public class ExternalAccessReconcilerTests
                 new DatabaseProjectMembershipSource(configuration, Factory()),
                 Audit,
                 new FakeTimeProvider(Now),
-                NullLogger<ExternalAccessReconciler>.Instance);
+                Log.For<ExternalAccessReconciler>());
+        }
+
+        /// <summary>Maps <paramref name="key"/> to Viewer membership of <paramref name="projectId"/>.</summary>
+        public void MapToProject(string key, int projectId)
+        {
+            _options.Users.AccessMappings[key] = new McpAccessMappingOptions
+            {
+                Projects = new Dictionary<string, string> { [projectId.ToString()] = "Viewer" }
+            };
         }
 
         public Task<ExternalAccessResult> ReconcileAsync(

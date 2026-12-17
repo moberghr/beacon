@@ -225,16 +225,17 @@ public class SqlReadOnlyValidatorLexicalTests
         SqlPageRewriter.Plan(sql, dialect, 0, 50, null).PageSql.Should().EndWith("LIMIT 50 OFFSET 0");
     }
 
-    // A trailing engine line comment on the last line would swallow a cap appended on that line.
+    // A trailing engine line comment on the last line would swallow a cap appended on that line: it is dropped, and the cap
+    // follows the statement.
     [TestCase("SELECT * FROM t # note", "MySQL")]
     [TestCase("SELECT * FROM t # note", "bigquery")]
     [TestCase("SELECT * FROM t // note", "Snowflake")]
     [TestCase("SELECT * FROM t -- note", "PostgreSQL")]
-    public void RowLimit_TrailingEngineLineComment_PutsTheCapOnANewLine(string sql, string dialect)
+    public void RowLimit_TrailingEngineLineComment_IsDroppedBeforeTheCap(string sql, string dialect)
     {
         var result = SqlRowLimitRewriter.Apply(sql, 10, dialect);
 
         result.Outcome.Should().Be(SqlRowLimitOutcome.Applied);
-        result.Sql.Should().Be($"{sql}\nLIMIT 10");
+        result.Sql.Should().Be("SELECT * FROM t LIMIT 10");
     }
 }

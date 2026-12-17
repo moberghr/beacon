@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Beacon.Core.Authorization;
+using Beacon.Core.Authorization.ExternalAccess;
 using Beacon.Core.Authorization.ProjectAccess;
 using Beacon.Core.Configuration;
 using Beacon.Core.Data;
@@ -61,6 +62,18 @@ internal sealed class UserAdministrationRules(
         {
             throw AccessRefusal.Of(logger, actor, "user", userId, ProtectedUserMessage);
         }
+    }
+
+    /// <summary>
+    /// Refuses removing anyway a role an identity provider access mapping still gives to user <paramref name="userId"/>
+    /// (403) to a caller who is not an Admin now (<see cref="ExternalAccessHandRules.EnsureMayForce"/>).
+    /// </summary>
+    public async Task DemandMayForceAsync(int userId, CancellationToken cancellationToken)
+    {
+        var permissions = await permissionAccessor.GetCurrentAsync(cancellationToken);
+        var actor = await actorAccessor.GetCurrentAsync(cancellationToken);
+
+        ExternalAccessHandRules.EnsureMayForce(permissions, actor, logger, "user roles", userId);
     }
 
     /// <summary>

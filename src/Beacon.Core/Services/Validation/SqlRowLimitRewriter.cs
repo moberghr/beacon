@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using SqlParser;
 using SqlParser.Ast;
+using SqlParser.Dialects;
 using SqlParser.Tokens;
 
 namespace Beacon.Core.Services.Validation;
@@ -659,11 +660,96 @@ public static class SqlRowLimitRewriter
 
     private static string AppendClause(string trimmed, string clause, string? dialect)
     {
-        // A trailing line comment (`--`, or the engine's `#` / `//`) would swallow an appended clause on the same line.
+        // The clause follows the statement's last token: the semicolons and comments after it are dropped, or `SELECT …;
+        // -- note` would get its clause after the terminator.
+        if (WithoutTrailingTrivia(trimmed, dialect) is { } statement)
+        {
+            return $"{statement} {clause}";
+        }
+
+        // Nothing to drop, or the end cannot be told: a trailing line comment (`--`, or the engine's `#` / `//`) still moves
+        // the clause to a line of its own, so it is not swallowed.
         var lastLine = trimmed[(trimmed.LastIndexOf('\n') + 1)..];
         var separator = SqlDialects.HasLineCommentMarker(lastLine, dialect) ? "\n" : " ";
 
         return $"{trimmed}{separator}{clause}";
+    }
+
+    // The SQL up to the end of its last token, without the whitespace, comments and semicolons after it, as the dialect's
+    // tokenizer reads them; null when nothing follows that token, or when its end cannot be told safely: an unknown dialect,
+    // a lexical rule the engine reads differently from the parser, SQL that does not tokenize, or a cut that is not proven
+    // by the text itself — the part kept must end in a token of its own (not whitespace, a semicolon or a comment, also when
+    // tokenized alone), and the part dropped must be only whitespace, semicolons and comments the comment stripper removes
+    // (an executable comment, or a comment it cannot read, stays). Token locations alone are never trusted for the cut.
+    private static string? WithoutTrailingTrivia(string sql, string? dialect)
+    {
+        var parserDialect = SqlDialects.Resolve(dialect);
+        if (parserDialect is GenericDialect || SqlReadOnlyAstValidator.RejectLexicalDifferences(sql, dialect, parserDialect) != null)
+        {
+            return null;
+        }
+
+        var tokens = TokensOrNull(sql, parserDialect);
+        if (tokens == null)
+        {
+            return null;
+        }
+
+        var trailing = tokens.Count;
+        while (trailing > 0 && tokens[trailing - 1] is Whitespace or SemiColon)
+        {
+            trailing--;
+        }
+
+        if (trailing == tokens.Count || trailing == 0)
+        {
+            return null;
+        }
+
+        var lineStarts = new List<int> { 0 };
+        for (var i = 0; i < sql.Length; i++)
+        {
+            if (sql[i] == '\n')
+            {
+                lineStarts.Add(i + 1);
+            }
+        }
+
+        var cut = OffsetOf(tokens[trailing].Location, lineStarts);
+        if (cut <= 0 || cut > sql.Length || char.IsWhiteSpace(sql[cut - 1]) || sql[cut - 1] == ';')
+        {
+            return null;
+        }
+
+        var statement = sql[..cut];
+        var kept = TokensOrNull(statement, parserDialect);
+        if (kept is not { Count: > 0 } || kept[^1] is Whitespace or SemiColon)
+        {
+            return null;
+        }
+
+        var dropped = SqlCommentStripper.Strip(sql[cut..], dialect);
+
+        return dropped.All(x => char.IsWhiteSpace(x) || x == ';') ? statement : null;
+    }
+
+    private static IList<Token>? TokensOrNull(string sql, Dialect dialect)
+    {
+        try
+        {
+            return new Tokenizer().Tokenize(sql, dialect);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    private static int OffsetOf(Location location, List<int> lineStarts)
+    {
+        var line = (int)location.Line;
+
+        return line >= 1 && line <= lineStarts.Count ? lineStarts[line - 1] + (int)location.Column - 1 : -1;
     }
 
     private static string ApplyTextual(string sql, int maxRows, string? dialect)

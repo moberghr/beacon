@@ -30,6 +30,8 @@ internal sealed class CreateProjectHandler(
         CreateProjectCommand request,
         CancellationToken cancellationToken)
     {
+        EnsureWithinColumnLimits(request);
+
         var actor = await actorAccessor.GetCurrentAsync(cancellationToken);
         var permissions = await permissionAccessor.GetCurrentAsync(cancellationToken);
 
@@ -151,6 +153,30 @@ internal sealed class CreateProjectHandler(
         }
 
         return project;
+    }
+
+    // A missing name or a value longer than its column is a 400 naming the field and the limit, never the value.
+    private static void EnsureWithinColumnLimits(CreateProjectCommand request)
+    {
+        if (string.IsNullOrWhiteSpace(request.Name))
+        {
+            throw new BeaconValidationException("A project name is required.");
+        }
+
+        if (request.Name.Length > InputLimits.ProjectNameMaxLength)
+        {
+            throw new BeaconValidationException($"The project name is longer than {InputLimits.ProjectNameMaxLength} characters.");
+        }
+
+        if (request.Description?.Length > InputLimits.ProjectDescriptionMaxLength)
+        {
+            throw new BeaconValidationException($"The project description is longer than {InputLimits.ProjectDescriptionMaxLength} characters.");
+        }
+
+        if ((request.RepositoryUrls ?? []).Any(x => x?.Length > InputLimits.RepositoryUrlMaxLength))
+        {
+            throw new BeaconValidationException($"A repository URL is longer than {InputLimits.RepositoryUrlMaxLength} characters.");
+        }
     }
 }
 

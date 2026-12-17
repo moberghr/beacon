@@ -178,7 +178,10 @@ internal sealed class ApiKeyService(
             lifetimes);
         if (reason != null)
         {
-            logger.LogWarning("API key {ApiKeyId} refused: {Reason}", credential.Id, reason);
+            // A refused key is retried on every request: at most one Warning a minute per key in this process, the rest
+            // at Debug. The key id and the reason only (§1.3).
+            var level = _lastUsedThrottle.TryClaimRefusalWarning(credential.Id, timeProvider) ? LogLevel.Warning : LogLevel.Debug;
+            logger.Log(level, "API key {ApiKeyId} refused: {Reason}", credential.Id, reason);
 
             // The one refusal the caller is told about: the key is genuine and works again once its owner signs in.
             if (reason == ApiKeyStatus.OwnerInactive)
@@ -374,8 +377,30 @@ internal sealed class ApiKeyService(
     }
 }
 
-/// <summary>When each API key's LastUsedAt was last written by this process; registered as a singleton.</summary>
+/// <summary>
+/// When each API key's LastUsedAt was last written by this process, and when each refused key may next be logged at
+/// Warning; registered as a singleton. Both are keyed by the id of a key that exists (an unknown key reaches neither), so
+/// they hold at most one entry per stored key.
+/// </summary>
 internal sealed class ApiKeyLastUsedThrottle
 {
+    private static readonly TimeSpan RefusalWarningInterval = TimeSpan.FromMinutes(1);
+
+    private readonly ConcurrentDictionary<int, long> _nextRefusalWarningAt = new();
+
     public ConcurrentDictionary<int, DateTime> Writes { get; } = new();
+
+    /// <summary>
+    /// At most one Warning per key per minute, so one key retried all the time hides no other key's refusal; false for
+    /// the rest of that key's refusals, which are logged at Debug.
+    /// </summary>
+    public bool TryClaimRefusalWarning(int keyId, TimeProvider timeProvider)
+    {
+        var now = timeProvider.GetTimestamp();
+        var next = _nextRefusalWarningAt.GetOrAdd(keyId, long.MinValue);
+        var interval = (long)(RefusalWarningInterval.TotalSeconds * timeProvider.TimestampFrequency);
+
+        return now >= next
+            && _nextRefusalWarningAt.TryUpdate(keyId, now + interval, next);
+    }
 }

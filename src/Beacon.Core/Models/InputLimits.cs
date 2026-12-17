@@ -20,4 +20,19 @@ public static class InputLimits
 
     /// <summary>Most items a list request returns when it names a size (a <c>take</c> or history limit).</summary>
     public const int MaxListTake = 200;
+
+    /// <summary>Longest project name, in characters: the length of its column.</summary>
+    public const int ProjectNameMaxLength = 200;
+
+    /// <summary>Longest project description, in characters: the length of its column.</summary>
+    public const int ProjectDescriptionMaxLength = 2_000;
+
+    /// <summary>Longest repository URL of a project, in characters: the length of its column.</summary>
+    public const int RepositoryUrlMaxLength = 500;
+
+    /// <summary>Longest API key name, in characters: the length of its column.</summary>
+    public const int ApiKeyNameMaxLength = 200;
+
+    /// <summary>Longest comment a reviewer gives a change request's decision, in characters: the length of its column.</summary>
+    public const int ReviewCommentMaxLength = 2_000;
 }

@@ -348,6 +348,11 @@ export interface ProjectMemberEntry {
   source?: ProjectMemberSource;
   /** False when the membership cannot be removed here; `canChange` decides when the server does not say. */
   canRemove?: boolean;
+  /**
+   * True for a membership an identity provider access mapping still gives, when the caller is an Admin: it may be removed
+   * anyway, and the user's next call may add it back while the mapping applies.
+   */
+  canForceRemove?: boolean;
 }
 
 export interface MemberCandidate {
@@ -412,13 +417,17 @@ export function useSetProjectMember(projectId: number) {
   );
 }
 
+/**
+ * Removes a member. `force` removes a membership an identity provider access mapping still gives (an Admin's alone); the
+ * user's next call may add it back while the mapping applies.
+ */
 export function useRemoveProjectMember(projectId: number) {
   const qc = useQueryClient();
   return useMutation(
-    createSimpleMutation<number, unknown>({
+    createSimpleMutation<{ userId: number; force?: boolean }, unknown>({
       qc,
-      mutationFn: (userId) =>
-        fetchJson(`/beacon/api/projects/${projectId}/members/${userId}`, {
+      mutationFn: ({ userId, force }) =>
+        fetchJson(`/beacon/api/projects/${projectId}/members/${userId}${force ? '?force=true' : ''}`, {
           method: 'DELETE',
         }),
       invalidate: [membersKey(projectId), ['projects']],

@@ -1266,6 +1266,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/beacon/api/mcp/settings/callers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetMcpCallerConfiguration"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/beacon/api/mcp/settings/callers/grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetMcpCallerGrants"];
+        put: operations["UpdateMcpCallerGrants"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/beacon/api/mcp/projects/{projectId}/settings": {
         parameters: {
             query?: never;
@@ -4578,6 +4610,25 @@ export interface components {
             /** Format: int32 */
             pageSize: number;
         };
+        GetMcpCallerConfigurationResult: {
+            inEffect?: boolean;
+            bearerEnabled?: boolean;
+            issuers?: string[];
+            audiences?: string[];
+            allowedTenants?: string[];
+            users?: components["schemas"]["McpUserCallerConfiguration"];
+            systems?: components["schemas"]["McpSystemCallerConfiguration"][];
+        };
+        GetMcpCallerGrantsResult: {
+            canEdit?: boolean;
+            manageMembership?: string;
+            /** Format: int32 */
+            unreadableEntries?: number;
+            /** Format: int32 */
+            version?: number;
+            configured?: components["schemas"]["McpCallerGrantSet"];
+            stored?: components["schemas"]["McpCallerGrantSet"];
+        };
         GetMcpDeploymentLocksResult: {
             lockedFields: string[];
             locks?: components["schemas"]["McpDeploymentLock"][];
@@ -5013,6 +5064,15 @@ export interface components {
             redirectUrl?: null | string;
             passwordChangeRequired?: boolean;
         };
+        McpAccessMappingConfiguration: {
+            key: string;
+            globalRole: null | string;
+            projects: components["schemas"]["McpAccessMappingProject"][];
+        };
+        McpAccessMappingProject: {
+            projectId: string;
+            role: string;
+        };
         McpAuditLogItem: {
             /** Format: int32 */
             id: number;
@@ -5065,6 +5125,10 @@ export interface components {
             sqlHash: null | string;
             sql: null | string;
         };
+        McpCallerGrantSet: {
+            groupProjects: components["schemas"]["McpGroupProjectsConfiguration"][];
+            accessMappings: components["schemas"]["McpAccessMappingConfiguration"][];
+        };
         McpDeploymentLock: {
             fieldName: string;
             lockName: string;
@@ -5081,6 +5145,14 @@ export interface components {
         McpEvalRunTrigger: McpEvalRunTrigger;
         /** @enum {integer} */
         McpFeedbackReason: McpFeedbackReason;
+        McpGroupProjectsConfiguration: {
+            key: string;
+            projectIds: number[];
+        };
+        McpHostClaimMappingConfiguration: {
+            key: string;
+            claimTypes: string[];
+        };
         /** @enum {integer} */
         McpPatternStatus: McpPatternStatus;
         /** @enum {integer} */
@@ -5208,6 +5280,28 @@ export interface components {
             enableKnowledgeItemBoost?: boolean;
             enableScheduledEval?: boolean;
             enableDocChunksInAsk?: boolean;
+        };
+        McpSystemCallerConfiguration: {
+            name?: string;
+            clientId?: null | string;
+            objectId?: null | string;
+            projectIds?: number[];
+            scope?: string;
+            hostClaimTypes?: string[];
+        };
+        McpUserCallerConfiguration: {
+            enabled?: boolean;
+            requiredRoles?: string[];
+            requiredGroups?: string[];
+            allowAnyTenantUser?: boolean;
+            projectIds?: number[];
+            groupProjects?: components["schemas"]["McpGroupProjectsConfiguration"][];
+            accessMappings?: components["schemas"]["McpAccessMappingConfiguration"][];
+            manageMembership?: string;
+            scope?: string;
+            autoProvision?: boolean;
+            defaultRoleName?: string;
+            hostClaimMappings?: components["schemas"]["McpHostClaimMappingConfiguration"][];
         };
         /** @enum {integer} */
         McpUserVerdict: McpUserVerdict;
@@ -5748,6 +5842,8 @@ export interface components {
             source?: components["schemas"]["ProjectMemberSource"];
             /** @default true */
             canRemove?: boolean;
+            /** @default false */
+            canForceRemove?: boolean;
         };
         /** @enum {integer} */
         ProjectMembershipManagement: ProjectMembershipManagement;
@@ -6407,6 +6503,8 @@ export interface components {
         };
         SetUserRolesBody: {
             roleIds: number[];
+            /** @default false */
+            force?: boolean;
         };
         SharedSourceGuardrail: {
             setting: string;
@@ -6801,6 +6899,12 @@ export interface components {
             knowledgeSourceId: number;
             changed: boolean;
         };
+        UpdateMcpCallerGrantsCommand: {
+            groupProjects: null | components["schemas"]["McpGroupProjectsConfiguration"][];
+            accessMappings: null | components["schemas"]["McpAccessMappingConfiguration"][];
+            /** Format: int32 */
+            expectedVersion: number;
+        };
         UpdateMcpProjectSettingsBody: {
             data: components["schemas"]["McpProjectSettingsData"];
         };
@@ -6869,6 +6973,8 @@ export interface components {
             fromIdentityProvider?: boolean;
             /** @default true */
             canRemove?: boolean;
+            /** @default false */
+            canForceRemove?: boolean;
         };
         UserSettingsView: {
             userName: string;
@@ -7031,6 +7137,8 @@ export type GetImportedDocumentResult = components['schemas']['GetImportedDocume
 export type GetImportedDocumentsResult = components['schemas']['GetImportedDocumentsResult'];
 export type GetLlmProvidersResult = components['schemas']['GetLlmProvidersResult'];
 export type GetMcpAuditLogsResult = components['schemas']['GetMcpAuditLogsResult'];
+export type GetMcpCallerConfigurationResult = components['schemas']['GetMcpCallerConfigurationResult'];
+export type GetMcpCallerGrantsResult = components['schemas']['GetMcpCallerGrantsResult'];
 export type GetMcpDeploymentLocksResult = components['schemas']['GetMcpDeploymentLocksResult'];
 export type GetMcpProjectSettingsResult = components['schemas']['GetMcpProjectSettingsResult'];
 export type GetMcpSettingsResult = components['schemas']['GetMcpSettingsResult'];
@@ -7070,11 +7178,18 @@ export type LlmCredentialView = components['schemas']['LlmCredentialView'];
 export type LlmProviderInfo = components['schemas']['LlmProviderInfo'];
 export type LoginRequest = components['schemas']['LoginRequest'];
 export type LoginResponse = components['schemas']['LoginResponse'];
+export type McpAccessMappingConfiguration = components['schemas']['McpAccessMappingConfiguration'];
+export type McpAccessMappingProject = components['schemas']['McpAccessMappingProject'];
 export type McpAuditLogItem = components['schemas']['McpAuditLogItem'];
 export type McpAuditStatementItem = components['schemas']['McpAuditStatementItem'];
+export type McpCallerGrantSet = components['schemas']['McpCallerGrantSet'];
 export type McpDeploymentLock = components['schemas']['McpDeploymentLock'];
+export type McpGroupProjectsConfiguration = components['schemas']['McpGroupProjectsConfiguration'];
+export type McpHostClaimMappingConfiguration = components['schemas']['McpHostClaimMappingConfiguration'];
 export type McpProjectSettingsData = components['schemas']['McpProjectSettingsData'];
 export type McpSettingsData = components['schemas']['McpSettingsData'];
+export type McpSystemCallerConfiguration = components['schemas']['McpSystemCallerConfiguration'];
+export type McpUserCallerConfiguration = components['schemas']['McpUserCallerConfiguration'];
 export type MemberCandidate = components['schemas']['MemberCandidate'];
 export type MigrationExecutionDto = components['schemas']['MigrationExecutionDto'];
 export type MigrationJobDefinitionView = components['schemas']['MigrationJobDefinitionView'];
@@ -7234,6 +7349,7 @@ export type UpdateDocumentationSectionRequest = components['schemas']['UpdateDoc
 export type UpdateGlossaryTermBody = components['schemas']['UpdateGlossaryTermBody'];
 export type UpdateGoldenCaseBody = components['schemas']['UpdateGoldenCaseBody'];
 export type UpdateKnowledgeSourceResult = components['schemas']['UpdateKnowledgeSourceResult'];
+export type UpdateMcpCallerGrantsCommand = components['schemas']['UpdateMcpCallerGrantsCommand'];
 export type UpdateMcpProjectSettingsBody = components['schemas']['UpdateMcpProjectSettingsBody'];
 export type UpdateMcpSettingsBody = components['schemas']['UpdateMcpSettingsBody'];
 export type UpdatePatternStatusBody = components['schemas']['UpdatePatternStatusBody'];
@@ -8087,7 +8203,9 @@ export interface operations {
     };
     RemoveProjectMember: {
         parameters: {
-            query?: never;
+            query?: {
+                force?: boolean;
+            };
             header?: never;
             path: {
                 id: number;
@@ -9198,6 +9316,68 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["GetMcpDeploymentLocksResult"];
                 };
+            };
+        };
+    };
+    GetMcpCallerConfiguration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GetMcpCallerConfigurationResult"];
+                };
+            };
+        };
+    };
+    GetMcpCallerGrants: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GetMcpCallerGrantsResult"];
+                };
+            };
+        };
+    };
+    UpdateMcpCallerGrants: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateMcpCallerGrantsCommand"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

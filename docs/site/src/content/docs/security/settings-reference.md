@@ -132,6 +132,8 @@ Each limit under `Beacon:RateLimits` is a window with two keys. `PermitLimit` is
 | `Beacon:RequestLimits:McpMaxInitializesPerCaller` | int | `60` | 0 or more; 0 turns it off | MCP `initialize` requests one caller may send per window. | not judged |
 | `Beacon:RequestLimits:McpInitializeWindowSeconds` | int | `60` | 0 or more; 0 turns it off | Window of the `initialize` limit. | not judged |
 
+The body limits and the API timeout apply on a full host (`UseBeaconAuthentication()`) and in an MCP gateway (`UseBeaconMcpGateway()`) alike.
+
 Details: [Rate and request limits](/security/rate-and-request-limits/).
 
 ## SQL execution
@@ -322,7 +324,7 @@ These keys bound how often cost-bearing or load-bearing work can be started.
 
 | Key | Type | Default | Allowed | Effect | Regulated profile |
 |---|---|---|---|---|---|
-| `Beacon:Subscriptions:MinIntervalMinutes` | int | `5` | 1 to 1440 | The shortest time between two runs of a subscription's schedule. | not judged |
+| `Beacon:Subscriptions:MinIntervalMinutes` | int | `5` | 1 to 1440 | The shortest time between two runs of a subscription's schedule, and of a data contract's (checked when a contract is created and when an update changes its schedule). | not judged |
 | `Beacon:Subscriptions:MaxAttachmentBytes` | int | `10485760` (10 MiB) | 65536 to 104857600 | The largest file a subscription attaches; a larger export keeps the first rows that fit. | not judged |
 | `Beacon:Metadata:ForcedRefreshCooldownMinutes` | int | `15` | 0 to 1440; 0 turns it off | Minutes a data source refuses another forced metadata refresh (429). | not judged |
 | `Beacon:AiActors:ThinkCooldownMinutes` | int | `15` | 0 to 1440; 0 turns it off | The shortest time between two think cycles of one AI actor. | not judged |
@@ -444,8 +446,8 @@ Set on `AddHostEndpointTools` (MCP) and on `BeaconConfiguration.SavedQueryTools`
 | `HostEndpointToolOptions.AllowWriteTools` | bool | `false` | Lets endpoints marked `ReadOnly = false` become write tools (`readOnlyHint=false`, user callers only, audited as `api_<name>:write`). | not judged |
 | `HostEndpointToolOptions.AllowReadOnlyPost` | bool | `true` | Admits a read-only tool on a verb other than GET or HEAD; off hides such tools. | not judged |
 | `HostEndpointToolOptions.TrustedAuthenticationSchemes` | list of string | empty | Host authentication schemes an exposed endpoint's policy may name; a scheme not listed fails startup, because endpoint tools never run that scheme's handler. | not judged |
-| `HostEndpointToolOptions.UseMiddleware<T>()` / `Use(...)` | code | none | Host middleware a dispatched call runs through, after Beacon's authorization check. The authentication and authorization middleware are refused; a call whose principal, claims, request services or endpoint changed is refused before the endpoint runs. | not judged |
-| `HostEndpointToolOptions.AddRequestHeader(name, value)` | code | none | A header set on every dispatched request, computed per call. Credential and framing headers, the antiforgery header and a tool's own header argument are refused. | not judged |
+| `HostEndpointToolOptions.UseMiddleware<T>()` / `Use(...)` | code | none | Host middleware a dispatched call runs through, after Beacon's authorization check. The authentication and authorization middleware are refused; a call whose principal, claims, request services, endpoint or route values changed (checked again after the dispatch middlewares) is refused before the endpoint runs. | not judged |
+| `HostEndpointToolOptions.AddRequestHeader(name, value)` | code | none | A header set on every dispatched request, computed per call. Credential, framing, forwarding (`Forwarded`, `X-Forwarded-*`) and method-override headers, the antiforgery header and a tool's own header argument are refused. | not judged |
 | `HostEndpointToolOptions.MaxConcurrentCalls` | int | `64` | The most endpoint tool calls in flight at once; at least 1. | not judged |
 | `HostEndpointToolOptions.MaxConcurrentCallsPerCaller` | int | `16` | The most calls one MCP caller has in flight; at least 1. | not judged |
 | `HostEndpointToolOptions.MaxResponseBytes` | int | `1048576` (1 MiB) | The largest response body an endpoint tool returns; must be positive. | not judged |

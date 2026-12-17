@@ -6,16 +6,21 @@ using Microsoft.Extensions.Options;
 using Beacon.Core.Authorization;
 using Beacon.Core.Authorization.ExternalAccess;
 using Beacon.Core.Configuration;
+using Beacon.Core.Mcp;
 
 namespace Beacon.Core.Handlers.Users;
 
 internal sealed class GetUsersHandler(
     IDbContextFactory<BeaconContext> contextFactory,
-    IOptions<McpCallerOptions>? callerOptions = null)
+    IBeaconPermissionAccessor permissionAccessor,
+    IOptions<McpCallerOptions>? callerOptions = null,
+    IMcpCallerGrantsProvider? callerGrants = null)
     : IRequestHandler<GetUsersQuery, PagedList<UserEntry>>
 {
     public async Task<PagedList<UserEntry>> Handle(GetUsersQuery request, CancellationToken cancellationToken)
     {
+        // Only an Admin now (live roles) removes a role a mapping still gives anyway.
+        var mayForce = (await permissionAccessor.GetCurrentAsync(cancellationToken)).IsAdmin;
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 
         var query = context.Users.AsQueryable();
@@ -28,7 +33,8 @@ internal sealed class GetUsersHandler(
                 (x.DisplayName != null && x.DisplayName.Contains(request.Search)));
         }
 
-        var protectedRoles = ExternalAccessHandRules.ProtectedGlobalRoles(callerOptions?.Value.Users);
+        var mappedUsers = await callerGrants.UsersAsync(callerOptions, cancellationToken);
+        var protectedRoles = ExternalAccessHandRules.ProtectedGlobalRoles(mappedUsers);
 
         return await query
             .Select(x =>
@@ -48,7 +54,8 @@ internal sealed class GetUsersHandler(
                             y.Role.Name,
                             y.Role.Level,
                             y.Source == RoleGrantSource.IdentityProvider,
-                            y.Source != RoleGrantSource.IdentityProvider || !protectedRoles.Contains(y.Role.Name)))
+                            y.Source != RoleGrantSource.IdentityProvider || !protectedRoles.Contains(y.Role.Name),
+                            mayForce && y.Source == RoleGrantSource.IdentityProvider && protectedRoles.Contains(y.Role.Name)))
                         .ToList(),
                 })
             .ToPagedListAsync(request, cancellationToken, defaultSort: "userName");
@@ -85,6 +92,14 @@ public record UserEntry
 
 /// <summary>
 /// A role the user holds. <c>FromIdentityProvider</c>: an identity provider access mapping gave it. <c>CanRemove</c> is
-/// false while such a mapping still names the role (a removal by hand would be granted again).
+/// false while such a mapping still names the role (a removal by hand would be granted again). <c>CanForceRemove</c> is
+/// true only for such a role and a caller who is an Admin now: it may be removed anyway
+/// (<see cref="SetUserRolesCommand.Force"/>), and the user's next call may grant it again.
 /// </summary>
-public record UserRoleEntry(int Id, string Name, int Level, bool FromIdentityProvider = false, bool CanRemove = true);
+public record UserRoleEntry(
+    int Id,
+    string Name,
+    int Level,
+    bool FromIdentityProvider = false,
+    bool CanRemove = true,
+    bool CanForceRemove = false);

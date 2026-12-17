@@ -21,6 +21,7 @@ import { useRequirePermission } from '@/auth/useRequirePermission';
 import { unwrap } from '@/lib/api';
 import { beaconApi, apiResult } from '@/api/client';
 import { ProjectPicker } from '@/routes/projects/ProjectPicker';
+import { McpCallerConfigurationPanel } from './McpCallerConfigurationPanel';
 import {
   useMcpDeploymentLocks,
   useMcpProjectSettings,
@@ -85,7 +86,7 @@ const TOOL_DESCRIPTION_FIELDS = [
   { tool: 'search', name: 'searchDescription' },
 ] as const;
 
-type TabKey = 'prompt' | 'tools' | 'guardrails' | 'context';
+type TabKey = 'prompt' | 'tools' | 'guardrails' | 'context' | 'callers';
 type Scope = 'global' | number;
 
 // Which tab each form field lives on — used to surface the tab containing the
@@ -320,6 +321,8 @@ function McpSettingsForm({ scopeSelector, readOnly, gateway }: { scopeSelector: 
             { key: 'tools', label: 'Tool descriptions' },
             { key: 'guardrails', label: 'Guardrails' },
             { key: 'context', label: 'Context preview' },
+            // The MCP gateway takes its callers from the host and does not serve this view.
+            ...(gateway ? [] : [{ key: 'callers' as const, label: 'Callers' }]),
           ]}
         />
 
@@ -610,6 +613,7 @@ function McpSettingsForm({ scopeSelector, readOnly, gateway }: { scopeSelector: 
           </fieldset>
 
           {tab === 'context' && <ProjectContextPreview />}
+          {tab === 'callers' && <McpCallerConfigurationPanel />}
         </Card>
       </form>
     </div>

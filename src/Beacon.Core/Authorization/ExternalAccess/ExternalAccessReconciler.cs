@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -12,6 +13,7 @@ using Beacon.Core.Data.Entities.Projects;
 using Beacon.Core.Models;
 using Beacon.Core.SecurityAudit;
 using Beacon.Core.Services;
+using Beacon.Core.Mcp;
 
 namespace Beacon.Core.Authorization.ExternalAccess;
 
@@ -55,9 +57,14 @@ internal sealed class ExternalAccessReconciler(
     IProjectMembershipSource membershipSource,
     ISecurityAuditRecorder securityAudit,
     TimeProvider timeProvider,
-    ILogger<ExternalAccessReconciler> logger) : IExternalAccessReconciler
+    ILogger<ExternalAccessReconciler> logger,
+    IMcpCallerGrantsProvider? grantsProvider = null) : IExternalAccessReconciler
 {
     public const string AuditSource = "idp_mapping";
+
+    // The mapped project ids the missing-project warning already named in this process: the mappings are configuration,
+    // so it would otherwise repeat on every reconciliation of every mapped user.
+    private static readonly ConcurrentDictionary<int, byte> MissingProjectsWarned = new();
 
     public bool ManagesMembership => ProjectMembershipRules.IsManagedByBeacon(membershipSource);
 
@@ -69,7 +76,10 @@ internal sealed class ExternalAccessReconciler(
         DateTimeOffset? tokenIssuedAt,
         CancellationToken cancellationToken)
     {
-        var users = options.Value.Users;
+        // The mappings in force: the configured ones plus those stored in Beacon.
+        var users = grantsProvider == null
+            ? options.Value.Users
+            : await grantsProvider.GetEffectiveUsersAsync(cancellationToken);
         if (users.ManageMembership == McpMembershipManagement.Off)
         {
             return ExternalAccessResult.NotApplicable;
@@ -80,11 +90,14 @@ internal sealed class ExternalAccessReconciler(
             return ExternalAccessResult.OlderToken;
         }
 
+        // A stored mapping Beacon cannot read is not a removed one: while one is unreadable nothing is taken away.
+        var mappingsComplete = grantsProvider == null
+            || (await grantsProvider.GetStoredAsync(cancellationToken)).UnreadableEntries == 0;
         var matchedKeys = ExternalAccessMappings.MatchedKeys(users, roles, groups);
         var request = new Request(
             userId,
             // Without a groups claim the token cannot show that a group was left: add what its app roles give, remove nothing.
-            groupsKnown ? users.ManageMembership : McpMembershipManagement.Additive,
+            groupsKnown && mappingsComplete ? users.ManageMembership : McpMembershipManagement.Additive,
             ExternalAccessMappings.GrantOf(users, matchedKeys),
             matchedKeys.Count,
             tokenIssuedAt.Value.UtcDateTime);
@@ -169,11 +182,20 @@ internal sealed class ExternalAccessReconciler(
             reconcileMembers,
             liveProjectIds.ToHashSet());
 
-        if (plan.SkippedProjectIds.Count > 0)
+        var newlyMissingProjectIds = new List<int>();
+        foreach (var projectId in plan.SkippedProjectIds)
+        {
+            if (MissingProjectsWarned.TryAdd(projectId, 0))
+            {
+                newlyMissingProjectIds.Add(projectId);
+            }
+        }
+
+        if (newlyMissingProjectIds.Count > 0)
         {
             logger.LogWarning(
                 "Access mappings name project(s) {ProjectIds} that do not exist: no membership written for user {UserId}.",
-                string.Join(",", plan.SkippedProjectIds),
+                string.Join(",", newlyMissingProjectIds),
                 request.UserId);
         }
 

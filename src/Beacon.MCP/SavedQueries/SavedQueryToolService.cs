@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
@@ -11,6 +12,7 @@ using Beacon.Core.Models;
 using Beacon.Core.SavedQueries;
 using Beacon.Core.Services;
 using Beacon.Core.Services.Retention;
+using Beacon.Core.Services.Security;
 using Beacon.MCP.DynamicTools;
 using Beacon.MCP.Services;
 using Beacon.MCP.Tools;
@@ -103,6 +105,18 @@ internal sealed class SavedQueryToolService(
 
         if (toolName == RunToolName)
         {
+            // Arguments that are neither an object nor null are refused, never read as absent, so a run never goes ahead
+            // with other arguments than those sent.
+            if (arguments != null
+                && arguments.TryGetValue("arguments", out var sent)
+                && sent.ValueKind is not (JsonValueKind.Object or JsonValueKind.Null))
+            {
+                const string argumentError = "Invalid arguments: 'arguments' must be a JSON object matching the saved query's input schema (a string holding JSON is not accepted).";
+                await AuditAsync(RunToolName, arguments, null, null, sw, null, argumentError, null);
+
+                return ToolHelper.Error(argumentError);
+            }
+
             var name = arguments != null && arguments.TryGetValue("name", out var nameElement) && nameElement.ValueKind == JsonValueKind.String
                 ? nameElement.GetString()
                 : null;
@@ -190,12 +204,15 @@ internal sealed class SavedQueryToolService(
         }
         catch (Exception ex)
         {
-            await AuditAsync(tool.ToolName, arguments, projectId, tool.Steps[0].DataSourceId, sw, null, ex.Message, null);
+            // A database error can quote row values: with one anywhere in the chain, the caller and the audit row get its
+            // text through the database error redactor, never as thrown.
+            var databaseError = RedactedDatabaseError(ex);
+            await AuditAsync(tool.ToolName, arguments, projectId, tool.Steps[0].DataSourceId, sw, null, databaseError ?? ex.Message, null);
 
             // §1.11 — the exception type only; the detail is in the audit row, which honours the retention lock.
             logger.LogError("Saved-query tool {Tool} (query {QueryId}) failed with {ExceptionType} (detail in MCP audit log)", tool.ToolName, tool.QueryId, ex.GetType().Name);
 
-            return ToolHelper.Error(ToolHelper.CallerSafeMessage(ex, tool.ToolName));
+            return ToolHelper.Error(databaseError == null ? ToolHelper.CallerSafeMessage(ex, tool.ToolName) : $"Query failed: {databaseError}");
         }
         finally
         {
@@ -328,6 +345,21 @@ internal sealed class SavedQueryToolService(
         }
 
         return $"{tool.ToolName} is available in several of your projects ({string.Join(", ", tool.ProjectIds)}). Pass {SavedQueryToolRules.ProjectArgumentName} to pick one.";
+    }
+
+    // The redacted text of a failure with a DbException anywhere in its chain, inner exceptions included; null for any
+    // other failure, which keeps its own handling.
+    private string? RedactedDatabaseError(Exception exception)
+    {
+        for (var current = exception; current != null; current = current.InnerException)
+        {
+            if (current is DbException)
+            {
+                return DatabaseErrorRedactor.ForCaller(DatabaseErrorRedactor.TextOf(exception), null, redact: true, logger);
+            }
+        }
+
+        return null;
     }
 
     private int? SingleAllowedProject()

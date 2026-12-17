@@ -198,9 +198,9 @@ public sealed class HostEndpointToolOptions
     /// Sets the header <paramref name="name"/> on every dispatched request from <paramref name="value"/>, computed per
     /// call, before the authorization check — for what the host's middleware or filters read from a real request (an
     /// access reason, a tenant). Nothing of the MCP request is forwarded. A null value leaves the header out; a value
-    /// with control characters, or a function that throws, fails the call before the endpoint runs. Credential and
-    /// framing headers are refused here; the host's antiforgery header and a name an exposed tool takes as a header
-    /// argument fail startup.
+    /// with control characters, or a function that throws, fails the call before the endpoint runs. Credential,
+    /// framing, forwarding (<c>Forwarded</c>, <c>X-Forwarded-*</c>) and method-override headers are refused here; the
+    /// host's antiforgery header and a name an exposed tool takes as a header argument fail startup.
     /// </summary>
     public HostEndpointToolOptions AddRequestHeader(string name, Func<HostEndpointRequestHeaderContext, string?> value)
     {
@@ -213,7 +213,7 @@ public sealed class HostEndpointToolOptions
             throw new InvalidOperationException("AddHostEndpointTools: a request header name cannot contain whitespace, control characters or ':'.");
         }
 
-        if (HostEndpointToolDiscovery.ForbiddenHeaders.Contains(header))
+        if (HostEndpointToolDiscovery.IsForbiddenHeader(header))
         {
             throw new InvalidOperationException($"AddHostEndpointTools: the request header '{header}' cannot be set on a dispatched call.");
         }

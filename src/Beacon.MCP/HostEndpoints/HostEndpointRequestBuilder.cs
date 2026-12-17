@@ -35,7 +35,7 @@ internal sealed class HostEndpointArgumentException(string message) : Exception(
 /// pattern, URL-encoded), a query string, declared headers only, and a JSON or form body. Unknown and missing
 /// required arguments are rejected before anything is dispatched, and so are route values routing could not have
 /// delivered: a value that fails the route's constraints, a <c>/</c> in a single-segment value, or a <c>.</c> or
-/// <c>..</c> segment. Caller-bound arguments
+/// <c>..</c> segment; and so is a header value with a control character. Caller-bound arguments
 /// (<see cref="HostEndpointToolDescriptor.CallerBindings"/>) are not the agent's: they take
 /// <paramref name="callerValues"/>, the values the host principal carries for them.
 /// </summary>
@@ -114,6 +114,12 @@ internal static class HostEndpointRequestBuilder
                         : throw new HostEndpointArgumentException($"Invalid arguments: '{parameter.ArgumentName}' must be a single value.");
                     break;
                 case HostEndpointParameterSource.Header:
+                    // The check the dispatch headers get: a header value never carries a line break or another control character.
+                    if (pairs.Any(x => x.Value.Any(char.IsControl)))
+                    {
+                        throw new HostEndpointArgumentException($"Invalid arguments: '{parameter.ArgumentName}' is a header and must not contain a control character.");
+                    }
+
                     headers.AddRange(pairs);
                     break;
                 case HostEndpointParameterSource.Form:

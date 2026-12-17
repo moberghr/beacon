@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using SqlParser;
 using SqlParser.Dialects;
 using SqlParser.Tokens;
@@ -199,6 +200,121 @@ internal static class SqlCommentStripper
         }
 
         return MaskedByTokens(sql, dialect) ?? MaskedConservatively(sql);
+    }
+
+    /// <summary>
+    /// The SQL with the text inside each string literal — between its opening and closing quotes, triple quotes or
+    /// dollar-quote tags — replaced by spaces, as the dialect's tokenizer reads it; everything else stays as written: every
+    /// comment (executable comments and hints included), quoted names, numbers, a literal's prefix and its quotes. For the
+    /// regex guardrail's write and stacked-statement patterns, so a value such as <c>'please delete; drop this'</c> is not
+    /// read as a statement. Unlike <see cref="MaskLiterals"/> it never touches a comment and has no fallback masking of its
+    /// own: it returns false, and the caller judges the SQL as written, when the SQL cannot be read so — an unknown dialect,
+    /// SQL that does not tokenize, a disallowed character or a surrogate pair, a lexical rule the engine reads differently
+    /// from the parser, tokens that do not cover the text one after another each as its own text (the tokenizer misplaces
+    /// the tokens after a PostgreSQL E'…' string, for one), a comment that does not end where the engine ends it, or a
+    /// literal or quoted name whose end, computed from its own text by the engine's rules, is not where its token ends.
+    /// Those rules: a doubled quote stays inside (BigQuery and Databricks do not double quotes, so there a doubled quote is
+    /// not read), triple quotes only on BigQuery, dollar quotes only on PostgreSQL and DuckDB (tagged or not) and Snowflake
+    /// (untagged), never right after a name.
+    /// </summary>
+    public static bool TryMaskStringLiterals(string sql, string? dialect, [NotNullWhen(true)] out string? masked)
+    {
+        masked = null;
+        if (string.IsNullOrEmpty(sql) || SqlAst.IndexOfDisallowedCharacter(sql) >= 0 || sql.Any(char.IsSurrogate))
+        {
+            return false;
+        }
+
+        var parserDialect = SqlDialects.Resolve(dialect);
+        if (parserDialect is GenericDialect || SqlReadOnlyAstValidator.RejectLexicalDifferences(sql, dialect, parserDialect) != null)
+        {
+            return false;
+        }
+
+        IList<Token> tokens;
+        try
+        {
+            tokens = new Tokenizer().Tokenize(sql, parserDialect);
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+
+        var lineStarts = LineStarts(sql);
+        var text = new System.Text.StringBuilder(sql);
+        var previous = 0;
+        for (var i = 0; i < tokens.Count; i++)
+        {
+            var start = OffsetOf(tokens[i].Location, lineStarts, sql.Length);
+            var end = i + 1 < tokens.Count ? OffsetOf(tokens[i + 1].Location, lineStarts, sql.Length) : sql.Length;
+            if (start != previous || end <= start)
+            {
+                return false;
+            }
+
+            previous = end;
+            if (tokens[i] is Whitespace { WhitespaceKind: WhitespaceKind.InlineComment or WhitespaceKind.MultilineComment } comment)
+            {
+                if (!CommentEndsWhereTheEngineEndsIt(sql, start, end, comment, dialect))
+                {
+                    return false;
+                }
+
+                continue;
+            }
+
+            if (tokens[i] is Whitespace)
+            {
+                if (!IsWhitespace(sql.AsSpan(start, end - start)))
+                {
+                    return false;
+                }
+
+                continue;
+            }
+
+            if (tokens[i] is Word && sql[start] is '"' or '`' or '[')
+            {
+                if (!QuotedNameEndsWhereTheEngineEndsIt(sql, start, end))
+                {
+                    return false;
+                }
+
+                continue;
+            }
+
+            // Every other token is its own text where its location puts it, so a location the tokenizer got wrong (it
+            // misplaces the tokens after some literals) fails the read instead of moving a mask onto code.
+            if (!IsStringLiteral(tokens[i]))
+            {
+                if (!sql.AsSpan(start, end - start).Equals(tokens[i].ToString(), StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+
+                continue;
+            }
+
+            if (LiteralContent(sql, start, end, tokens[i], parserDialect) is not { } content)
+            {
+                return false;
+            }
+
+            for (var position = content.Start; position < content.End; position++)
+            {
+                text[position] = ' ';
+            }
+        }
+
+        if (previous != sql.Length)
+        {
+            return false;
+        }
+
+        masked = text.ToString();
+
+        return true;
     }
 
     private static string? MaskedByTokens(string sql, string? dialect)
@@ -487,6 +603,158 @@ internal static class SqlCommentStripper
         }
 
         return false;
+    }
+
+    // A comment token read as Strip reads one: its own text matches the SQL from where it starts, ends where the engine ends
+    // it and directly before the next token (`next`), and a block comment holds no other `/*` on an engine that does not
+    // nest them.
+    private static bool CommentEndsWhereTheEngineEndsIt(string sql, int start, int next, Whitespace comment, string? dialect)
+    {
+        var text = comment.ToString();
+        var end = start + text.Length;
+        if (end > sql.Length
+            || end != next
+            || !StartsComment(sql, start)
+            || !sql.AsSpan(start, text.Length).SequenceEqual(text)
+            || !EndsWhereTheEngineEndsIt(sql, start, end, comment.WhitespaceKind, dialect))
+        {
+            return false;
+        }
+
+        return comment.WhitespaceKind != WhitespaceKind.MultilineComment
+            || SqlDialects.NestsBlockComments(dialect)
+            || !(comment.Value ?? "").Contains("/*", StringComparison.Ordinal);
+    }
+
+    // A quoted name (`"…"`, `` `…` ``, `[…]`) ends at its first closing quote that is not doubled.
+    private static bool QuotedNameEndsWhereTheEngineEndsIt(string sql, int start, int end)
+    {
+        var close = sql[start] == '[' ? ']' : sql[start];
+
+        return EndOfDoubledQuote(sql, start + 1, close) is { } closeAt && closeAt + 1 == end;
+    }
+
+    // Where the text inside a string literal token starts and ends, computed from the literal's own text by the engine's
+    // rules; null when the token does not open and close where the engine opens and closes a literal there. The prefix
+    // (N, E, X, B, r, b, rb, …) is at most two letters and stays, as do the quotes.
+    private static (int Start, int End)? LiteralContent(string sql, int start, int end, Token token, Dialect dialect)
+    {
+        if (token is DollarQuotedString)
+        {
+            return DollarQuotedContent(sql, start, end, dialect);
+        }
+
+        // A binary constant written 0x… (T-SQL, MySQL) holds no quote and nothing to blank.
+        if (token is HexStringLiteral && IsBinaryConstant(sql.AsSpan(start, end - start)))
+        {
+            return (end, end);
+        }
+
+        var quoteAt = start;
+        while (quoteAt < end && char.IsAsciiLetter(sql[quoteAt]))
+        {
+            quoteAt++;
+        }
+
+        if (quoteAt - start > 2 || quoteAt >= end || sql[quoteAt] is not ('\'' or '"'))
+        {
+            return null;
+        }
+
+        var quote = sql[quoteAt];
+        var triple = new string(quote, 3);
+        if (dialect is BigQueryDialect && sql.AsSpan(quoteAt).StartsWith(triple))
+        {
+            var tripleClose = sql.IndexOf(triple, quoteAt + 3, StringComparison.Ordinal);
+
+            return tripleClose >= 0 && tripleClose + 3 == end ? (quoteAt + 3, tripleClose) : null;
+        }
+
+        // BigQuery and Databricks end a literal at its next quote: a doubled quote there is two literals (or a triple quote),
+        // which is not read.
+        if (dialect is BigQueryDialect or DatabricksDialect)
+        {
+            var close = sql.IndexOf(quote, quoteAt + 1);
+            var doubled = close >= 0 && close + 1 < sql.Length && sql[close + 1] == quote;
+
+            return close >= 0 && !doubled && close + 1 == end ? (quoteAt + 1, close) : null;
+        }
+
+        return EndOfDoubledQuote(sql, quoteAt + 1, quote) is { } closeAt && closeAt + 1 == end ? (quoteAt + 1, closeAt) : null;
+    }
+
+    // `$$…$$` or `$tag$…$tag$` ends at the first repeat of its opening tag (compared exactly, as the engine does). Only
+    // PostgreSQL and DuckDB have dollar quotes, tagged or not, and Snowflake untagged; a tag does not start with a digit, and
+    // a `$` right after a name's character belongs to the name.
+    private static (int Start, int End)? DollarQuotedContent(string sql, int start, int end, Dialect dialect)
+    {
+        if (dialect is not (PostgreSqlDialect or DuckDbDialect or SnowflakeDialect)
+            || sql[start] != '$'
+            || (start > 0 && (char.IsLetterOrDigit(sql[start - 1]) || sql[start - 1] is '_' or '$')))
+        {
+            return null;
+        }
+
+        var tagEnd = start + 1;
+        while (tagEnd < end && (char.IsAsciiLetterOrDigit(sql[tagEnd]) || sql[tagEnd] == '_'))
+        {
+            tagEnd++;
+        }
+
+        var tagLength = tagEnd + 1 - start;
+        if (tagEnd >= end
+            || sql[tagEnd] != '$'
+            || (tagLength > 2 && (dialect is SnowflakeDialect || char.IsAsciiDigit(sql[start + 1]))))
+        {
+            return null;
+        }
+
+        var close = sql.IndexOf(sql.Substring(start, tagLength), tagEnd + 1, StringComparison.Ordinal);
+
+        return close >= 0 && close + tagLength == end ? (tagEnd + 1, close) : null;
+    }
+
+    private static bool IsBinaryConstant(ReadOnlySpan<char> text)
+    {
+        if (text.Length < 2 || text[0] != '0' || text[1] is not ('x' or 'X'))
+        {
+            return false;
+        }
+
+        foreach (var character in text[2..])
+        {
+            if (!char.IsAsciiHexDigit(character))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // The index of the quote that closes a quoted span whose text starts at `from`: the first `close` not followed by
+    // another one (a doubled quote stays inside); null when it never closes.
+    private static int? EndOfDoubledQuote(string sql, int from, char close)
+    {
+        var position = from;
+        while (position < sql.Length)
+        {
+            var next = sql.IndexOf(close, position);
+            if (next < 0)
+            {
+                return null;
+            }
+
+            if (next + 1 < sql.Length && sql[next + 1] == close)
+            {
+                position = next + 2;
+                continue;
+            }
+
+            return next;
+        }
+
+        return null;
     }
 
     private static bool MayHoldComment(string sql, string? dialect)

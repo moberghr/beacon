@@ -496,71 +496,10 @@ internal class UserManagementService(
     {
         await using var context = await contextFactory.CreateDbContextAsync(ct);
 
-        // Archived rows included: an archived subject is refused below instead of being provisioned again.
-        var existingData = await context.Users
-            .IgnoreQueryFilters()
-            .Where(x => x.ExternalId == externalId)
-            .Where(x => x.IdentityProvider == identityProvider)
-            .Select(x =>
-                new
-                {
-                    x.Id,
-                    x.ExternalId,
-                    x.IdentityProvider,
-                    x.UserName,
-                    x.Email,
-                    x.DisplayName,
-                    x.IsInternalUser,
-                    x.IsSuperAdmin,
-                    x.IsEnabled,
-                    x.ArchivedTime,
-                    x.CreatedTime,
-                    x.TokensValidAfter,
-                    Roles = x.UserRoles.Select(y =>
-                        new BeaconRoleData
-                        {
-                            Id = y.Role.Id,
-                            Name = y.Role.Name,
-                            Description = y.Role.Description,
-                            IsSystemRole = y.Role.IsSystemRole,
-                            Level = y.Role.Level
-                        }).ToList()
-                })
-            .FirstOrDefaultAsync(ct);
-
-        if (existingData != null)
+        var existing = await SignInExistingExternalUserAsync(context, externalId, identityProvider, ct);
+        if (existing != null)
         {
-            if (existingData.ArchivedTime.HasValue)
-            {
-                throw new BeaconException("This account has been archived.");
-            }
-
-            if (!existingData.IsEnabled)
-            {
-                throw new BeaconException("This account has been disabled.");
-            }
-
-            var now = DateTime.UtcNow;
-            await context.Users
-                .Where(x => x.Id == existingData.Id)
-                .ExecuteUpdateAsync(x => x.SetProperty(u => u.LastLoginAt, now), ct);
-
-            return new BeaconUserData
-            {
-                Id = existingData.Id,
-                ExternalId = existingData.ExternalId,
-                IdentityProvider = existingData.IdentityProvider,
-                UserName = existingData.UserName,
-                Email = existingData.Email,
-                DisplayName = existingData.DisplayName,
-                IsInternalUser = existingData.IsInternalUser,
-                IsSuperAdmin = existingData.IsSuperAdmin,
-                IsEnabled = existingData.IsEnabled,
-                LastLoginAt = now,
-                CreatedTime = existingData.CreatedTime,
-                TokensValidAfter = existingData.TokensValidAfter,
-                Roles = existingData.Roles
-            };
+            return existing;
         }
 
         // Nobody is provisioned before first-run setup: the first user of an installation is always the super admin
@@ -640,16 +579,30 @@ internal class UserManagementService(
         // Provisioned by Beacon itself at the subject's first sign-in (SSO or a mapped MCP caller), with the configured
         // default role. The actor is named here: the request's caller is not resolved yet while it signs in.
         context.Users.Add(newUser);
-        await securityAudit.SaveWithEventsAsync(
-            context,
-            () =>
-            [
-                new SecurityAuditEntry(SecurityAuditActions.UserProvisioned)
-                    .On(SecurityAuditResources.User, newUser.Id)
-                    .By(SecurityAuditActor.System)
-                    .With(new SecurityAuditDetails().Add("roleIds", defaultRole == null ? [] : [defaultRole.Id]))
-            ],
-            ct);
+        try
+        {
+            await securityAudit.SaveWithEventsAsync(
+                context,
+                () =>
+                [
+                    new SecurityAuditEntry(SecurityAuditActions.UserProvisioned)
+                        .On(SecurityAuditResources.User, newUser.Id)
+                        .By(SecurityAuditActor.System)
+                        .With(new SecurityAuditDetails().Add("roleIds", defaultRole == null ? [] : [defaultRole.Id]))
+                ],
+                ct);
+        }
+        catch (DbUpdateException ex) when (DbUniqueViolation.IsUniqueViolation(ex))
+        {
+            // A parallel first sign-in of the same subject created the user first: it is read on a fresh context (this
+            // one's transaction is aborted on PostgreSQL) through the same lookup, archived and disabled refusals included.
+            // Not found, another account holds the user name, or the subject's id under another identity provider; which
+            // index refused is not told, and the refusal names no value.
+            await using var fresh = await contextFactory.CreateDbContextAsync(ct);
+
+            return await SignInExistingExternalUserAsync(fresh, externalId, identityProvider, ct)
+                ?? throw new BeaconException("This account could not be created: it conflicts with an existing account.");
+        }
 
         return new BeaconUserData
         {
@@ -1735,6 +1688,84 @@ internal class UserManagementService(
         });
 
         adminRoleGrants!.LogSubmitted(submission, userId);
+    }
+
+    // The external user of this identity provider and subject, signed in (last sign-in time written): null when there is
+    // none, refused when archived or disabled.
+    private static async Task<BeaconUserData?> SignInExistingExternalUserAsync(
+        BeaconContext context,
+        string externalId,
+        string identityProvider,
+        CancellationToken ct)
+    {
+        // Archived rows included: an archived subject is refused below instead of being provisioned again.
+        var existingData = await context.Users
+            .IgnoreQueryFilters()
+            .Where(x => x.ExternalId == externalId)
+            .Where(x => x.IdentityProvider == identityProvider)
+            .Select(x =>
+                new
+                {
+                    x.Id,
+                    x.ExternalId,
+                    x.IdentityProvider,
+                    x.UserName,
+                    x.Email,
+                    x.DisplayName,
+                    x.IsInternalUser,
+                    x.IsSuperAdmin,
+                    x.IsEnabled,
+                    x.ArchivedTime,
+                    x.CreatedTime,
+                    x.TokensValidAfter,
+                    Roles = x.UserRoles.Select(y =>
+                        new BeaconRoleData
+                        {
+                            Id = y.Role.Id,
+                            Name = y.Role.Name,
+                            Description = y.Role.Description,
+                            IsSystemRole = y.Role.IsSystemRole,
+                            Level = y.Role.Level
+                        }).ToList()
+                })
+            .FirstOrDefaultAsync(ct);
+
+        if (existingData == null)
+        {
+            return null;
+        }
+
+        if (existingData.ArchivedTime.HasValue)
+        {
+            throw new BeaconException("This account has been archived.");
+        }
+
+        if (!existingData.IsEnabled)
+        {
+            throw new BeaconException("This account has been disabled.");
+        }
+
+        var now = DateTime.UtcNow;
+        await context.Users
+            .Where(x => x.Id == existingData.Id)
+            .ExecuteUpdateAsync(x => x.SetProperty(u => u.LastLoginAt, now), ct);
+
+        return new BeaconUserData
+        {
+            Id = existingData.Id,
+            ExternalId = existingData.ExternalId,
+            IdentityProvider = existingData.IdentityProvider,
+            UserName = existingData.UserName,
+            Email = existingData.Email,
+            DisplayName = existingData.DisplayName,
+            IsInternalUser = existingData.IsInternalUser,
+            IsSuperAdmin = existingData.IsSuperAdmin,
+            IsEnabled = existingData.IsEnabled,
+            LastLoginAt = now,
+            CreatedTime = existingData.CreatedTime,
+            TokensValidAfter = existingData.TokensValidAfter,
+            Roles = existingData.Roles
+        };
     }
 
     private static SecurityAuditEntry UserCreated(int userId, bool isInternalUser, IReadOnlyCollection<int> roleIds)

@@ -236,6 +236,63 @@ describe('UserDialog roles', () => {
     expect(viewer).toBeChecked();
     expect(viewer).toBeDisabled();
     expect(screen.getAllByText('Entra')).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Remove Viewer anyway' })).not.toBeInTheDocument();
+  });
+
+  it('lets an Admin remove a role a mapping still gives anyway, after a confirm that says it may come back', async () => {
+    mswServer.use(permissionsForRoles(['Admin']));
+    const writes = serve();
+    const onClose = vi.fn();
+
+    const auditor = await renderEdit(
+      user({ roles: [{ id: 3, name: 'Viewer', level: 1, fromIdentityProvider: true, canRemove: false, canForceRemove: true }] }),
+      onClose,
+    );
+    await waitFor(() => expect(auditor).toBeEnabled());
+    const viewer = screen.getByRole('checkbox', { name: 'Viewer' });
+    expect(viewer).toBeDisabled();
+
+    // Cancelled: nothing changes.
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Viewer anyway' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Remove role anyway' })).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Remove role anyway' })).not.toBeInTheDocument());
+    expect(viewer).toBeChecked();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Viewer anyway' }));
+    const confirm = await screen.findByRole('dialog', { name: 'Remove role anyway' });
+    expect(within(confirm).getByText(/may add it back at the user's next call/i)).toBeInTheDocument();
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Remove anyway' }));
+
+    await waitFor(() => expect(viewer).not.toBeChecked());
+    expect(viewer).toBeEnabled();
+    expect(writes.roles).toEqual([]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(writes.roles).toEqual([{ roleIds: [], force: true }]);
+  });
+
+  it('sends no force when a role removed anyway is ticked again before saving', async () => {
+    mswServer.use(permissionsForRoles(['Admin']));
+    const writes = serve();
+    const onClose = vi.fn();
+
+    const auditor = await renderEdit(
+      user({ roles: [{ id: 3, name: 'Viewer', level: 1, fromIdentityProvider: true, canRemove: false, canForceRemove: true }] }),
+      onClose,
+    );
+    await waitFor(() => expect(auditor).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Viewer anyway' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Remove role anyway' })).getByRole('button', { name: 'Remove anyway' }));
+    const viewer = screen.getByRole('checkbox', { name: 'Viewer' });
+    await waitFor(() => expect(viewer).not.toBeChecked());
+
+    fireEvent.click(viewer);
+    fireEvent.click(auditor);
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(writes.roles).toEqual([{ roleIds: [3, 10] }]);
   });
 
   it('lets a role an identity provider mapping gave be removed once no mapping gives it', async () => {

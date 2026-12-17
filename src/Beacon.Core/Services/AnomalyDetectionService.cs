@@ -10,6 +10,9 @@ namespace Beacon.Core.Services;
 
 public class AnomalyDetectionService : IAnomalyDetectionService
 {
+    /// <summary>The longest look-back of a subscription's anomaly detection: a year.</summary>
+    internal const int MaxLookbackDays = 365;
+
     private readonly IDbContextFactory<BeaconContext> _contextFactory;
     private readonly ILogger<AnomalyDetectionService> _logger;
 
@@ -156,6 +159,8 @@ public class AnomalyDetectionService : IAnomalyDetectionService
         AnomalyConfigData config,
         CancellationToken cancellationToken = default)
     {
+        EnsureValid(config);
+
         await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken);
 
         var existing = await context.AnomalyConfigs
@@ -196,6 +201,55 @@ public class AnomalyDetectionService : IAnomalyDetectionService
 
         // EF populates the generated key on SaveChanges — no re-query needed
         return newConfig.Id;
+    }
+
+    /// <summary>
+    /// Refuses (<see cref="InvalidOperationException"/>) anomaly settings out of range: a look-back of 1 to
+    /// <see cref="MaxLookbackDays"/> days and at least one data point before detection alerts.
+    /// </summary>
+    internal static void EnsureValid(AnomalyConfigData config)
+    {
+        if (config.LookbackDays is < 1 or > MaxLookbackDays)
+        {
+            throw new InvalidOperationException($"Anomaly detection looks back between 1 and {MaxLookbackDays} days.");
+        }
+
+        if (!Enum.IsDefined(config.DetectionMethod))
+        {
+            throw new InvalidOperationException("The anomaly detection method is not a known method.");
+        }
+
+        if (!Enum.IsDefined(config.Sensitivity))
+        {
+            throw new InvalidOperationException("The anomaly sensitivity is not a known level.");
+        }
+
+        if (config.MinimumDataPoints < 1)
+        {
+            throw new InvalidOperationException("Anomaly detection needs at least 1 data point before it alerts.");
+        }
+    }
+
+    /// <summary>
+    /// Adds <paramref name="config"/> for <paramref name="subscription"/>, a new subscription, to <paramref name="context"/>:
+    /// the caller's save stores both in one unit of work, the configuration's key taken from the subscription's.
+    /// </summary>
+    internal static void StageForNewSubscription(BeaconContext context, Subscription subscription, AnomalyConfigData config)
+    {
+        EnsureValid(config);
+
+        context.AnomalyConfigs.Add(new AnomalyConfig
+        {
+            SubscriptionId = subscription.Id,
+            Subscription = subscription,
+            Enabled = config.Enabled,
+            DetectionMethod = config.DetectionMethod,
+            Sensitivity = config.Sensitivity,
+            LookbackDays = config.LookbackDays,
+            AlertOnIncrease = config.AlertOnIncrease,
+            AlertOnDecrease = config.AlertOnDecrease,
+            MinimumDataPoints = config.MinimumDataPoints
+        });
     }
 
     // lookbackDays is clamped to 1..MaxChartDays: a smaller value reads one day, a larger one is cut to a year.

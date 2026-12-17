@@ -1,3 +1,6 @@
+using System.Net;
+using System.Net.Sockets;
+
 namespace Beacon.Api.Security;
 
 /// <summary>A web origin as the origin check compares it: lower-case http or https scheme, lower-case host and a port.</summary>
@@ -39,7 +42,7 @@ internal sealed record BeaconOrigin(string Scheme, string Host, int Port)
 
         var scheme = request.Scheme.ToLowerInvariant();
 
-        return new BeaconOrigin(scheme, Punycode(request.Host.Host).ToLowerInvariant(), request.Host.Port ?? DefaultPort(scheme));
+        return new BeaconOrigin(scheme, HostOf(request.Host).ToLowerInvariant(), request.Host.Port ?? DefaultPort(scheme));
     }
 
     /// <summary>
@@ -48,7 +51,7 @@ internal sealed record BeaconOrigin(string Scheme, string Host, int Port)
     /// </summary>
     public bool MatchesHost(HostString host)
     {
-        if (!host.HasValue || !string.Equals(Punycode(host.Host), Host, StringComparison.OrdinalIgnoreCase))
+        if (!host.HasValue || !string.Equals(HostOf(host), Host, StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
@@ -71,6 +74,23 @@ internal sealed record BeaconOrigin(string Scheme, string Host, int Port)
         }
 
         return new BeaconOrigin(uri.Scheme, uri.IdnHost.ToLowerInvariant(), uri.Port);
+    }
+
+    // A request's host in the form the parsed side (Uri.IdnHost) has: HostString keeps an IPv6 literal's brackets, IdnHost
+    // drops them. Only a bracketed IPv6 address loses its brackets; anything else in brackets stays as written.
+    private static string HostOf(HostString host)
+    {
+        var name = Punycode(host.Host);
+        if (name.Length > 2
+            && name[0] == '['
+            && name[^1] == ']'
+            && IPAddress.TryParse(name[1..^1], out var address)
+            && address.AddressFamily == AddressFamily.InterNetworkV6)
+        {
+            return name[1..^1];
+        }
+
+        return name;
     }
 
     private static string Punycode(string host)

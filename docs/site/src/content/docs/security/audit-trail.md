@@ -94,6 +94,7 @@ Every action belongs to one category, the part of its name before the dot.
 | `auth.session_ended` | Beacon ended a session: refused at sign-in or at a check against the user store (the user was disabled, archived or their sessions revoked), with the reason. |
 | `auth.sso_signed_in` | A single sign-on was admitted. |
 | `auth.sso_refused` | A single sign-on was refused, with the reason; the subject only as its keyed hash. |
+| `auth.mcp_caller_refused` | A validated bearer token on `/beacon/mcp` was mapped to no caller (`refused`), with the reason code (`tenant_not_allowed`, `audience_not_allowed`, `subject_missing`, `not_access_token`, `system_not_configured`, `user_callers_off`, `role_or_group_missing`, `provisioning_refused`, `access_reconciler_missing`, `access_not_updated`); the caller only as its keyed hash. At most 60 a minute per instance are recorded; every refusal is logged (event 9129). |
 | `auth.setup_token_refused` | First-run setup was attempted with a setup token that does not match. |
 | `auth.user_locked_out` | An internal user's password sign-in was locked after too many wrong passwords in a row (`Beacon:RateLimits:Lockout`); names the user, with the number of attempts, the lockout length in minutes and when it ends. With `Beacon:RateLimits:BreakGlassThrottle` on, also a break-glass account's delay (`breakGlassDelay`, `delaySeconds`), recorded in place of that wrong password's `auth.password_sign_in_failed`. |
 
@@ -144,9 +145,14 @@ destination or the secret changed, and the change request that governs it), `del
 `settings.mcp_project_settings_changed` and `settings.admin_settings_changed`), naming the keys that changed, the
 settings-history rows that hold the values before and after, and a keyed digest of each value (above). The values
 themselves never go into the event; an Auditor reads them in the settings history.
+`settings.mcp_caller_grants_changed` records a save of the stored MCP caller grants (see
+[Entra callers](/mcp/entra-callers/)): how many project grants and access mappings were added, changed and removed,
+the project ids they name and the settings-history rows that hold each entry before and after. It never carries an
+app role value or a group id.
 
-**Saved queries** (`queries`): `queries.lock_changed` (a query locked or unlocked) and `queries.mcp_tool_changed` (a
-query exposed to MCP callers as a tool, renamed, or withdrawn).
+**Saved queries** (`queries`): `queries.lock_changed` (a query locked or unlocked), `queries.mcp_tool_changed` (a
+query exposed to MCP callers as a tool, renamed, or withdrawn) and `queries.query_archived` (a query archived, with the
+ids of the subscriptions archived with it).
 
 **Approvals** (`approvals`): a change submitted for a second person's review, and the decision on it.
 `approvals.query_change_submitted`, `approvals.query_change_approved`, `approvals.query_change_rejected` (query

@@ -120,6 +120,31 @@ public class MigrationWriterRegistrationTests
         writers.Require(DatabaseEngineType.MSSQL).Engine.Should().Be(DatabaseEngineType.MSSQL);
         writers.Require(DatabaseEngineType.MySQL).Engine.Should().Be(DatabaseEngineType.MySQL);
         provider.GetServices<IMigrationBulkWriter>().Should().HaveCount(3);
+        writers.ClassifierOf(DatabaseEngineType.PostgreSQL)!.GetType().Assembly.GetName().Name.Should().Be("Beacon.Connector.PostgreSql");
+        writers.ClassifierOf(DatabaseEngineType.MSSQL)!.GetType().Assembly.GetName().Name.Should().Be("Beacon.Connector.SqlServer");
+        writers.ClassifierOf(DatabaseEngineType.MySQL)!.GetType().Assembly.GetName().Name.Should().Be("Beacon.Connector.MySql");
+    }
+
+    // Each connector registers one error classifier for its engine beside its writer, however often it is added; an engine
+    // whose connector registers none has no classifier.
+    [Test]
+    public void EveryConnector_RegistersOneErrorClassifierForItsEngine_EvenWhenAddedTwice()
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        var builder = new BeaconBuilder(services, new ConfigurationBuilder().Build());
+
+        builder.AddPostgreSqlConnector().AddPostgreSqlConnector();
+        builder.AddSqlServerConnector().AddSqlServerConnector();
+        builder.AddMySqlConnector().AddMySqlConnector();
+        using var provider = services.BuildServiceProvider();
+
+        var classifiers = provider.GetServices<IMigrationErrorClassifier>().ToList();
+        classifiers.Select(x => x.Engine).Should().BeEquivalentTo([DatabaseEngineType.PostgreSQL, DatabaseEngineType.MSSQL, DatabaseEngineType.MySQL]);
+        var registry = new MigrationBulkWriters(provider.GetServices<IMigrationBulkWriter>(), classifiers);
+        registry.ClassifierOf(DatabaseEngineType.MSSQL).Should().BeSameAs(classifiers.Single(x => x.Engine == DatabaseEngineType.MSSQL));
+        registry.ClassifierOf(DatabaseEngineType.SQLite).Should().BeNull();
+        new MigrationBulkWriters(provider.GetServices<IMigrationBulkWriter>()).ClassifierOf(DatabaseEngineType.PostgreSQL).Should().BeNull();
     }
 
     [TestCase(DatabaseEngineType.PostgreSQL, "*Moberg.Beacon.Connector.PostgreSql*AddPostgreSqlConnector()*")]

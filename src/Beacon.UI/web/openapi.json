@@ -1354,6 +1354,13 @@
               "type": "integer",
               "format": "int32"
             }
+          },
+          {
+            "name": "force",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -3278,6 +3285,67 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/beacon/api/mcp/settings/callers": {
+      "get": {
+        "tags": [
+          "Mcp"
+        ],
+        "operationId": "GetMcpCallerConfiguration",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetMcpCallerConfigurationResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/beacon/api/mcp/settings/callers/grants": {
+      "get": {
+        "tags": [
+          "Mcp"
+        ],
+        "operationId": "GetMcpCallerGrants",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetMcpCallerGrantsResult"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Mcp"
+        ],
+        "operationId": "UpdateMcpCallerGrants",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMcpCallerGrantsCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
           }
         }
       }
@@ -15103,6 +15171,77 @@
           }
         }
       },
+      "GetMcpCallerConfigurationResult": {
+        "type": "object",
+        "properties": {
+          "inEffect": {
+            "type": "boolean"
+          },
+          "bearerEnabled": {
+            "type": "boolean"
+          },
+          "issuers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "audiences": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "allowedTenants": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "users": {
+            "$ref": "#/components/schemas/McpUserCallerConfiguration"
+          },
+          "systems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/McpSystemCallerConfiguration"
+            }
+          }
+        }
+      },
+      "GetMcpCallerGrantsResult": {
+        "type": "object",
+        "properties": {
+          "canEdit": {
+            "type": "boolean"
+          },
+          "manageMembership": {
+            "type": "string"
+          },
+          "unreadableEntries": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "version": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "configured": {
+            "$ref": "#/components/schemas/McpCallerGrantSet"
+          },
+          "stored": {
+            "$ref": "#/components/schemas/McpCallerGrantSet"
+          }
+        }
+      },
       "GetMcpDeploymentLocksResult": {
         "required": [
           "lockedFields"
@@ -16949,6 +17088,46 @@
           }
         }
       },
+      "McpAccessMappingConfiguration": {
+        "required": [
+          "key",
+          "globalRole",
+          "projects"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "globalRole": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/McpAccessMappingProject"
+            }
+          }
+        }
+      },
+      "McpAccessMappingProject": {
+        "required": [
+          "projectId",
+          "role"
+        ],
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          }
+        }
+      },
       "McpAuditLogItem": {
         "required": [
           "id",
@@ -17229,6 +17408,27 @@
           }
         }
       },
+      "McpCallerGrantSet": {
+        "required": [
+          "groupProjects",
+          "accessMappings"
+        ],
+        "type": "object",
+        "properties": {
+          "groupProjects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/McpGroupProjectsConfiguration"
+            }
+          },
+          "accessMappings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/McpAccessMappingConfiguration"
+            }
+          }
+        }
+      },
       "McpDeploymentLock": {
         "required": [
           "fieldName",
@@ -17331,6 +17531,47 @@
           "MisunderstoodQuestion",
           "Other"
         ]
+      },
+      "McpGroupProjectsConfiguration": {
+        "required": [
+          "key",
+          "projectIds"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "projectIds": {
+            "type": "array",
+            "items": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        }
+      },
+      "McpHostClaimMappingConfiguration": {
+        "required": [
+          "key",
+          "claimTypes"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "claimTypes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
       },
       "McpPatternStatus": {
         "enum": [
@@ -17915,6 +18156,110 @@
           },
           "enableDocChunksInAsk": {
             "type": "boolean"
+          }
+        }
+      },
+      "McpSystemCallerConfiguration": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "clientId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "objectId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "projectIds": {
+            "type": "array",
+            "items": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          "scope": {
+            "type": "string"
+          },
+          "hostClaimTypes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "McpUserCallerConfiguration": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "requiredRoles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "requiredGroups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "allowAnyTenantUser": {
+            "type": "boolean"
+          },
+          "projectIds": {
+            "type": "array",
+            "items": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          "groupProjects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/McpGroupProjectsConfiguration"
+            }
+          },
+          "accessMappings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/McpAccessMappingConfiguration"
+            }
+          },
+          "manageMembership": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "autoProvision": {
+            "type": "boolean"
+          },
+          "defaultRoleName": {
+            "type": "string"
+          },
+          "hostClaimMappings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/McpHostClaimMappingConfiguration"
+            }
           }
         }
       },
@@ -20303,6 +20648,10 @@
           "canRemove": {
             "type": "boolean",
             "default": true
+          },
+          "canForceRemove": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -23113,6 +23462,10 @@
               ],
               "format": "int32"
             }
+          },
+          "force": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -24968,6 +25321,42 @@
           }
         }
       },
+      "UpdateMcpCallerGrantsCommand": {
+        "required": [
+          "groupProjects",
+          "accessMappings",
+          "expectedVersion"
+        ],
+        "type": "object",
+        "properties": {
+          "groupProjects": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/McpGroupProjectsConfiguration"
+            }
+          },
+          "accessMappings": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/McpAccessMappingConfiguration"
+            }
+          },
+          "expectedVersion": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "UpdateMcpProjectSettingsBody": {
         "required": [
           "data"
@@ -25253,6 +25642,10 @@
           "canRemove": {
             "type": "boolean",
             "default": true
+          },
+          "canForceRemove": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

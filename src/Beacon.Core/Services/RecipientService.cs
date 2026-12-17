@@ -26,7 +26,9 @@ public interface IRecipientService
 /// <summary>
 /// Host-facing recipient service. Like the REST handlers it checks the destination policy, stores secrets encrypted
 /// and returns them masked (<see cref="RecipientSecrets"/>); a destination, header or mask rule it breaks comes back as
-/// an unsuccessful <see cref="BaseResponse"/> with the reason, like an invalid body template. Authorization is the
+/// an unsuccessful <see cref="BaseResponse"/> with the reason, like an invalid body template or a name another live
+/// recipient holds (checked in the serializable transaction that writes it, <see cref="RecipientNameRule"/>; a save that
+/// loses a concurrent race comes back unsuccessful too). Authorization is the
 /// calling host's responsibility. While the change approval workflow covers recipients, a recipient created or whose
 /// delivery changes receives nothing until a second person approves it, as through the REST handlers
 /// (<see cref="RecipientChangeApproval"/>): the request's caller is the requester, a caller Beacon cannot name is refused
@@ -74,35 +76,55 @@ internal class RecipientService(
             CreatedByUserId = actor.UserId
         };
 
-        if (requester == null)
+        // As the REST handler: the name check and the insert in one serializable transaction, so two creates of one name
+        // cannot both commit; a taken name or a lost race comes back unsuccessful. Under the workflow the recipient's save
+        // gives it the id its request names, and both commit together.
+        BaseResponse? refusal;
+        try
         {
-            var recipient = NewRecipient();
-            context.Recipients.Add(recipient);
-            await securityAudit.SaveWithEventsAsync(
+            refusal = await RecipientNameRule.InSerializableTransactionAsync<BaseResponse?>(
                 context,
-                () => [RecipientAuditEntries.Created(recipient.Id, recipient.NotificationType, null)],
+                async transaction =>
+                {
+                    if (await RecipientNameRule.IsTakenAsync(context, recipientData.Name, null, cancellationToken))
+                    {
+                        return new BaseResponse { Success = false, Message = RecipientNameRule.TakenMessage(recipientData.Name) };
+                    }
+
+                    var recipient = NewRecipient();
+                    context.Recipients.Add(recipient);
+                    if (requester == null)
+                    {
+                        await securityAudit.SaveWithEventsAsync(
+                            context,
+                            () => [RecipientAuditEntries.Created(recipient.Id, recipient.NotificationType, null)],
+                            cancellationToken);
+                    }
+                    else
+                    {
+                        await context.SaveChangesAsync(cancellationToken);
+
+                        var submission = await changeApproval.SubmitNewAsync(context, requester, recipient, cancellationToken);
+                        await securityAudit.SaveWithEventsAsync(
+                            context,
+                            () => RecipientAuditEntries.With(RecipientAuditEntries.Created(recipient.Id, recipient.NotificationType, submission), submission),
+                            cancellationToken);
+                    }
+
+                    await transaction.CommitAsync(cancellationToken);
+
+                    return null;
+                },
                 cancellationToken);
         }
-        else
+        catch (BeaconConflictException ex)
         {
-            // The recipient's save gives it the id its request names; both commit together.
-            var strategy = context.Database.CreateExecutionStrategy();
-            await strategy.ExecuteAsync(async () =>
-            {
-                context.ChangeTracker.Clear();
-                await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+            return new BaseResponse { Success = false, Message = ex.Message };
+        }
 
-                var recipient = NewRecipient();
-                context.Recipients.Add(recipient);
-                await context.SaveChangesAsync(cancellationToken);
-
-                var submission = await changeApproval.SubmitNewAsync(context, requester, recipient, cancellationToken);
-                await securityAudit.SaveWithEventsAsync(
-                    context,
-                    () => RecipientAuditEntries.With(RecipientAuditEntries.Created(recipient.Id, recipient.NotificationType, submission), submission),
-                    cancellationToken);
-                await transaction.CommitAsync(cancellationToken);
-            });
+        if (refusal != null)
+        {
+            return refusal;
         }
 
         // A recipient submitted for approval says so: it receives nothing until approved.
@@ -187,43 +209,39 @@ internal class RecipientService(
 
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 
+        // As the REST handler: the name check and the change in one serializable transaction; a refused change commits
+        // nothing, and a lost race comes back unsuccessful. Under the workflow the recipient's row is taken first (as a
+        // decision takes it), and the change and its request commit together. Without the workflow nothing is submitted; a
+        // pending request the change made moot was superseded, and is told.
         BaseResponse? refusal;
-        if (requester == null)
+        ChangeSubmission? submission;
+        try
         {
-            // Without the workflow nothing is submitted; a pending request the change made moot was superseded, and is told.
-            ChangeSubmission? superseded;
-            (refusal, superseded) = await UpdateAsync(context, recipientData, null, cancellationToken);
-            await changeApproval.NotifySupersededAsync(superseded, cancellationToken);
-        }
-        else
-        {
-            // Under the workflow: the recipient's row first (as a decision takes it), then the change and its request,
-            // committed together; a refused change commits nothing.
-            ChangeSubmission? submission = null;
-            refusal = null;
-            var strategy = context.Database.CreateExecutionStrategy();
-            try
-            {
-                await strategy.ExecuteAsync(async () =>
+            (refusal, submission) = await RecipientNameRule.InSerializableTransactionAsync(
+                context,
+                async transaction =>
                 {
-                    context.ChangeTracker.Clear();
-                    await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+                    if (requester != null)
+                    {
+                        await RecipientChangeApproval.LockAsync(context, recipientData.RecipientId ?? 0, cancellationToken);
+                    }
 
-                    await RecipientChangeApproval.LockAsync(context, recipientData.RecipientId ?? 0, cancellationToken);
-                    (refusal, submission) = await UpdateAsync(context, recipientData, requester, cancellationToken);
-                    if (refusal == null)
+                    var outcome = await UpdateAsync(context, recipientData, requester, cancellationToken);
+                    if (outcome.Refusal == null)
                     {
                         await transaction.CommitAsync(cancellationToken);
                     }
-                });
-            }
-            catch (BeaconConflictException ex)
-            {
-                return new BaseResponse { Success = false, Message = ex.Message };
-            }
 
-            await changeApproval.NotifySupersededAsync(submission, cancellationToken);
+                    return outcome;
+                },
+                cancellationToken);
         }
+        catch (BeaconConflictException ex)
+        {
+            return new BaseResponse { Success = false, Message = ex.Message };
+        }
+
+        await changeApproval.NotifySupersededAsync(submission, cancellationToken);
 
         return refusal ?? new BaseResponse
         {
@@ -243,6 +261,11 @@ internal class RecipientService(
         var recipient = await context.Recipients
             .Where(x => x.Id == recipientData.RecipientId)
             .SingleAsync(cancellationToken);
+
+        if (await RecipientNameRule.IsTakenAsync(context, recipientData.Name, recipient.Id, cancellationToken))
+        {
+            return (new BaseResponse { Success = false, Message = RecipientNameRule.TakenMessage(recipientData.Name) }, null);
+        }
 
         var stored = new StoredRecipientSecrets(recipient.NotificationType, recipient.Destination, recipient.HeadersJson);
         string destination;

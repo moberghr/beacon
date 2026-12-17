@@ -8,6 +8,7 @@ using Beacon.Core.Authorization.ProjectAccess;
 using Beacon.Core.Configuration;
 using Beacon.Core.Data;
 using Beacon.Core.Helpers;
+using Beacon.Core.Mcp;
 
 namespace Beacon.Core.Handlers.Projects.Members;
 
@@ -19,7 +20,8 @@ internal sealed class GetProjectMembersHandler(
     IBeaconPermissionAccessor permissionAccessor,
     IOptions<RoleMappingOptions> roleMapping,
     ILogger<GetProjectMembersHandler> logger,
-    IOptions<McpCallerOptions>? callerOptions = null)
+    IOptions<McpCallerOptions>? callerOptions = null,
+    IMcpCallerGrantsProvider? callerGrants = null)
     : IRequestHandler<GetProjectMembersQuery, PagedList<ProjectMemberEntry>>
 {
     public async Task<PagedList<ProjectMemberEntry>> Handle(GetProjectMembersQuery request, CancellationToken cancellationToken)
@@ -70,7 +72,7 @@ internal sealed class GetProjectMembersHandler(
             roleMapping.Value,
             cancellationToken);
 
-        var users = callerOptions?.Value.Users;
+        var users = await callerGrants.UsersAsync(callerOptions, cancellationToken);
 
         return page.Map(x =>
             new ProjectMemberEntry(
@@ -82,7 +84,8 @@ internal sealed class GetProjectMembersHandler(
                 x.ModifiedAt,
                 !unchangeable.Contains(x.UserId) && ExternalAccessHandRules.MayChangeMemberRole(users, x.Source),
                 x.Source,
-                !unchangeable.Contains(x.UserId) && ExternalAccessHandRules.MayRemoveMember(users, x.Source, request.ProjectId)));
+                !unchangeable.Contains(x.UserId) && ExternalAccessHandRules.MayRemoveMember(users, x.Source, request.ProjectId),
+                permissions.IsAdmin && !ExternalAccessHandRules.MayRemoveMember(users, x.Source, request.ProjectId)));
     }
 
     private sealed class MemberRow
@@ -121,7 +124,9 @@ public record GetProjectMembersQuery : ListRequest, IRequest<PagedList<ProjectMe
 /// A member of a project, named by display name (or "User {id}" without one). <c>IsActive</c> is false for a disabled or
 /// archived user, whose row grants nothing. <c>CanChange</c> is false when the caller may not change or remove the
 /// membership: a UserAdmin who is neither a ProjectAdmin of the project nor an Admin never changes their own nor that of
-/// an Admin, a super admin or a functional role holder.
+/// an Admin, a super admin or a functional role holder. <c>CanForceRemove</c> is true only for a membership an identity
+/// provider access mapping still gives (so <c>CanRemove</c> is false) and a caller who is an Admin now: it may be removed
+/// anyway (<see cref="RemoveProjectMemberCommand.Force"/>), and the user's next call may write it again.
 /// </summary>
 public record ProjectMemberEntry(
     int UserId,
@@ -132,4 +137,5 @@ public record ProjectMemberEntry(
     DateTime? ModifiedAt,
     bool CanChange,
     ProjectMemberSource Source = ProjectMemberSource.Manual,
-    bool CanRemove = true);
+    bool CanRemove = true,
+    bool CanForceRemove = false);

@@ -23,6 +23,7 @@ public static class ServiceCollectionExtensions
         builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IDataSourceTransportInspector, PostgreSqlTransportInspector>());
         builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IDataSourceConnectionOptionInspector, PostgreSqlConnectionOptionInspector>());
         builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IMigrationBulkWriter, PostgreSqlMigrationBulkWriter>());
+        builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IMigrationErrorClassifier, PostgreSqlMigrationErrorClassifier>());
         return builder;
     }
 

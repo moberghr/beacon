@@ -13,6 +13,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Beacon.Core.Helpers;
 using Beacon.Core.HostEndpoints;
 using Beacon.Core.Mcp;
 
@@ -47,9 +48,10 @@ internal sealed record HostEndpointDispatchResult(
 /// minted server-side for that principal, the middleware the host registered for dispatched calls
 /// (<see cref="HostEndpointMiddlewarePipeline"/>, then the <see cref="IHostEndpointDispatchMiddleware"/> chain), a capped
 /// response buffer and a timeout. The call's <see cref="HostEndpointCallLimiter"/> slot is freed with the scope, when
-/// the endpoint has ended. The endpoint's <see cref="Endpoint.RequestDelegate"/> then runs its own model binding and
-/// filter pipeline. The host's own request pipeline does not run: only what the host registered for dispatch, after
-/// the authorization check, and never as another principal than the one authorized.
+/// the endpoint and everything a middleware started have ended, also what a middleware started without awaiting it.
+/// The endpoint's <see cref="Endpoint.RequestDelegate"/> then runs its own model binding and filter pipeline. The
+/// host's own request pipeline does not run: only what the host registered for dispatch, after the authorization
+/// check, and never as another principal than the one authorized (checked again right before the endpoint).
 /// </summary>
 internal sealed class HostEndpointDispatcher(
     IServiceProvider services,
@@ -110,7 +112,7 @@ internal sealed class HostEndpointDispatcher(
         CancellationTokenSource? linked = null;
         CappedResponseStream? responseBody = null;
         IHttpContextAccessor? accessor = null;
-        Task? invocation = null;
+        var steps = new CallSteps();
 
         try
         {
@@ -135,31 +137,35 @@ internal sealed class HostEndpointDispatcher(
             await ValidateMinimalApiAntiforgeryAsync(tool.Endpoint, httpContext, scope.Value.ServiceProvider);
 
             // The host's dispatch middleware, chained in registration order around the endpoint, so ambient state
-            // one sets before `await next()` (Thread.CurrentPrincipal) is visible to the endpoint's filters.
+            // one sets before `await next()` (Thread.CurrentPrincipal) is visible to the endpoint's filters. Their
+            // terminal checks the request once more right before the endpoint: a dispatch middleware ran after the
+            // host middleware's check. Every step is tracked, so the call ends only when all it started have ended.
             var endpointInvoked = false;
-            Func<Task> pipeline = () =>
+            HostEndpointPipelineCall? call = null;
+            var pipeline = steps.Track(() => call!.RunEndpointAsync(() =>
             {
                 endpointInvoked = true;
 
                 return tool.Endpoint.RequestDelegate!(httpContext);
-            };
+            }));
 
             var middlewares = scope.Value.ServiceProvider.GetServices<IHostEndpointDispatchMiddleware>().ToList();
             for (var i = middlewares.Count - 1; i >= 0; i--)
             {
                 var middleware = middlewares[i];
                 var next = pipeline;
-                pipeline = () => middleware.InvokeAsync(httpContext, caller, next, linked.Token);
+                pipeline = steps.Track(() => middleware.InvokeAsync(httpContext, caller, next, linked.Token));
             }
+
+            // Taken here, before any middleware runs: the request as authorized above.
+            call = new HostEndpointPipelineCall(httpContext, tool.Endpoint, pipeline);
 
             // The host's own middleware, outside the dispatch middlewares. Its terminal runs them and the endpoint
             // only while the request is still the one authorized above.
-            HostEndpointPipelineCall? hostCall = null;
             if (hostPipeline != null)
             {
-                hostCall = new HostEndpointPipelineCall(httpContext, tool.Endpoint, pipeline);
-                httpContext.Features.Set(hostCall);
-                pipeline = () => hostPipeline(httpContext);
+                httpContext.Features.Set(call);
+                pipeline = steps.Track(() => hostPipeline(httpContext));
             }
 
             // Outermost, where the host's UseExceptionHandler() would sit around its own pipeline.
@@ -170,17 +176,32 @@ internal sealed class HostEndpointDispatcher(
                 pipeline = () => HandleWithHostExceptionHandlersAsync(httpContext, responseBody, guarded, scope.Value.ServiceProvider, () => exceptionHandled = true, linked.Token);
             }
 
-            invocation = pipeline();
-            await invocation.WaitAsync(linked.Token);
+            await steps.RunPipeline(pipeline).WaitAsync(linked.Token);
 
-            if (hostCall?.EnteredAgain == true)
+            // A middleware that returned without awaiting what it started (a dropped next): the call, its slot and its
+            // scope last until that has ended too. Nothing a middleware starts after this runs.
+            var unawaitedFailure = await steps.WaitAndCloseAsync(linked.Token);
+            if (unawaitedFailure != null && !responseBody.Exceeded)
+            {
+                // As when an awaited next throws: a cancelled or timed-out call is that, anything else failed, never an
+                // answer from whatever the response holds (§1.11 — the type, never the message).
+                linked.Token.ThrowIfCancellationRequested();
+                logger.LogWarning(
+                    "Host endpoint tool {Tool} failed after its middleware returned: {Failure}",
+                    tool.ToolName,
+                    FailureCodes.Describe(unawaitedFailure));
+
+                return HostEndpointDispatchResult.Of(HostEndpointDispatchOutcome.Failed);
+            }
+
+            if (call.EnteredAgain)
             {
                 logger.LogWarning("Host endpoint tool {Tool}: a host middleware called next more than once; the endpoint ran once", tool.ToolName);
             }
 
-            if (hostCall?.Refusal != null)
+            if (call.Refusal != null)
             {
-                logger.LogWarning("Host endpoint tool {Tool} refused: a host middleware changed the authorized request ({Reason})", tool.ToolName, hostCall.Refusal);
+                logger.LogWarning("Host endpoint tool {Tool} refused: a host middleware changed the authorized request ({Reason})", tool.ToolName, call.Refusal);
 
                 return HostEndpointDispatchResult.Of(HostEndpointDispatchOutcome.Refused);
             }
@@ -233,10 +254,12 @@ internal sealed class HostEndpointDispatcher(
         }
         finally
         {
-            if (invocation is { IsCompleted: false })
+            var running = steps.Close();
+            if (!running.IsCompleted)
             {
-                // The endpoint ignored its RequestAborted token: keep its scope, and its call slot, until it finishes.
-                _ = invocation.ContinueWith(
+                // The endpoint ignored its RequestAborted token, or a middleware dropped what it started: keep the
+                // scope, and the call slot, until all of it has finished.
+                _ = running.ContinueWith(
                     _ => CleanupAsync(scope, accessor, timeout, linked, slot),
                     CancellationToken.None,
                     TaskContinuationOptions.None,
@@ -569,6 +592,135 @@ internal sealed class HostEndpointDispatcher(
         public bool IsValid { get; } = isValid;
 
         public Exception? Error => isValid ? null : new AntiforgeryValidationException("The antiforgery token minted for the Beacon tool call did not validate.");
+    }
+
+    /// <summary>
+    /// The steps one call has started: the pipeline, the host middleware's continuation, each dispatch middleware and
+    /// the endpoint. A middleware that returns without awaiting the <c>next</c> it started leaves that step running;
+    /// the call, with its scope and slot, ends only when every started step has. Once closed, a step a middleware
+    /// starts late does not run. A step still running when the pipeline returned was awaited by nothing: how it ended
+    /// is kept, so a failure there fails the call.
+    /// </summary>
+    private sealed class CallSteps
+    {
+        private readonly List<Step> _steps = [];
+        private bool _closed;
+        private Exception? _unawaitedFailure;
+
+        public Func<Task> Track(Func<Task> step) => () => Start(step, isPipeline: false);
+
+        /// <summary>Runs the whole pipeline as the outermost step: the steps still running when it returns were not awaited.</summary>
+        public Task RunPipeline(Func<Task> pipeline) => Start(pipeline, isPipeline: true);
+
+        /// <summary>
+        /// Waits until every started step has ended, also those started while waiting, then closes. Returns how the
+        /// first step that was still running when the pipeline returned failed, or null when none did.
+        /// </summary>
+        public async Task<Exception?> WaitAndCloseAsync(CancellationToken cancellationToken)
+        {
+            while (true)
+            {
+                Task[] running;
+                lock (_steps)
+                {
+                    running = _steps
+                        .Where(x => !x.HasEnded)
+                        .Select(x => x.Ended.Task)
+                        .ToArray();
+                    if (running.Length == 0)
+                    {
+                        _closed = true;
+
+                        return _unawaitedFailure;
+                    }
+                }
+
+                await Task.WhenAll(running).WaitAsync(cancellationToken);
+            }
+        }
+
+        /// <summary>Closes at once: no step starts any more. The task ends when every step already started has.</summary>
+        public Task Close()
+        {
+            lock (_steps)
+            {
+                _closed = true;
+
+                return Task.WhenAll(_steps.Select(x => x.Ended.Task));
+            }
+        }
+
+        private Task Start(Func<Task> run, bool isPipeline)
+        {
+            var step = new Step();
+            lock (_steps)
+            {
+                if (_closed)
+                {
+                    return Task.CompletedTask;
+                }
+
+                _steps.Add(step);
+            }
+
+            Task task;
+            try
+            {
+                task = run();
+            }
+            catch (Exception)
+            {
+                End(step, null, isPipeline);
+                throw;
+            }
+
+            // A step that returns no task has nothing left to wait for: it must not hold the call's slot.
+            if (task == null)
+            {
+                End(step, null, isPipeline);
+
+                return task!;
+            }
+
+            task.ContinueWith(
+                x => End(step, x, isPipeline),
+                CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
+
+            return task;
+        }
+
+        private void End(Step step, Task? task, bool isPipeline)
+        {
+            lock (_steps)
+            {
+                step.HasEnded = true;
+                if (isPipeline)
+                {
+                    foreach (var running in _steps.Where(x => !x.HasEnded))
+                    {
+                        running.Unawaited = true;
+                    }
+                }
+                else if (step.Unawaited && task is { IsCompletedSuccessfully: false })
+                {
+                    // What an await of the step would have thrown.
+                    _unawaitedFailure ??= task.Exception?.InnerException ?? new TaskCanceledException(task);
+                }
+            }
+
+            step.Ended.TrySetResult();
+        }
+
+        private sealed class Step
+        {
+            public TaskCompletionSource Ended { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            public bool HasEnded { get; set; }
+
+            public bool Unawaited { get; set; }
+        }
     }
 }
 

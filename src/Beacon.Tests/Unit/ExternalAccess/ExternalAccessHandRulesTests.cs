@@ -1,5 +1,6 @@
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 using Beacon.Core.Authorization;
 using Beacon.Core.Authorization.ExternalAccess;
@@ -53,6 +54,34 @@ public class ExternalAccessHandRulesTests
         ExternalAccessHandRules.ProtectedGlobalRoles(Users(McpMembershipManagement.Managed)).Should().Equal("Editor");
         ExternalAccessHandRules.ProtectedGlobalRoles(Users(McpMembershipManagement.Off)).Should().BeEmpty();
         ExternalAccessHandRules.ProtectedGlobalRoles(null).Should().BeEmpty();
+    }
+
+    [TestCase(McpMembershipManagement.Additive)]
+    [TestCase(McpMembershipManagement.Managed)]
+    public void ARemovalAnyway_IsHeldByNoHandRule(McpMembershipManagement mode)
+    {
+        ExternalAccessHandRules.MayRemoveMember(Users(mode), Mapped, Sales, forced: true).Should().BeTrue();
+        ExternalAccessHandRules.ProtectedGlobalRoles(Users(mode), forced: true).Should().BeEmpty();
+        ExternalAccessHandRules.MayRemoveMember(Users(mode), Mapped, Sales).Should().BeFalse("unforced, the rule still holds");
+    }
+
+    [Test]
+    public void ARemovalAnyway_IsAnAdminsAlone()
+    {
+        var actor = new BeaconActor("ext-ada", false) { Kind = BeaconPrincipalKind.User, BeaconUserId = 3, IsActiveUser = true };
+
+        var byAdmin = () => ExternalAccessHandRules.EnsureMayForce(BeaconPermissionSet.Admin, actor, NullLogger.Instance, "project membership", Sales);
+        var byUserAdmin = () => ExternalAccessHandRules.EnsureMayForce(
+            new BeaconPermissionSet(false, new HashSet<string> { BeaconPermissions.UserAdmin }),
+            actor,
+            NullLogger.Instance,
+            "project membership",
+            Sales);
+        var byNobody = () => ExternalAccessHandRules.EnsureMayForce(BeaconPermissionSet.None, actor, NullLogger.Instance, "user roles", 8);
+
+        byAdmin.Should().NotThrow();
+        byUserAdmin.Should().Throw<BeaconForbiddenException>().WithMessage(ExternalAccessHandRules.ForceMessage);
+        byNobody.Should().Throw<BeaconForbiddenException>();
     }
 
     [Test]

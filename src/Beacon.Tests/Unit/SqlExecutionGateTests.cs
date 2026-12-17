@@ -363,6 +363,40 @@ public class SqlExecutionGateTests
         report.Verdicts.ReadOnly.Message.Should().Be("nope");
     }
 
+    // D1: a write keyword or a semicolon inside a string literal no longer blocks the statement at the regex stage; the
+    // statement runs capped as written.
+    [TestCase("PostgreSQL", "SELECT id FROM orders WHERE note = 'please delete; drop this' LIMIT 100")]
+    [TestCase("MySQL", "SELECT id FROM orders WHERE note = 'please delete; drop this' LIMIT 100")]
+    [TestCase("MSSQL", "SELECT TOP 100 id FROM orders WHERE note = 'please delete; drop this'")]
+    [TestCase("Snowflake", "SELECT id FROM orders WHERE note = 'please delete; drop this' LIMIT 100")]
+    [TestCase("BigQuery", "SELECT id FROM orders WHERE note = 'please delete; drop this' LIMIT 100")]
+    [TestCase("Databricks", "SELECT id FROM orders WHERE note = 'please delete; drop this' LIMIT 100")]
+    [TestCase("SQLite", "SELECT id FROM orders WHERE note = 'please delete; drop this' LIMIT 100")]
+    public void Evaluate_WriteWordsInsideAStringLiteral_RunsCapped(string dialect, string expected)
+    {
+        var report = _gate.Evaluate(Request("SELECT id FROM orders WHERE note = 'please delete; drop this'", dialect) with { MaxRows = 100 });
+
+        report.Blocked.Should().BeFalse(report.BlockReason);
+        report.FinalSql.Should().Be(expected);
+    }
+
+    // D4: a trailing semicolon and comment do not carry the cap past the end of the statement, in each engine's syntax.
+    [TestCase("SELECT id FROM orders; -- all rows", "PostgreSQL", "SELECT id FROM orders LIMIT 100")]
+    [TestCase("SELECT id FROM orders; # all rows", "MySQL", "SELECT id FROM orders LIMIT 100")]
+    [TestCase("SELECT id FROM orders ORDER BY id; -- all rows", "MSSQL", "SELECT id FROM orders ORDER BY id OFFSET 0 ROWS FETCH NEXT 100 ROWS ONLY")]
+    [TestCase("SELECT id FROM orders ORDER BY id; /* all rows */", "AzureSynapse", "SELECT id FROM orders ORDER BY id OFFSET 0 ROWS FETCH NEXT 100 ROWS ONLY")]
+    [TestCase("SELECT id FROM orders; // all rows", "Snowflake", "SELECT id FROM orders LIMIT 100")]
+    [TestCase("SELECT id FROM orders; # all rows", "BigQuery", "SELECT id FROM orders LIMIT 100")]
+    [TestCase("SELECT id FROM orders; -- all rows", "Databricks", "SELECT id FROM orders LIMIT 100")]
+    [TestCase("SELECT id FROM orders; -- all rows", "SQLite", "SELECT id FROM orders LIMIT 100")]
+    public void Evaluate_TrailingSemicolonAndComment_CapFollowsTheStatement(string sql, string dialect, string expected)
+    {
+        var report = _gate.Evaluate(Request(sql, dialect) with { MaxRows = 100 });
+
+        report.Blocked.Should().BeFalse(report.BlockReason);
+        report.FinalSql.Should().Be(expected);
+    }
+
     [Test]
     public void Evaluate_TSqlDialect_CapsWithTop()
     {

@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { toast } from 'sonner';
 import { AlertTriangle, Lock } from 'lucide-react';
 import { Dialog } from '@/components/ui/Dialog';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Banner, Button, Field, Input, Pill, SkeletonLines } from '@/components/beacon';
 import { useAccess, useAuth } from '@/auth/useAuth';
 import { ApiError, describeError, httpErrorInfo } from '@/lib/api';
@@ -63,6 +64,10 @@ const EDIT_KEEPING_SIGN_IN_SCHEMA = EDIT_SCHEMA.extend({
   userName: z.string(),
   email: z.string().optional(),
 });
+
+/** What removing a role a mapping still gives anyway (an Admin's alone) does not undo. */
+export const FORCE_ROLE_REMOVAL_NOTE =
+  'An identity provider access mapping gave this role. If the mapping still applies, the identity provider may add it back at the user\'s next call.';
 
 type CreateInternalForm = z.infer<typeof INTERNAL_SCHEMA>;
 type CreateExternalForm = z.infer<typeof EXTERNAL_SCHEMA>;
@@ -137,6 +142,10 @@ interface RolePickerProps {
   isAdmin: boolean;
   /** The roles the edited user holds: marks those an identity provider access mapping gave and locks the ones it keeps. */
   held?: UserRoleEntry[];
+  /** Locked roles the caller (an Admin) chose to remove anyway: unlocked, and saved with force. */
+  forceRemoved?: ReadonlySet<number>;
+  /** Asks to remove a locked role anyway; offered only where the server says the caller may. */
+  onForceRemove?: (role: UserRoleEntry) => void;
 }
 
 /**
@@ -144,9 +153,9 @@ interface RolePickerProps {
  * and the functional roles are an Admin's to assign or remove: a UserAdmin sees them disabled. A fieldset, not a
  * `Field`: that wraps its content in a label, which would toggle the first role when clicked.
  */
-function RolePicker({ roles, status, onRetry, selected, onToggle, isAdmin, held }: RolePickerProps) {
+function RolePicker({ roles, status, onRetry, selected, onToggle, isAdmin, held, forceRemoved, onForceRemove }: RolePickerProps) {
   const functional = roles.filter(isFunctionalRole);
-  const props = { selected, onToggle, isAdmin, held };
+  const props = { selected, onToggle, isAdmin, held, forceRemoved, onForceRemove };
 
   return (
     <fieldset className="m-0 p-0 border-0 min-w-0">
@@ -190,7 +199,9 @@ function RoleGroup({
   onToggle,
   isAdmin,
   held,
-}: Pick<RolePickerProps, 'selected' | 'onToggle' | 'isAdmin' | 'held'> & { title: string; sub?: string; roles: RoleEntry[] }) {
+  forceRemoved,
+  onForceRemove,
+}: Pick<RolePickerProps, 'selected' | 'onToggle' | 'isAdmin' | 'held' | 'forceRemoved' | 'onForceRemove'> & { title: string; sub?: string; roles: RoleEntry[] }) {
   return (
     <fieldset className="m-0 p-0 border-0 min-w-0">
       <legend className="p-0 mb-1 text-xs font-medium text-text-muted">{title}</legend>
@@ -198,8 +209,13 @@ function RoleGroup({
       <div className="grid gap-1.5">
         {roles.map(r => {
           const mapped = held?.find(x => x.id === r.id && x.fromIdentityProvider);
-          // A role a mapping still gives stays ticked: the user's next call would grant it again.
-          const assignable = mayAssignRole(r, isAdmin) && mapped?.canRemove !== false;
+          const forced = forceRemoved?.has(r.id) ?? false;
+          // A role a mapping still gives stays ticked: the user's next call would grant it again. An Admin may remove
+          // it anyway, after confirming.
+          const assignable = mayAssignRole(r, isAdmin) && (mapped?.canRemove !== false || forced);
+          const forceTarget = mapped?.canRemove === false && mapped.canForceRemove === true && !forced && selected.has(r.id)
+            ? mapped
+            : null;
           return (
             <div key={r.id} className="flex items-center gap-2">
               <label className={cn('flex items-center gap-2', !assignable && 'text-text-muted')}>
@@ -219,6 +235,18 @@ function RoleGroup({
                 >
                   Entra
                 </Pill>
+              )}
+              {forceTarget && onForceRemove && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  aria-label={`Remove ${r.name} anyway`}
+                  title="Remove this role although an identity provider access mapping still gives it"
+                  onClick={() => onForceRemove(forceTarget)}
+                >
+                  Remove anyway
+                </Button>
               )}
             </div>
           );
@@ -390,6 +418,9 @@ function EditUserForm({ open, user, onClose }: { open: boolean; user: UserEntry;
   const keepsSignIn = !isAdmin;
   const initialRoleIds = useMemo(() => user.roles.map(x => x.id), [user]);
   const [selectedRoles, setSelectedRoles] = useState<Set<number>>(() => new Set(initialRoleIds));
+  // Roles a mapping still gives that the Admin confirmed to remove anyway: the save sends force while one is unticked.
+  const [forceRemoved, setForceRemoved] = useState<Set<number>>(new Set());
+  const [confirmingForce, setConfirmingForce] = useState<UserRoleEntry | null>(null);
   const [rolesError, setRolesError] = useState<{ status: number | undefined; message: string } | null>(null);
   const rolesChanged =
     selectedRoles.size !== initialRoleIds.length || initialRoleIds.some(x => !selectedRoles.has(x));
@@ -417,6 +448,8 @@ function EditUserForm({ open, user, onClose }: { open: boolean; user: UserEntry;
         isEnabled: user.isEnabled,
       });
       setSelectedRoles(new Set(user.roles.map(x => x.id)));
+      setForceRemoved(new Set());
+      setConfirmingForce(null);
       setRolesError(null);
     }
   }, [open, user, reset]);
@@ -444,7 +477,8 @@ function EditUserForm({ open, user, onClose }: { open: boolean; user: UserEntry;
       try {
         const grantsAdmin = selectsAdminRole(roles, selectedRoles) && !user.roles.some(x => x.name === ADMIN_ROLE_NAME);
         const announce = grantsAdmin ? await watchAdminGrant(user.id) : null;
-        await setRoles.mutateAsync({ id: user.id, roleIds: Array.from(selectedRoles) });
+        const force = Array.from(forceRemoved).some(x => !selectedRoles.has(x));
+        await setRoles.mutateAsync({ id: user.id, roleIds: Array.from(selectedRoles), force });
         await announce?.();
       } catch (err) {
         // 400: separation of duties or an unknown role; 403: a change the caller may not make. Shown by the roles.
@@ -466,74 +500,101 @@ function EditUserForm({ open, user, onClose }: { open: boolean; user: UserEntry;
     }
   };
 
+  // Confirmed: the role is unticked and unlocked; the save removes it with force.
+  const onConfirmForce = () => {
+    if (confirmingForce == null) return;
+    const id = confirmingForce.id;
+    setForceRemoved(prev => toggled(prev, id, true));
+    setSelectedRoles(prev => toggled(prev, id, false));
+    setConfirmingForce(null);
+  };
+
   return (
-    <Dialog
-      open={open}
-      onClose={onClose}
-      title="Edit user"
-      sub={user.isInternalUser ? 'Internal user' : `External — ${user.userName}`}
-      size="md"
-      footer={
-        <>
-          <Button
-            type="button"
-            className="mr-auto"
-            onClick={onSignOutEverywhere}
-            disabled={isSubmitting || signOut.isPending || blocked != null}
-            title="Ends every session of this user in every browser; they sign in again. Their API keys keep working."
-          >
-            {signOut.isPending ? 'Signing out…' : 'Sign out everywhere'}
-          </Button>
-          <Button type="button" onClick={onClose} disabled={isSubmitting}>Cancel</Button>
-          <Button type="submit" form="edit-user-form" variant="primary" disabled={isSubmitting || blocked != null}>
-            {isSubmitting ? 'Saving…' : 'Save changes'}
-          </Button>
-        </>
-      }
-    >
-      <form id="edit-user-form" onSubmit={onSubmit} noValidate className="flex flex-col gap-3">
-        {blocked && <Banner tone="info" icon={<Lock />} title="Read only" sub={blocked} />}
-        <fieldset disabled={blocked != null} className="m-0 p-0 border-0 min-w-0 flex flex-col gap-3">
-          {keepsSignIn ? (
-            <>
-              <ShownText label="Username" value={user.userName} />
-              <ShownText label="Email" value={user.email ?? ''} />
-              <span className="text-xs text-text-muted">{SIGN_IN_IDENTITY_NOTE}</span>
-            </>
-          ) : (
-            <>
-              <FieldText label="Username" required register={register('userName')} error={errors.userName?.message} />
-              <FieldText label="Email" type="email" register={register('email')} error={errors.email?.message} />
-            </>
+    <>
+      <Dialog
+        open={open}
+        onClose={onClose}
+        title="Edit user"
+        sub={user.isInternalUser ? 'Internal user' : `External — ${user.userName}`}
+        size="md"
+        footer={
+          <>
+            <Button
+              type="button"
+              className="mr-auto"
+              onClick={onSignOutEverywhere}
+              disabled={isSubmitting || signOut.isPending || blocked != null}
+              title="Ends every session of this user in every browser; they sign in again. Their API keys keep working."
+            >
+              {signOut.isPending ? 'Signing out…' : 'Sign out everywhere'}
+            </Button>
+            <Button type="button" onClick={onClose} disabled={isSubmitting}>Cancel</Button>
+            <Button type="submit" form="edit-user-form" variant="primary" disabled={isSubmitting || blocked != null}>
+              {isSubmitting ? 'Saving…' : 'Save changes'}
+            </Button>
+          </>
+        }
+      >
+        <form id="edit-user-form" onSubmit={onSubmit} noValidate className="flex flex-col gap-3">
+          {blocked && <Banner tone="info" icon={<Lock />} title="Read only" sub={blocked} />}
+          <fieldset disabled={blocked != null} className="m-0 p-0 border-0 min-w-0 flex flex-col gap-3">
+            {keepsSignIn ? (
+              <>
+                <ShownText label="Username" value={user.userName} />
+                <ShownText label="Email" value={user.email ?? ''} />
+                <span className="text-xs text-text-muted">{SIGN_IN_IDENTITY_NOTE}</span>
+              </>
+            ) : (
+              <>
+                <FieldText label="Username" required register={register('userName')} error={errors.userName?.message} />
+                <FieldText label="Email" type="email" register={register('email')} error={errors.email?.message} />
+              </>
+            )}
+            <FieldText label="Display name" register={register('displayName')} />
+            <Field label="Status" hint={user.isSuperAdmin ? 'Super admin accounts cannot be disabled.' : undefined}>
+              <label className="flex items-center gap-2">
+                <input type="checkbox" {...register('isEnabled')} disabled={user.isSuperAdmin} />
+                <span>Account enabled</span>
+              </label>
+            </Field>
+            <RolePicker
+              roles={roles}
+              status={rolesQuery.status}
+              onRetry={() => rolesQuery.refetch()}
+              selected={selectedRoles}
+              onToggle={(id, on) => setSelectedRoles(prev => toggled(prev, id, on))}
+              isAdmin={isAdmin}
+              held={user.roles}
+              forceRemoved={forceRemoved}
+              onForceRemove={setConfirmingForce}
+            />
+          </fieldset>
+          {rolesError && (
+            <Banner
+              tone="crit"
+              icon={<AlertTriangle />}
+              title={rolesError.status === 403 ? 'You may not make this role change' : 'The roles were not saved'}
+              sub={rolesError.message}
+            />
           )}
-          <FieldText label="Display name" register={register('displayName')} />
-          <Field label="Status" hint={user.isSuperAdmin ? 'Super admin accounts cannot be disabled.' : undefined}>
-            <label className="flex items-center gap-2">
-              <input type="checkbox" {...register('isEnabled')} disabled={user.isSuperAdmin} />
-              <span>Account enabled</span>
-            </label>
-          </Field>
-          <RolePicker
-            roles={roles}
-            status={rolesQuery.status}
-            onRetry={() => rolesQuery.refetch()}
-            selected={selectedRoles}
-            onToggle={(id, on) => setSelectedRoles(prev => toggled(prev, id, on))}
-            isAdmin={isAdmin}
-            held={user.roles}
-          />
-        </fieldset>
-        {rolesError && (
-          <Banner
-            tone="crit"
-            icon={<AlertTriangle />}
-            title={rolesError.status === 403 ? 'You may not make this role change' : 'The roles were not saved'}
-            sub={rolesError.message}
-          />
-        )}
-      </form>
-      <OwnedResources userId={user.id} />
-    </Dialog>
+        </form>
+        <OwnedResources userId={user.id} />
+      </Dialog>
+
+      <ConfirmDialog
+        open={confirmingForce != null}
+        title="Remove role anyway"
+        message={
+          confirmingForce
+            ? <>Remove the <strong>{confirmingForce.name}</strong> role from this user anyway? {FORCE_ROLE_REMOVAL_NOTE} The role is removed when you save the user.</>
+            : ''
+        }
+        confirmLabel="Remove anyway"
+        destructive
+        onConfirm={onConfirmForce}
+        onCancel={() => setConfirmingForce(null)}
+      />
+    </>
   );
 }
 

@@ -700,8 +700,11 @@ public static class ServiceConfiguration
             .Bind(configuration.GetSection(Configuration.McpCallerOptions.SectionName))
             .ValidateOnStart();
         services.AddSingleton<IValidateOptions<Configuration.McpCallerOptions>, Configuration.McpCallerOptionsValidator>();
+        // The grants in force: the configured ones plus those an Admin stored (one copy per process, see the provider).
+        services.TryAddSingleton<Mcp.IMcpCallerGrantsProvider, Mcp.McpCallerGrantsProvider>();
         services.TryAddScoped<Authorization.ExternalAccess.IExternalAccessReconciler, Authorization.ExternalAccess.ExternalAccessReconciler>();
         services.TryAddScoped<Mcp.IMcpCallerMapper, Mcp.ConfiguredMcpCallerMapper>();
+        services.TryAddSingleton<Mcp.McpAccessReconcileGate>();
 
         // The request's principal as Core reads it. A singleton (implementations read per call; the web one through the
         // async-local IHttpContextAccessor), so every lifetime can take it. Core's default serves no request; Beacon.Api
