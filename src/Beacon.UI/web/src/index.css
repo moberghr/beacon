@@ -1,42 +1,158 @@
 /* Primary stylesheet imported by main.tsx.
  *
- * Tailwind base/components/utilities drives the Beacon design system. All
- * tokens (--brand-*, --surface, --text, --ok, --warn, etc.) live in :root
- * below and are mapped by name in tailwind.config.ts via var(). The
+ * Tailwind 4 drives the Beacon design system, configured here in CSS (the
+ * `@theme` blocks; there is no tailwind.config). All tokens (--brand-*,
+ * --surface, --text, --ok, --warn, etc.) live in :root below and are mapped
+ * by name onto Tailwind's colours in `@theme inline`. The
  * `@layer components` block defines a handful of bespoke helper classes
- * (.eyebrow, .beacon-beam, .kbd, .mono, .tok-prm, .tok-ref) that don't fit cleanly
+ * (.kbd, .mono, .tok-prm, .tok-ref) that don't fit cleanly
  * into Tailwind utilities.
  *
  * Switch themes with: document.documentElement.dataset.theme = 'dark'.
  */
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import '@fontsource-variable/geist';
+@import '@fontsource-variable/geist-mono';
+
+@import 'tailwindcss';
+
+/* The dark theme is an attribute on the root element (src/lib/theme.ts), not the system's colour scheme. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* Colours point at the variables in :root below, so a utility follows the theme where it is used. */
+@theme inline {
+  --color-brand-50: var(--brand-50);
+  --color-brand-100: var(--brand-100);
+  --color-brand-200: var(--brand-200);
+  --color-brand-300: var(--brand-300);
+  --color-brand-400: var(--brand-400);
+  --color-brand-500: var(--brand-500);
+  --color-brand-600: var(--brand-600);
+  --color-brand-700: var(--brand-700);
+  --color-brand-800: var(--brand-800);
+  --color-brand-900: var(--brand-900);
+  --color-brand: var(--brand-500);
+
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-sunk: var(--surface-sunk);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-text: var(--text);
+  --color-text-muted: var(--text-muted);
+  --color-text-subtle: var(--text-subtle);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-crit: var(--crit);
+  --color-info: var(--info);
+  --color-ok-bg: var(--ok-bg);
+  --color-warn-bg: var(--warn-bg);
+  --color-crit-bg: var(--crit-bg);
+  --color-info-bg: var(--info-bg);
+  --color-ok-fill: var(--ok-fill);
+  --color-warn-fill: var(--warn-fill);
+  --color-crit-fill: var(--crit-fill);
+  --color-crit-solid: var(--crit-solid);
+  --color-ok-solid: var(--ok-solid);
+
+  /* Status colours as text are darker than as a dot or a bar: `text-ok` keeps 4.5:1 on a card and on its own tint. */
+  --text-color-ok: var(--ok-text);
+  --text-color-warn: var(--warn-text);
+  --text-color-crit: var(--crit-text);
+  --text-color-info: var(--info-text);
+}
+
+/*
+ * The scales below are Beacon's own. `rounded-sm` is 6px and `shadow-sm` the soft two-layer shadow here, not
+ * Tailwind's defaults of those names: every component is written against these values.
+ */
+@theme {
+  /* Shell breakpoints: the sidebar is a drawer below `rail`, an icon rail up to `wide`, full from there. Tailwind's
+     own breakpoints are restated in px so all of them sort by one unit. */
+  --breakpoint-sm: 640px;
+  --breakpoint-rail: 701px;
+  --breakpoint-md: 768px;
+  --breakpoint-lg: 1024px;
+  --breakpoint-wide: 1101px;
+  --breakpoint-xl: 1280px;
+  --breakpoint-2xl: 1536px;
+
+  --font-sans: 'Geist Variable', 'Geist', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+
+  --text-2xs: 10px;
+  --text-2xs--line-height: 1.3;
+  --text-xs: 11px;
+  --text-xs--line-height: 1.4;
+  --text-sm: 12.5px;
+  --text-sm--line-height: 1.5;
+  --text-base: 14px;
+  --text-base--line-height: 1.5;
+  --text-lg: 16px;
+  --text-lg--line-height: 1.5;
+
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+
+  --shadow-sm: 0 1px 2px oklch(20% 0.02 240 / 0.04), 0 1px 1px oklch(20% 0.02 240 / 0.03);
+  --shadow-md: 0 2px 4px oklch(20% 0.02 240 / 0.04), 0 4px 12px oklch(20% 0.02 240 / 0.05);
+  --shadow-pop: 0 8px 24px oklch(20% 0.02 240 / 0.08), 0 2px 4px oklch(20% 0.02 240 / 0.04);
+  --shadow-ring: 0 0 0 3px oklch(43.5% 0.261 278 / 0.2);
+
+  --tracking-tightish: -0.01em;
+  --tracking-tighter: -0.025em;
+  --tracking-title: -0.028em;
+  --tracking-label: 0.08em;
+
+  --animate-skeleton: skeleton 1.6s ease-in-out infinite;
+
+  @keyframes skeleton {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.45;
+    }
+  }
+}
+
+/* What Tailwind 3's reset did and Tailwind 4's does not: a grey default border, a pointer on buttons and a grey
+   placeholder. Components rely on them; a utility on the element still wins. */
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: #e5e7eb;
+  }
+  button:not(:disabled),
+  [role='button']:not(:disabled) {
+    cursor: pointer;
+  }
+  input::placeholder,
+  textarea::placeholder {
+    opacity: 1;
+    color: #9ca3af;
+  }
+}
 
 @layer base {
+  /* One focus ring everywhere: a 2px brand outline that follows the element's own radius. */
   :focus-visible {
-    outline: none;
-    box-shadow: 0 0 0 3px oklch(43.5% 0.261 278 / 0.20);
+    outline: 2px solid var(--brand-500);
+    outline-offset: 2px;
+  }
+  [data-theme="dark"] :focus-visible {
+    outline-color: var(--brand-300);
   }
 }
 
 @layer components {
-  /* Eyebrow label — small, uppercase, tracked. */
-  .eyebrow {
-    @apply inline-flex items-center gap-2 text-2xs font-semibold uppercase tracking-eyebrow text-text-muted;
-  }
-  .eyebrow-sep {
-    color: var(--text-subtle);
-    opacity: 0.7;
-  }
-  .eyebrow-pin {
-    width: 6px;
-    height: 6px;
-    border-radius: 99px;
-    background: var(--brand-500);
-    box-shadow: 0 0 0 3px oklch(43.5% 0.261 278 / 0.18);
-  }
-
   /* Inline token highlights used by the query editor hints. */
   .tok-prm {
     background: var(--brand-50);
@@ -52,52 +168,6 @@
   }
   [data-theme="dark"] .tok-prm { background: oklch(28% 0.10 278); color: oklch(80% 0.13 278); }
   [data-theme="dark"] .tok-ref { background: oklch(24% 0.04 240); color: oklch(78% 0.13 240); }
-
-  /* Radar sweep beam — used by PageHeader signal variant and BeaconHero. */
-  .beacon-beam {
-    position: absolute;
-    left: -10%;
-    top: 50%;
-    width: 70%;
-    height: 2px;
-    background: linear-gradient(90deg, transparent 0%, var(--brand-500) 60%, transparent 100%);
-    transform-origin: 0 50%;
-    opacity: 0.55;
-    filter: blur(0.4px);
-    animation: beacon-sweep 6.5s cubic-bezier(.5, .05, .5, .95) infinite;
-  }
-  .beacon-beam::before {
-    content: '';
-    position: absolute;
-    right: 0;
-    top: -3px;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--brand-500);
-    box-shadow: 0 0 12px var(--brand-500), 0 0 24px var(--brand-400);
-  }
-
-  /* Concentric ping rings — used inside BeaconHero. */
-  .beacon-rings circle {
-    transform-origin: 0 100px;
-    animation: beacon-rings 4s ease-out infinite;
-  }
-  .beacon-rings circle:nth-child(2) { animation-delay: 1.3s; }
-  .beacon-rings circle:nth-child(3) { animation-delay: 2.6s; }
-
-  /* Hand-drawn scribble underline on emphasis words. */
-  .beacon-underline {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: -8px;
-    width: 100%;
-    height: 12px;
-    stroke-dasharray: 240;
-    stroke-dashoffset: 240;
-    animation: beacon-draw 1.4s 0.4s ease-out forwards;
-  }
 
   /* Mono helper — kept as a class so legacy callers and the design vocabulary
    * (e.g. inline `<span className="mono">…</span>`) keep working. */
@@ -124,7 +194,7 @@
 /* CSS variables that drive Tailwind config colors. Define directly here so we
  * no longer depend on styles-beacon.css. */
 :root {
-  --font-mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  color-scheme: light;
 
   /* Brand — Moberg Blue (#430cda), anchored at 500 */
   --brand-50:  oklch(97% 0.02 278);
@@ -163,6 +233,13 @@
   --crit-bg: oklch(96% 0.04 25);
   --info:    oklch(60% 0.13 240);
   --info-bg: oklch(96% 0.03 240);
+  /* The same hues as text (WCAG AA on --surface, --bg and the -bg tints), and the red and green a white label sits on (the same in both themes). */
+  --ok-text:    oklch(51% 0.13 155);
+  --warn-text:  oklch(53% 0.15 70);
+  --crit-text:  oklch(54% 0.19 25);
+  --info-text:  oklch(52% 0.13 240);
+  --crit-solid: oklch(54% 0.19 25);
+  --ok-solid:   oklch(51% 0.13 155);
 
   /* Surfaces */
   /* Soft grey canvas (~#f4f5f7) against pure-white cards for more depth — Figma polish.
@@ -170,36 +247,100 @@
   --bg:            oklch(96% 0 0); /* pure neutral grey (#f2f2f2) — zero chroma, no green/cool cast */
   --surface:       var(--n-0);
   --surface-2:     var(--n-25);
+  --surface-sunk:  oklch(97.3% 0 0); /* search fields, chips, code: one step below the canvas-to-card contrast */
   --border:        var(--n-150);
   --border-strong: var(--n-200);
   --text:          var(--n-900);
-  --text-muted:    var(--n-500);
-  --text-subtle:   var(--n-400);
+  /* Both keep 4.5:1 on the canvas, the cards and the status tints (WCAG AA), which --n-500 and --n-400 do not. */
+  --text-muted:    oklch(47% 0.014 275);
+  --text-subtle:   oklch(53% 0.014 275);
+
+  /* Solid marks (run strips, chart bars): softer than the status text colours. */
+  --ok-fill:   oklch(72% 0.11 158);
+  --warn-fill: oklch(76% 0.15 75);
+  --crit-fill: oklch(62% 0.19 27);
+
+  /* Table row padding; [data-density="compact"] tightens it. */
+  --row-pad: 9px;
+}
+
+[data-density="compact"] {
+  --row-pad: 5px;
 }
 
 [data-theme="dark"] {
+  color-scheme: dark;
   --bg:            oklch(14% 0.008 275);
+  --surface-sunk:  oklch(15.5% 0.008 275);
   --surface:       oklch(17% 0.009 275);
   --surface-2:     oklch(20% 0.010 275);
   --border:        oklch(24% 0.010 275);
   --border-strong: oklch(30% 0.012 275);
   --text:          oklch(96% 0.005 275);
   --text-muted:    oklch(68% 0.012 275);
-  --text-subtle:   oklch(50% 0.012 275);
+  --text-subtle:   oklch(61% 0.012 275); /* 4.5:1 on --surface-2, the lightest dark surface */
   --brand-50:  oklch(24% 0.06 278);
   --brand-100: oklch(28% 0.10 278);
   --ok-bg:   oklch(24% 0.05 155);
   --warn-bg: oklch(24% 0.05 80);
   --crit-bg: oklch(24% 0.06 25);
   --info-bg: oklch(24% 0.04 240);
+  /* Status text on dark surfaces: lighter, so it keeps 4.5:1 against --surface and the -bg tints. */
+  --ok:      oklch(76% 0.13 155);
+  --warn:    oklch(80% 0.14 75);
+  --crit:    oklch(72% 0.17 25);
+  --info:    oklch(74% 0.12 240);
+  --ok-text:   var(--ok);
+  --warn-text: var(--warn);
+  --crit-text: var(--crit);
+  --info-text: var(--info);
+  --ok-fill:   oklch(62% 0.11 158);
+  --warn-fill: oklch(70% 0.14 75);
+  --crit-fill: oklch(60% 0.18 27);
 }
 
 @layer base {
+  /* A modal dialog keeps a scroll that reaches its end from moving the page behind it. The page itself is never
+     locked with overflow: hidden, which would shift the layout when the scrollbar goes. */
+  dialog:modal {
+    overscroll-behavior: contain;
+  }
+  dialog::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
+
+  /* A picker's list in the top layer: under its field and as wide, above it when there is no room below, hidden
+     when the field scrolls out of view. Only where the browser places it by anchor; elsewhere the list is not a
+     popover and stays under its field. */
+  @supports (position-area: block-end) {
+    .anchored-list:popover-open {
+      position: fixed;
+      inset: auto;
+      margin: 4px 0;
+      padding: 0;
+      width: anchor-size(width);
+      position-area: block-end;
+      position-try-fallbacks: flip-block;
+      position-visibility: anchors-visible;
+    }
+  }
+
   html, body {
     @apply bg-bg text-text font-sans antialiased;
     font-size: 14px;
     line-height: 1.5;
     font-feature-settings: "ss01", "cv11";
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Skeleton shimmer; still under reduced motion. */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 }
 
@@ -341,4 +482,16 @@
 .beacon-toast-close:hover {
   color: var(--text) !important;
   background: var(--surface) !important;
+}
+
+/*
+ * A table that fills a card edge to edge takes the card's frame: no border, radius or shadow of its own. A table in
+ * a padded part of a card keeps its frame.
+ */
+.beacon-card:not([class*=' p-']) > .table-frame,
+.beacon-card:not([class*=' p-']) > .overflow-x-auto > .table-frame,
+.card-flush > .table-frame,
+.card-flush > .overflow-x-auto > .table-frame {
+  border-width: 0;
+  border-radius: 0;
 }

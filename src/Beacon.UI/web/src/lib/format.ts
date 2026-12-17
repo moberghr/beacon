@@ -57,3 +57,17 @@ export function formatPercentage(value: number | null | undefined, fractionDigit
   if (value == null) return '—';
   return `${value.toFixed(fractionDigits)}%`;
 }
+
+/**
+ * A duration in milliseconds for a reader: `38 ms`, `1.98 s`, `12.4 s`, `1 min 35 s`. Like the other helpers it
+ * returns "—" for a missing or invalid value.
+ */
+export function formatDuration(ms: number | null | undefined): string {
+  if (ms == null || !Number.isFinite(ms) || ms < 0) return '—';
+  if (ms < 1000) return `${Math.round(ms)} ms`;
+  if (ms < 60_000) return `${(ms / 1000).toFixed(ms < 10_000 ? 2 : 1)} s`;
+  const totalSeconds = Math.round(ms / 1000);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return seconds === 0 ? `${minutes} min` : `${minutes} min ${seconds} s`;
+}

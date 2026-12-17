@@ -3,57 +3,68 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "engines": {
+    "node": ">=26",
+    "npm": ">=11.20"
+  },
   "scripts": {
     "dev": "vite",
     "dev:mock": "VITE_MOCK_API=1 vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
+    "lint": "oxlint --type-aware --deny-warnings",
     "test": "vitest run",
     "test:watch": "vitest",
-    "codegen": "dotnet nswag run nswag.config.json"
+    "test:e2e": "playwright test",
+    "codegen": "npm --prefix tools/codegen ci --no-audit --no-fund && npm --prefix tools/codegen run generate"
   },
   "dependencies": {
-    "@hookform/resolvers": "^7.0.1",
-    "@microsoft/signalr": "^10.0.11",
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/geist-mono": "^5.3.1",
+    "@hookform/resolvers": "^7.0.22",
+    "@microsoft/signalr": "^11.0.0",
     "@monaco-editor/react": "^4.7.0",
-    "@tanstack/react-query": "^5.105.1",
+    "@tanstack/react-query": "^5.108.8",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "dompurify": "^3.5.1",
-    "lucide-react": "^1.66.0",
-    "marked": "^18.1.2",
-    "mermaid": "^12.3.0",
-    "monaco-editor": "^0.57.0",
+    "lucide-react": "^1.94.0",
+    "marked": "^18.4.2",
+    "mermaid": "^13.0.0",
+    "monaco-editor": "^0.58.0",
+    "openapi-fetch": "^0.17.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-hook-form": "^7.92.0",
-    "react-router-dom": "^7.18.5",
+    "react-hook-form": "^7.93.0",
+    "react-router-dom": "^7.18.8",
     "sonner": "^2.0.8",
-    "tailwind-merge": "^3.7.0",
+    "tailwind-merge": "^3.7.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@testing-library/jest-dom": "^7.0.1",
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
-    "@types/node": "^22.20.5",
-    "@types/react": "^19.3.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.1.2",
-    "autoprefixer": "^10.6.2",
-    "jsdom": "^31.0.1",
-    "msw": "^3.0.7",
-    "postcss": "^8.5.32",
-    "tailwindcss": "^3.4.19",
-    "typescript": "^7.0.2",
-    "vite": "^8.3.8",
-    "vitest": "^5.0.5"
+    "@vitejs/plugin-react": "^6.3.1",
+    "jsdom": "^31.3.0",
+    "msw": "^3.0.11",
+    "oxlint": "^1.98.0",
+    "oxlint-tsgolint": "^7.0.2009",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
   },
   "//overrides": "The monaco-editor override covers its npm dependency on dompurify only. monaco-editor also ships its own copy of DOMPurify inside esm/vs/base/browser/dompurify/ (3.2.7 in 0.55.1), which Monaco's editor imports directly and no override can replace: that copy is patched only by a monaco-editor release that vendors a newer one.",
   "overrides": {
     "monaco-editor": {
       "dompurify": "$dompurify"
-    },
-    "katex": "^0.18.11"
+    }
   },
   "msw": {
     "workerDirectory": [

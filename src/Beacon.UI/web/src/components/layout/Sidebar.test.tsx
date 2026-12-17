@@ -1,10 +1,11 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { delay, http, HttpResponse } from 'msw';
 import { toast } from 'sonner';
 import { mswServer } from '../../../vitest.setup';
 import { Sidebar } from './Sidebar';
 import { renderWithProviders } from '@/test/render';
+import { stubViewportWidth } from '@/test/viewport';
 import { functionalOnly, permissionsForRoles, permissionsHandler } from '@/test/permissions';
 
 vi.mock('sonner', () => ({
@@ -37,6 +38,10 @@ function signedInAs(roles: string[], signOutEverywhereEnabled = true) {
 }
 
 describe('Sidebar', () => {
+  // The full sidebar: in the icon rail (jsdom's own 1024 px) closed sections are shown, see the rail test below.
+  beforeEach(() => stubViewportWidth(1280));
+  afterEach(() => vi.unstubAllGlobals());
+
   it('shows the running build the server reports to the signed-in session', async () => {
     sessionOf(true, ['Viewer'], 'Tester');
     mswServer.use(permissionsHandler({ build: { version: '5.0.1', commit: '0ecf936b094ad56483d71341b37b0e7878113a3e' } }));
@@ -344,5 +349,86 @@ describe('Sidebar', () => {
     expect(await screen.findByText('MCP Settings')).toBeInTheDocument();
     await new Promise(resolve => setTimeout(resolve, 50));
     expect(asked).not.toHaveBeenCalled();
+  });
+
+  it('starts with MCP and Admin closed, opens a section on its button and remembers the choice', async () => {
+    window.localStorage.clear();
+    signedInAs(['Admin']);
+
+    const first = renderWithProviders(<Sidebar />);
+
+    const admin = await screen.findByRole('button', { name: 'Admin' });
+    expect(admin).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('link', { name: 'User Management' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Data' })).toHaveAttribute('aria-expanded', 'true');
+
+    fireEvent.click(admin);
+    expect(admin).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('link', { name: 'User Management' })).toBeInTheDocument();
+
+    first.unmount();
+    renderWithProviders(<Sidebar />);
+    expect(await screen.findByRole('button', { name: 'Admin' })).toHaveAttribute('aria-expanded', 'true');
+    window.localStorage.clear();
+  });
+
+  it('shows the pages of a closed section in the icon rail, which has no section buttons to open it', async () => {
+    window.localStorage.clear();
+    stubViewportWidth(900);
+    signedInAs(['Admin']);
+
+    renderWithProviders(<Sidebar />);
+
+    expect(await screen.findByRole('link', { name: 'User Management' })).toBeInTheDocument();
+  });
+
+  it('hides the pages of a closed section in the phone drawer', async () => {
+    window.localStorage.clear();
+    stubViewportWidth(400);
+    signedInAs(['Admin']);
+
+    renderWithProviders(<Sidebar drawerOpen />);
+
+    expect(await screen.findByRole('button', { name: 'Admin', hidden: true })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('link', { name: 'User Management' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the section of the current page open and marks the page as current', async () => {
+    window.localStorage.clear();
+    signedInAs(['Admin']);
+
+    renderWithProviders(<Sidebar />, { initialEntries: ['/users/7'] });
+
+    expect(await screen.findByRole('button', { name: 'Admin' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('link', { name: 'User Management' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Queries' })).not.toHaveAttribute('aria-current');
+  });
+
+  it('switches the theme from the user row and stores the choice', async () => {
+    window.localStorage.clear();
+    signedInAs(['Viewer']);
+
+    renderWithProviders(<Sidebar />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Theme: Light. Switch to Dark' }));
+
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(window.localStorage.getItem('beacon.theme')).toBe('dark');
+    expect(screen.getByRole('button', { name: 'Theme: Dark. Switch to System' })).toBeInTheDocument();
+    window.localStorage.clear();
+    delete document.documentElement.dataset.theme;
+  });
+
+  it('offers the search button only where a palette can open', async () => {
+    signedInAs(['Viewer']);
+    const onOpenPalette = vi.fn();
+
+    const { rerender } = renderWithProviders(<Sidebar />);
+    expect(await screen.findByText('Tester')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Search or jump to/ })).not.toBeInTheDocument();
+
+    rerender(<Sidebar onOpenPalette={onOpenPalette} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Search or jump to/ }));
+    expect(onOpenPalette).toHaveBeenCalledTimes(1);
   });
 });

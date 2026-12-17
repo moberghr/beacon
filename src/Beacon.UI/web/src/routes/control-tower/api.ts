@@ -1,6 +1,6 @@
 /**
- * Control Tower API wrappers. These call the generated NSwag client and assert
- * the loose generated payloads into the strict types below (which mirror the C#
+ * Control Tower API wrappers. These call the typed client and assert
+ * the generated payloads into the strict types below (which mirror the C#
  * DTOs in src/Beacon.Core/Models/ControlTower and drive the UI's enum/lookup logic).
  *
  * The strict types are kept local rather than imported from the generated client
@@ -9,7 +9,7 @@
  * generated client via '@/lib/enums'.
  */
 
-import { beaconApi } from '@/api/client';
+import { beaconApi, apiResult } from '@/api/client';
 import { unwrap } from '@/lib/api';
 import type { HealthStatus, NotificationStatus } from '@/lib/enums';
 
@@ -111,14 +111,7 @@ export interface ControlTowerFilters {
 export async function fetchControlTowerStatistics(
   filters: ControlTowerFilters,
 ): Promise<ControlTowerStatistics> {
-  const result = await beaconApi().getControlTowerStatistics(
-    undefined,
-    filters.folderId,
-    filters.healthStatus,
-    filters.hasUnresolvedTasks,
-    filters.searchKeyword,
-    filters.timeRangeDays,
-  );
+  const result = await apiResult(beaconApi().GET('/beacon/api/control-tower/statistics', { params: { query: { folderId: filters.folderId, healthStatus: filters.healthStatus, hasUnresolvedTasks: filters.hasUnresolvedTasks, searchKeyword: filters.searchKeyword, timeRangeDays: filters.timeRangeDays } } }));
   return unwrap<ControlTowerStatistics>(result.statistics);
 }
 
@@ -126,6 +119,6 @@ export async function fetchControlTowerSubscriptionDetail(
   subscriptionId: number,
   timeRangeDays: number,
 ): Promise<ControlTowerSubscriptionDetail> {
-  const result = await beaconApi().getControlTowerSubscriptionDetail(subscriptionId, timeRangeDays);
+  const result = await apiResult(beaconApi().GET('/beacon/api/control-tower/subscriptions/{id}/detail', { params: { path: { id: subscriptionId }, query: { timeRangeDays } } }));
   return unwrap<ControlTowerSubscriptionDetail>(result.detail);
 }

@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
   Bell,
@@ -29,10 +28,10 @@ interface TaskHeroProps {
 }
 
 const PRIORITY_LABEL: Record<TaskPriority, string> = {
-  [TaskPriority.Critical]: 'P1 · CRITICAL',
-  [TaskPriority.High]: 'P2 · HIGH',
-  [TaskPriority.Normal]: 'P3 · NORMAL',
-  [TaskPriority.Low]: 'P4 · LOW',
+  [TaskPriority.Critical]: 'P1 critical',
+  [TaskPriority.High]: 'P2 high',
+  [TaskPriority.Normal]: 'P3 normal',
+  [TaskPriority.Low]: 'P4 low',
 };
 
 const PRIORITY_TONE: Record<TaskPriority, PillProps['tone']> = {
@@ -43,9 +42,8 @@ const PRIORITY_TONE: Record<TaskPriority, PillProps['tone']> = {
 };
 
 /**
- * Signal hero variant — eyebrow breadcrumb + verb-emphasis title +
- * status pills + actions row. All mocks removed; assign/snooze/priority
- * pills are wired to real backend state.
+ * The task page's header: parent link, title, status pills and the actions row. Assign, snooze and priority
+ * are wired to real backend state.
  */
 export function TaskHero({
   task,
@@ -71,44 +69,39 @@ export function TaskHero({
     task.snoozedUntil != null && new Date(task.snoozedUntil).getTime() > Date.now();
 
   const statusPill = task.resolved ? (
-    <Pill tone="ok" dot>RESOLVED</Pill>
+    <Pill tone="ok" dot>Resolved</Pill>
   ) : snoozedNow ? (
-    <Pill dot>SNOOZED</Pill>
+    <Pill dot>Snoozed</Pill>
   ) : (
-    <Pill tone="warn" dot>OPEN</Pill>
+    <Pill tone="warn" dot>Open</Pill>
   );
 
-  const sourceLabel = task.aiActorName ?? 'USER-DEFINED';
+  const sourceLabel = task.aiActorName ?? 'User-defined';
 
   return (
     <PageHeader
-      variant="signal"
-      eyebrow={
+      icon={Check}
+      title={task.subscriptionName}
+      parent={{ label: 'Tasks', to: '/tasks' }}
+      status={
         <>
-          <Link to="/tasks" className="hover:text-text">Tasks</Link>
-          <span className="eyebrow-sep">/</span>
-          <span className="mono normal-case tracking-normal">#{task.id}</span>
-          <span className="eyebrow-sep">·</span>
           {statusPill}
-          <span className="eyebrow-sep">·</span>
           <Pill tone={PRIORITY_TONE[task.priority]} dot>
             {PRIORITY_LABEL[task.priority]}
           </Pill>
-          <span className="eyebrow-sep">·</span>
-          <Pill dot>{sourceLabel.toUpperCase()}</Pill>
+          <Pill dot>{sourceLabel}</Pill>
         </>
       }
-      prefix={task.resolved ? 'Resolved' : 'Investigating'}
-      emphasis={task.subscriptionName}
-      sub={
-        <>
-          From subscription <span className="mono">{task.subscriptionName}</span>
-          {' · '}open for <span className="mono">{ageLabel}</span>
-          {slaRemainingLabel ? <> {' · '}SLA breach in <span className="mono">{slaRemainingLabel}</span></> : null}
+      description={
+        <span className="flex flex-wrap gap-x-3 gap-y-0.5">
+          <span className="mono">#{task.id}</span>
+          <span>{task.resolved ? 'Resolved' : 'Investigating'}</span>
+          <span>Open for {ageLabel}</span>
+          {slaRemainingLabel ? <span>SLA breach in {slaRemainingLabel}</span> : null}
           {snoozedNow && task.snoozedUntil ? (
-            <> {' · '}snoozed until <span className="mono">{new Date(task.snoozedUntil).toLocaleString()}</span></>
+            <span>Snoozed until {new Date(task.snoozedUntil).toLocaleString()}</span>
           ) : null}
-        </>
+        </span>
       }
       actions={
         <>

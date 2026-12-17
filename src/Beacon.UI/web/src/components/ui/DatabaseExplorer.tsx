@@ -1,6 +1,6 @@
 import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Database, Box } from 'lucide-react';
-import { Input } from '@/components/beacon';
+import { Input, SkeletonLines } from '@/components/beacon';
 import { cn } from '@/lib/utils';
 import { visibleTableCounts } from './schemaLimits';
 import {
@@ -34,9 +34,9 @@ function groupBySchema(tables: TableMetadataDto[]): SchemaGroup[] {
   return Array.from(map.entries())
     .map(([schema, ts]) => ({
       schema,
-      tables: ts.sort((a, b) => a.tableName.localeCompare(b.tableName)),
+      tables: ts.toSorted((a, b) => a.tableName.localeCompare(b.tableName)),
     }))
-    .sort((a, b) => a.schema.localeCompare(b.schema));
+    .toSorted((a, b) => a.schema.localeCompare(b.schema));
 }
 
 const rowBase =
@@ -136,10 +136,10 @@ export function DatabaseExplorer({ dataSourceId, onInsert, className }: Database
         className,
       )}
     >
-      <div className="flex items-center gap-1.5 px-2 py-1.5 border-b border-border bg-surface-2 text-2xs font-semibold uppercase tracking-eyebrow text-text-muted">
+      <div className="flex items-center gap-1.5 px-2 py-1.5 border-b border-border bg-surface-2 text-xs font-medium text-text-muted">
         <Database size={13} />
         <span>Database explorer</span>
-        <span className="ml-auto mono normal-case tracking-normal text-text-subtle">
+        <span className="ml-auto mono text-text-subtle">
           {query.isLoading ? '…' : `${tableCount} table${tableCount === 1 ? '' : 's'}`}
         </span>
       </div>
@@ -154,7 +154,7 @@ export function DatabaseExplorer({ dataSourceId, onInsert, className }: Database
       </div>
 
       <div className="flex-1 overflow-y-auto py-1">
-        {query.isLoading && message('Loading metadata…')}
+        {query.isLoading && <SkeletonLines lines={4} label="Loading metadata" className="p-2" />}
         {query.isError && message("Couldn't load schema (not connected?)")}
         {!query.isLoading &&
           !query.isError &&
@@ -247,7 +247,7 @@ export function DatabaseExplorer({ dataSourceId, onInsert, className }: Database
                                     onInsert(col.columnName);
                                   }
                                 }}
-                                title={`${col.dataType}${col.isPrimaryKey ? ' · PK' : ''}${col.isNullable ? '' : ' · NOT NULL'}`}
+                                title={`${col.dataType}${col.isPrimaryKey ? ', PK' : ''}${col.isNullable ? '' : ', NOT NULL'}`}
                               >
                                 <span className="mono">{col.columnName}</span>
                                 <span className="ml-auto mono text-text-subtle text-[10px]">

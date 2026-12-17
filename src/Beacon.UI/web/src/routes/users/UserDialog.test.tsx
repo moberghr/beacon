@@ -426,7 +426,7 @@ describe('UserDialog roles query', () => {
 
     renderWithProviders(<UserDialog open user={null} onClose={() => {}} />);
 
-    expect(await screen.findByText('Loading roles…')).toBeInTheDocument();
+    expect(await screen.findByText('Loading roles')).toBeInTheDocument();
     expect(screen.queryByText('No roles available.')).not.toBeInTheDocument();
   });
 

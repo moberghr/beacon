@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils';
 export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn('bg-surface border border-border rounded-md shadow-sm overflow-hidden', className)}
+      className={cn('beacon-card bg-surface border border-border rounded-md shadow-sm overflow-clip', className)}
       {...props}
     />
   );
@@ -20,6 +20,7 @@ export function CardHead({ className, ...props }: React.HTMLAttributes<HTMLDivEl
 }
 
 export function CardTitle({ className, ...props }: React.HTMLAttributes<HTMLHeadingElement>) {
+  // oxlint-disable-next-line jsx-a11y/heading-has-content -- the content arrives as children in props
   return <h3 className={cn('m-0 text-sm font-semibold text-text', className)} {...props} />;
 }
 
@@ -36,5 +37,5 @@ export function CardBody({
   flush,
   ...props
 }: React.HTMLAttributes<HTMLDivElement> & { flush?: boolean }) {
-  return <div className={cn(flush ? '' : 'p-4', className)} {...props} />;
+  return <div className={cn(flush ? 'card-flush' : 'p-4', className)} {...props} />;
 }

@@ -26,6 +26,7 @@ import {
   Input,
   Textarea,
   Select,
+  SkeletonLines,
 } from '@/components/beacon';
 import { EmptyState } from '@/components/data/EmptyState';
 import { describeError } from '@/lib/api';
@@ -92,8 +93,8 @@ function fromDetail(detail: QueryDetail): EditorState {
   return {
     name: detail.name,
     description: detail.description ?? '',
-    steps: [...detail.steps]
-      .sort((a, b) => a.stepOrder - b.stepOrder)
+    steps: detail.steps
+      .toSorted((a, b) => a.stepOrder - b.stepOrder)
       .map(stepFromWire),
     finalQuery: detail.finalQuery,
     finalQueryDataSourceId: detail.finalQueryDataSourceId,
@@ -235,7 +236,7 @@ export default function QueryEditorPage() {
   if (detail.isLoading || !state) {
     return (
       <div className="flex flex-col gap-5 p-7">
-        <div className="text-text-muted">Loading query…</div>
+        <SkeletonLines lines={4} label="Loading query" />
       </div>
     );
   }
@@ -523,11 +524,11 @@ export default function QueryEditorPage() {
                     </div>
                     <div className="p-3 flex flex-col gap-3">
                       <div>
-                        <div className="text-2xs font-semibold uppercase tracking-eyebrow text-text-muted mb-1.5">
-                          SQL — use <code className="mono">{'{name}'}</code> for parameters
+                        <div className="text-xs font-medium text-text-muted mb-1.5">
+                          SQL. Use <code className="mono">{'{name}'}</code> for parameters.
                           {step.stepOrder > 1 && (
-                            <span className="text-text-muted ml-2 normal-case tracking-normal">
-                              · <code className="mono">@resultN</code> works only in the final query
+                            <span className="text-text-muted ml-1">
+                              <code className="mono">@resultN</code> works only in the final query.
                             </span>
                           )}
                         </div>
@@ -541,9 +542,9 @@ export default function QueryEditorPage() {
                         />
                       </div>
                       <div>
-                        <div className="text-2xs font-semibold uppercase tracking-eyebrow text-text-muted inline-flex items-center gap-2">
+                        <div className="text-xs font-medium text-text-muted inline-flex items-center gap-2">
                           Parameters
-                          <Pill className="mono normal-case tracking-normal">
+                          <Pill className="mono">
                             {step.parameters.length === 0 ? 'none' : `${step.parameters.length} detected`}
                           </Pill>
                         </div>
@@ -589,7 +590,7 @@ export default function QueryEditorPage() {
                           {previewStep.isPending ? 'Running…' : 'Preview step'}
                         </Button>
                         <span className="text-text-muted text-xs">
-                          {ds ? `${ds.name} · ${ds.engine}` : ''}
+                          {ds ? `${ds.name}, ${ds.engine}` : ''}
                         </span>
                       </div>
                     </div>

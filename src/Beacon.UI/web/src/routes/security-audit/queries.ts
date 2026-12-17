@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
-import { beaconApi } from '@/api/client';
+import { beaconApi, apiResult } from '@/api/client';
 import { unwrap } from '@/lib/api';
 import { createSimpleMutation } from '@/lib/mutations';
 import { usePagedList } from '@/lib/usePagedList';
@@ -176,19 +176,7 @@ export function useSecurityAuditList(defaults: { from: string; to: string }) {
   const fetchExportPage = async (page: number, pageSize: number) => {
     const params = auditListParams(list.filters);
     return unwrap<PagedListOfSecurityAuditEventItem>(
-      await beaconApi().getSecurityAuditEvents(
-        auditWindow.from,
-        auditWindow.to,
-        (params.category as string) || undefined,
-        (params.action as string) || undefined,
-        params.actorUserId as number | undefined,
-        (params.resourceType as string) || undefined,
-        (params.resourceId as string) || undefined,
-        params.projectId as number | undefined,
-        page,
-        pageSize,
-        '-createdTime',
-      ),
+      await apiResult(beaconApi().GET('/beacon/api/security-audit', { params: { query: { From: auditWindow.from?.toISOString(), To: auditWindow.to?.toISOString(), Category: (params.category as string) || undefined, Action: (params.action as string) || undefined, ActorUserId: params.actorUserId as number | undefined, ResourceType: (params.resourceType as string) || undefined, ResourceId: (params.resourceId as string) || undefined, ProjectId: params.projectId as number | undefined, Page: page, PageSize: pageSize, Sort: '-createdTime' } } })),
     );
   };
 
@@ -206,7 +194,7 @@ export function useVerifySecurityAudit() {
       qc,
       mutationFn: async (body) =>
         unwrap<VerifySecurityAuditResult>(
-          await beaconApi().verifySecurityAudit({ from: body.from, to: body.to, eventIds: body.eventIds ?? null }),
+          await apiResult(beaconApi().POST('/beacon/api/security-audit/verify', { body: { from: body.from.toISOString(), to: body.to.toISOString(), eventIds: body.eventIds ?? null } })),
         ),
       errorFallback: 'The verification failed',
       errorToast: false,

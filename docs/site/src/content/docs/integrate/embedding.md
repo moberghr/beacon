@@ -118,6 +118,8 @@ window.addEventListener('message', (event) => {
 
 The table shows the title, the columns and rows, a note when the result was cut at `MaxRows` (default 1,000, or the project's row limit if that is lower), and an empty state. It follows the viewer's light or dark setting.
 
+The page needs a browser from 2023 or later: Chrome or Edge 111, Safari 16.4, Firefox 128. An older browser shows the same rows without the styling.
+
 ## What Beacon enforces
 
 - **One query, one version.** The render runs the pinned version's stored steps through the same read-only SQL gate and row-security resolver as every other Beacon query. Parameter values are bound as database parameters, never placed in the SQL text.
@@ -153,3 +155,4 @@ The table shows the title, the columns and rows, a note when the result was cut 
 | Every call answers 401 with a valid credential | A host `FallbackPolicy` names authentication schemes |
 | 429 for every viewer | Without forwarded headers all viewers share the proxy's address |
 | 503 with `Retry-After` | The render pool is full, or access could not be determined; retry |
+| The table renders without its styling | The viewer's browser is older than Chrome 111, Safari 16.4 or Firefox 128 |

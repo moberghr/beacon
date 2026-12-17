@@ -45,11 +45,11 @@ export function ActiveProviderBanner({ settings }: { settings: AdminSettingsView
         <div className="flex items-center gap-3">
           <CheckCircle2 className="w-5 h-5 text-ok shrink-0" />
           <div className="flex-1">
-            <div className="text-xs text-text-muted uppercase tracking-eyebrow font-semibold">Active provider</div>
+            <div className="text-xs font-medium text-text-muted">Active provider</div>
             <div className="text-sm mt-0.5">
               {parts.map((p, i) => (
                 <span key={i}>
-                  {i > 0 && <span className="text-text-subtle mx-1.5">·</span>}
+                  {i > 0 && <span className="text-text-subtle mx-1.5">,</span>}
                   <span className={i === 0 ? 'font-semibold' : 'mono'}>{p}</span>
                 </span>
               ))}
@@ -109,7 +109,7 @@ export function ProviderPicker({
             disabled={disabled || !installed}
             className={cn(
               'flex items-start gap-3 p-3 rounded-md border text-left transition',
-              'focus:outline-none focus:shadow-ring disabled:cursor-not-allowed disabled:opacity-70',
+              'focus:outline-hidden focus:shadow-ring disabled:cursor-not-allowed disabled:opacity-70',
               selected
                 ? 'border-brand-500 bg-brand-50/40 shadow-ring'
                 : 'border-border-strong bg-surface hover:border-brand-300 hover:bg-surface-2',
@@ -581,12 +581,12 @@ export function TestConnectionRow({
             <CheckCircle2 className="w-4 h-4 text-ok mt-0.5 shrink-0" />
             <div>
               <span className="font-semibold text-ok">Connected</span>
-              <span className="text-text-muted"> · </span>
+              <span className="text-text-muted">, </span>
               <span className="mono">{result.model}</span>
               {result.latencyMs !== null && (
                 <>
-                  <span className="text-text-muted"> · </span>
-                  <span className="mono">{result.latencyMs}ms</span>
+                  <span className="text-text-muted">, </span>
+                  <span>{result.latencyMs} ms</span>
                 </>
               )}
               {result.sample && (
@@ -602,7 +602,7 @@ export function TestConnectionRow({
             <div>
               <span className="font-semibold text-crit">Failed</span>
               {result.error && (
-                <span className="text-text-muted"> · {result.error}</span>
+                <span className="text-text-muted">: {result.error}</span>
               )}
             </div>
           </div>

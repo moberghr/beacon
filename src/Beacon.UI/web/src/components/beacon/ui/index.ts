@@ -6,4 +6,4 @@ export { Banner, type BannerProps } from './Banner';
 export { Input, Textarea, Select, Field } from './Input';
 export { Seg, type SegOption } from './Seg';
 export { Kbd } from './Kbd';
-export { Modal, ModalHeader, ModalBody, ModalFooter } from './Modal';
+export { Skeleton, SkeletonLines } from './Skeleton';

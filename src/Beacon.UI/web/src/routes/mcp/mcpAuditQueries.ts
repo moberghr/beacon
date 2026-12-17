@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { beaconApi } from '@/api/client';
+import { beaconApi, apiResult } from '@/api/client';
 import { unwrap } from '@/lib/api';
 import { usePagedList } from '@/lib/usePagedList';
 import { windowOf } from '../security-audit/queries';
@@ -75,16 +75,7 @@ export function useMcpAuditList(defaults: { from: string; to: string }) {
     queryKey: [...KEY, 'rows', filters, page],
     queryFn: async () =>
       unwrap<GetMcpAuditLogsResult>(
-        await beaconApi().getMcpAuditLogs(
-          auditWindow.from!,
-          auditWindow.to!,
-          idParam(filters.projectId),
-          filters.tool.trim() || undefined,
-          filters.callerHash.trim() || undefined,
-          idParam(filters.userId),
-          page + 1,
-          PAGE_SIZE,
-        ),
+        await apiResult(beaconApi().GET('/beacon/api/mcp/audit', { params: { query: { from: auditWindow.from!.toISOString(), to: auditWindow.to!.toISOString(), projectId: idParam(filters.projectId), tool: filters.tool.trim() || undefined, callerHash: filters.callerHash.trim() || undefined, userId: idParam(filters.userId), page: page + 1, pageSize: PAGE_SIZE } } })),
       ),
     placeholderData: keepPreviousData,
     enabled: auditWindow.error === undefined,
@@ -94,17 +85,8 @@ export function useMcpAuditList(defaults: { from: string; to: string }) {
 
   /** One page of the window as filtered, for the export download (not cached: every read is audited). */
   const fetchExportPage = async (exportPage: number, exportPageSize: number) => {
-    const result = await unwrap<GetMcpAuditLogsResult>(
-      await beaconApi().getMcpAuditLogs(
-        auditWindow.from!,
-        auditWindow.to!,
-        idParam(filters.projectId),
-        filters.tool.trim() || undefined,
-        filters.callerHash.trim() || undefined,
-        idParam(filters.userId),
-        exportPage,
-        exportPageSize,
-      ),
+    const result = unwrap<GetMcpAuditLogsResult>(
+      await apiResult(beaconApi().GET('/beacon/api/mcp/audit', { params: { query: { from: auditWindow.from!.toISOString(), to: auditWindow.to!.toISOString(), projectId: idParam(filters.projectId), tool: filters.tool.trim() || undefined, callerHash: filters.callerHash.trim() || undefined, userId: idParam(filters.userId), page: exportPage, pageSize: exportPageSize } } })),
     );
     return { totalCount: result.totalCount, items: result.items.map(toExportRow) };
   };

@@ -20,7 +20,7 @@ export const UNAUTHENTICATED_USER: CurrentUser = {
 /**
  * Builds the app QueryClient with a global 401 handler.
  *
- * `beaconFetch` lets 401s bubble up as `ApiError` (the generated client's `ApiException` is covered the same way). Without a central handler, a session that
+ * `beaconFetch` lets 401s bubble up as `ApiError`. Without a central handler, a session that
  * expires mid-app (cookie timeout, server restart, revoked session) surfaces as a per-page
  * "failed to load" error and strands the user — there is no path back to login. Here we reset
  * the cached auth state to unauthenticated on any 401, so <RequireAuth> re-evaluates and

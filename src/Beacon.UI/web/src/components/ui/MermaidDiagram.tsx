@@ -52,7 +52,7 @@ export function MermaidDiagram({ chart, className }: MermaidDiagramProps) {
         const message = err instanceof Error ? err.message : 'Failed to render diagram';
         setError(message);
         if (containerRef.current) {
-          containerRef.current.innerHTML = '';
+          containerRef.current.replaceChildren();
         }
       });
 

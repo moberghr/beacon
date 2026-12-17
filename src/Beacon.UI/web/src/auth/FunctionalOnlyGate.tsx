@@ -28,7 +28,7 @@ export function FunctionalOnlyNotice() {
 
   return (
     <div className="flex flex-col gap-5 p-7">
-      <PageHeader eyebrow="Access" prefix="Project" emphasis="data" />
+      <PageHeader title="Project data" />
       <EmptyState
         icon={<Lock />}
         title="Project data needs a Viewer or Editor role"
@@ -44,7 +44,7 @@ export function FunctionalOnlyNotice() {
             <ul className="m-0 p-0 list-none flex flex-col gap-1.5">
               {pages.map(x => (
                 <li key={x.path}>
-                  <Link to={x.path} className="inline-flex items-center gap-1.5 text-sm font-medium text-brand-600">
+                  <Link to={x.path} className="inline-flex items-center gap-1.5 text-sm font-medium text-brand-600 dark:text-brand-300">
                     <ArrowRight className="size-3.5" />
                     {x.label}
                   </Link>

@@ -191,7 +191,7 @@ describe('McpLearningPage curation', () => {
     expect(row.getByText('Project admins review')).toHaveAttribute('title', expect.stringMatching(/project admin of its project/i));
 
     fireEvent.click(row.getByRole('button', { name: 'View' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Learned pattern' });
+    const dialog = await screen.findByRole('dialog', { name: /^Learned pattern/ });
     expect(within(dialog).getByText('You cannot review this pattern')).toBeInTheDocument();
     expect(within(dialog).queryByRole('button', { name: 'Approve' })).toBeNull();
   });
@@ -209,10 +209,10 @@ describe('McpLearningPage curation', () => {
     renderWithProviders(<McpLearningPage />);
     fireEvent.click(await screen.findByRole('button', { name: 'View' }));
 
-    const dialog = await screen.findByRole('dialog', { name: 'Learned pattern' });
+    const dialog = await screen.findByRole('dialog', { name: /^Learned pattern/ });
     expect(within(dialog).getByText('The status column holds shipped, pending and cancelled — and nothing else, ever.')).toBeInTheDocument();
     expect(within(dialog).getByText("SELECT count(*) FROM sales.orders WHERE status = 'shipped'")).toBeInTheDocument();
-    expect(within(dialog).getByText(/Grace Hopper ·/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/Grace Hopper,/)).toBeInTheDocument();
     expect(within(dialog).getAllByRole('button').map(x => x.textContent)).toEqual(['', 'Approve', 'Back to pending']);
   });
 
@@ -248,11 +248,11 @@ describe('McpLearningPage curation', () => {
     fireEvent.click(await screen.findByRole('tab', { name: /Doc patches/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'View' }));
 
-    const dialog = await screen.findByRole('dialog', { name: 'Documentation patch' });
+    const dialog = await screen.findByRole('dialog', { name: /^Documentation patch/ });
     expect(within(dialog).getByText('Order status.')).toBeInTheDocument();
     expect(within(dialog).getByText('Order status: shipped, pending or cancelled; cancelled orders keep their lines.')).toBeInTheDocument();
     expect(within(dialog).getByText('Applied by')).toBeInTheDocument();
-    expect(within(dialog).getByText(/Grace Hopper ·/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/Grace Hopper,/)).toBeInTheDocument();
     expect(within(dialog).queryByRole('button', { name: 'Apply' })).toBeNull();
   });
 
@@ -282,13 +282,13 @@ describe('McpLearningPage curation', () => {
 
     renderWithProviders(<McpLearningPage />);
     fireEvent.click(await screen.findByRole('button', { name: 'View' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Learned pattern' });
+    const dialog = await screen.findByRole('dialog', { name: /^Learned pattern/ });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Approve' }));
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(CHANGED_SINCE_REVIEWED));
     expect(toast.error).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(reads).toBeGreaterThan(1));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Learned pattern' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: /^Learned pattern/ })).toBeNull());
     expect(toast.success).not.toHaveBeenCalled();
   });
 
@@ -320,7 +320,7 @@ describe('McpLearningPage curation', () => {
     expect(within(rowOf('invoices')).queryByText('Example left out of prompts')).toBeNull();
 
     fireEvent.click(within(rowOf('orders')).getByRole('button', { name: 'View' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Learned pattern' });
+    const dialog = await screen.findByRole('dialog', { name: /^Learned pattern/ });
     expect(within(dialog).getByText('Prompts leave this example out (the lesson stays)')).toBeInTheDocument();
     expect(within(dialog).getByText('How many\\u{202E} orders?')).toBeInTheDocument();
     expect(within(dialog).getByText(/Hidden characters shown as/)).toBeInTheDocument();
@@ -334,8 +334,8 @@ describe('McpLearningPage curation', () => {
 
     renderWithProviders(<McpLearningPage />);
     fireEvent.click(await screen.findByRole('button', { name: 'View' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Learned pattern' });
-    expect(within(dialog).getByText(/^Unknown reviewer ·/)).toBeInTheDocument();
+    const dialog = await screen.findByRole('dialog', { name: /^Learned pattern/ });
+    expect(within(dialog).getByText(/^Unknown reviewer,/)).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button', { name: /close/i }));
 
     fireEvent.click(screen.getByRole('tab', { name: /Doc patches/ }));
@@ -365,13 +365,13 @@ describe('McpLearningPage golden curation (Admin)', () => {
     renderWithProviders(<McpLearningPage />);
     fireEvent.click(await screen.findByRole('tab', { name: 'Golden candidates' }));
     fireEvent.click(await screen.findByRole('button', { name: 'View' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Golden candidate' });
+    const dialog = await screen.findByRole('dialog', { name: /^Golden candidate/ });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Promote' }));
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(CHANGED_SINCE_REVIEWED));
     await waitFor(() => expect(reads).toBeGreaterThan(1));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Golden candidate' })).toBeNull());
-    expect(screen.queryByRole('dialog', { name: 'Golden case' })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: /^Golden candidate/ })).toBeNull());
+    expect(screen.queryByRole('dialog', { name: /^Golden case/ })).toBeNull();
   });
 
   it('shows a candidate holding hidden characters escaped', async () => {
@@ -410,7 +410,7 @@ describe('McpLearningPage golden curation (Admin)', () => {
 
     await waitFor(() => expect(promoted).toEqual({ signalId: 41, reviewedSqlHash: 'd4e5f6', notes: null }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Promoted to golden case #7.'));
-    const dialog = await screen.findByRole('dialog', { name: 'Golden case' });
+    const dialog = await screen.findByRole('dialog', { name: /^Golden case/ });
     expect(await within(dialog).findByText('Grace Hopper')).toBeInTheDocument();
     expect(within(dialog).queryByText('This answer was already promoted')).toBeNull();
   });
@@ -427,7 +427,7 @@ describe('McpLearningPage golden curation (Admin)', () => {
     fireEvent.click(await screen.findByRole('tab', { name: 'Golden candidates' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Promote' }));
 
-    const dialog = await screen.findByRole('dialog', { name: 'Golden case' });
+    const dialog = await screen.findByRole('dialog', { name: /^Golden case/ });
     expect(within(dialog).getByText('This answer was already promoted')).toBeInTheDocument();
     expect(within(dialog).getByText(/Nothing new was created: it is golden case #7/)).toBeInTheDocument();
     expect(await within(dialog).findByText('SELECT count(*) FROM sales.orders')).toBeInTheDocument();
@@ -503,7 +503,7 @@ describe('McpLearningPage golden examples (Admin)', () => {
     expect(within(rowOf('Kept case')).queryByText('Left out of prompts')).toBeNull();
 
     fireEvent.click(row.getByRole('button', { name: 'View' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Golden case' });
+    const dialog = await screen.findByRole('dialog', { name: /^Golden case/ });
     expect(within(dialog).getByText('Prompts leave this case out')).toBeInTheDocument();
   });
 
@@ -548,12 +548,12 @@ describe('McpLearningPage golden examples (Admin)', () => {
 
     await openGoldenExamples();
     fireEvent.click(within(await findRow(GOLDEN_CASE.question)).getByRole('button', { name: 'View' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Golden case' });
+    const dialog = await screen.findByRole('dialog', { name: /^Golden case/ });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Deactivate' }));
     fireEvent.click(within(await screen.findByRole('dialog', { name: 'Deactivate golden case' })).getByRole('button', { name: 'Deactivate' }));
 
     await waitFor(() => expect(deactivated).toBe(true));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Golden case' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: /^Golden case/ })).toBeNull());
   });
 });
 
@@ -715,7 +715,7 @@ describe('McpLearningPage grounding recheck (Admin)', () => {
     }
     expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'View' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Learned pattern' });
+    const dialog = await screen.findByRole('dialog', { name: /^Learned pattern/ });
     expect(within(dialog).queryByRole('button', { name: 'Approve' })).toBeNull();
   });
 });

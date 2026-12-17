@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { unwrap } from '@/lib/api';
-import { beaconApi } from '@/api/client';
+import { beaconApi, apiResult } from '@/api/client';
 import type { NotificationStatus } from '@/lib/enums';
 import { usePagedList } from '@/lib/usePagedList';
 
@@ -54,7 +54,7 @@ export function useNotificationDetailQuery(id: number | undefined) {
   return useQuery({
     queryKey: ['notifications', id],
     queryFn: async () =>
-      unwrap<GetNotificationDetailResult>(await beaconApi().getNotificationDetail(id as number)),
+      unwrap<GetNotificationDetailResult>(await apiResult(beaconApi().GET('/beacon/api/notifications/{id}', { params: { path: { id: id as number } } }))),
     enabled: typeof id === 'number' && Number.isFinite(id),
   });
 }

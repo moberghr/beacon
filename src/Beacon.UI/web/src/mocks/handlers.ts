@@ -97,8 +97,12 @@ const authHandlers = [
       status: 204,
       headers: { 'Set-Cookie': 'XSRF-TOKEN=mock-csrf-token; Path=/' },
     })),
+  // The signed-out pages (/login, /setup) are only reachable without a session. To look at them under the mocks, run
+  // `localStorage.setItem('beacon.mock.signedOut', '1')` in the browser console and reload; remove the key to sign in.
   http.get('/beacon/api/auth/me', () =>
-    HttpResponse.json({
+    localStorage.getItem('beacon.mock.signedOut') === '1'
+      ? HttpResponse.json({ title: 'Unauthorized', status: 401 }, { status: 401 })
+      : HttpResponse.json({
       userId: 'mock-admin',
       userName: 'mock.admin',
       displayName: 'Mock Admin',
@@ -108,6 +112,9 @@ const authHandlers = [
       realtimeEnabled: true,
       signOutEverywhereEnabled: true,
     })),
+  // First-run setup shows its form only with `localStorage.setItem('beacon.mock.firstRun', '1')`.
+  http.get('/beacon/api/setup/status', () =>
+    HttpResponse.json({ isFirstRun: localStorage.getItem('beacon.mock.firstRun') === '1' })),
   // An Admin holds every functional permission.
   http.get('/beacon/api/auth/permissions', () =>
     HttpResponse.json({
@@ -351,7 +358,20 @@ const queriesHandlers = [
           folderPath: null,
           aiActorId: null,
           aiActorName: null,
-          steps: [{ stepId: 1, stepOrder: 1, name: 'Count orders', dataSourceName: 'Demo Warehouse (PostgreSQL)' }],
+          steps: [
+            {
+              stepId: 1,
+              stepOrder: 1,
+              name: 'Count orders',
+              sqlValue: 'SELECT COUNT(*) AS order_count\nFROM demo.orders\nWHERE created_at >= {startDate}',
+              dataSourceName: 'Demo Warehouse (PostgreSQL)',
+              databaseEngineType: DatabaseEngineType.PostgreSQL,
+            },
+          ],
+          // Newest stored runs, oldest first: ok, warn (skipped) or crit (failed or timed out).
+          recentRuns: ['ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'warn', 'ok', 'ok', 'ok'],
+          averageExecutionMs: 38,
+          lastRunTime: iso(0, 2),
         },
         {
           queryId: 2,
@@ -364,9 +384,26 @@ const queriesHandlers = [
           aiActorId: null,
           aiActorName: null,
           steps: [
-            { stepId: 2, stepOrder: 1, name: 'Warehouse revenue', dataSourceName: 'Demo Warehouse (PostgreSQL)' },
-            { stepId: 3, stepOrder: 2, name: 'CRM accounts', dataSourceName: 'Sample CRM (SQL Server)' },
+            {
+              stepId: 2,
+              stepOrder: 1,
+              name: 'Warehouse revenue',
+              sqlValue: 'SELECT account_id, SUM(amount) AS revenue\nFROM demo.orders\nGROUP BY account_id',
+              dataSourceName: 'Demo Warehouse (PostgreSQL)',
+              databaseEngineType: DatabaseEngineType.PostgreSQL,
+            },
+            {
+              stepId: 3,
+              stepOrder: 2,
+              name: 'CRM accounts',
+              sqlValue: 'SELECT id, name FROM dbo.accounts',
+              dataSourceName: 'Sample CRM (SQL Server)',
+              databaseEngineType: DatabaseEngineType.MSSQL,
+            },
           ],
+          recentRuns: ['ok', 'ok', 'ok', 'crit'],
+          averageExecutionMs: 1980,
+          lastRunTime: iso(1),
         },
       ],
       totalCount: 2,

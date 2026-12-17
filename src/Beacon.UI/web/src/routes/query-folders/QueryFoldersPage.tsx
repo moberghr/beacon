@@ -74,13 +74,10 @@ export default function QueryFoldersPage() {
   return (
     <div className="flex flex-col gap-5 p-7">
       <PageHeader
-        eyebrow="Alerts"
-        emphasis="Query folders"
-        sub={
-          isLoading
-            ? <span className="text-text-muted">Loading…</span>
-            : <span className="text-text-muted">{formatNumber(data?.totalCount ?? 0)} total</span>
-        }
+        icon={FolderTree}
+        title="Query folders"
+        count={data?.totalCount}
+        description="Folders that group saved queries."
         actions={
           <>
             <Button onClick={() => refetch()} disabled={isLoading} icon={<RefreshCw />}>Refresh</Button>
@@ -106,7 +103,7 @@ export default function QueryFoldersPage() {
             <input
               type="search"
               aria-label="Search folders"
-              className="w-full bg-surface text-text border border-border-strong rounded-sm px-2.5 py-1.5 text-sm placeholder:text-text-subtle focus:border-brand-500 focus:outline-none focus:shadow-ring"
+              className="w-full bg-surface text-text border border-border-strong rounded-sm px-2.5 py-1.5 text-sm placeholder:text-text-subtle focus:border-brand-500 focus:outline-hidden focus:shadow-ring"
               placeholder="Search by name or path"
               value={search}
               onChange={e => setSearch(e.target.value)}
@@ -123,8 +120,8 @@ export default function QueryFoldersPage() {
             empty={
               <EmptyState
                 icon={<FolderTree />}
-                title={isLoading ? 'Loading folders…' : 'No folders yet'}
-                description={isLoading ? '' : 'Add a folder to group saved queries; move queries into it from the Queries page.'}
+                title="No folders yet"
+                description="Add a folder to group saved queries; move queries into it from the Queries page."
               />
             }
           />

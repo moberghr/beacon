@@ -55,7 +55,7 @@
          the asset"). Up-to-date checking makes pack reuse the bundle the build step produced. -->
     <ItemGroup>
         <ReactSourceFiles Include="$(ReactAppDir)/**"
-                          Exclude="$(ReactAppDir)/node_modules/**;$(ReactAppDir)/.claude/**;$(ReactAppDir)/*.tsbuildinfo" />
+                          Exclude="$(ReactAppDir)/node_modules/**;$(ReactAppDir)/tools/**;$(ReactAppDir)/.claude/**;$(ReactAppDir)/*.tsbuildinfo" />
     </ItemGroup>
 
     <!-- The project builds once per target framework, and those builds run side by side. Each asks for the

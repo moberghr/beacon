@@ -1,5 +1,7 @@
 import { AlertTriangle, Clock } from 'lucide-react';
-import { Pill } from '@/components/beacon';
+import { Pill, SkeletonLines } from '@/components/beacon';
+import { tableStyles } from '@/components/data/tableStyles';
+import { cn } from '@/lib/utils';
 import { EmptyState } from '@/components/data/EmptyState';
 import { Pager } from '@/components/data/Pager';
 import { formatDateTime } from '@/lib/format';
@@ -45,16 +47,14 @@ export function ChangeHistoryTab({ queryId }: ChangeHistoryTabProps) {
 
   return (
     <div className="overflow-x-auto">
-      {isLoading && <div className="p-4"><span className="text-text-muted">Loading…</span></div>}
+      {isLoading && <div className="p-4"><SkeletonLines lines={3} label="Loading change history" /></div>}
       {!isLoading && (
-        <table className="w-full border-collapse text-xs">
+        <div className={tableStyles.frame}>
+        <table className={tableStyles.table}>
           <thead>
-            <tr>
+            <tr className={tableStyles.headRow}>
               {['Changed at', 'Step', 'Source', 'Author', 'Reason'].map(h => (
-                <th
-                  key={h}
-                  className="text-left px-3.5 py-2.5 mono font-semibold uppercase tracking-eyebrow text-text-muted bg-surface-2 border-b border-border whitespace-nowrap"
-                >
+                <th key={h} scope="col" className={tableStyles.headCell}>
                   {h}
                 </th>
               ))}
@@ -64,6 +64,7 @@ export function ChangeHistoryTab({ queryId }: ChangeHistoryTabProps) {
             {changes.map(c => <ChangeRow key={c.id} entry={c} />)}
           </tbody>
         </table>
+        </div>
       )}
       {changes.length > 0 && (
         <Pager {...list.tableProps.paging} />
@@ -77,17 +78,17 @@ function ChangeRow({ entry }: { entry: QueryChangeHistoryEntry }) {
   const author = entry.aiActorName ?? entry.userId ?? 'unknown';
 
   return (
-    <tr className="hover:bg-surface-2">
-      <td className="mono text-text-subtle px-3.5 py-2.5 border-b border-border">{formatDateTime(entry.changedAt)}</td>
-      <td className="px-3.5 py-2.5 border-b border-border">
+    <tr className={tableStyles.row}>
+      <td className={cn(tableStyles.cell, 'text-text-subtle')}>{formatDateTime(entry.changedAt)}</td>
+      <td className={tableStyles.cell}>
         <span className="mono">#{entry.queryStepOrder}</span>
-        <span className="text-text-subtle"> · {entry.queryStepName ?? '—'}</span>
+        <span className="text-text-subtle"> {entry.queryStepName ?? '—'}</span>
       </td>
-      <td className="px-3.5 py-2.5 border-b border-border">
+      <td className={tableStyles.cell}>
         <Pill tone={entry.changeSource === 2 ? 'info' : 'neutral'}>{sourceLabel}</Pill>
       </td>
-      <td className="px-3.5 py-2.5 border-b border-border"><span className="mono">{author}</span></td>
-      <td className="text-text-muted px-3.5 py-2.5 border-b border-border max-w-[360px] truncate">
+      <td className={tableStyles.cell}><span className="mono">{author}</span></td>
+      <td className={cn(tableStyles.cell, 'text-text-muted max-w-[360px] truncate')}>
         {entry.changeReason ?? <span className="text-text-subtle">—</span>}
       </td>
     </tr>

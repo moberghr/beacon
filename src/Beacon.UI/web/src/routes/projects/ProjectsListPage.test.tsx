@@ -15,8 +15,8 @@ describe('ProjectsListPage', () => {
       expect(screen.getByText('Beta Pipeline')).toBeInTheDocument();
     });
 
-    // Header row + 2 data rows = 2 in the count line ("2 total")
-    expect(screen.getByText(/2 total/)).toBeInTheDocument();
+    // The page header shows the list's total count.
+    expect(screen.getByText('2')).toBeInTheDocument();
   });
 
   it('marks restricted projects and shows the caller\'s role', async () => {

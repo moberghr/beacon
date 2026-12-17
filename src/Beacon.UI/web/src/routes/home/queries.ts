@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { beaconApi } from '@/api/client';
+import { beaconApi, apiResult } from '@/api/client';
 import { fetchJson, unwrap } from '@/lib/api';
 
 export interface HomePerfBucket {
@@ -56,7 +56,7 @@ export function useHomeTrendsQuery(days: number) {
   return useQuery({
     queryKey: ['home', 'trends', days],
     queryFn: async () =>
-      unwrap<GetHomeTrendsResult>(await beaconApi().getHomeTrends(days)),
+      unwrap<GetHomeTrendsResult>(await apiResult(beaconApi().GET('/beacon/api/home/trends', { params: { query: { days } } }))),
   });
 }
 
@@ -64,7 +64,7 @@ export function useHomeActivityQuery() {
   return useQuery({
     queryKey: ['home', 'activity'],
     queryFn: async () =>
-      unwrap<GetHomeActivityResult>(await beaconApi().getHomeActivity(8)),
+      unwrap<GetHomeActivityResult>(await apiResult(beaconApi().GET('/beacon/api/home/activity', { params: { query: { limit: 8 } } }))),
   });
 }
 
@@ -79,7 +79,7 @@ export function useHomeMigrationSummaryQuery(enabled = true) {
   return useQuery({
     queryKey: ['home', 'migration-summary'],
     queryFn: async () =>
-      unwrap<GetHomeMigrationSummaryResult>(await beaconApi().getHomeMigrationSummary()),
+      unwrap<GetHomeMigrationSummaryResult>(await apiResult(beaconApi().GET('/beacon/api/home/migration-summary'))),
     retry: false,
     enabled,
   });
@@ -95,7 +95,7 @@ export function useHomeTaskSummaryQuery() {
   return useQuery({
     queryKey: ['home', 'task-summary'],
     queryFn: async () =>
-      unwrap<GetHomeTaskSummaryResult>(await beaconApi().getHomeTaskSummary()),
+      unwrap<GetHomeTaskSummaryResult>(await apiResult(beaconApi().GET('/beacon/api/home/task-summary'))),
     retry: false,
   });
 }

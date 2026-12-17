@@ -63,7 +63,7 @@ describe('NewQueryPage', () => {
     );
 
     // Hero copy renders.
-    expect(await screen.findByText(/Compose a/i)).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /New query/i })).toBeInTheDocument();
 
     // First step starts present with placeholder name "Step 1".
     expect(screen.getByDisplayValue('Step 1')).toBeInTheDocument();

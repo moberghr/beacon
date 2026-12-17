@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils';
 const fieldBase =
   'w-full bg-surface text-text border border-border-strong rounded-sm ' +
   'px-2.5 py-1.5 text-sm placeholder:text-text-subtle ' +
-  'focus:border-brand-500 focus:outline-none focus:shadow-ring ' +
+  'focus:border-brand-500 focus:outline-hidden focus:shadow-ring ' +
   'disabled:bg-surface-2 disabled:cursor-not-allowed';
 
 export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(
@@ -57,7 +57,7 @@ export function Field({
 }) {
   return (
     <label htmlFor={htmlFor} className={cn('flex flex-col gap-1.5', className)}>
-      <span className="text-2xs font-semibold uppercase tracking-eyebrow text-text-muted">
+      <span className="text-xs font-medium text-text-muted">
         {label}
       </span>
       {children}

@@ -1,5 +1,6 @@
 ﻿import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
 import path from 'node:path';
 import fs from 'node:fs';
 
@@ -30,7 +31,7 @@ export default defineConfig({
   // and BrowserRouter's basename. Absolute (not './') so a nested client route such as
   // /beacon/queries/5 still resolves /beacon/assets/*, rather than /beacon/queries/assets/*.
   base: '/beacon/',
-  plugins: [react(), stripMockServiceWorker()],
+  plugins: [tailwindcss(), react(), stripMockServiceWorker()],
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, './src'),

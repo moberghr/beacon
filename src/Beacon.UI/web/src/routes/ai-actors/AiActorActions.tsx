@@ -120,7 +120,7 @@ function ArchiveButton({ actorId, actorName }: { actorId: number; actorName: str
           archive.mutate(undefined, {
             onSuccess: () => {
               setConfirming(false);
-              navigate('/ai-actors');
+              void navigate('/ai-actors');
             },
             onError: () => setConfirming(false),
           })

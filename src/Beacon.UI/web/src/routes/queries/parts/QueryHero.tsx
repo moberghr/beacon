@@ -1,5 +1,4 @@
-import { Link } from 'react-router-dom';
-import { Bell, Lock, Zap } from 'lucide-react';
+import { Bell, Lock, Search, Zap } from 'lucide-react';
 import { PageHeader, Button, Pill } from '@/components/beacon';
 import { formatDateTime } from '@/lib/format';
 import type { QueryDetail } from '../queries';
@@ -11,11 +10,10 @@ interface QueryHeroProps {
 }
 
 /**
- * Signal hero variant — eyebrow breadcrumb (status / step kind / source) +
- * verb-emphasis title + sub line. Uses the Beacon PageHeader primitive.
+ * Query page header: name, parent link, step kind and source as status, one description line.
  */
 export function QueryHero({ query, onExecute, onAddSubscription }: QueryHeroProps) {
-  const sourceLabel = query.aiActorName ?? 'USER-DEFINED';
+  const sourceLabel = query.aiActorName ?? 'User-defined';
   const stepLabel = query.isMultiStep ? 'multi-step' : 'single-step';
   const dataSourceText = query.dataSourceNames.length > 0
     ? query.dataSourceNames.join(', ')
@@ -23,31 +21,20 @@ export function QueryHero({ query, onExecute, onAddSubscription }: QueryHeroProp
 
   return (
     <PageHeader
-      variant="signal"
-      eyebrow={
+      icon={Search}
+      title={query.name}
+      parent={[{ label: 'Queries', to: '/queries' }, { label: `#${query.id}` }]}
+      status={
         <>
-          <Link to="/queries" className="hover:text-text">Queries</Link>
-          <span className="eyebrow-sep">/</span>
-          <span className="mono normal-case tracking-normal">#{query.id}</span>
-          <span className="eyebrow-sep">·</span>
-          <Pill className="mono normal-case tracking-normal">{stepLabel.toUpperCase()}</Pill>
-          <span className="eyebrow-sep">·</span>
-          <Pill dot>{sourceLabel.toUpperCase()}</Pill>
-          {query.isLocked && (
-            <>
-              <span className="eyebrow-sep">·</span>
-              <Pill tone="warn"><Lock size={10} /> LOCKED</Pill>
-            </>
-          )}
+          <Pill>{stepLabel}</Pill>
+          <Pill dot>{sourceLabel}</Pill>
+          {query.isLocked && <Pill tone="warn"><Lock size={10} /> Locked</Pill>}
         </>
       }
-      prefix="Editing"
-      emphasis={query.name}
-      sub={
+      description={
         <>
-          {stepLabel} query against <span className="mono">{dataSourceText}</span>
-          {' · '}created <span className="mono">{formatDateTime(query.createdTime)}</span>
-          {' · '}<span className="mono">{query.totalExecutions.toLocaleString()}</span> run{query.totalExecutions === 1 ? '' : 's'} to date
+          {stepLabel} query against <span className="mono">{dataSourceText}</span>, created {formatDateTime(query.createdTime)},{' '}
+          {query.totalExecutions.toLocaleString()} run{query.totalExecutions === 1 ? '' : 's'} to date
         </>
       }
       actions={

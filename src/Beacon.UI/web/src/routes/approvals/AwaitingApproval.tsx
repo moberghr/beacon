@@ -118,7 +118,8 @@ export function AwaitingApprovalPill({ kind, requestId, lastDecision }: Awaiting
       <Link
         to={`/approvals/changes/${linked}`}
         onClick={e => e.stopPropagation()}
-        aria-label={rejected ? 'Open the rejected change' : 'Review the pending change'}
+        // The name starts with the pill's own words, so what is seen is what is said (and what voice control takes).
+        aria-label={rejected ? 'Rejected: open the rejected change' : 'Awaiting approval: review the pending change'}
       >
         {pill}
       </Link>

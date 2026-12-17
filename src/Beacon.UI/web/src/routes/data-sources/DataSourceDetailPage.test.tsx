@@ -428,7 +428,7 @@ describe('DataSourceDetailPage held connection', () => {
     expect(screen.getByText(/connects to nothing until a second person approves its connection/)).toBeInTheDocument();
     expect(screen.getByText(/delete the data source, or save the connection that was approved before back/)).toBeInTheDocument();
     expect(screen.getByText('Awaiting approval')).toBeInTheDocument();
-    expect(await screen.findByRole('link', { name: 'Review the pending change' })).toHaveAttribute('href', '/approvals/changes/41');
+    expect(await screen.findByRole('link', { name: 'Awaiting approval: review the pending change' })).toHaveAttribute('href', '/approvals/changes/41');
   });
 
   it('shows neither banner nor badge when nothing waits', async () => {

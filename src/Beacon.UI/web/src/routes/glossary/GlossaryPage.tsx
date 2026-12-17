@@ -85,15 +85,10 @@ export default function GlossaryPage() {
   return (
     <div className="flex flex-col gap-5 p-7">
       <PageHeader
-        eyebrow="MCP"
-        emphasis="Glossary"
-        sub={
-          projectId == null
-            ? <span className="text-text-muted">Choose a project to see its terms</span>
-            : isLoading
-              ? <span className="text-text-muted">Loading…</span>
-              : <span className="text-text-muted">{formatNumber(data?.totalCount ?? 0)} total</span>
-        }
+        icon={BookOpen}
+        title="Glossary"
+        count={projectId == null ? undefined : data?.totalCount}
+        description="Business terms that Beacon maps to your data."
         actions={
           <>
             <Button onClick={() => refetch()} disabled={isLoading || projectId == null} icon={<RefreshCw />}>Refresh</Button>
@@ -114,7 +109,7 @@ export default function GlossaryPage() {
           type="search"
           aria-label="Search terms"
           disabled={projectId == null}
-          className="flex-1 min-w-48 bg-surface text-text border border-border-strong rounded-sm px-2.5 py-1.5 text-sm placeholder:text-text-subtle focus:border-brand-500 focus:outline-none focus:shadow-ring disabled:bg-surface-2"
+          className="flex-1 min-w-48 bg-surface text-text border border-border-strong rounded-sm px-2.5 py-1.5 text-sm placeholder:text-text-subtle focus:border-brand-500 focus:outline-hidden focus:shadow-ring disabled:bg-surface-2"
           placeholder="Search by term"
           value={search}
           onChange={e => setSearch(e.target.value)}
@@ -158,8 +153,8 @@ export default function GlossaryPage() {
           empty={
             <EmptyState
               icon={<BookOpen />}
-              title={isLoading ? 'Loading terms…' : 'No glossary terms'}
-              description={isLoading ? '' : 'Add the business terms people use so Beacon can map them to your data.'}
+              title="No glossary terms"
+              description="Add the business terms people use so Beacon can map them to your data."
             />
           }
         />

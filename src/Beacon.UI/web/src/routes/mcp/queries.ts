@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { describeError, httpErrorInfo, unwrap } from '@/lib/api';
-import { beaconApi } from '@/api/client';
+import { beaconApi, apiResult } from '@/api/client';
 import type { GetMcpCallerConfigurationResult, GetMcpCallerGrantsResult } from '@/api/generated/beacon-api';
 import { usePagedList } from '@/lib/usePagedList';
 import { fetchPagedList } from '@/lib/paging';
@@ -24,7 +24,7 @@ function reportReviewError(qc: QueryClient, err: unknown, fallback: string, relo
   if (isChangedSinceReviewed(err)) {
     toast.error(CHANGED_SINCE_REVIEWED);
     for (const key of reload) {
-      qc.invalidateQueries({ queryKey: key });
+      void qc.invalidateQueries({ queryKey: key });
     }
     return;
   }
@@ -378,7 +378,7 @@ export const GROUNDING_RECHECK_KEY = ['eval', 'grounding', 'recheck'] as const;
 export function useMcpSettings() {
   return useQuery({
     queryKey: MCP_SETTINGS_KEY,
-    queryFn: async () => unwrap<GetMcpSettingsResult>(await beaconApi().getMcpSettings()),
+    queryFn: async () => unwrap<GetMcpSettingsResult>(await apiResult(beaconApi().GET('/beacon/api/mcp/settings'))),
   });
 }
 
@@ -402,7 +402,7 @@ export function useMcpDeploymentLocks() {
   return useQuery({
     queryKey: MCP_DEPLOYMENT_LOCKS_KEY,
     queryFn: async (): Promise<McpDeploymentLocks> => {
-      const result = unwrap<{ lockedFields: string[]; locks?: McpDeploymentLock[] }>(await beaconApi().getMcpDeploymentLocks());
+      const result = unwrap<{ lockedFields: string[]; locks?: McpDeploymentLock[] }>(await apiResult(beaconApi().GET('/beacon/api/mcp/settings/locks')));
       return { lockedFields: result.lockedFields, locks: result.locks ?? [] };
     },
   });
@@ -445,7 +445,7 @@ export function useMcpCallerConfiguration() {
   return useQuery({
     queryKey: MCP_CALLER_CONFIGURATION_KEY,
     queryFn: async (): Promise<McpCallerConfiguration> => {
-      const result = unwrap<GetMcpCallerConfigurationResult>(await beaconApi().getMcpCallerConfiguration());
+      const result = unwrap<GetMcpCallerConfigurationResult>(await apiResult(beaconApi().GET('/beacon/api/mcp/settings/callers')));
       const users = result.users ?? {};
       return {
         inEffect: result.inEffect ?? false,
@@ -533,7 +533,7 @@ export function useMcpCallerGrants() {
   return useQuery({
     queryKey: MCP_CALLER_GRANTS_KEY,
     queryFn: async (): Promise<McpCallerGrants> => {
-      const result = unwrap<GetMcpCallerGrantsResult>(await beaconApi().getMcpCallerGrants());
+      const result = unwrap<GetMcpCallerGrantsResult>(await apiResult(beaconApi().GET('/beacon/api/mcp/settings/callers/grants')));
       // A save replaces the stored grants as a whole: an answer without them must never read as "nothing stored".
       if (!result.stored || !result.configured) {
         throw new Error('The caller grants answer is incomplete.');
@@ -557,15 +557,19 @@ export function useUpdateMcpCallerGrants() {
     createSimpleMutation<McpCallerGrantSet & { expectedVersion: number }, void>({
       qc,
       mutationFn: grants =>
-        beaconApi().updateMcpCallerGrants({
-          expectedVersion: grants.expectedVersion,
-          groupProjects: grants.groupProjects,
-          accessMappings: grants.accessMappings.map(x => ({
-            key: x.key,
-            globalRole: x.globalRole,
-            projects: x.projects.map(y => ({ projectId: String(y.projectId), role: y.role })),
-          })),
-        }),
+        apiResult(
+          beaconApi().PUT('/beacon/api/mcp/settings/callers/grants', {
+            body: {
+              expectedVersion: grants.expectedVersion,
+              groupProjects: grants.groupProjects,
+              accessMappings: grants.accessMappings.map(x => ({
+                key: x.key,
+                globalRole: x.globalRole,
+                projects: x.projects.map(y => ({ projectId: String(y.projectId), role: y.role })),
+              })),
+            },
+          }),
+        ),
       invalidate: [MCP_CALLER_GRANTS_KEY],
       successMsg: 'Caller grants saved',
       errorFallback: 'Saving the caller grants failed',
@@ -578,7 +582,7 @@ export function useUpdateMcpSettings() {
   return useMutation(
     createSimpleMutation<McpSettingsData, void>({
       qc,
-      mutationFn: (data) => beaconApi().updateMcpSettings({ data } as never),
+      mutationFn: (data) => apiResult(beaconApi().PUT('/beacon/api/mcp/settings', { body: { data } as never })),
       invalidate: [MCP_SETTINGS_KEY],
       errorFallback: 'Update MCP settings failed',
     }),
@@ -590,7 +594,7 @@ export function useMcpProjectSettings(projectId: number | undefined) {
     queryKey: mcpProjectSettingsKey(projectId ?? 0),
     queryFn: async () =>
       unwrap<GetMcpProjectSettingsResult>(
-        await beaconApi().getMcpProjectSettings(projectId as number),
+        await apiResult(beaconApi().GET('/beacon/api/mcp/projects/{projectId}/settings', { params: { path: { projectId: projectId as number } } })),
       ),
     enabled: typeof projectId === 'number' && Number.isFinite(projectId),
   });
@@ -602,7 +606,7 @@ export function useUpdateMcpProjectSettings() {
     createSimpleMutation<{ projectId: number; data: McpProjectSettingsData }, void>({
       qc,
       mutationFn: (vars) =>
-        beaconApi().updateMcpProjectSettings(vars.projectId, { data: vars.data } as never),
+        apiResult(beaconApi().PUT('/beacon/api/mcp/projects/{projectId}/settings', { params: { path: { projectId: vars.projectId } }, body: { data: vars.data } as never })),
       // The effective values on every scope can change with one project write; the
       // global row itself does not, so only the project key is invalidated.
       invalidate: (vars) => [mcpProjectSettingsKey(vars.projectId)],
@@ -614,7 +618,7 @@ export function useUpdateMcpProjectSettings() {
 export function useMcpTools() {
   return useQuery({
     queryKey: MCP_TOOLS_KEY,
-    queryFn: async () => unwrap<McpToolsResult>(await beaconApi().getMcpTools()),
+    queryFn: async () => unwrap<McpToolsResult>(await apiResult(beaconApi().GET('/beacon/api/mcp/tools'))),
   });
 }
 
@@ -624,7 +628,7 @@ export function useRunMcpTool() {
       toolName: string;
       projectId: number;
       arguments: Record<string, unknown>;
-    }) => unwrap<RunMcpToolResult>(await beaconApi().runMcpTool(vars as never)),
+    }) => unwrap<RunMcpToolResult>(await apiResult(beaconApi().POST('/beacon/api/mcp/tools/run', { body: vars as never }))),
   });
 }
 
@@ -632,7 +636,7 @@ export function useLearningStats() {
   return useQuery({
     queryKey: MCP_LEARNING_STATS_KEY,
     queryFn: async () =>
-      unwrap<LearningStatsResult>(await beaconApi().getLearningStats(undefined)),
+      unwrap<LearningStatsResult>(await apiResult(beaconApi().GET('/beacon/api/mcp/learning-stats'))),
   });
 }
 
@@ -663,10 +667,10 @@ export function useUpdatePatternStatus() {
     ...createSimpleMutation<{ patternId: number; newStatus: number; reviewedContentHash: string }, void>({
       qc,
       mutationFn: (vars) =>
-        beaconApi().updatePatternStatus(vars.patternId, {
+        apiResult(beaconApi().PUT('/beacon/api/mcp/learned-patterns/{id}/status', { params: { path: { id: vars.patternId } }, body: {
           newStatus: vars.newStatus,
           reviewedContentHash: vars.reviewedContentHash,
-        }),
+        } })),
       invalidate: [MCP_PATTERNS_KEY, MCP_LEARNING_STATS_KEY, GROUNDING_RECHECK_KEY],
       errorFallback: 'Update pattern status failed',
     }),
@@ -680,7 +684,7 @@ export function useApplyPatch() {
   return useMutation(
     createSimpleMutation<number, void>({
       qc,
-      mutationFn: (id) => beaconApi().applyDocumentationPatch(id),
+      mutationFn: (id) => apiResult(beaconApi().POST('/beacon/api/mcp/documentation-patches/{id}/apply', { params: { path: { id } } })),
       invalidate: [MCP_PATCHES_KEY, MCP_LEARNING_STATS_KEY],
       errorFallback: 'Apply patch failed',
     }),
@@ -692,7 +696,7 @@ export function useRejectPatch() {
   return useMutation(
     createSimpleMutation<number, void>({
       qc,
-      mutationFn: (id) => beaconApi().rejectDocumentationPatch(id),
+      mutationFn: (id) => apiResult(beaconApi().POST('/beacon/api/mcp/documentation-patches/{id}/reject', { params: { path: { id } } })),
       invalidate: [MCP_PATCHES_KEY, MCP_LEARNING_STATS_KEY],
       errorFallback: 'Reject patch failed',
     }),
@@ -747,7 +751,7 @@ export function usePromoteCandidate() {
       qc,
       mutationFn: async ({ signalId, reviewedSqlHash }) =>
         unwrap<PromoteSignalToGoldenResult>(
-          await beaconApi().promoteSignalToGolden({ signalId, reviewedSqlHash, notes: null }),
+          await apiResult(beaconApi().POST('/beacon/api/eval/golden/promote', { body: { signalId, reviewedSqlHash, notes: null } })),
         ),
       invalidate: [GOLDEN_CANDIDATES_KEY, GOLDEN_CASES_KEY],
       errorFallback: 'Promote failed',
@@ -765,7 +769,7 @@ export function useDeactivateGoldenCase() {
   return useMutation(
     createSimpleMutation<number, void>({
       qc,
-      mutationFn: (id) => beaconApi().updateGoldenCase(id, { question: null, goldSql: null, isActive: false, notes: null }),
+      mutationFn: (id) => apiResult(beaconApi().PUT('/beacon/api/eval/golden/{id}', { params: { path: { id } }, body: { question: null, goldSql: null, isActive: false, notes: null } })),
       invalidate: [GOLDEN_CASES_KEY, GROUNDING_RECHECK_KEY],
       successMsg: (id) => `Golden case #${id} deactivated.`,
       errorFallback: 'Deactivate golden case failed',
@@ -782,7 +786,7 @@ export function useGroundingRecheck(projectId: number | null, run: boolean) {
   return useQuery({
     queryKey: [...GROUNDING_RECHECK_KEY, projectId],
     queryFn: async () =>
-      unwrap<RecheckGroundingResult>(await beaconApi().recheckGrounding(projectId as number)),
+      unwrap<RecheckGroundingResult>(await apiResult(beaconApi().GET('/beacon/api/eval/grounding/recheck', { params: { query: { projectId: projectId as number } } }))),
     enabled: projectId !== null && run,
     refetchOnWindowFocus: false,
   });

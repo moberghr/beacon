@@ -6,7 +6,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import { toast } from 'sonner';
 import { Database, Folder, GitBranch, Lock } from 'lucide-react';
-import { beaconApi } from '@/api/client';
+import { beaconApi, apiResult } from '@/api/client';
 import { Banner, Button, Card, CardBody, Field, Input, PageHeader, Textarea } from '@/components/beacon';
 import { describeError, unwrap } from '@/lib/api';
 import { useAccess } from '@/auth/useAuth';
@@ -55,7 +55,7 @@ function useCreateProject() {
   const qc = useQueryClient();
   return useMutation<CreateProjectResult, unknown, CreateProjectPayload>({
     mutationFn: async values =>
-      unwrap<CreateProjectResult>(await beaconApi().createProject(values as never)),
+      unwrap<CreateProjectResult>(await apiResult(beaconApi().POST('/beacon/api/projects', { body: values as never }))),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['projects'] }),
   });
 }
@@ -93,7 +93,7 @@ export default function NewProjectPage() {
           description: 'It is open to everyone with a Beacon role: project membership is not kept in Beacon for this account.',
         });
       }
-      navigate(`/projects/${result.projectId}`);
+      void navigate(`/projects/${result.projectId}`);
     } catch (err) {
       toast.error(describeError(err, 'Create failed'));
     }
@@ -102,17 +102,9 @@ export default function NewProjectPage() {
   return (
     <div className="flex flex-col gap-5 p-7">
       <PageHeader
-        variant="nodes"
-        eyebrow="Workspaces"
-        prefix="New"
-        emphasis="project"
-        sub={
-          <span className="text-text-muted">
-            <Link to="/projects" className="text-text-muted">Projects</Link>
-            <span className="mx-1.5">/</span>
-            New
-          </span>
-        }
+        icon={Folder}
+        title="New project"
+        parent={{ label: 'Projects', to: '/projects' }}
         actions={
           <Link to="/projects">
             <Button type="button">Cancel</Button>
@@ -178,14 +170,14 @@ export default function NewProjectPage() {
               getLabel={x => x.name}
               noun="data sources"
               emptyContent={
-                <>No data sources configured yet. <Link to="/data-sources" className="text-brand-600">Add one</Link> first.</>
+                <>No data sources configured yet. <Link to="/data-sources" className="text-brand-600 dark:text-brand-300">Add one</Link> first.</>
               }
               renderItem={ds => (
                 <>
                   <div className="font-semibold">{ds.name}</div>
                   <div className="text-text-muted mono text-xs">
                     {ds.dataSourceType}
-                    {ds.databaseEngineType && ` · ${ds.databaseEngineType}`}
+                    {ds.databaseEngineType && `, ${ds.databaseEngineType}`}
                   </div>
                 </>
               )}

@@ -33,8 +33,8 @@ export function stepDiffsOf(detail: ApprovalRequestDetail): StepDiff[] {
     return detail.autoDiff.stepDiffs ?? [];
   }
 
-  return [...(detail.proposedVersion.steps ?? [])]
-    .sort((a, b) => a.stepOrder - b.stepOrder)
+  return (detail.proposedVersion.steps ?? [])
+    .toSorted((a, b) => a.stepOrder - b.stepOrder)
     .map((step, index) => ({
       stepOrder: index + 1,
       diffType: StepDiffType.Added,
@@ -190,7 +190,7 @@ function FinalQueryDiff({ current, proposed }: { current: string | null; propose
 export function SqlBlock({ label, sql }: { label: string; sql: string }) {
   return (
     <div>
-      <div className="text-2xs font-semibold uppercase tracking-eyebrow text-text-muted mb-1">{label}</div>
+      <div className="text-xs font-medium text-text-muted mb-1">{label}</div>
       <pre className="bg-surface-2 border border-border rounded-sm p-2.5 text-xs m-0 whitespace-pre-wrap overflow-auto max-h-80 mono">
         {sql || <span className="text-text-muted">(empty)</span>}
       </pre>
@@ -201,15 +201,15 @@ export function SqlBlock({ label, sql }: { label: string; sql: string }) {
 function ParameterList({ label, parameters }: { label: string; parameters: QueryStepParameterSnapshot[] }) {
   return (
     <div>
-      <div className="text-2xs font-semibold uppercase tracking-eyebrow text-text-muted mb-1">{label}</div>
+      <div className="text-xs font-medium text-text-muted mb-1">{label}</div>
       {parameters.length === 0 ? (
         <div className="text-xs text-text-muted">None</div>
       ) : (
         <ul className="m-0 pl-0 list-none flex flex-col gap-0.5 text-xs">
           {parameters.map(x => (
             <li key={`${x.name}|${x.type}|${x.placeholder ?? ''}`} className="mono">
-              {x.name} · {PARAMETER_TYPE_LABEL[x.type as ParameterType] ?? `type ${x.type}`}
-              {x.placeholder ? ` · ${x.placeholder}` : ''}
+              {x.name}, {PARAMETER_TYPE_LABEL[x.type as ParameterType] ?? `type ${x.type}`}
+              {x.placeholder ? `, ${x.placeholder}` : ''}
             </li>
           ))}
         </ul>
@@ -230,6 +230,6 @@ function Change({ before, after }: { before: string; after: string }) {
 function parameterKey(step: QueryStepSnapshot): string {
   return (step.parameters ?? [])
     .map(x => `${x.name}|${x.type}|${x.placeholder ?? ''}`)
-    .sort()
+    .toSorted()
     .join('\n');
 }

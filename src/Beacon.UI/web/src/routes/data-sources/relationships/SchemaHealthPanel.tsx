@@ -1,5 +1,5 @@
 import { AlertTriangle, GitFork, Unlink } from 'lucide-react';
-import { Card, CardBody, CardHead, CardSub, CardTitle, KPI, KPIGrid, Pill } from '@/components/beacon';
+import { Card, CardBody, CardHead, CardSub, CardTitle, KPI, KPIGrid, Pill, SkeletonLines } from '@/components/beacon';
 import type { SchemaHealth } from './queries';
 
 interface SchemaHealthPanelProps {
@@ -17,7 +17,7 @@ export function SchemaHealthPanel({ health, isLoading }: SchemaHealthPanelProps)
     return (
       <Card>
         <CardBody>
-          <p className="subtle text-sm">Loading schema health…</p>
+          <SkeletonLines lines={3} label="Loading schema health" className="p-0" />
         </CardBody>
       </Card>
     );
@@ -67,7 +67,7 @@ export function SchemaHealthPanel({ health, isLoading }: SchemaHealthPanelProps)
 
         {health.isolatedTables.length > 0 && (
           <section>
-            <h4 className="eyebrow mb-2 flex items-center gap-1.5">
+            <h4 className="mb-2 flex items-center gap-1.5 text-xs font-medium text-text-muted">
               <Unlink className="size-3.5" aria-hidden />
               Isolated tables ({health.isolatedTables.length})
             </h4>
@@ -87,7 +87,7 @@ export function SchemaHealthPanel({ health, isLoading }: SchemaHealthPanelProps)
 
         {health.junctionTables.length > 0 && (
           <section>
-            <h4 className="eyebrow mb-2 flex items-center gap-1.5">
+            <h4 className="mb-2 flex items-center gap-1.5 text-xs font-medium text-text-muted">
               <GitFork className="size-3.5" aria-hidden />
               Link tables ({health.junctionTables.length})
             </h4>

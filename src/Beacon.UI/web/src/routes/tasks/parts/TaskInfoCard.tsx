@@ -103,31 +103,31 @@ export function TaskInfoCard({ task }: { task: TaskDetail }) {
           <KV
             label="Query"
             value={
-              <Link to={`/queries/${task.queryId}`} className="mono text-brand-600">
+              <Link to={`/queries/${task.queryId}`} className="mono text-brand-600 dark:text-brand-300">
                 {task.queryName}
               </Link>
             }
           />
           <KV
             label="Created"
-            value={<span className="mono">{formatDateTime(task.createdAt)}</span>}
+            value={formatDateTime(task.createdAt)}
           />
           <KV
             label="Last execution"
             value={task.lastExecutionAt
-              ? <span className="mono">{formatDateTime(task.lastExecutionAt)}</span>
+              ? formatDateTime(task.lastExecutionAt)
               : <span className="text-text-subtle">never</span>}
           />
           <KV
             label="Triggered by"
             value={task.cronExpression
-              ? <span className="mono">cron · {task.cronExpression}</span>
+              ? <>cron <span className="mono">{task.cronExpression}</span></>
               : <span className="text-text-subtle">manual</span>}
           />
           <KV
             label="Snoozed until"
             value={task.snoozedUntil
-              ? <span className="mono">{formatDateTime(task.snoozedUntil)}</span>
+              ? formatDateTime(task.snoozedUntil)
               : <span className="text-text-subtle">—</span>}
           />
           <KV
@@ -149,7 +149,7 @@ export function TaskInfoCard({ task }: { task: TaskDetail }) {
 function KV({ label, value }: { label: ReactNode; value: ReactNode }) {
   return (
     <div className="flex items-start justify-between gap-3 py-1 border-b border-dashed border-border last:border-b-0">
-      <dt className="text-2xs font-semibold uppercase tracking-eyebrow text-text-muted">{label}</dt>
+      <dt className="text-xs font-medium text-text-muted">{label}</dt>
       <dd className="text-sm text-right">{value}</dd>
     </div>
   );

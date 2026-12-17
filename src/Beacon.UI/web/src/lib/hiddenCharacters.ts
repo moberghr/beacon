@@ -4,7 +4,9 @@
  * bidirectional overrides and isolates, zero-width characters, the byte order mark), the tag characters U+E0000–U+E007F
  * and the variation selectors (U+FE00–U+FE0F, U+E0100–U+E01EF, U+180B–U+180F). The same set as the server's check.
  */
+// oxlint-disable-next-line no-misleading-character-class -- the class lists the invisible code points themselves
 const HIDDEN = /[\p{Cf}\u{E0000}-\u{E007F}\u{FE00}-\u{FE0F}\u{E0100}-\u{E01EF}\u{180B}-\u{180F}]/u;
+// oxlint-disable-next-line no-misleading-character-class -- the class lists the invisible code points themselves
 const HIDDEN_ALL = /[\p{Cf}\u{E0000}-\u{E007F}\u{FE00}-\u{FE0F}\u{E0100}-\u{E01EF}\u{180B}-\u{180F}]/gu;
 
 /** True when `text` holds a character a reviewer cannot see. */

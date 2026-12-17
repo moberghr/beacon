@@ -1,17 +1,16 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowRight } from 'lucide-react';
-import { beaconApi } from '@/api/client';
+import { beaconApi, apiResult } from '@/api/client';
 import { AUTH_QUERY_KEY, UNAUTHENTICATED_USER } from '@/lib/queryClient';
 import { disconnectBeaconHub } from '@/lib/useHubEvent';
 import {
   AuthLayout,
   AuthAlert,
-  EmphasisWord,
   AuthSpinner,
   AuthSubmit,
   authLinkButtonClass,
+  authSecondaryLinkClass,
 } from './AuthLayout';
 
 /** Router state the app sets when it sends the user to /logout itself (e.g. the "Sign out" link). */
@@ -34,9 +33,9 @@ export default function LogoutPage() {
   useEffect(() => {
     if (!confirmed) return;
     let cancelled = false;
-    (async () => {
+    void (async () => {
       try {
-        await beaconApi().logout(undefined);
+        await apiResult(beaconApi().POST('/beacon/api/auth/logout'));
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : 'Sign-out failed');
       } finally {
@@ -57,49 +56,38 @@ export default function LogoutPage() {
   if (!confirmed) {
     return (
       <AuthLayout
-        eyebrow="SIGN OUT"
-        title={
-          <>
-            Sign <EmphasisWord>out</EmphasisWord>?
-          </>
-        }
+        title="Sign out of Beacon?"
         subtitle="This ends your Beacon session in this browser."
       >
-        <AuthSubmit type="button" onClick={() => setConfirmed(true)}>
-          Sign out
-          <ArrowRight size={14} />
-        </AuthSubmit>
-        <Link to="/" className={authLinkButtonClass()}>
-          Stay signed in
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <AuthSubmit type="button" className="mt-0!" onClick={() => setConfirmed(true)}>
+            Sign out
+          </AuthSubmit>
+          <Link to="/" className={authSecondaryLinkClass()}>
+            Stay signed in
+          </Link>
+        </div>
       </AuthLayout>
     );
   }
 
   return (
     <AuthLayout
-      eyebrow="SIGN OUT"
       title={
         done && !error ? (
-          <>
-            See you <EmphasisWord>soon</EmphasisWord>.
-          </>
+          'You are signed out'
         ) : done && error ? (
-          <>
-            Sign-out <EmphasisWord>failed</EmphasisWord>.
-          </>
+          'Sign-out failed'
         ) : (
-          <>
-            Signing <EmphasisWord>out</EmphasisWord>…
-          </>
+          'Signing out…'
         )
       }
       subtitle={
         !done
           ? 'Clearing your Beacon session.'
           : !error
-            ? 'Your session has been cleared. The beacon will keep watching.'
-            : 'We hit a snag clearing your cookie. You can still return to sign in.'
+            ? 'Your session has been cleared in this browser.'
+            : 'Beacon could not clear your session. Close the browser to end it, or sign in again.'
       }
     >
       {!done && (
@@ -108,7 +96,7 @@ export default function LogoutPage() {
           aria-live="polite"
         >
           <AuthSpinner brand />
-          <span className="mono text-xs text-text-muted">clearing session…</span>
+          <span className="text-sm text-text-muted">Clearing your session…</span>
         </div>
       )}
 
@@ -117,7 +105,6 @@ export default function LogoutPage() {
       {done && (
         <Link to="/login" className={authLinkButtonClass()}>
           Back to sign in
-          <ArrowRight size={14} />
         </Link>
       )}
     </AuthLayout>

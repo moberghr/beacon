@@ -56,7 +56,7 @@ export default function NewMigrationJobPage() {
       }
       toast.success('Migration job created.');
       noteSubmittedForApproval(result);
-      navigate(`/migration-jobs/${result.migrationJobId}`);
+      void navigate(`/migration-jobs/${result.migrationJobId}`);
     } catch {
       // useCreateMigrationJob (createSimpleMutation) already toasts the error.
     }
@@ -65,16 +65,9 @@ export default function NewMigrationJobPage() {
   return (
     <div className="flex flex-col gap-5 p-7">
       <PageHeader
-        variant="pulse"
-        eyebrow={<>Migration jobs <span className="eyebrow-sep">/</span> New</>}
-        emphasis="New migration job"
-        sub={
-          <>
-            <Link to="/migration-jobs" className="text-text-muted">Migration jobs</Link>
-            <span className="mx-1.5">/</span>
-            New
-          </>
-        }
+        icon={ArrowLeftRight}
+        title="New migration job"
+        parent={{ label: 'Data migration', to: '/migration-jobs' }}
         actions={
           <Link to="/migration-jobs"><Button>Cancel</Button></Link>
         }
@@ -85,7 +78,7 @@ export default function NewMigrationJobPage() {
           <CardBody>
             <span className="text-text-muted">
               Migration jobs need at least two database data sources (source and destination).{' '}
-              <Link to="/data-sources" className="text-brand-600 hover:underline">Configure data sources</Link>.
+              <Link to="/data-sources" className="text-brand-600 dark:text-brand-300 hover:underline">Configure data sources</Link>.
             </span>
           </CardBody>
         </Card>

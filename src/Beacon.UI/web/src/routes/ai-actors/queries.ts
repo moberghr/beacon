@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { unwrap } from '@/lib/api';
-import { beaconApi } from '@/api/client';
+import { beaconApi, apiResult } from '@/api/client';
 import { usePagedList } from '@/lib/usePagedList';
 import { AiActorActionType, AiActorExecutionPhase, AiActorPlanStatus, AiActorStatus } from '@/lib/enums';
 import { createSimpleMutation } from '@/lib/mutations';
@@ -105,7 +105,7 @@ export function useAiActorDetailsQuery(id: number | undefined) {
   return useQuery({
     queryKey: ['ai-actor', id ?? 0],
     queryFn: async () =>
-      unwrap<AiActorDetails>(await beaconApi().getAiActorDetails(id!, 10)),
+      unwrap<AiActorDetails>(await apiResult(beaconApi().GET('/beacon/api/ai-actors/{id}', { params: { path: { id: id! }, query: { executionHistoryLimit: 10 } } }))),
     enabled: id !== undefined && id > 0,
   });
 }
@@ -116,7 +116,7 @@ export function useSetAiActorOwner(id: number) {
   return useMutation(
     createSimpleMutation<number, void>({
       qc,
-      mutationFn: (userId) => beaconApi().setAiActorOwner(id, { userId }),
+      mutationFn: (userId) => apiResult(beaconApi().PUT('/beacon/api/ai-actors/{id}/owner', { params: { path: { id } }, body: { userId } })),
       invalidate: [['ai-actor', id], ['ai-actors']],
       successMsg: 'Owner updated',
       errorFallback: 'Changing the owner failed',
@@ -129,7 +129,7 @@ export function useCreateAiActor() {
   return useMutation(
     createSimpleMutation<CreateAiActorPayload, unknown>({
       qc,
-      mutationFn: (cmd) => beaconApi().createAiActor(cmd),
+      mutationFn: (cmd) => apiResult(beaconApi().POST('/beacon/api/ai-actors', { body: cmd })),
       // The dialog lets the user pick any data source — invalidate the whole
       // ['ai-actors'] prefix, not just one data source's list.
       invalidate: [['ai-actors']],
@@ -226,7 +226,7 @@ export function usePendingPlansQuery(actorId: number | undefined) {
   return useQuery({
     queryKey: ['ai-actor-plans', 'pending', actorId ?? 0],
     queryFn: async () =>
-      unwrap<{ plans: PendingPlanSummary[] }>(await beaconApi().getPendingPlans(actorId!)).plans ?? [],
+      unwrap<{ plans: PendingPlanSummary[] }>(await apiResult(beaconApi().GET('/beacon/api/ai-actors/{id}/pending-plans', { params: { path: { id: actorId! } } }))).plans ?? [],
     enabled: actorId !== undefined && actorId > 0,
   });
 }
@@ -234,7 +234,7 @@ export function usePendingPlansQuery(actorId: number | undefined) {
 export function useAiActorPlanQuery(planId: number | undefined) {
   return useQuery({
     queryKey: ['ai-actor-plans', 'plan', planId ?? 0],
-    queryFn: async () => unwrap<AiActorPlan>(await beaconApi().getAiActorPlan(planId!)),
+    queryFn: async () => unwrap<AiActorPlan>(await apiResult(beaconApi().GET('/beacon/api/ai-actors/plans/{id}', { params: { path: { id: planId! } } }))),
     enabled: planId !== undefined && planId > 0,
   });
 }
@@ -243,7 +243,7 @@ export function useAiActorPlanQuery(planId: number | undefined) {
 export function usePendingPlanCount(enabled: boolean) {
   return useQuery({
     queryKey: ['ai-actor-plans', 'count'],
-    queryFn: async () => unwrap<{ count: number }>(await beaconApi().getPendingPlanCount()).count ?? 0,
+    queryFn: async () => unwrap<{ count: number }>(await apiResult(beaconApi().GET('/beacon/api/ai-actors/pending-plans/count'))).count ?? 0,
     enabled,
     refetchInterval: 60_000,
     // Only while the tab is visible: a hidden tab does not keep asking.
@@ -281,7 +281,7 @@ function planDecision<TVars extends { planId: number }>(
     ...options,
     onError: (...args: Parameters<NonNullable<typeof options.onError>>) => {
       for (const key of keys) {
-        qc.invalidateQueries({ queryKey: key });
+        void qc.invalidateQueries({ queryKey: key });
       }
       return options.onError?.(...args);
     },
@@ -295,7 +295,7 @@ export function useApprovePlan(actorId: number) {
     planDecision<{ planId: number; comment: string | null }>(
       qc,
       actorId,
-      async ({ planId, comment }) => unwrap<PlanDecisionResult>(await beaconApi().approveAiActorPlan(planId, { comment })),
+      async ({ planId, comment }) => unwrap<PlanDecisionResult>(await apiResult(beaconApi().POST('/beacon/api/ai-actors/plans/{id}/approve', { params: { path: { id: planId } }, body: { comment } }))),
       'Plan approved',
       'Approving the plan failed',
     ),
@@ -308,7 +308,7 @@ export function useRejectPlan(actorId: number) {
     planDecision<{ planId: number; reason: string }>(
       qc,
       actorId,
-      async ({ planId, reason }) => unwrap<PlanDecisionResult>(await beaconApi().rejectAiActorPlan(planId, { reason })),
+      async ({ planId, reason }) => unwrap<PlanDecisionResult>(await apiResult(beaconApi().POST('/beacon/api/ai-actors/plans/{id}/reject', { params: { path: { id: planId } }, body: { reason } }))),
       'Plan rejected',
       'Rejecting the plan failed',
     ),
@@ -322,7 +322,7 @@ export function useRequestPlanRevision(actorId: number) {
     planDecision<{ planId: number; feedback: string }>(
       qc,
       actorId,
-      async ({ planId, feedback }) => unwrap<PlanDecisionResult>(await beaconApi().requestPlanRevision(planId, { feedback })),
+      async ({ planId, feedback }) => unwrap<PlanDecisionResult>(await apiResult(beaconApi().POST('/beacon/api/ai-actors/plans/{id}/request-revision', { params: { path: { id: planId } }, body: { feedback } }))),
       'Revision requested',
       'Requesting a revision failed',
     ),
@@ -335,7 +335,7 @@ export function useArchiveAiActor(id: number) {
   return useMutation(
     createSimpleMutation<void, unknown>({
       qc,
-      mutationFn: () => beaconApi().archiveAiActor(id),
+      mutationFn: () => apiResult(beaconApi().DELETE('/beacon/api/ai-actors/{id}', { params: { path: { id } } })),
       invalidate: [['ai-actor', id], ['ai-actors']],
       successMsg: 'AI actor archived',
       errorFallback: 'Archiving the AI actor failed',
@@ -349,12 +349,12 @@ export function useArchiveAiActor(id: number) {
  */
 export function useStartAiActorThink(id: number) {
   return useMutation({
-    mutationFn: async () => unwrap<BackgroundTaskTicket>(await beaconApi().startAiActorThink(id)),
+    mutationFn: async () => unwrap<BackgroundTaskTicket>(await apiResult(beaconApi().POST('/beacon/api/ai-actors/{id}/think-tasks', { params: { path: { id } } }))),
   });
 }
 
 export function useAiActorThinkStatus(id: number, ticket: BackgroundTaskTicket | null) {
   return useBackgroundTaskStatus(['ai-actor', id, 'think'] as const, ticket, async (taskId) =>
-    unwrap<BackgroundTaskStatus>(await beaconApi().getAiActorThinkTask(id, taskId)),
+    unwrap<BackgroundTaskStatus>(await apiResult(beaconApi().GET('/beacon/api/ai-actors/{id}/think-tasks/{taskId}', { params: { path: { id, taskId } } }))),
   );
 }

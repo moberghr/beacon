@@ -1,9 +1,9 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { fetchJson, unwrap } from '@/lib/api';
-import { beaconApi } from '@/api/client';
+import { beaconApi, apiResult } from '@/api/client';
 import { fetchPagedList, listQueryString } from '@/lib/paging';
 import { usePagedList } from '@/lib/usePagedList';
-import { ChangeSource, ParameterType, QueryVersionStatus } from '@/lib/enums';
+import { ChangeSource, ParameterType, QueryVersionStatus, type DatabaseEngineType } from '@/lib/enums';
 import { createSimpleMutation } from '@/lib/mutations';
 
 // ---------- Versions ----------
@@ -82,7 +82,7 @@ export function useQueryVersionDetailQuery(versionId: number | undefined) {
   return useQuery({
     queryKey: ['query-version', versionId],
     queryFn: async () =>
-      unwrap<QueryVersionDetail>(await beaconApi().getQueryVersionDetail(versionId as number)),
+      unwrap<QueryVersionDetail>(await apiResult(beaconApi().GET('/beacon/api/query-versions/{id}', { params: { path: { id: versionId as number } } }))),
     enabled: typeof versionId === 'number' && Number.isFinite(versionId),
   });
 }
@@ -128,7 +128,7 @@ export function useRestoreQueryVersion(queryId: number | undefined) {
     createSimpleMutation<number, RestoreQueryVersionResult>({
       qc,
       mutationFn: async (versionId) =>
-        unwrap<RestoreQueryVersionResult>(await beaconApi().restoreQueryVersion(versionId)),
+        unwrap<RestoreQueryVersionResult>(await apiResult(beaconApi().POST('/beacon/api/query-versions/{id}/restore', { params: { path: { id: versionId } } }))),
       invalidate: [
         ['query', queryId],
         ['queries', queryId, 'versions'],
@@ -230,7 +230,7 @@ export function useQueryDetailQuery(id: number | undefined) {
   return useQuery({
     queryKey: ['query', id],
     queryFn: async () =>
-      unwrap<QueryDetail>(await beaconApi().getQueryDetail(id as number)),
+      unwrap<QueryDetail>(await apiResult(beaconApi().GET('/beacon/api/queries/{id}', { params: { path: { id: id as number } } }))),
     enabled: typeof id === 'number' && Number.isFinite(id),
   });
 }
@@ -250,10 +250,10 @@ export function useToggleQueryLock(id: number | undefined) {
     createSimpleMutation<{ lock: boolean; userId?: string | null }, ToggleQueryLockResult>({
       qc,
       mutationFn: async (vars) =>
-        unwrap<ToggleQueryLockResult>(await beaconApi().toggleQueryLock(id as number, {
+        unwrap<ToggleQueryLockResult>(await apiResult(beaconApi().POST('/beacon/api/queries/{id}/lock', { params: { path: { id: id as number } }, body: {
           lock: vars.lock,
           userId: vars.userId ?? null,
-        })),
+        } }))),
       invalidate: [['query', id], ['queries']],
       successMsg: (_vars, result) => (result.isLocked ? 'Query locked' : 'Query unlocked'),
       errorFallback: 'Lock toggle failed',
@@ -288,11 +288,11 @@ export function useSetQueryMcpTool(id: number | undefined) {
     createSimpleMutation<SetQueryMcpToolVars, SetQueryMcpToolResult>({
       qc,
       mutationFn: async (vars) =>
-        unwrap<SetQueryMcpToolResult>(await beaconApi().setQueryMcpTool(id as number, {
+        unwrap<SetQueryMcpToolResult>(await apiResult(beaconApi().PUT('/beacon/api/queries/{id}/mcp-tool', { params: { path: { id: id as number } }, body: {
           enabled: vars.enabled,
           name: vars.name,
           description: vars.description,
-        })),
+        } }))),
       invalidate: [['query', id]],
       successMsg: (_vars, result) =>
         result.enabled ? `Exposed as MCP tool ${result.toolName}` : 'MCP tool disabled',
@@ -406,7 +406,7 @@ export function useUpdateQueryMutation() {
     createSimpleMutation<UpdateQueryPayload, UpdateQueryResult>({
       qc,
       mutationFn: async (payload) =>
-        unwrap<UpdateQueryResult>(await beaconApi().updateQuery(payload.queryId, payload as never)),
+        unwrap<UpdateQueryResult>(await apiResult(beaconApi().PUT('/beacon/api/queries/{id}', { params: { path: { id: payload.queryId } }, body: payload as never }))),
       invalidate: (vars) => [
         ['query', vars.queryId],
         ['queries', vars.queryId, 'versions'],
@@ -530,6 +530,18 @@ export function usePreviewQueryMutation(id: number | undefined) {
 
 // ---------- Queries list ----------
 
+/** One step of a listed query, as `GET /beacon/api/queries` sends it. */
+export interface QueryListStep {
+  stepId: number;
+  stepOrder: number;
+  name: string;
+  sqlValue: string;
+  dataSourceName: string;
+  /** Null for a data source that is not a database (an API, CloudWatch, …). */
+  databaseEngineType: DatabaseEngineType | null;
+}
+
+/** Wire-aligned with `QueryListItem` on the backend; dates arrive as ISO strings. */
 export interface QueryListItem {
   queryId: number;
   name: string;
@@ -540,7 +552,16 @@ export interface QueryListItem {
   folderPath: string | null;
   aiActorId: number | null;
   aiActorName: string | null;
-  steps: { stepId: number; stepOrder: number; name: string; dataSourceName: string }[];
+  steps: QueryListStep[];
+  /**
+   * How each of the newest runs went, oldest first, at most 12: `ok`, `warn` (skipped) or `crit` (failed or timed
+   * out). Empty for a query that never ran, or whose runs the caller may not read.
+   */
+  recentRuns: string[];
+  /** Average execution time of those runs in milliseconds; null when there are none. */
+  averageExecutionMs: number | null;
+  /** When the newest of those runs was recorded (UTC); null when there are none. */
+  lastRunTime: string | null;
 }
 
 export interface QueriesListParams {
@@ -583,10 +604,10 @@ export function useCreateQuery() {
     createSimpleMutation<CreateQueryArgs, { queryId: number }>({
       qc,
       mutationFn: async (args) => {
-        const r = await beaconApi().createQuery({
+        const r = await apiResult(beaconApi().POST('/beacon/api/queries', { body: {
           name: args.name,
           description: args.description ?? null,
-        });
+        } }));
         return { queryId: r.queryId ?? 0 };
       },
       invalidate: [['queries']],

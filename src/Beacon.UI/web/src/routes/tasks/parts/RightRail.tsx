@@ -109,7 +109,7 @@ export function RightRail({ task, relatedResolvedCount }: RightRailProps) {
               <Bell className="size-3" />
             </div>
             <div className="flex-1 min-w-0">
-              <div className="text-2xs font-semibold uppercase tracking-eyebrow text-text-muted">Watchers</div>
+              <div className="text-xs font-medium text-text-muted">Watchers</div>
               <div className="text-sm font-medium">{task.watcherCount} watching</div>
             </div>
             <Button
@@ -133,7 +133,7 @@ export function RightRail({ task, relatedResolvedCount }: RightRailProps) {
           <CheckRow
             tone={task.cronExpression ? 'ok' : 'pending'}
             title={task.cronExpression ? 'Subscription healthy' : 'Subscription cron unknown'}
-            detail={task.cronExpression ? `${task.subscriptionName} · cron ${task.cronExpression}` : task.subscriptionName}
+            detail={task.cronExpression ? `${task.subscriptionName}, cron ${task.cronExpression}` : task.subscriptionName}
           />
           <CheckRow
             tone={task.lastExecutionAt ? 'ok' : 'pending'}
@@ -151,11 +151,11 @@ export function RightRail({ task, relatedResolvedCount }: RightRailProps) {
       <Banner
         tone="info"
         icon={<Lightbulb />}
-        title="Tip · keyboard shortcuts"
+        title="Keyboard shortcuts"
         sub={
           <>
-            <Kbd>R</Kbd> resolve · <Kbd>A</Kbd> assign-to-me ·{' '}
-            <Kbd>S</Kbd> snooze 1h · <Kbd>C</Kbd> comment
+            <Kbd>R</Kbd> resolve, <Kbd>A</Kbd> assign to me,{' '}
+            <Kbd>S</Kbd> snooze 1h, <Kbd>C</Kbd> comment
           </>
         }
       />
@@ -190,14 +190,14 @@ function PersonRow({
     <div className="flex items-center gap-2.5">
       <div
         className={cn(
-          'shrink-0 size-7 grid place-items-center rounded-sm text-2xs font-semibold uppercase tracking-eyebrow',
-          muted ? 'bg-surface-2 text-text-muted' : 'bg-brand-100 text-brand-700',
+          'shrink-0 size-7 grid place-items-center rounded-sm text-2xs font-semibold',
+          muted ? 'bg-surface-2 text-text-muted' : 'bg-brand-100 text-brand-700 dark:text-brand-300',
         )}
       >
         {muted ? <Users className="size-3" /> : initials(name)}
       </div>
       <div className="flex-1 min-w-0">
-        <div className="text-2xs font-semibold uppercase tracking-eyebrow text-text-muted">{role}</div>
+        <div className="text-xs font-medium text-text-muted">{role}</div>
         <div className="text-sm font-medium truncate">{name}</div>
         <div className="text-xs text-text-muted truncate">{sub}</div>
       </div>

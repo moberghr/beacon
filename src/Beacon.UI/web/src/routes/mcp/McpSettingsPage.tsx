@@ -4,9 +4,10 @@ import { useQuery } from '@tanstack/react-query';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { toast } from 'sonner';
-import { Eye, Lock, ShieldAlert } from 'lucide-react';
+import { Eye, Lock, ShieldAlert, SlidersHorizontal } from 'lucide-react';
 import {
   PageHeader,
+  SkeletonLines,
   Banner,
   Button,
   Card,
@@ -18,7 +19,7 @@ import { Tabs } from '@/components/Tabs';
 import { useAccess } from '@/auth/useAuth';
 import { useRequirePermission } from '@/auth/useRequirePermission';
 import { unwrap } from '@/lib/api';
-import { beaconApi } from '@/api/client';
+import { beaconApi, apiResult } from '@/api/client';
 import { ProjectPicker } from '@/routes/projects/ProjectPicker';
 import { McpCallerConfigurationPanel } from './McpCallerConfigurationPanel';
 import {
@@ -124,11 +125,7 @@ export default function McpSettingsPage() {
   if (allowed === undefined) {
     return (
       <div className="flex flex-col gap-5 p-7">
-        <PageHeader
-          variant="signal"
-          emphasis="MCP settings"
-          sub={<span className="text-text-muted">Loading…</span>}
-        />
+        <PageHeader icon={SlidersHorizontal} title="MCP settings" />
       </div>
     );
   }
@@ -167,7 +164,7 @@ function McpSettingsShell() {
   const scopeSelector = access.isFunctionalOnly ? null : (
     <ProjectPicker
       ariaLabel="Settings scope"
-      className="w-auto min-w-[14rem]"
+      className="w-auto min-w-56"
       value={scope === 'global' ? null : scope}
       clearLabel="Global defaults"
       onSelect={x => {
@@ -277,12 +274,7 @@ function McpSettingsForm({ scopeSelector, readOnly, gateway }: { scopeSelector: 
   if (isLoading) {
     return (
       <div className="flex flex-col gap-5 p-7">
-        <PageHeader
-          variant="signal"
-          emphasis="MCP settings"
-          sub={<span className="text-text-muted">Loading…</span>}
-          actions={scopeSelector}
-        />
+        <PageHeader icon={SlidersHorizontal} title="MCP settings" actions={scopeSelector} />
       </div>
     );
   }
@@ -291,9 +283,9 @@ function McpSettingsForm({ scopeSelector, readOnly, gateway }: { scopeSelector: 
     return (
       <div className="flex flex-col gap-5 p-7">
         <PageHeader
-          variant="signal"
-          emphasis="MCP settings"
-          sub="Failed to load settings."
+          icon={SlidersHorizontal}
+          title="MCP settings"
+          description="Failed to load settings."
           actions={scopeSelector}
         />
       </div>
@@ -304,11 +296,9 @@ function McpSettingsForm({ scopeSelector, readOnly, gateway }: { scopeSelector: 
     <div className="flex flex-col gap-5 p-7">
       <form onSubmit={form.handleSubmit(onSubmit, onInvalid)} className="flex flex-col gap-4">
         <PageHeader
-          variant="signal"
-          eyebrow="MCP"
-          prefix="Configuring"
-          emphasis="MCP settings"
-          sub="Global defaults for the Model Context Protocol server: behavior, tool descriptions, and guardrails. Pick a project to override guardrails per project."
+          icon={SlidersHorizontal}
+          title="MCP settings"
+          description="Global defaults for the Model Context Protocol server: behavior, tool descriptions, and guardrails. Pick a project to override guardrails per project."
           actions={
             <div className="flex items-center gap-2">
               {scopeSelector}
@@ -783,13 +773,12 @@ function ProjectSettingsForm({ projectId, projectName, scopeSelector, readOnly }
     if (data) setDraft({ ...data.overrides });
   }, [data]);
 
-  const header = (sub: ReactNode, actions?: ReactNode) => (
+  const header = (sub?: ReactNode, actions?: ReactNode) => (
     <PageHeader
-      variant="signal"
-      eyebrow="MCP"
-      prefix="Overriding for"
-      emphasis={projectName}
-      sub={sub}
+      icon={SlidersHorizontal}
+      title={projectName}
+      parent={{ label: 'MCP settings', to: '/mcp-settings' }}
+      description={sub}
       actions={
         <div className="flex items-center gap-2">
           {scopeSelector}
@@ -802,7 +791,7 @@ function ProjectSettingsForm({ projectId, projectName, scopeSelector, readOnly }
   if (isLoading || (data && !draft)) {
     return (
       <div className="flex flex-col gap-5 p-7">
-        {header(<span className="text-text-muted">Loading…</span>)}
+        {header()}
       </div>
     );
   }
@@ -823,7 +812,7 @@ function ProjectSettingsForm({ projectId, projectName, scopeSelector, readOnly }
   }
 
   function setOverride(key: OverrideKey, value: McpProjectSettingsData[OverrideKey]) {
-    setDraft(prev => ({ ...(prev ?? {}), [key]: value }));
+    setDraft(prev => ({ ...prev, [key]: value }));
   }
 
   // A non-Admin only tightens a safety switch (the server refuses the rest, 403): it keeps the switch on unless the
@@ -993,7 +982,7 @@ function OverrideRow({ field, overridden, value, clamped, mayTurnOff, mayClear, 
     inherit || clampHint ? (
       <>
         {inherit}
-        {inherit && clampHint ? ' · ' : ''}
+        {inherit && clampHint ? ', ' : ''}
         {clampHint}
       </>
     ) : undefined;
@@ -1125,7 +1114,7 @@ function ProjectContextPreview() {
     queryKey: ['project-mcp-context', selectedProjectId],
     queryFn: async () =>
       unwrap<{ context: string }>(
-        await beaconApi().getProjectMcpContext(selectedProjectId as number),
+        await apiResult(beaconApi().GET('/beacon/api/projects/{id}/mcp-context', { params: { path: { id: selectedProjectId as number } } })),
       ),
     enabled: selectedProjectId !== undefined,
   });
@@ -1140,7 +1129,7 @@ function ProjectContextPreview() {
         <ProjectPicker value={selectedProjectId} onSelect={x => setSelectedProjectId(x?.id)} />
       </Field>
 
-      {contextQuery.isLoading && <div className="text-text-muted">Loading context…</div>}
+      {contextQuery.isLoading && <SkeletonLines lines={3} label="Loading context" />}
       {contextQuery.isError && (
         <div className="text-xs text-crit">
           Failed to load context:{' '}
@@ -1148,7 +1137,7 @@ function ProjectContextPreview() {
         </div>
       )}
       {contextQuery.data && (
-        <pre className="mono bg-surface-2 border border-border rounded-md p-4 text-xs leading-relaxed overflow-x-auto max-h-[500px] whitespace-pre-wrap break-words m-0">
+        <pre className="mono bg-surface-2 border border-border rounded-md p-4 text-xs leading-relaxed overflow-x-auto max-h-[500px] whitespace-pre-wrap wrap-break-word m-0">
           {contextQuery.data.context || '(empty context)'}
         </pre>
       )}

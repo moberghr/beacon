@@ -1,6 +1,8 @@
 ﻿import { Suspense, type ComponentType } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { SkeletonLines } from '@/components/beacon/ui/Skeleton';
 import { Toaster } from 'sonner';
+import { ToasterHost } from '@/components/ui/ToasterHost';
 import { RequireAuth } from './auth/RequireAuth';
 import { GATEWAY_LANDING_PATH, RequireFullBeacon } from './auth/RequireFullBeacon';
 import { RequireEmbed } from './auth/RequireEmbed';
@@ -15,6 +17,7 @@ const ProjectsListPage = lazyWithRetry(routeChunks.ProjectsListPage);
 const ProjectDetailPage = lazyWithRetry(routeChunks.ProjectDetailPage);
 const NotificationsPage = lazyWithRetry(routeChunks.NotificationsPage);
 const HomePage = lazyWithRetry(routeChunks.HomePage);
+const NotFoundPage = lazyWithRetry(routeChunks.NotFoundPage);
 const AboutPage = lazyWithRetry(routeChunks.AboutPage);
 const ControlTowerPage = lazyWithRetry(routeChunks.ControlTowerPage);
 const MigrationHistoryPage = lazyWithRetry(routeChunks.MigrationHistoryPage);
@@ -63,11 +66,7 @@ const SetupPage = lazyWithRetry(routeChunks.SetupPage);
 const ErrorPage = lazyWithRetry(routeChunks.ErrorPage);
 
 function PageFallback() {
-  return (
-    <div className="grid place-items-center min-h-[60vh] p-7">
-      <span className="text-text-muted text-sm">Loading page…</span>
-    </div>
-  );
+  return <SkeletonLines lines={5} label="Loading page" className="max-w-[720px] p-7 pt-10" />;
 }
 
 function lazyRoute(Element: ComponentType) {
@@ -86,13 +85,6 @@ function HomeRoute() {
   if (access.isLoading) return null;
   if (access.gatewayMode) return <Navigate to={GATEWAY_LANDING_PATH} replace />;
   return lazyRoute(HomePage);
-}
-
-/** The catch-all leads home, or to the gateway landing page in gateway mode. */
-function FallbackRoute() {
-  const access = useAccess();
-  if (access.isLoading) return null;
-  return <Navigate to={access.gatewayMode ? GATEWAY_LANDING_PATH : '/home'} replace />;
 }
 
 export default function App() {
@@ -170,29 +162,32 @@ export default function App() {
                     <Route path="/ai-actors/:id" element={lazyRoute(AiActorDetailPage)} />
                     <Route path="/ai-actors/:id/edit" element={lazyRoute(AiActorEditPage)} />
                   </Route>
-                  <Route path="*" element={<FallbackRoute />} />
+                  {/* An address no page answers: say so inside the shell, with the sidebar still there. */}
+                  <Route path="*" element={lazyRoute(NotFoundPage)} />
                 </Route>
               </Routes>
             </RequireAuth>
           }
         />
       </Routes>
-      <Toaster
-        position="top-right"
-        offset={16}
-        gap={8}
-        toastOptions={{
-          duration: 4000,
-          classNames: {
-            toast: 'beacon-toast',
-            title: 'beacon-toast-title',
-            description: 'beacon-toast-description',
-            actionButton: 'beacon-toast-action',
-            cancelButton: 'beacon-toast-cancel',
-            closeButton: 'beacon-toast-close',
-          },
-        }}
-      />
+      <ToasterHost>
+        <Toaster
+          position="top-right"
+          offset={16}
+          gap={8}
+          toastOptions={{
+            duration: 4000,
+            classNames: {
+              toast: 'beacon-toast',
+              title: 'beacon-toast-title',
+              description: 'beacon-toast-description',
+              actionButton: 'beacon-toast-action',
+              cancelButton: 'beacon-toast-cancel',
+              closeButton: 'beacon-toast-close',
+            },
+          }}
+        />
+      </ToasterHost>
     </BrowserRouter>
   );
 }

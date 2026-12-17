@@ -26,7 +26,7 @@
 
 §4.8 **Unit tests:** pure logic, validators, mapping, branching rules — NUnit + Moq + FluentAssertions.
 
-§4.9 _(removed — no Razor/Blazor UI remains after the Phase 3 cutover, so bUnit is no longer part of the stack. The UI is the React app; frontend tests use Vitest + RTL + MSW under `src/Beacon.UI/web/src`.)_
+§4.9 _(removed — no Razor/Blazor UI remains after the Phase 3 cutover, so bUnit is no longer part of the stack. The UI is the React app; frontend tests use Vitest + RTL + MSW under `src/Beacon.UI/web/src`, and Playwright under `src/Beacon.UI/web/e2e` for what needs a real browser: native dialogs, layout, axe accessibility checks.)_
 
 §4.10 **Assertions must be meaningful.** `result.Should().NotBeNull()` alone is not a test — assert structure or values that prove the behavior under test.
 

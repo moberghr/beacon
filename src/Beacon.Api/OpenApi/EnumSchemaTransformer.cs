@@ -7,7 +7,7 @@ namespace Beacon.Api.OpenApi;
 /// <summary>
 /// Enums serialize as raw integers, which the default OpenAPI exporter emits as bare
 /// <c>type: integer</c> schemas. This transformer adds the member values and
-/// <c>x-enumNames</c> so NSwag generates named TypeScript enums with the exact backend
+/// <c>x-enumNames</c> so the client generator writes named TypeScript enums with the exact backend
 /// values — the UI must never hand-write enum mappings.
 /// </summary>
 public sealed class EnumSchemaTransformer : IOpenApiSchemaTransformer

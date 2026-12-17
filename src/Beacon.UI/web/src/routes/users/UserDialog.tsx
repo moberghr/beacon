@@ -6,7 +6,7 @@ import { toast } from 'sonner';
 import { AlertTriangle, Lock } from 'lucide-react';
 import { Dialog } from '@/components/ui/Dialog';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { Banner, Button, Field, Input, Pill } from '@/components/beacon';
+import { Banner, Button, Field, Input, Pill, SkeletonLines } from '@/components/beacon';
 import { useAccess, useAuth } from '@/auth/useAuth';
 import { ApiError, describeError, httpErrorInfo } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -124,7 +124,7 @@ export function UserDialog({ open, user, onClose }: UserDialogProps) {
       )}
 
       {isLoading
-        ? <div className="text-text-muted text-xs">Loading…</div>
+        ? <SkeletonLines lines={3} label="Loading" />
         : shown === 'internal'
           ? <CreateInternalForm onClose={onClose} />
           : <CreateExternalForm onClose={onClose} />}
@@ -159,9 +159,9 @@ function RolePicker({ roles, status, onRetry, selected, onToggle, isAdmin, held,
 
   return (
     <fieldset className="m-0 p-0 border-0 min-w-0">
-      <legend className="p-0 mb-1.5 text-2xs font-semibold uppercase tracking-eyebrow text-text-muted">Roles</legend>
+      <legend className="p-0 mb-1.5 text-xs font-medium text-text-muted">Roles</legend>
       {status === 'pending' ? (
-        <div className="text-text-muted text-xs">Loading roles…</div>
+        <SkeletonLines lines={2} label="Loading roles" />
       ) : status === 'error' ? (
         <div className="flex items-center gap-2 text-xs text-crit">
           <span>The roles could not be loaded.</span>
@@ -204,7 +204,7 @@ function RoleGroup({
 }: Pick<RolePickerProps, 'selected' | 'onToggle' | 'isAdmin' | 'held' | 'forceRemoved' | 'onForceRemove'> & { title: string; sub?: string; roles: RoleEntry[] }) {
   return (
     <fieldset className="m-0 p-0 border-0 min-w-0">
-      <legend className="p-0 mb-1 text-2xs font-semibold uppercase tracking-eyebrow text-text-subtle">{title}</legend>
+      <legend className="p-0 mb-1 text-xs font-medium text-text-muted">{title}</legend>
       {sub && <div className="mb-1.5 text-xs text-text-muted">{sub}</div>}
       <div className="grid gap-1.5">
         {roles.map(r => {

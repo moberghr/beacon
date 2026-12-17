@@ -124,13 +124,10 @@ export default function RecipientsListPage() {
   return (
     <div className="flex flex-col gap-5 p-7">
       <PageHeader
-        eyebrow="Notifications"
-        emphasis="Recipients"
-        sub={
-          isLoading
-            ? <span className="text-text-muted">Loading…</span>
-            : <span className="text-text-muted">{formatNumber(data?.totalCount ?? 0)} total</span>
-        }
+        icon={Users}
+        title="Recipients"
+        count={data?.totalCount}
+        description="People and endpoints that receive subscription results."
         actions={
           <>
             <Button onClick={() => refetch()} disabled={isLoading} icon={<RefreshCw />}>
@@ -163,7 +160,7 @@ export default function RecipientsListPage() {
           <div className="bg-surface border border-border rounded-md shadow-sm p-3">
             <input
               type="search"
-              className="w-full bg-surface text-text border border-border-strong rounded-sm px-2.5 py-1.5 text-sm placeholder:text-text-subtle focus:border-brand-500 focus:outline-none focus:shadow-ring"
+              className="w-full bg-surface text-text border border-border-strong rounded-sm px-2.5 py-1.5 text-sm placeholder:text-text-subtle focus:border-brand-500 focus:outline-hidden focus:shadow-ring"
               placeholder="Search by name or description"
               value={search}
               onChange={e => setSearch(e.target.value)}
@@ -180,12 +177,10 @@ export default function RecipientsListPage() {
             empty={
               <EmptyState
                 icon={<Users />}
-                title={isLoading ? 'Loading recipients…' : 'No recipients yet'}
-                description={isLoading
-                  ? ''
-                  : canManage
-                    ? 'Add a recipient so subscriptions have somewhere to send alerts.'
-                    : 'An Admin or a SecurityAdmin adds recipients; you can then attach them to subscriptions.'}
+                title="No recipients yet"
+                description={canManage
+                  ? 'Add a recipient so subscriptions have somewhere to send alerts.'
+                  : 'An Admin or a SecurityAdmin adds recipients; you can then attach them to subscriptions.'}
               />
             }
           />
@@ -230,7 +225,7 @@ function Fingerprints({ recipient }: { recipient: RecipientEntry }) {
       Fingerprint <span className="mono">{recipient.definitionFingerprint}</span>
       {(recipient.headerFingerprints ?? []).map(x => (
         <span key={x.name}>
-          {' · '}
+          {', '}
           {x.name} <span className="mono">{x.fingerprint}</span>
         </span>
       ))}

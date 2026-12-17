@@ -23,8 +23,7 @@ export function SubscriptionKpiGrid({
   const recipientCount = subscription.recipients.length;
   const anomalyEnabled = subscription.anomalyConfig?.enabled === true;
   const latestResultCount = (executions ?? [])
-    .slice()
-    .sort((a, b) => +new Date(b.createdTime) - +new Date(a.createdTime))[0]?.resultCount ?? 0;
+    .toSorted((a, b) => +new Date(b.createdTime) - +new Date(a.createdTime))[0]?.resultCount ?? 0;
 
   return (
     <KPIGrid>

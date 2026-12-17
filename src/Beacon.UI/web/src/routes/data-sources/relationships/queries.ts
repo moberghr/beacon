@@ -6,9 +6,8 @@ import { createSimpleMutation } from '@/lib/mutations';
 
 /**
  * Result/command shapes are hand-written rather than imported from
- * `@/api/generated/beacon-api.ts`: the NSwag config marks every property optional and emits an
- * index signature, so the generated types are strictly looser than these (see tasks/lessons.md,
- * 2026-06-02).
+ * `@/api/generated/beacon-api.ts`: these are narrower (enums and unions where the document says
+ * integer or string).
  *
  * Calls go through `fetchJson` rather than the generated `beaconApi()` client — the same
  * `beaconFetch` pipeline (CSRF priming, antiforgery retry, credentials), typed directly by the

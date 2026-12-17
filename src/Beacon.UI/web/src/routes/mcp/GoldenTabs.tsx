@@ -3,13 +3,12 @@ import { toast } from 'sonner';
 import {
   Banner,
   Button,
-  Kbd,
-  Modal,
-  ModalBody,
-  ModalFooter,
-  ModalHeader,
   Pill,
+  SkeletonLines,
 } from '@/components/beacon';
+import { Dialog } from '@/components/ui/Dialog';
+import { tableStyles } from '@/components/data/tableStyles';
+import { cn } from '@/lib/utils';
 import { EmptyState } from '@/components/data/EmptyState';
 import { Pager } from '@/components/data/Pager';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -28,12 +27,6 @@ import {
   type GoldenCandidateItem,
   type GoldenCaseItem,
 } from './queries';
-
-const closeHint = (
-  <>
-    <Kbd>Esc</Kbd> close
-  </>
-);
 
 const NOT_RECORDED = 'Not recorded';
 
@@ -88,7 +81,7 @@ export function GoldenCandidatesTab() {
         />
       </div>
       {candidates.isLoading ? (
-        <p className="text-text-muted">Loading candidates…</p>
+        <SkeletonLines lines={3} label="Loading candidates" />
       ) : candidates.isError ? (
         <EmptyState
           title="Failed to load golden candidates"
@@ -98,33 +91,34 @@ export function GoldenCandidatesTab() {
         <EmptyState title="No golden candidates" description="No answer rated correct is waiting to be promoted." />
       ) : (
         <>
-          <table className="w-full text-sm">
+          <div className={tableStyles.frame}>
+          <table className={tableStyles.table}>
             <thead>
-              <tr className="text-left text-2xs font-semibold uppercase tracking-eyebrow text-text-muted border-b border-border">
-                <th className="px-2 py-2">Question</th>
-                <th className="px-2 py-2">SQL</th>
-                <th className="px-2 py-2">Asked by</th>
-                <th className="px-2 py-2">Rated by</th>
-                <th className="px-2 py-2">Asked</th>
-                <th className="px-2 py-2">Actions</th>
+              <tr className={tableStyles.headRow}>
+                <th scope="col" className={tableStyles.headCell}>Question</th>
+                <th scope="col" className={tableStyles.headCell}>SQL</th>
+                <th scope="col" className={tableStyles.headCell}>Asked by</th>
+                <th scope="col" className={tableStyles.headCell}>Rated by</th>
+                <th scope="col" className={tableStyles.headCell}>Asked</th>
+                <th scope="col" className={tableStyles.headCell}>Actions</th>
               </tr>
             </thead>
             <tbody>
               {candidates.items.map(x => (
-                <tr key={x.signalId} className="border-b border-border last:border-b-0">
-                  <td className="px-2 py-2 max-w-[260px] truncate" title={showHiddenCharacters(x.question)}>
+                <tr key={x.signalId} className={tableStyles.row}>
+                  <td className={cn(tableStyles.cell, 'max-w-[260px] truncate')} title={showHiddenCharacters(x.question)}>
                     {showHiddenCharacters(x.question)}
                   </td>
-                  <td className="px-2 py-2 max-w-[260px]">
+                  <td className={cn(tableStyles.cell, 'max-w-[260px]')}>
                     <div className="flex items-center gap-1.5">
                       <span className="mono truncate text-xs" title={showHiddenCharacters(x.sql)}>{showHiddenCharacters(x.sql)}</span>
                       {x.isUserCorrected && <Pill tone="info">Corrected</Pill>}
                     </div>
                   </td>
-                  <td className="px-2 py-2">{x.askedByName ?? NOT_RECORDED}</td>
-                  <td className="px-2 py-2">{x.ratedByName ?? NOT_RECORDED}</td>
-                  <td className="px-2 py-2 whitespace-nowrap">{formatDateTime(x.createdTime)}</td>
-                  <td className="px-2 py-2">
+                  <td className={tableStyles.cell}>{x.askedByName ?? NOT_RECORDED}</td>
+                  <td className={tableStyles.cell}>{x.ratedByName ?? NOT_RECORDED}</td>
+                  <td className={cn(tableStyles.cell, 'whitespace-nowrap')}>{formatDateTime(x.createdTime)}</td>
+                  <td className={tableStyles.cell}>
                     <div className="flex gap-1">
                       <Button size="sm" type="button" onClick={() => setViewing(x)}>
                         View
@@ -144,14 +138,26 @@ export function GoldenCandidatesTab() {
               ))}
             </tbody>
           </table>
+          </div>
           <Pager {...candidates.tableProps.paging} />
         </>
       )}
 
       {viewing && (
-        <Modal open onClose={() => setViewing(null)} width={760} ariaLabel="Golden candidate">
-          <ModalHeader eyebrow="Golden candidate" prefix="Rated" emphasis="correct" onClose={() => setViewing(null)} />
-          <ModalBody className="flex flex-col gap-4">
+        <Dialog
+          open
+          onClose={() => setViewing(null)}
+          size="lg"
+          title="Golden candidate rated correct"
+          footer={
+            <>
+                <Button variant="primary" size="sm" type="button" disabled={promote.isPending} onClick={() => handlePromote(viewing)}>
+                  Promote
+                </Button>
+            </>
+          }
+        >
+          <div className="flex flex-col gap-4">
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               <Fact label="Asked by">{viewing.askedByName ?? NOT_RECORDED}</Fact>
               <Fact label="Rated by">{viewing.ratedByName ?? NOT_RECORDED}</Fact>
@@ -163,13 +169,8 @@ export function GoldenCandidatesTab() {
             <p className="m-0 text-xs text-text-muted">
               Promoting checks the SQL again and stores it without comments.
             </p>
-          </ModalBody>
-          <ModalFooter hints={closeHint}>
-            <Button variant="primary" size="sm" type="button" disabled={promote.isPending} onClick={() => handlePromote(viewing)}>
-              Promote
-            </Button>
-          </ModalFooter>
-        </Modal>
+          </div>
+        </Dialog>
       )}
 
       {promoted && (
@@ -253,7 +254,7 @@ export function GoldenCasesTab() {
       {project === null ? (
         <EmptyState title="Choose a project" description="Golden examples are listed per project." />
       ) : cases.isLoading ? (
-        <p className="text-text-muted">Loading golden examples…</p>
+        <SkeletonLines lines={3} label="Loading golden examples" />
       ) : cases.isError ? (
         <EmptyState
           title="Failed to load golden examples"
@@ -263,24 +264,25 @@ export function GoldenCasesTab() {
         <EmptyState title="No golden examples" description="An Admin promotes golden candidates into this project." />
       ) : (
         <>
-        <table className="w-full text-sm">
+        <div className={tableStyles.frame}>
+        <table className={tableStyles.table}>
           <thead>
-            <tr className="text-left text-2xs font-semibold uppercase tracking-eyebrow text-text-muted border-b border-border">
-              <th className="px-2 py-2">Question</th>
-              <th className="px-2 py-2">State</th>
-              <th className="px-2 py-2">Promoted by</th>
-              <th className="px-2 py-2">Last edited by</th>
-              <th className="px-2 py-2">Created</th>
-              <th className="px-2 py-2">Actions</th>
+            <tr className={tableStyles.headRow}>
+              <th scope="col" className={tableStyles.headCell}>Question</th>
+              <th scope="col" className={tableStyles.headCell}>State</th>
+              <th scope="col" className={tableStyles.headCell}>Promoted by</th>
+              <th scope="col" className={tableStyles.headCell}>Last edited by</th>
+              <th scope="col" className={tableStyles.headCell}>Created</th>
+              <th scope="col" className={tableStyles.headCell}>Actions</th>
             </tr>
           </thead>
           <tbody>
             {cases.items.map(x => (
-              <tr key={x.id} className="border-b border-border last:border-b-0">
-                <td className="px-2 py-2 max-w-[320px] truncate" title={showHiddenCharacters(x.question)}>
+              <tr key={x.id} className={tableStyles.row}>
+                <td className={cn(tableStyles.cell, 'max-w-[320px] truncate')} title={showHiddenCharacters(x.question)}>
                   {showHiddenCharacters(x.question)}
                 </td>
-                <td className="px-2 py-2">
+                <td className={tableStyles.cell}>
                   <div className="flex flex-wrap items-center gap-1">
                     <Pill tone={x.isActive ? 'ok' : 'warn'}>{x.isActive ? 'Active' : 'Inactive'}</Pill>
                     {goldenWithheldReasons(x).length > 0 && (
@@ -290,10 +292,10 @@ export function GoldenCasesTab() {
                     )}
                   </div>
                 </td>
-                <td className="px-2 py-2">{x.promotedByName ?? NOT_RECORDED}</td>
-                <td className="px-2 py-2">{x.modifiedByName ?? '—'}</td>
-                <td className="px-2 py-2 whitespace-nowrap">{formatDateTime(x.createdTime)}</td>
-                <td className="px-2 py-2">
+                <td className={tableStyles.cell}>{x.promotedByName ?? NOT_RECORDED}</td>
+                <td className={tableStyles.cell}>{x.modifiedByName ?? '—'}</td>
+                <td className={cn(tableStyles.cell, 'whitespace-nowrap')}>{formatDateTime(x.createdTime)}</td>
+                <td className={tableStyles.cell}>
                   <div className="flex gap-1">
                     <Button size="sm" type="button" onClick={() => setViewing(x)}>
                       View
@@ -315,6 +317,7 @@ export function GoldenCasesTab() {
             ))}
           </tbody>
         </table>
+        </div>
         <Pager {...cases.tableProps.paging} />
         </>
       )}
@@ -394,12 +397,32 @@ function GoldenCaseModal({
 }) {
   const withheld = goldenCase === null ? [] : goldenWithheldReasons(goldenCase);
   return (
-    <Modal open onClose={onClose} width={760} ariaLabel="Golden case">
-      <ModalHeader eyebrow="Golden example" prefix="Case" emphasis={`#${caseId}`} onClose={onClose} />
-      <ModalBody className="flex flex-col gap-4">
+    <Dialog
+      open
+      onClose={onClose}
+      size="lg"
+      title={`Golden case #${caseId}`}
+      footer={
+        <>
+            {onDeactivate && (
+              <Button variant="danger" size="sm" type="button" disabled={isBusy} onClick={onDeactivate}>
+                Deactivate
+              </Button>
+            )}
+            <Button size="sm" type="button" onClick={onClose}>
+              Close
+            </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4">
         {notice}
         {goldenCase === null ? (
-          <p className="m-0 text-sm text-text-muted">{isLoading ? 'Loading the case…' : 'The case is not in this project’s list.'}</p>
+          isLoading ? (
+            <SkeletonLines lines={3} label="Loading the case" />
+          ) : (
+            <p className="m-0 text-sm text-text-muted">The case is not in this project’s list.</p>
+          )
         ) : (
           <>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -418,17 +441,7 @@ function GoldenCaseModal({
             <ContentBlock label="Notes" text={goldenCase.notes} />
           </>
         )}
-      </ModalBody>
-      <ModalFooter hints={closeHint}>
-        {onDeactivate && (
-          <Button variant="danger" size="sm" type="button" disabled={isBusy} onClick={onDeactivate}>
-            Deactivate
-          </Button>
-        )}
-        <Button size="sm" type="button" onClick={onClose}>
-          Close
-        </Button>
-      </ModalFooter>
-    </Modal>
+      </div>
+    </Dialog>
   );
 }

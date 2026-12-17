@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { History, Hourglass, Info } from 'lucide-react';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Dialog } from '@/components/ui/Dialog';
-import { Banner, Button, Field, Pill, Textarea } from '@/components/beacon';
+import { Banner, Button, Field, Pill, Skeleton, SkeletonLines, Textarea } from '@/components/beacon';
 import { AiActorPlanStatus } from '@/lib/enums';
 import { formatDateTime } from '@/lib/format';
 import { PlanActionsView } from './PlanActionsView';
@@ -112,7 +112,7 @@ export function PlanReviewDialog({ open, actorId, planId, onClose }: PlanReviewD
         </>
       }
     >
-      {plan.isLoading && <div className="text-text-muted">Loading plan…</div>}
+      {plan.isLoading && <SkeletonLines lines={3} label="Loading plan" />}
       {plan.isError && (
         <div className="text-xs text-crit">{plan.error instanceof Error ? plan.error.message : 'Failed to load the plan'}</div>
       )}
@@ -124,7 +124,7 @@ export function PlanReviewDialog({ open, actorId, planId, onClose }: PlanReviewD
             <KV label="Version" value={data.version} />
             <KV label="Proposed" value={formatDateTime(data.proposedAt)} />
             <KV label="Expires" value={formatDateTime(data.expiresAt)} />
-            <KV label="Cost" value={`${data.tokensUsed} tokens · $${(data.estimatedCost ?? 0).toFixed(4)}`} />
+            <KV label="Cost" value={`${data.tokensUsed} tokens, $${(data.estimatedCost ?? 0).toFixed(4)}`} />
           </dl>
 
           <PlanBanners plan={data} />
@@ -246,7 +246,7 @@ function EarlierVersion({ planId, depth }: { planId: number; depth: number }) {
   const { data, isLoading, isError } = useAiActorPlanQuery(planId);
 
   if (isLoading) {
-    return <li className="py-1.5 text-xs text-text-muted">Loading…</li>;
+    return <li className="py-1.5"><Skeleton className="h-4 w-40" /></li>;
   }
   if (isError || !data) {
     return <li className="py-1.5 text-xs text-text-muted">An earlier version could not be loaded.</li>;
@@ -260,7 +260,7 @@ function EarlierVersion({ planId, depth }: { planId: number; depth: number }) {
           <StatusPill plan={data} />
           <span className="text-xs text-text-muted">
             proposed {formatDateTime(data.proposedAt)}
-            {data.reviewedAt ? ` · decided ${formatDateTime(data.reviewedAt)}` : ''}
+            {data.reviewedAt ? `, decided ${formatDateTime(data.reviewedAt)}` : ''}
           </span>
         </span>
         {data.reviewerComment && <span className="text-xs">“{data.reviewerComment}”</span>}
@@ -273,7 +273,7 @@ function EarlierVersion({ planId, depth }: { planId: number; depth: number }) {
 function KV({ label, value }: { label: React.ReactNode; value: React.ReactNode }) {
   return (
     <div className="flex items-start justify-between gap-3 py-1 border-b border-dashed border-border last:border-b-0">
-      <dt className="text-2xs font-semibold uppercase tracking-eyebrow text-text-muted">{label}</dt>
+      <dt className="text-xs font-medium text-text-muted">{label}</dt>
       <dd className="m-0 text-sm text-right">{value}</dd>
     </div>
   );

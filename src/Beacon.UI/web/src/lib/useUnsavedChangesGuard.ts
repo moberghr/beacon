@@ -54,14 +54,14 @@ export function useUnsavedChangesGuard(dirty: boolean) {
         setPendingPath(path);
         return;
       }
-      navigate(path);
+      void navigate(path);
     },
     [dirty, navigate],
   );
 
   const confirmLeave = useCallback(() => {
     if (pendingPath != null) {
-      navigate(pendingPath);
+      void navigate(pendingPath);
     }
     setPendingPath(null);
   }, [pendingPath, navigate]);

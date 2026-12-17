@@ -13,7 +13,7 @@ export async function fetchJson<T>(path: string, init?: RequestInit): Promise<T>
   }
 
   // CSRF priming, header attachment, and the antiforgery-mismatch retry all
-  // live in `beaconFetch` — the same wrapper the generated NSwag client uses.
+  // live in `beaconFetch` — the same wrapper the typed client (`beaconApi()`) uses.
   const response = await beaconFetch(path, {
     ...init,
     method,
@@ -41,19 +41,9 @@ async function safeText(response: Response): Promise<string> {
 }
 
 /**
- * Trust boundary between the generated NSwag client and our hand-written
- * result/command types.
- *
- * The generated DTOs are intentionally loose: `markOptionalProperties` makes
- * every nullable field optional, every interface carries a `[key: string]: any`
- * index signature, and date fields are typed `Date` even though the client
- * deserializes with a plain `JSON.parse` (no reviver) — so at runtime they are
- * strings. Our local interfaces are stricter and more accurate, so we assert
- * the wire payload into them at the call boundary instead of consuming the
- * loose generated shape directly.
- *
- * This is the single, greppable place that bridge happens. If we later add
- * runtime validation (e.g. zod), it goes here and every call site is covered.
+ * The one place a response is read as one of the hand-written result types. Most routes keep their own, narrower
+ * types (an enum where the document says integer, a union where it says string), so a call's result is passed
+ * through here and not used in the generated shape. Runtime validation, if it is added, goes here.
  */
 export function unwrap<T>(value: unknown): T {
   return value as T;
@@ -76,13 +66,6 @@ export class ApiError extends Error {
 export function describeError(err: unknown, fallback: string): string {
   if (err instanceof ApiError) {
     return problemMessage(err.body) ?? `${fallback} (${err.status})`;
-  }
-  if (isGeneratedApiException(err)) {
-    // The NSwag client throws its own ApiException with the fixed message
-    // "An unexpected server error occurred." and the raw body in `response`.
-    // Without this branch every generated-client 4xx (e.g. 409 setting-locked)
-    // would toast that fixed message instead of the server's reason.
-    return problemMessage(err.response) ?? `${fallback} (${err.status})`;
   }
   if (err instanceof Error) {
     return err.message;
@@ -111,31 +94,16 @@ function problemMessage(body: string | undefined | null): string | undefined {
   return body;
 }
 
-// Duck-typed on purpose: `ApiException` lives in the generated client and this module
-// must not import from it (the generated file imports nothing from here either).
-function isGeneratedApiException(err: unknown): err is { status: number; response: string } {
-  return (
-    typeof err === 'object' &&
-    err !== null &&
-    (err as { isApiException?: unknown }).isApiException === true &&
-    typeof (err as { response?: unknown }).response === 'string'
-  );
-}
-
 /**
  * Extracts the transport-level failure of a request that never produced a
  * result — the HTTP status plus whatever body the server sent. Returns
  * `undefined` for anything that is not an HTTP failure (network drop, abort),
  * so callers can distinguish "Beacon rejected the call" from "the call never
- * left the browser". Covers both error shapes: the hand-written `ApiError`
- * and the generated NSwag `ApiException`.
+ * left the browser". Both `fetchJson` and the typed client (`beaconApi()`) throw `ApiError`.
  */
 export function httpErrorInfo(err: unknown): { status: number; body: string } | undefined {
   if (err instanceof ApiError) {
     return { status: err.status, body: err.body };
-  }
-  if (isGeneratedApiException(err)) {
-    return { status: err.status, body: err.response };
   }
   return undefined;
 }

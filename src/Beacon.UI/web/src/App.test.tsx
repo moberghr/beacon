@@ -74,4 +74,15 @@ describe('App routes', () => {
     expect(screen.queryByText('user settings page')).not.toBeInTheDocument();
     expect(window.location.pathname).toBe('/beacon/mcp-audit');
   });
+
+  it('says that no page answers an unknown address, and offers the way home', async () => {
+    mswServer.use(permissionsHandler({ isAdmin: true, gatewayMode: false }));
+
+    renderAppAt('/no-such-page');
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Page not found' })).toBeInTheDocument();
+    expect(screen.getByText('/no-such-page')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Go to Home' })).toHaveAttribute('href', '/beacon/home');
+    expect(window.location.pathname).toBe('/beacon/no-such-page');
+  });
 });

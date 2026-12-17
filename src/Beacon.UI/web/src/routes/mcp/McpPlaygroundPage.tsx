@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { Wand2 } from 'lucide-react';
 import { PageHeader, Button, Card, Input, Select, Textarea } from '@/components/beacon';
 import { ProjectPicker } from '../projects/ProjectPicker';
 import { useSoleProject } from '../projects/queries';
@@ -51,7 +52,7 @@ export default function McpPlaygroundPage() {
   const chatRef = useRef<HTMLDivElement>(null);
   const messageIdRef = useRef(0);
 
-  const toolNames = toolsQ.data?.toolNames ?? [];
+  const toolNames = useMemo(() => toolsQ.data?.toolNames ?? [], [toolsQ.data?.toolNames]);
 
   // The host may leave a built-in tool out (ask, say): start on one it serves.
   useEffect(() => {
@@ -173,7 +174,7 @@ export default function McpPlaygroundPage() {
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) {
-    if (e.key === 'Enter' && !e.shiftKey && tool !== 'query') {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && tool !== 'query') {
       e.preventDefault();
       send();
     }
@@ -189,18 +190,16 @@ export default function McpPlaygroundPage() {
   return (
     <div className="flex flex-col gap-3 p-7 h-[calc(100vh-80px)]">
       <PageHeader
-        variant="signal"
-        eyebrow="MCP"
-        prefix="Exploring"
-        emphasis="playground"
-        sub="Test MCP tools interactively. Select a project and start asking questions."
+        icon={Wand2}
+        title="MCP playground"
+        description="Test MCP tools interactively. Select a project and start asking questions."
         actions={
           <>
             <ProjectPicker
               value={projectId}
               selectedLabel={soleProject?.id === projectId ? soleProject?.name : undefined}
               onSelect={x => setProjectId(x?.id ?? null)}
-              className="min-w-[14rem]"
+              className="min-w-56"
             />
             <Select
               value={toolNames.length === 0 ? '' : tool}
@@ -208,7 +207,7 @@ export default function McpPlaygroundPage() {
               disabled={toolNames.length === 0}
             >
               {toolNames.length === 0 && (
-                <option value="" disabled>Loading tools…</option>
+                <option value="" disabled>Tools</option>
               )}
               {toolNames.map(t => (
                 <option key={t} value={t}>{t}</option>
@@ -410,7 +409,7 @@ function MessageBubble({ msg }: { msg: ChatMessage }) {
         {msg.isError && (
           <div className="text-crit font-semibold mb-1">Error</div>
         )}
-        <pre className="whitespace-pre-wrap break-words m-0 text-[13px] mono">
+        <pre className="whitespace-pre-wrap wrap-break-word m-0 text-[13px] mono">
           {msg.text}
         </pre>
         {msg.durationMs !== null && (

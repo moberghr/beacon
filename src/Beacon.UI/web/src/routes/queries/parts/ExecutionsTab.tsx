@@ -1,5 +1,7 @@
 import { Zap } from 'lucide-react';
 import { EmptyState } from '@/components/data/EmptyState';
+import { tableStyles } from '@/components/data/tableStyles';
+import { cn } from '@/lib/utils';
 import { formatDate } from '@/lib/format';
 import type { ExecutionTimeDataPoint, NotificationStatisticsEntry } from '../queries';
 
@@ -26,28 +28,29 @@ export function ExecutionsTab({ notificationHistory, executionTimeHistory }: Exe
     );
   }
 
-  const thClass = 'text-left px-3.5 py-2.5 mono font-semibold uppercase tracking-eyebrow text-text-muted bg-surface-2 border-b border-border whitespace-nowrap';
-  const thRight = thClass + ' text-right';
-  const tdClass = 'mono px-3.5 py-2.5 border-b border-border';
-  const tdRight = tdClass + ' text-right';
+  const thClass = tableStyles.headCell;
+  const thRight = cn(tableStyles.headCell, tableStyles.numeric);
+  const tdClass = tableStyles.cell;
+  const tdRight = cn(tableStyles.cell, tableStyles.numeric);
 
   return (
     <div className="overflow-x-auto">
-      <table className="w-full border-collapse text-xs">
+      <div className={tableStyles.frame}>
+      <table className={tableStyles.table}>
         <thead>
-          <tr>
-            <th className={thClass}>Date</th>
-            <th className={thRight}>Executions</th>
-            <th className={thRight}>Successful</th>
-            <th className={thRight}>Failed</th>
-            <th className={thRight}>Success rate</th>
-            <th className={thRight}>Avg ms</th>
-            <th className={thRight}>Min · Max</th>
+          <tr className={tableStyles.headRow}>
+            <th scope="col" className={thClass}>Date</th>
+            <th scope="col" className={thRight}>Executions</th>
+            <th scope="col" className={thRight}>Successful</th>
+            <th scope="col" className={thRight}>Failed</th>
+            <th scope="col" className={thRight}>Success rate</th>
+            <th scope="col" className={thRight}>Avg ms</th>
+            <th scope="col" className={thRight}>Min to max ms</th>
           </tr>
         </thead>
         <tbody>
           {merged.map(row => (
-            <tr key={row.date} className="hover:bg-surface-2">
+            <tr key={row.date} className={tableStyles.row}>
               <td className={tdClass}>{formatDate(row.date)}</td>
               <td className={tdRight}>{row.totalExecutions}</td>
               <td className={tdRight}>{row.successfulNotifications}</td>
@@ -62,15 +65,16 @@ export function ExecutionsTab({ notificationHistory, executionTimeHistory }: Exe
               <td className={tdRight}>
                 {row.avgMs == null ? '—' : row.avgMs.toFixed(2)}
               </td>
-              <td className={tdRight + ' text-text-subtle'}>
+              <td className={cn(tdRight, 'text-text-subtle')}>
                 {row.minMs == null || row.maxMs == null
                   ? '—'
-                  : `${row.minMs.toFixed(1)} · ${row.maxMs.toFixed(1)}`}
+                  : `${row.minMs.toFixed(1)} to ${row.maxMs.toFixed(1)}`}
               </td>
             </tr>
           ))}
         </tbody>
       </table>
+      </div>
     </div>
   );
 }
@@ -127,7 +131,7 @@ function mergeByDate(
     }
   }
 
-  return Array.from(map.values()).sort((a, b) => b.date.localeCompare(a.date));
+  return Array.from(map.values()).toSorted((a, b) => b.date.localeCompare(a.date));
 }
 
 function isoDate(value: string): string {

@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { Skeleton } from '@/components/beacon';
 import { loadLocalMonaco } from '@/components/ui/monacoLocal';
 import { pickCompletionTables } from '@/components/ui/schemaLimits';
 import type { DatabaseMetadataSnapshot } from '@/routes/data-sources/queries';
@@ -190,7 +191,7 @@ function registerSqlCompletionProvider(monaco: MonacoLikeNamespace) {
               label: col.columnName,
               kind: Kind.Field,
               insertText: col.columnName,
-              detail: col.dataType + (col.isPrimaryKey ? ' · PK' : ''),
+              detail: col.dataType + (col.isPrimaryKey ? ', PK' : ''),
               documentation: col.description ?? undefined,
               range,
               sortText: '2' + String(col.ordinalPosition).padStart(4, '0'),
@@ -236,7 +237,7 @@ function registerSqlCompletionProvider(monaco: MonacoLikeNamespace) {
           label: t.tableName,
           kind: Kind.Struct,
           insertText: `${t.schemaName}.${t.tableName}`,
-          detail: `${t.schemaName} · ${t.columns.length} cols`,
+          detail: `${t.schemaName}, ${t.columns.length} cols`,
           range,
           sortText: '4' + t.tableName,
         });
@@ -313,7 +314,10 @@ export function SqlEditor({
     >
       <Suspense
         fallback={
-          <div className="p-3 text-xs mono text-text-muted">Loading editor…</div>
+          <div className="h-full p-3" role="status" aria-live="polite">
+            <span className="sr-only">Loading editor</span>
+            <Skeleton className="h-full w-full" />
+          </div>
         }
       >
         <Monaco

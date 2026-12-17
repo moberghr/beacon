@@ -488,13 +488,13 @@ describe('ProjectDetailPage access', () => {
     const source = screen.getByRole('region', { name: 'Guardrails of ledger-db' });
     const row = (label: string) => within(source).getByText(label).nextElementSibling as HTMLElement;
 
-    expect(row('Read-only')).toHaveTextContent('on · set by this project');
-    expect(row('PII detection')).toHaveTextContent('on · set by Audit');
+    expect(row('Read-only')).toHaveTextContent('on, set by this project');
+    expect(row('PII detection')).toHaveTextContent('on, set by Audit');
     expect(within(row('PII detection')).getByRole('link', { name: 'Audit' })).toHaveAttribute('href', '/projects/7');
-    expect(row('Row limit')).toHaveTextContent('500 rows · set by Audit');
-    expect(row('Statement timeout')).toHaveTextContent('30 s · set by this project');
+    expect(row('Row limit')).toHaveTextContent('500 rows, set by Audit');
+    expect(row('Statement timeout')).toHaveTextContent('30 s, set by this project');
     expect(row('Plan cost limit')).toHaveTextContent('no limit');
-    expect(row('Custom PII patterns')).toHaveTextContent('2 patterns · set by Sandbox');
+    expect(row('Custom PII patterns')).toHaveTextContent('2 patterns, set by Sandbox');
   });
 
   it('labels every guardrail the server describes, and words one pattern and one probe in the singular', async () => {
@@ -527,11 +527,11 @@ describe('ProjectDetailPage access', () => {
     const source = await screen.findByRole('region', { name: 'Guardrails of ledger-db' });
     const row = (label: string) => within(source).getByText(label).nextElementSibling as HTMLElement;
 
-    expect(row('Result size limit')).toHaveTextContent(`${(1048576).toLocaleString()} bytes · set by Audit`);
-    expect(row('Custom PII patterns')).toHaveTextContent('1 pattern · set by Sandbox');
-    expect(row('Value grounding')).toHaveTextContent('off · set by Audit');
-    expect(row('Value probes')).toHaveTextContent('1 probe · set by this project');
-    expect(row('Sample value collection')).toHaveTextContent('off · set by Sandbox');
+    expect(row('Result size limit')).toHaveTextContent(`${(1048576).toLocaleString()} bytes, set by Audit`);
+    expect(row('Custom PII patterns')).toHaveTextContent('1 pattern, set by Sandbox');
+    expect(row('Value grounding')).toHaveTextContent('off, set by Audit');
+    expect(row('Value probes')).toHaveTextContent('1 probe, set by this project');
+    expect(row('Sample value collection')).toHaveTextContent('off, set by Sandbox');
     expect(within(source).queryByText(/^(enableValueGrounding|valueGroundingMaxProbes|enableSampleValueCollection)$/)).not.toBeInTheDocument();
   });
 

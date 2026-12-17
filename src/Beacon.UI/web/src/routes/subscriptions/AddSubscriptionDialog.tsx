@@ -135,7 +135,7 @@ const PARAMETER_INPUT_TYPE: Record<number, string> = {
 
 const nullableNumber = (v: unknown) => (v === '' || v == null ? null : Number(v));
 
-const LABEL_CLS = 'text-2xs font-semibold uppercase tracking-eyebrow text-text-muted';
+const LABEL_CLS = 'text-xs font-medium text-text-muted';
 
 /**
  * Every statement of a run also stops at the deployment's statement limit (Beacon:Query:StatementTimeoutSeconds, 120
@@ -287,7 +287,7 @@ export function AddSubscriptionDialog({ open, onClose, initialQueryId }: AddSubs
                 <Field
                   key={p.placeholder}
                   label={<>{p.name} <span className="text-crit">*</span></>}
-                  hint={<>{p.description && <>{p.description} · </>}<span className="mono">{p.placeholder}</span></>}
+                  hint={<>{p.description && <>{p.description}, </>}<span className="mono">{p.placeholder}</span></>}
                 >
                   <Input
                     id={`sub-param-${i}`}
@@ -701,7 +701,7 @@ function QueryPicker({ value, onChange, hasError }: QueryPickerProps) {
   const triggerCls = cn(
     'w-full bg-surface text-text border border-border-strong rounded-sm px-2.5 py-1.5 text-sm',
     'flex items-center gap-2 cursor-pointer text-left justify-between',
-    'focus:border-brand-500 focus:outline-none focus:shadow-ring',
+    'focus:border-brand-500 focus:outline-hidden focus:shadow-ring',
     hasError && 'border-crit',
   );
 
@@ -797,7 +797,7 @@ function InfoTip({ children }: { children: ReactNode }) {
         type="button"
         aria-label="More info"
         aria-describedby={id}
-        className="inline-flex cursor-help border-0 bg-transparent p-0.5 text-text-muted hover:text-text focus:outline-none focus-visible:text-brand-600"
+        className="inline-flex cursor-help border-0 bg-transparent p-0.5 text-text-muted hover:text-text focus:outline-hidden focus-visible:text-brand-600 dark:focus-visible:text-brand-300"
       >
         <Info className="size-3.5" />
       </button>

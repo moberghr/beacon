@@ -642,7 +642,7 @@ export function AddDataSourceDialog({ open, onClose }: AddDataSourceDialogProps)
 
             {/* Not a <Field>: that wraps its children in a <label>, and the picker holds its own checkboxes. */}
             <div className="flex flex-col gap-1.5 mt-3.5">
-              <span className="text-2xs font-semibold uppercase tracking-eyebrow text-text-muted">Projects</span>
+              <span className="text-xs font-medium text-text-muted">Projects</span>
               {picksProjects ? (
                 <>
                   <SearchMultiSelect<DataSourceProjectChip>
@@ -683,13 +683,13 @@ export function AddDataSourceDialog({ open, onClose }: AddDataSourceDialogProps)
             )}
             {testState.status === 'error' && (
               <div className="mt-2">
-                <div className="text-xs text-crit whitespace-pre-wrap break-words">{testState.message}</div>
+                <div className="text-xs text-crit whitespace-pre-wrap wrap-break-word">{testState.message}</div>
                 {testState.detail && (
                   <details className="mt-1.5">
                     <summary className="text-text-muted cursor-pointer text-xs">
                       Show details
                     </summary>
-                    <pre className="mono text-text-muted bg-surface mt-1.5 max-h-48 overflow-auto rounded p-2 text-xs whitespace-pre-wrap break-words">
+                    <pre className="mono text-text-muted bg-surface mt-1.5 max-h-48 overflow-auto rounded p-2 text-xs whitespace-pre-wrap wrap-break-word">
                       {testState.detail}
                     </pre>
                   </details>

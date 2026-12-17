@@ -98,7 +98,7 @@ export function StepParameterDialog({
               return (
                 <Field
                   key={p.name}
-                  label={<span className="mono normal-case tracking-normal">{`{${p.name}}`}</span>}
+                  label={<span className="mono">{`{${p.name}}`}</span>}
                   hint={p.description ?? undefined}
                 >
                   <Input

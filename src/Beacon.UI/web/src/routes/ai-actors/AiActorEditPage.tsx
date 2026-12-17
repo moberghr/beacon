@@ -3,8 +3,8 @@ import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { AlertTriangle, BookOpen, Bot, Layers } from 'lucide-react';
-import { beaconApi } from '@/api/client';
-import { Button, Card, CardBody, Field, PageHeader, Textarea } from '@/components/beacon';
+import { beaconApi, apiResult } from '@/api/client';
+import { Button, Card, CardBody, Field, PageHeader, SkeletonLines, Textarea } from '@/components/beacon';
 import { EmptyState } from '@/components/data/EmptyState';
 import { describeError, unwrap } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
@@ -34,9 +34,9 @@ function useRefineActor() {
   const qc = useQueryClient();
   return useMutation<RefineAiActorResult, unknown, { id: number; feedback: string }>({
     mutationFn: async ({ id, feedback }) =>
-      unwrap<RefineAiActorResult>(await beaconApi().refineAiActor(id, { feedback })),
+      unwrap<RefineAiActorResult>(await apiResult(beaconApi().POST('/beacon/api/ai-actors/{id}/refine', { params: { path: { id } }, body: { feedback } }))),
     onSuccess: (_data, vars) => {
-      qc.invalidateQueries({ queryKey: ['ai-actor', vars.id] });
+      void qc.invalidateQueries({ queryKey: ['ai-actor', vars.id] });
     },
   });
 }
@@ -44,7 +44,7 @@ function useRefineActor() {
 function usePauseActor() {
   const qc = useQueryClient();
   return useMutation<ActorStateChangeResult, unknown, number>({
-    mutationFn: async id => unwrap<ActorStateChangeResult>(await beaconApi().pauseAiActor(id)),
+    mutationFn: async id => unwrap<ActorStateChangeResult>(await apiResult(beaconApi().POST('/beacon/api/ai-actors/{id}/pause', { params: { path: { id } } }))),
     onSuccess: (_data, id) => qc.invalidateQueries({ queryKey: ['ai-actor', id] }),
   });
 }
@@ -52,7 +52,7 @@ function usePauseActor() {
 function useResumeActor() {
   const qc = useQueryClient();
   return useMutation<ActorStateChangeResult, unknown, number>({
-    mutationFn: async id => unwrap<ActorStateChangeResult>(await beaconApi().resumeAiActor(id)),
+    mutationFn: async id => unwrap<ActorStateChangeResult>(await apiResult(beaconApi().POST('/beacon/api/ai-actors/{id}/resume', { params: { path: { id } } }))),
     onSuccess: (_data, id) => qc.invalidateQueries({ queryKey: ['ai-actor', id] }),
   });
 }
@@ -72,7 +72,7 @@ export default function AiActorEditPage() {
   if (Number.isNaN(numericId)) {
     return (
       <div className="flex flex-col gap-5 p-7">
-        <PageHeader eyebrow="AI actor" prefix="Edit" emphasis="actor" />
+        <PageHeader icon={Bot} title="Edit actor" parent={{ label: 'AI actors', to: '/ai-actors' }} />
         <EmptyState icon={<AlertTriangle />} title="Invalid actor id" description={String(id)} />
       </div>
     );
@@ -119,18 +119,12 @@ export default function AiActorEditPage() {
   return (
     <div className="flex flex-col gap-5 p-7">
       <PageHeader
-        eyebrow="AI actor"
-        prefix="Edit"
-        emphasis={data?.name ?? 'actor'}
-        sub={
-          <span className="text-text-muted">
-            <Link to="/ai-actors" className="text-text-muted">AI actors</Link>
-            <span className="mx-1.5">/</span>
-            <Link to={`/ai-actors/${numericId}`} className="text-text-muted">#{numericId}</Link>
-            <span className="mx-1.5">/</span>
-            Edit
-          </span>
-        }
+        icon={Bot}
+        title={data?.name ? `Edit ${data.name}` : 'Edit actor'}
+        parent={[
+          { label: 'AI actors', to: '/ai-actors' },
+          { label: data?.name ?? `#${numericId}`, to: `/ai-actors/${numericId}` },
+        ]}
         actions={
           <Link to={`/ai-actors/${numericId}`}>
             <Button type="button">View</Button>
@@ -139,7 +133,7 @@ export default function AiActorEditPage() {
       />
 
       {detail.isLoading && (
-        <Card><CardBody><span className="text-text-muted">Loading actor…</span></CardBody></Card>
+        <Card><CardBody><SkeletonLines lines={3} label="Loading actor" /></CardBody></Card>
       )}
 
       {detail.isError && (

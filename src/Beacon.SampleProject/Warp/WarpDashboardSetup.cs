@@ -13,7 +13,10 @@ public static class WarpDashboardSetup
     /// </summary>
     public static IEndpointConventionBuilder MapGuardedWarpDashboard(this WebApplication app, string routePrefix)
     {
+        // The dashboard's own API is no part of Beacon's contract, and one of its request types has a default the OpenAPI
+        // schema generator cannot write: left in, it fails the whole document (/openapi/v1.json).
         return app.MapWarpDashboard(routePrefix)
-            .RequireAuthorization(BeaconApiEndpoints.AdminPolicyName);
+            .RequireAuthorization(BeaconApiEndpoints.AdminPolicyName)
+            .ExcludeFromDescription();
     }
 }

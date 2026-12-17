@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { unwrap } from '@/lib/api';
-import { beaconApi } from '@/api/client';
+import { beaconApi, apiResult } from '@/api/client';
 import { fetchPagedList } from '@/lib/paging';
 import { usePagedList } from '@/lib/usePagedList';
 import {
@@ -71,7 +71,7 @@ export function useCreateSubscription() {
     createSimpleMutation<CreateSubscriptionPayload, { success: boolean; message: string | null }>({
       qc,
       mutationFn: async (values) => {
-        const r = await beaconApi().createSubscription(values as never);
+        const r = await apiResult(beaconApi().POST('/beacon/api/subscriptions', { body: values as never }));
         return {
           success: r.success ?? false,
           message: r.message ?? null,
@@ -88,7 +88,7 @@ export function useDeleteSubscription() {
   return useMutation(
     createSimpleMutation<number, void>({
       qc,
-      mutationFn: (id) => beaconApi().deleteSubscription(id),
+      mutationFn: (id) => apiResult(beaconApi().DELETE('/beacon/api/subscriptions/{id}', { params: { path: { id } } })),
       invalidate: [SUBSCRIPTIONS_KEY],
       errorFallback: 'Delete subscription failed',
     }),
@@ -189,7 +189,7 @@ export function useSubscriptionDetailQuery(id: number | undefined) {
   return useQuery({
     queryKey: ['subscriptions', id, 'detail'] as const,
     queryFn: async () =>
-      unwrap<GetSubscriptionDetailResult>(await beaconApi().getSubscriptionDetail(id as number)),
+      unwrap<GetSubscriptionDetailResult>(await apiResult(beaconApi().GET('/beacon/api/subscriptions/{id}', { params: { path: { id: id as number } } }))),
     enabled: typeof id === 'number' && Number.isFinite(id),
   });
 }
@@ -262,7 +262,7 @@ export function useSubscriptionAnomalyChart(id: number | undefined, days = 30) {
   return useQuery({
     queryKey: ['subscriptions', id, 'anomaly-chart', days] as const,
     queryFn: async () =>
-      unwrap<AnomalyChartResult>(await beaconApi().getSubscriptionAnomalyChart(id as number, days)),
+      unwrap<AnomalyChartResult>(await apiResult(beaconApi().GET('/beacon/api/subscriptions/{id}/anomaly-chart', { params: { path: { id: id as number }, query: { days } } }))),
     enabled: typeof id === 'number' && Number.isFinite(id),
   });
 }
@@ -279,7 +279,7 @@ export function useTestSubscription(id: number | undefined) {
   return useMutation(
     createSimpleMutation<void, void>({
       qc,
-      mutationFn: () => beaconApi().testSubscription(id as number),
+      mutationFn: () => apiResult(beaconApi().POST('/beacon/api/subscriptions/{id}/execute', { params: { path: { id: id as number } } })),
       invalidate:
         typeof id === 'number'
           ? [
@@ -299,7 +299,7 @@ export function useArchiveSubscription(id: number | undefined) {
   return useMutation(
     createSimpleMutation<void, void>({
       qc,
-      mutationFn: () => beaconApi().deleteSubscription(id as number),
+      mutationFn: () => apiResult(beaconApi().DELETE('/beacon/api/subscriptions/{id}', { params: { path: { id: id as number } } })),
       invalidate: subscriptionMutationKeys(id),
       successMsg: 'Subscription archived',
       errorFallback: 'Archive failed',
@@ -312,7 +312,7 @@ export function useReactivateSubscription(id: number | undefined) {
   return useMutation(
     createSimpleMutation<void, void>({
       qc,
-      mutationFn: () => beaconApi().reactivateSubscription(id as number),
+      mutationFn: () => apiResult(beaconApi().POST('/beacon/api/subscriptions/{id}/reactivate', { params: { path: { id: id as number } } })),
       invalidate: subscriptionMutationKeys(id),
       successMsg: 'Subscription reactivated',
       errorFallback: 'Reactivate failed',
@@ -329,7 +329,7 @@ export function useSetSubscriptionOwner(id: number) {
   return useMutation(
     createSimpleMutation<number, void>({
       qc,
-      mutationFn: (userId) => beaconApi().setSubscriptionOwner(id, { userId }),
+      mutationFn: (userId) => apiResult(beaconApi().PUT('/beacon/api/subscriptions/{id}/owner', { params: { path: { id } }, body: { userId } })),
       invalidate: [...subscriptionMutationKeys(id), ['control-tower']],
       successMsg: 'Owner updated',
       errorFallback: 'Changing the owner failed',
@@ -343,7 +343,7 @@ export function useAddSubscriptionRecipients(id: number | undefined) {
     createSimpleMutation<number[], void>({
       qc,
       mutationFn: (recipientIds) =>
-        beaconApi().addSubscriptionRecipients(id as number, { recipientIds }),
+        apiResult(beaconApi().POST('/beacon/api/subscriptions/{id}/recipients', { params: { path: { id: id as number } }, body: { recipientIds } })),
       invalidate: subscriptionMutationKeys(id),
       successMsg: 'Recipients added',
       errorFallback: 'Add recipient failed',
@@ -357,7 +357,7 @@ export function useRemoveSubscriptionRecipient(id: number | undefined) {
     createSimpleMutation<number, void>({
       qc,
       mutationFn: (recipientId) =>
-        beaconApi().removeSubscriptionRecipient(id as number, recipientId),
+        apiResult(beaconApi().DELETE('/beacon/api/subscriptions/{id}/recipients/{recipientId}', { params: { path: { id: id as number, recipientId } } })),
       invalidate: subscriptionMutationKeys(id),
       successMsg: 'Recipient removed',
       errorFallback: 'Remove recipient failed',

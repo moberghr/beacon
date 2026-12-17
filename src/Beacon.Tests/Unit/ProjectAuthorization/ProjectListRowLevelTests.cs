@@ -185,10 +185,29 @@ public class ProjectListRowLevelTests
     [Test]
     public async Task Queries_AreTheOnesOneReadableProjectHolds_OrOpen_OrStepLessAndOwned()
     {
-        var page = await AnswerAsync<PagedList<QueryData>>(new GetQueriesQuery());
+        var page = await AnswerAsync<PagedList<QueryListItem>>(new GetQueriesQuery());
 
         page.Items.Select(x => x.QueryId).Should().BeEquivalentTo([100, 300, 600, 700, 900]);
         page.TotalCount.Should().Be(5);
+    }
+
+    [Test]
+    public async Task Queries_ShowOnlyTheRunsTheCallerMayRead()
+    {
+        var world = new World();
+        world.QueryRuns();
+
+        var page = await AnswerAsync<PagedList<QueryListItem>>(new GetQueriesQuery(), world);
+
+        var readableAndUnreadableRuns = page.Items.Single(x => x.QueryId == 100);
+        readableAndUnreadableRuns.RecentRuns.Should().HaveCount(1, "the newer run read source 20, which the caller cannot read");
+        readableAndUnreadableRuns.LastRunTime.Should().Be(World.OlderRun);
+        readableAndUnreadableRuns.AverageExecutionMs.Should().Be(40);
+
+        var unreadableRunsOnly = page.Items.Single(x => x.QueryId == 300);
+        unreadableRunsOnly.RecentRuns.Should().BeEmpty();
+        unreadableRunsOnly.LastRunTime.Should().BeNull();
+        unreadableRunsOnly.AverageExecutionMs.Should().BeNull();
     }
 
     [Test]
@@ -402,6 +421,8 @@ public class ProjectListRowLevelTests
             AddVersion(9012, 901, null, "[]");
         }
 
+        public static readonly DateTime OlderRun = new(2026, 11, 2, 8, 0, 0, DateTimeKind.Utc);
+
         public List<QueryStepChangeHistory> History { get; } = [];
 
         public List<AiActor> Actors { get; } = [];
@@ -436,6 +457,16 @@ public class ProjectListRowLevelTests
             AddRun(2901, 3, null);
             AddRun(2902, 4, [10]);
             AddRun(2902, 5, [20]);
+        }
+
+        /// <summary>
+        /// Query 100 has an older run on source 10 and a newer one on source 20; query 300's only run read source 20.
+        /// </summary>
+        public void QueryRuns()
+        {
+            AddRun(1100, 1, [10], OlderRun, executionTimeMs: 40);
+            AddRun(1100, 2, [20], OlderRun.AddHours(1), executionTimeMs: 900);
+            AddRun(1300, 3, [20], OlderRun, executionTimeMs: 900);
         }
 
         public IDbContextFactory<BeaconContext> Factory()
@@ -546,7 +577,7 @@ public class ProjectListRowLevelTests
             _subscriptions.Add(subscription);
         }
 
-        private void AddRun(int subscriptionId, int id, int[]? dataSourceIds)
+        private void AddRun(int subscriptionId, int id, int[]? dataSourceIds, DateTime? createdTime = null, double executionTimeMs = 1)
         {
             _runs.Add(new QueryExecutionHistory
             {
@@ -556,7 +587,8 @@ public class ProjectListRowLevelTests
                 ResultCount = 0,
                 CompiledSql = "select 1",
                 NotificationStatus = NotificationStatus.NotificationSent,
-                ExecutionTimeMs = 1,
+                ExecutionTimeMs = executionTimeMs,
+                CreatedTime = createdTime ?? DateTime.UtcNow,
                 DataSourceIds = dataSourceIds
             });
         }

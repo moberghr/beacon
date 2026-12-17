@@ -96,7 +96,7 @@ export function QueryFolderDialog({ open, onClose, folder }: QueryFolderDialogPr
         </Field>
         {!isEdit && (
           <div className="flex flex-col gap-1.5">
-            <span className="text-2xs font-semibold uppercase tracking-eyebrow text-text-muted">Parent folder</span>
+            <span className="text-xs font-medium text-text-muted">Parent folder</span>
             <FolderPicker
               value={parentId}
               onSelect={f => setParentId(f?.id ?? null)}

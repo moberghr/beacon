@@ -14,6 +14,7 @@ import {
   CardTitle,
   KPI,
   KPIGrid,
+  SkeletonLines,
   PageHeader,
   Pill,
   Seg,
@@ -67,7 +68,7 @@ export default function ProjectDetailPage() {
   if (Number.isNaN(projectId)) {
     return (
       <div className="flex flex-col gap-5 p-7">
-        <PageHeader eyebrow="Project" emphasis="Project" />
+        <PageHeader icon={Folder} title="Project" parent={{ label: 'Projects', to: '/projects' }} />
         <EmptyState icon={<AlertTriangle />} title="Invalid project id" description={String(id)} />
       </div>
     );
@@ -76,7 +77,8 @@ export default function ProjectDetailPage() {
   if (isLoading) {
     return (
       <div className="flex flex-col gap-5 p-7">
-        <PageHeader eyebrow="Project" emphasis="Project" sub={<span className="text-text-muted">Loading…</span>} />
+        <PageHeader icon={Folder} title="Project" parent={{ label: 'Projects', to: '/projects' }} />
+        <SkeletonLines lines={3} label="Loading project" />
       </div>
     );
   }
@@ -84,7 +86,7 @@ export default function ProjectDetailPage() {
   if (isError && !isNotFound(error)) {
     return (
       <div className="flex flex-col gap-5 p-7">
-        <PageHeader eyebrow="Project" emphasis="Project" />
+        <PageHeader icon={Folder} title="Project" parent={{ label: 'Projects', to: '/projects' }} />
         <EmptyState
           icon={<AlertTriangle />}
           title="Failed to load project"
@@ -100,9 +102,9 @@ export default function ProjectDetailPage() {
     return (
       <div className="flex flex-col gap-5 p-7">
         <PageHeader
-          eyebrow="Project"
-          emphasis={`Project #${projectId}`}
-          sub={<Link to="/projects" className="text-text-muted">← back to projects</Link>}
+          icon={Folder}
+          title={`Project #${projectId}`}
+          parent={{ label: 'Projects', to: '/projects' }}
         />
         <EmptyState
           icon={<Folder />}
@@ -139,19 +141,16 @@ export default function ProjectDetailPage() {
   return (
     <div className="flex flex-col gap-5 p-7">
       <PageHeader
-        eyebrow="Project"
-        emphasis={project.name}
-        sub={
-          <span className="flex flex-wrap items-center gap-2 text-text-muted">
-            <span>
-              <Link to="/projects" className="text-text-muted">Projects</Link>
-              <span className="mx-1.5">/</span>
-              #{project.id}
-            </span>
-            {project.requiresMembership && <RestrictedPill />}
-            {project.myRole != null && <span className="text-xs">Your role: {PROJECT_ROLE_LABEL[project.myRole]}</span>}
+        icon={Folder}
+        title={project.name}
+        parent={{ label: 'Projects', to: '/projects' }}
+        description={
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="mono">#{project.id}</span>
+            {project.myRole != null && <span>Your role: {PROJECT_ROLE_LABEL[project.myRole]}</span>}
           </span>
         }
+        status={project.requiresMembership ? <RestrictedPill /> : undefined}
       />
 
       {!access.gatewayMode && access.hasPermission('UserAdmin') && <AccessCard project={project} canUnlink={access.isAdmin} canOpen={access.isAdmin} />}
@@ -208,7 +207,7 @@ export default function ProjectDetailPage() {
           />
         )}
         {tab === 'documentation' && (
-          <Suspense fallback={<CardBody><span className="text-text-muted">Loading documentation…</span></CardBody>}>
+          <Suspense fallback={<CardBody><SkeletonLines lines={3} label="Loading documentation" /></CardBody>}>
             <DocumentationTab projectId={project.id} canCurateHere={!access.gatewayMode} />
           </Suspense>
         )}
@@ -517,7 +516,7 @@ function SharedSourceGuardrails({ project }: { project: ProjectDetailEntry }) {
                 <dt className="text-text-muted">{GUARDRAIL_LABEL[guardrail.setting] ?? guardrail.setting}</dt>
                 <dd className="m-0">
                   <span className="mono">{guardrailValue(guardrail)}</span>
-                  <span className="text-text-muted"> · set by </span>
+                  <span className="text-text-muted">, set by </span>
                   {guardrail.projectId === project.id ? (
                     <span className="text-text-muted">this project</span>
                   ) : (

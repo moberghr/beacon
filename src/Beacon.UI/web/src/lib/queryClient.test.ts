@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ApiError } from './api';
 import { http, HttpResponse } from 'msw';
 import { createQueryClient, AUTH_QUERY_KEY } from './queryClient';
-import { beaconApi } from '@/api/client';
+import { beaconApi, apiResult } from '@/api/client';
 import { mswServer } from '../../vitest.setup';
 
 const disconnectBeaconHub = vi.fn(() => Promise.resolve());
@@ -95,7 +95,7 @@ describe('createQueryClient global 401 handler', () => {
     client.setQueryData(['projects'], [{ id: 1 }]);
 
     await client
-      .fetchQuery({ queryKey: ['gen'], queryFn: () => beaconApi().getCurrentUser(), retry: false })
+      .fetchQuery({ queryKey: ['gen'], queryFn: () => apiResult(beaconApi().GET('/beacon/api/auth/me')), retry: false })
       .catch(() => undefined);
 
     expect(client.getQueryData(['projects'])).toBeUndefined();

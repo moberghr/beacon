@@ -2,9 +2,9 @@ import { useEffect, useMemo } from 'react';
 import { useForm, Controller, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
-import { AlertTriangle, Eye, Lock } from 'lucide-react';
+import { AlertTriangle, Eye, Lock, Settings as SettingsIcon } from 'lucide-react';
 import { EmptyState } from '@/components/data/EmptyState';
-import { Banner, Button, Card, CardBody, Field, Input, PageHeader } from '@/components/beacon';
+import { Banner, Button, Card, CardBody, Field, Input, PageHeader, SkeletonLines } from '@/components/beacon';
 import { formatDateTime } from '@/lib/format';
 import { useAccess } from '@/auth/useAuth';
 import { useRequirePermission } from '@/auth/useRequirePermission';
@@ -47,8 +47,9 @@ export default function AdminSettingsPage() {
 
   if (allowed === undefined) {
     return (
-      <div className="flex flex-col gap-4 p-7">
-        <PageHeader eyebrow="System" prefix="Admin" emphasis="settings" sub={<span className="text-text-muted">Loading…</span>} />
+      <div className="flex flex-col gap-5 p-7">
+        <PageHeader icon={SettingsIcon} title="Admin settings" />
+        <SkeletonLines lines={3} label="Loading settings" />
       </div>
     );
   }
@@ -162,16 +163,17 @@ function AdminSettingsForm() {
 
   if (isLoading) {
     return (
-      <div className="flex flex-col gap-4 p-7">
-        <PageHeader eyebrow="System" prefix="Admin" emphasis="settings" sub={<span className="text-text-muted">Loading…</span>} />
+      <div className="flex flex-col gap-5 p-7">
+        <PageHeader icon={SettingsIcon} title="Admin settings" />
+        <SkeletonLines lines={3} label="Loading settings" />
       </div>
     );
   }
 
   if (isError) {
     return (
-      <div className="flex flex-col gap-4 p-7">
-        <PageHeader eyebrow="System" prefix="Admin" emphasis="settings" />
+      <div className="flex flex-col gap-5 p-7">
+        <PageHeader icon={SettingsIcon} title="Admin settings" />
         <EmptyState
           icon={<AlertTriangle />}
           title="Failed to load settings"
@@ -182,12 +184,11 @@ function AdminSettingsForm() {
   }
 
   return (
-    <div className="flex flex-col gap-4 p-7">
+    <div className="flex flex-col gap-5 p-7">
       <PageHeader
-        eyebrow="System"
-        prefix="Admin"
-        emphasis="settings"
-        sub={<span className="text-text-muted">System-wide configuration. Changes take effect immediately.</span>}
+        icon={SettingsIcon}
+        title="Admin settings"
+        description="System-wide configuration. Changes take effect immediately."
       />
 
       <ActiveProviderBanner settings={settings} />
@@ -383,8 +384,8 @@ function AdminSettingsForm() {
             <div className="flex flex-col gap-1.5">
               {history.slice(0, 20).map((h, i) => (
                 <div key={i} className="text-xs">
-                  <span className="text-text-muted mono">{formatDateTime(h.changedAt)}</span>
-                  <span className="mx-1.5">·</span>
+                  <span className="text-text-muted">{formatDateTime(h.changedAt)}</span>
+                  <span className="mx-1.5">,</span>
                   <span className="mono">{h.settingKey}</span>
                   <span className="text-text-muted mx-1.5">by</span>
                   <span>{h.changedByUserId ?? 'system'}</span>

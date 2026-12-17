@@ -84,7 +84,7 @@ export function AllApiKeysCard({ canRevoke }: { canRevoke: boolean }) {
       <CardHead>
         <CardTitle>All API keys</CardTitle>
         <CardSub>
-          {userFilter ? 'one user · ' : 'every user · '}
+          {userFilter ? 'one user, ' : 'every user, '}
           {formatNumber(data?.totalCount ?? 0)} total
         </CardSub>
         {userFilter && (
@@ -111,7 +111,7 @@ export function AllApiKeysCard({ canRevoke }: { canRevoke: boolean }) {
             {...list.tableProps}
             rowKey={k => k.id}
             gridTemplate={GRID_TEMPLATE}
-            empty={<EmptyState icon={<Key />} title={list.isLoading ? 'Loading API keys…' : 'No API keys'} description="" />}
+            empty={<EmptyState icon={<Key />} title="No API keys" description="" />}
           />
         )}
 

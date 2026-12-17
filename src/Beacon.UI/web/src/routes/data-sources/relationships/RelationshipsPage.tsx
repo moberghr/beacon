@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { ArrowRight, Check, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
+import { ArrowRight, Check, Database, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import {
   Banner,
   Button,
@@ -14,9 +14,12 @@ import {
   Input,
   PageHeader,
   Pill,
+  SkeletonLines,
   Select,
 } from '@/components/beacon';
 import { Pager } from '@/components/data/Pager';
+import { tableStyles } from '@/components/data/tableStyles';
+import { cn } from '@/lib/utils';
 import { SchemaHealthPanel } from './SchemaHealthPanel';
 import {
   CARDINALITY_LABEL,
@@ -121,11 +124,10 @@ export function RelationshipsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        variant="nodes"
-        eyebrow="Data"
-        prefix="Schema"
-        emphasis="relationships"
-        sub="Join paths used to ground generated SQL for this data source"
+        icon={Database}
+        title="Schema relationships"
+        parent={{ label: 'Data sources', to: '/data-sources' }}
+        description="Join paths used to ground generated SQL for this data source."
         actions={
           <div className="flex gap-2">
             <Button
@@ -275,7 +277,7 @@ export function RelationshipsPage() {
           </div>
         </CardHead>
         <CardBody>
-          {relationships.isLoading && <p className="subtle text-sm">Loading relationships…</p>}
+          {relationships.isLoading && <SkeletonLines lines={3} label="Loading relationships" className="p-0" />}
 
           {!relationships.isLoading && entries.length === 0 && (
             <Banner
@@ -287,14 +289,15 @@ export function RelationshipsPage() {
 
           {entries.length > 0 && (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <div className={tableStyles.frame}>
+              <table className={tableStyles.table}>
                 <thead>
-                  <tr className="border-b border-border-strong text-left">
-                    <th className="eyebrow py-2">Relationship</th>
-                    <th className="eyebrow py-2">Origin</th>
-                    <th className="eyebrow py-2">Cardinality</th>
-                    <th className="eyebrow py-2">Status</th>
-                    <th className="eyebrow py-2 text-right">Actions</th>
+                  <tr className={tableStyles.headRow}>
+                    <th scope="col" className={tableStyles.headCell}>Relationship</th>
+                    <th scope="col" className={tableStyles.headCell}>Origin</th>
+                    <th scope="col" className={tableStyles.headCell}>Cardinality</th>
+                    <th scope="col" className={tableStyles.headCell}>Status</th>
+                    <th scope="col" className={cn(tableStyles.headCell, 'text-right')}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -319,6 +322,7 @@ export function RelationshipsPage() {
                   ))}
                 </tbody>
               </table>
+              </div>
               <Pager {...relationships.tableProps.paging} />
             </div>
           )}
@@ -374,8 +378,8 @@ function RelationshipRow({ entry, onVerify, onDelete, onUpdate, isBusy }: Relati
 
   return (
     <>
-    <tr className="border-b border-border">
-      <td className="py-2">
+    <tr className={tableStyles.row}>
+      <td className={tableStyles.cell}>
         <RelationshipEdge
           sourceSchema={entry.sourceSchema}
           sourceTable={entry.sourceTable}
@@ -386,18 +390,18 @@ function RelationshipRow({ entry, onVerify, onDelete, onUpdate, isBusy }: Relati
         />
         {entry.label && <div className="text-2xs text-text-muted">{entry.label}</div>}
       </td>
-      <td className="py-2">
+      <td className={tableStyles.cell}>
         <Pill tone={originTone(entry.origin)}>{ORIGIN_LABEL[entry.origin]}</Pill>
       </td>
-      <td className="py-2 text-text-muted">{CARDINALITY_LABEL[entry.cardinality]}</td>
-      <td className="py-2">
+      <td className={cn(tableStyles.cell, 'text-text-muted')}>{CARDINALITY_LABEL[entry.cardinality]}</td>
+      <td className={tableStyles.cell}>
         {entry.isVerified ? (
           <Pill tone="ok">Verified</Pill>
         ) : (
-          <Pill tone="warn">Unverified · {entry.confidence.toFixed(2)}</Pill>
+          <Pill tone="warn">Unverified, {entry.confidence.toFixed(2)}</Pill>
         )}
       </td>
-      <td className="py-2">
+      <td className={tableStyles.cell}>
         <div className="flex justify-end gap-1">
           <Button
             variant="ghost"
@@ -429,8 +433,8 @@ function RelationshipRow({ entry, onVerify, onDelete, onUpdate, isBusy }: Relati
       </td>
     </tr>
     {editing && (
-      <tr className="border-b border-border bg-surface-2">
-        <td colSpan={5} className="py-3 px-2">
+      <tr className={cn(tableStyles.row, 'bg-surface-2')}>
+        <td colSpan={5} className="px-4 py-3">
           <div className="flex flex-wrap items-end gap-3">
             <Field label="Label">
               <Input value={label} onChange={(e) => setLabel(e.target.value)} />

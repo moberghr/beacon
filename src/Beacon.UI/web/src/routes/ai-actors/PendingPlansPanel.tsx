@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ClipboardCheck } from 'lucide-react';
-import { Button, Card, CardBody, Pill } from '@/components/beacon';
+import { Button, Card, CardBody, Pill, SkeletonLines } from '@/components/beacon';
 import { formatDateTime, formatNumber } from '@/lib/format';
 import { PlanReviewDialog } from './PlanReviewDialog';
 import { usePendingPlansQuery } from './queries';
@@ -29,7 +29,7 @@ export function PendingPlansPanel({ actorId, requiresApproval }: PendingPlansPan
           <ClipboardCheck className="size-4" /> Plans waiting for approval
           {plans.length > 0 && <Pill tone="warn">{plans.length}</Pill>}
         </h2>
-        {isLoading && <p className="m-0 text-sm text-text-muted">Loading plans…</p>}
+        {isLoading && <SkeletonLines lines={2} label="Loading plans" className="p-0" />}
         {isError && (
           <p className="m-0 text-sm text-crit">{error instanceof Error ? error.message : 'Failed to load the plans'}</p>
         )}
@@ -47,8 +47,8 @@ export function PendingPlansPanel({ actorId, requiresApproval }: PendingPlansPan
                   <span className="flex flex-wrap items-center gap-2">
                     <span className="font-semibold">Version {x.version}</span>
                     <span className="text-xs text-text-muted">
-                      {formatNumber(x.actionCount)} {x.actionCount === 1 ? 'action' : 'actions'} · proposed{' '}
-                      {formatDateTime(x.proposedAt)} · expires {formatDateTime(x.expiresAt)}
+                      {formatNumber(x.actionCount)} {x.actionCount === 1 ? 'action' : 'actions'}, proposed{' '}
+                      {formatDateTime(x.proposedAt)}, expires {formatDateTime(x.expiresAt)}
                     </span>
                   </span>
                   <span className="text-xs line-clamp-2">{x.analysis}</span>

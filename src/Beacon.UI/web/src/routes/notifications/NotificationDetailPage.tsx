@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { AlertTriangle, Bell } from 'lucide-react';
-import { Card, CardBody, PageHeader, Pill, type PillProps } from '@/components/beacon';
+import { Card, CardBody, PageHeader, Pill, SkeletonLines, type PillProps } from '@/components/beacon';
 import { EmptyState } from '@/components/data/EmptyState';
 import { NotificationStatus } from '@/lib/enums';
 import { formatDateTime, formatNumber } from '@/lib/format';
@@ -54,7 +54,7 @@ export default function NotificationDetailPage() {
   if (Number.isNaN(notificationId)) {
     return (
       <div className="flex flex-col gap-5 p-7">
-        <PageHeader eyebrow="Activity" emphasis="Notification" />
+        <PageHeader icon={Bell} title="Notification" parent={{ label: 'Notifications', to: '/notifications' }} />
         <EmptyState icon={<AlertTriangle />} title="Invalid notification id" description={String(id)} />
       </div>
     );
@@ -63,7 +63,8 @@ export default function NotificationDetailPage() {
   if (isLoading) {
     return (
       <div className="flex flex-col gap-5 p-7">
-        <PageHeader eyebrow="Activity" emphasis="Notification" sub={<span className="text-text-muted">Loading…</span>} />
+        <PageHeader icon={Bell} title="Notification" parent={{ label: 'Notifications', to: '/notifications' }} />
+        <SkeletonLines lines={3} label="Loading notification" />
       </div>
     );
   }
@@ -71,7 +72,7 @@ export default function NotificationDetailPage() {
   if (isError) {
     return (
       <div className="flex flex-col gap-5 p-7">
-        <PageHeader eyebrow="Activity" emphasis="Notification" />
+        <PageHeader icon={Bell} title="Notification" parent={{ label: 'Notifications', to: '/notifications' }} />
         <EmptyState
           icon={<AlertTriangle />}
           title="Failed to load notification"
@@ -84,11 +85,7 @@ export default function NotificationDetailPage() {
   if (entry === null) {
     return (
       <div className="flex flex-col gap-5 p-7">
-        <PageHeader
-          eyebrow="Activity"
-          emphasis="Notification"
-          sub={<Link to="/notifications" className="text-text-muted">← back to notifications</Link>}
-        />
+        <PageHeader icon={Bell} title="Notification" parent={{ label: 'Notifications', to: '/notifications' }} />
         <EmptyState icon={<Bell />} title="Notification not found" />
       </div>
     );
@@ -100,21 +97,15 @@ export default function NotificationDetailPage() {
   return (
     <div className="flex flex-col gap-5 p-7">
       <PageHeader
-        eyebrow="Activity"
-        emphasis={`Notification #${entry.id}`}
-        sub={
-          <span className="text-text-muted">
-            <Link to="/notifications" className="text-text-muted">Notifications</Link>
-            <span className="mx-1.5">/</span>
-            #{entry.id}
-          </span>
-        }
-        actions={<Pill tone={status.tone}>{status.label}</Pill>}
+        icon={Bell}
+        title={`Notification #${entry.id}`}
+        parent={{ label: 'Notifications', to: '/notifications' }}
+        status={<Pill tone={status.tone}>{status.label}</Pill>}
       />
 
       <Card className="min-w-0 overflow-hidden">
         <CardBody className="min-w-0">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 [&>*]:min-w-0">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 *:min-w-0">
             <Section title="Notification">
               <FieldRow label="Type" value={typeLabel} />
               <FieldRow label="Created" value={formatDateTime(entry.createdTime)} />

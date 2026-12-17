@@ -391,13 +391,11 @@ export function KnowledgeTab({ projectId, canManage }: { projectId: number; canM
             empty={
               <EmptyState
                 icon={<Library />}
-                title={sources.isLoading ? 'Loading knowledge sources…' : 'No knowledge sources yet'}
+                title="No knowledge sources yet"
                 description={
-                  sources.isLoading
-                    ? ''
-                    : canManage
-                      ? 'Add a Confluence site to import its pages into this project.'
-                      : 'Nobody has added a Confluence site to this project yet.'
+                  canManage
+                    ? 'Add a Confluence site to import its pages into this project.'
+                    : 'Nobody has added a Confluence site to this project yet.'
                 }
               />
             }

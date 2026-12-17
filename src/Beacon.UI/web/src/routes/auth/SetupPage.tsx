@@ -3,14 +3,13 @@ import { Link, Navigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { User, Mail, IdCard, Lock, ShieldCheck, ArrowRight, KeyRound } from 'lucide-react';
+import { User, Mail, IdCard, Lock, ShieldCheck, KeyRound } from 'lucide-react';
 import { useAuth } from '@/auth/useAuth';
 import { GATEWAY_LANDING_PATH } from '@/auth/RequireFullBeacon';
 import { describeError, fetchJson, isNotFound } from '@/lib/api';
 import {
   AuthLayout,
   AuthAlert,
-  EmphasisWord,
   AuthLabel,
   AuthField,
   AuthFieldError,
@@ -61,7 +60,7 @@ function FirstRunSetup() {
   });
 
   useEffect(() => {
-    (async () => {
+    void (async () => {
       try {
         const r = await fetchJson<SetupStatusResponse>('/beacon/api/setup/status');
         setStatus(r.isFirstRun ? 'open' : 'already');
@@ -96,26 +95,18 @@ function FirstRunSetup() {
 
   const title =
     status === 'done' ? (
-      <>
-        Setup <EmphasisWord>complete</EmphasisWord>.
-      </>
+      'Setup complete'
     ) : status === 'already' ? (
-      <>
-        Already <EmphasisWord>set up</EmphasisWord>.
-      </>
+      'Beacon is already set up'
     ) : status === 'error' ? (
-      <>
-        Couldn't <EmphasisWord>reach</EmphasisWord> setup.
-      </>
+      'Setup could not be reached'
     ) : (
-      <>
-        First <EmphasisWord>run</EmphasisWord>.
-      </>
+      'Set up Beacon'
     );
 
   const subtitle =
     status === 'done'
-      ? 'Your super admin account is ready. Sign in to start watching.'
+      ? 'Your super admin account is ready. Sign in to continue.'
       : status === 'already'
         ? 'This Beacon installation already has a super admin.'
         : status === 'error'
@@ -126,20 +117,10 @@ function FirstRunSetup() {
 
   return (
     <AuthLayout
-      eyebrow={status === 'done' ? 'READY' : 'FIRST RUN'}
       title={title}
       subtitle={subtitle}
-      leadTitle={
-        <>
-          Bring the beacon <EmphasisWord>online</EmphasisWord>.
-        </>
-      }
-      leadSub={
-        <>
-          One account, one source of truth. The super admin owns provisioning, integrations and the
-          audit trail.
-        </>
-      }
+      leadTitle="One account starts this installation."
+      leadSub="The super admin adds the other users, connects data sources and can read the audit trail."
     >
       {status === 'error' && (
         <AuthAlert tone="error">Couldn't reach the setup endpoint. Refresh the page.</AuthAlert>
@@ -154,7 +135,6 @@ function FirstRunSetup() {
           </AuthAlert>
           <Link to="/login" className={authLinkButtonClass()}>
             Go to sign in
-            <ArrowRight size={14} />
           </Link>
         </>
       )}
@@ -191,7 +171,7 @@ function FirstRunSetup() {
             </label>
 
             <label className="flex flex-col gap-1.5">
-              <AuthLabel>Email · optional</AuthLabel>
+              <AuthLabel>Email (optional)</AuthLabel>
               <AuthField
                 icon={<Mail size={14} />}
                 type="email"
@@ -203,8 +183,9 @@ function FirstRunSetup() {
               {errors.email && <AuthFieldError>{errors.email.message}</AuthFieldError>}
             </label>
 
+            {/* oxlint-disable-next-line jsx-a11y/label-has-associated-control -- the label wraps its input (AuthField) */}
             <label className="flex flex-col gap-1.5">
-              <AuthLabel>Display name · optional</AuthLabel>
+              <AuthLabel>Display name (optional)</AuthLabel>
               <AuthField
                 icon={<IdCard size={14} />}
                 type="text"
@@ -218,7 +199,7 @@ function FirstRunSetup() {
             <label className="flex flex-col gap-1.5">
               <span className="flex items-baseline justify-between">
                 <AuthLabel>Password *</AuthLabel>
-                <span className="cursor-default text-xs font-medium text-brand-600">min 8 chars</span>
+                <span className="text-xs text-text-muted">At least 8 characters</span>
               </span>
               <AuthField
                 icon={<Lock size={14} />}
@@ -250,13 +231,10 @@ function FirstRunSetup() {
             <AuthSubmit disabled={isSubmitting}>
               {isSubmitting ? (
                 <>
-                  <AuthSpinner /> Provisioning…
+                  <AuthSpinner /> Creating account…
                 </>
               ) : (
-                <>
-                  Create super admin
-                  <ArrowRight size={14} />
-                </>
+                'Create super admin'
               )}
             </AuthSubmit>
           </form>

@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { beaconApi } from '@/api/client';
+import { beaconApi, apiResult } from '@/api/client';
 import { MigrationMode, type MigrationStatus } from '@/lib/enums';
 import { createSimpleMutation } from '@/lib/mutations';
 import { usePagedList } from '@/lib/usePagedList';
@@ -79,7 +79,7 @@ export function useCreateMigrationJob() {
     createSimpleMutation<CreateMigrationJobPayload, CreateMigrationJobResponse>({
       qc,
       mutationFn: async (values) => {
-        const r = await beaconApi().createMigrationJob(values as never);
+        const r = await apiResult(beaconApi().POST('/beacon/api/migrations/jobs', { body: values as never }));
         return {
           migrationJobId: r.migrationJobId ?? 0,
           success: r.success ?? false,

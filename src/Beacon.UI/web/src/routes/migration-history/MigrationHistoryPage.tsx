@@ -22,7 +22,7 @@ const COLUMNS: Column<MigrationExecutionEntry>[] = [
     key: 'started',
     sortKey: 'startedAt',
     header: 'Started',
-    render: r => <span className="mono text-text-muted">{formatDateTime(r.startedAt)}</span>,
+    render: r => <span className="text-text-muted">{formatDateTime(r.startedAt)}</span>,
   },
   {
     key: 'job',
@@ -30,7 +30,7 @@ const COLUMNS: Column<MigrationExecutionEntry>[] = [
     render: r => (
       <div>
         <div className="font-semibold text-text">{r.migrationJobName}</div>
-        <div className="text-text-muted text-xs mt-0.5">#{r.migrationJobId}{r.isRetry && ' · retry'}</div>
+        <div className="text-text-muted text-xs mt-0.5">#{r.migrationJobId}{r.isRetry && ', retry'}</div>
       </div>
     ),
   },
@@ -48,7 +48,7 @@ const COLUMNS: Column<MigrationExecutionEntry>[] = [
     sortKey: 'sourceRowsRead',
     header: 'Rows',
     render: r => (
-      <span className="mono">
+      <span>
         {formatNumber(r.destinationRowsWritten)} / {formatNumber(r.sourceRowsRead)}
       </span>
     ),
@@ -78,15 +78,11 @@ export default function MigrationHistoryPage() {
   return (
     <div className="flex flex-col gap-5 p-7">
       <PageHeader
-        variant="pulse"
-        eyebrow="Migrations"
-        prefix="Tracing"
-        emphasis="migration history"
-        sub={
-          isLoading
-            ? <span className="text-text-muted">Loading…</span>
-            : <span className="text-text-muted">{formatNumber(data?.totalCount ?? 0)} execution{data?.totalCount === 1 ? '' : 's'}</span>
-        }
+        icon={ArrowLeftRight}
+        title="Migration history"
+        parent={{ label: 'Data migration', to: '/migration-jobs' }}
+        count={data?.totalCount}
+        description="Every run of a migration job, with the rows it moved and how it ended."
         actions={
           <>
             <Button type="button" onClick={() => refetch()} disabled={isLoading} icon={<RefreshCw />}>
@@ -124,8 +120,8 @@ export default function MigrationHistoryPage() {
           empty={
             <EmptyState
               icon={<ArrowLeftRight />}
-              title={isLoading ? 'Loading executions…' : 'No migration executions yet'}
-              description={isLoading ? '' : 'Run a migration job to see its history here.'}
+              title="No migration executions yet"
+              description="Run a migration job to see its history here."
             />
           }
         />

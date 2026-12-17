@@ -2,13 +2,9 @@ import type { ReactNode } from 'react';
 import {
   Banner,
   Button,
-  Kbd,
-  Modal,
-  ModalBody,
-  ModalFooter,
-  ModalHeader,
   Pill,
 } from '@/components/beacon';
+import { Dialog } from '@/components/ui/Dialog';
 import { McpDocPatchStatus } from '@/lib/enums';
 import { formatDateTime } from '@/lib/format';
 import { hasHiddenCharacters, showHiddenCharacters } from '@/lib/hiddenCharacters';
@@ -25,12 +21,6 @@ import {
   type LearnedPatternEntry,
 } from './queries';
 
-const closeHint = (
-  <>
-    <Kbd>Esc</Kbd> close
-  </>
-);
-
 /**
  * A labelled block of full text: nothing is truncated in the detail views. Characters that do not show on screen are
  * shown as `\u{XXXX}`, and the block says so.
@@ -40,14 +30,14 @@ export function ContentBlock({ label, text, mono = false }: { label: string; tex
   return (
     <section className="flex flex-col gap-1">
       <div className="flex items-center gap-2">
-        <h3 className="eyebrow m-0">{label}</h3>
+        <h3 className="m-0 text-xs font-medium text-text-muted">{label}</h3>
         {hidden && <Pill tone="warn">Hidden characters shown as {'\\u{…}'}</Pill>}
       </div>
       {text === null || text === '' ? (
         <p className="m-0 text-sm text-text-muted">—</p>
       ) : (
         <pre
-          className={`m-0 whitespace-pre-wrap break-words rounded-xs border border-border bg-surface-2 p-2.5 text-[13px] ${mono ? 'mono' : ''}`}
+          className={`m-0 whitespace-pre-wrap wrap-break-word rounded-xs border border-border bg-surface-2 p-2.5 text-[13px] ${mono ? 'mono' : ''}`}
         >
           {showHiddenCharacters(text)}
         </pre>
@@ -60,7 +50,7 @@ export function ContentBlock({ label, text, mono = false }: { label: string; tex
 export function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-0.5">
-      <span className="text-2xs uppercase tracking-eyebrow text-text-muted">{label}</span>
+      <span className="text-xs font-medium text-text-muted">{label}</span>
       <span className="text-sm">{children}</span>
     </div>
   );
@@ -71,9 +61,9 @@ export const UNKNOWN_REVIEWER = 'Unknown reviewer';
 
 /** Who made a decision and when; a decision recorded with a time but without a user says so instead of naming nobody. */
 export function decidedBy(name: string | null, at: string | null): string {
-  if (name && at) return `${name} · ${formatDateTime(at)}`;
+  if (name && at) return `${name}, ${formatDateTime(at)}`;
   if (name) return name;
-  if (at) return `${UNKNOWN_REVIEWER} · ${formatDateTime(at)}`;
+  if (at) return `${UNKNOWN_REVIEWER}, ${formatDateTime(at)}`;
   return 'Not recorded';
 }
 
@@ -95,14 +85,31 @@ export function PatternDetailModal({ pattern, onClose, onReview, isBusy, gateway
   const withheld = patternWithheldReasons(pattern);
 
   return (
-    <Modal open onClose={onClose} width={760} ariaLabel="Learned pattern">
-      <ModalHeader
-        eyebrow="Learned pattern"
-        emphasis={PATTERN_TYPE_LABEL[pattern.patternType] ?? String(pattern.patternType)}
-        suffix={<span className="mono text-base font-normal">{target}</span>}
-        onClose={onClose}
-      />
-      <ModalBody className="flex flex-col gap-4">
+    <Dialog
+      open
+      onClose={onClose}
+      size="lg"
+      title={`Learned pattern: ${PATTERN_TYPE_LABEL[pattern.patternType] ?? String(pattern.patternType)}`}
+      sub={<span className="mono">{target}</span>}
+      footer={
+        <>
+            {pattern.canCurate && !gateway &&
+              actions.map(x => (
+                <Button
+                  key={x.status}
+                  size="sm"
+                  variant={x.label === 'Reject' ? 'danger' : x.label === 'Approve' ? 'primary' : 'secondary'}
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => onReview(pattern, x.status)}
+                >
+                  {x.label}
+                </Button>
+              ))}
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <Fact label="Status">
             <Pill tone="info">{PATTERN_STATUS_LABEL[pattern.status] ?? pattern.status}</Pill>
@@ -120,23 +127,8 @@ export function PatternDetailModal({ pattern, onClose, onReview, isBusy, gateway
         {!pattern.canCurate && !gateway && (
           <Banner tone="info" title="You cannot review this pattern" sub={PATTERN_CURATE_REASON} />
         )}
-      </ModalBody>
-      <ModalFooter hints={closeHint}>
-        {pattern.canCurate && !gateway &&
-          actions.map(x => (
-            <Button
-              key={x.status}
-              size="sm"
-              variant={x.label === 'Reject' ? 'danger' : x.label === 'Approve' ? 'primary' : 'secondary'}
-              type="button"
-              disabled={isBusy}
-              onClick={() => onReview(pattern, x.status)}
-            >
-              {x.label}
-            </Button>
-          ))}
-      </ModalFooter>
-    </Modal>
+      </div>
+    </Dialog>
   );
 }
 
@@ -156,14 +148,28 @@ export function PatchDetailModal({ patch, onClose, onApply, onReject, isBusy }: 
   const decision = patch.status === McpDocPatchStatus.Rejected ? 'Rejected by' : 'Applied by';
 
   return (
-    <Modal open onClose={onClose} width={900} ariaLabel="Documentation patch">
-      <ModalHeader
-        eyebrow="Documentation patch"
-        emphasis={PATCH_TARGET_LABEL[patch.targetType] ?? String(patch.targetType)}
-        suffix={<span className="mono text-base font-normal">{patch.targetIdentifier}</span>}
-        onClose={onClose}
-      />
-      <ModalBody className="flex flex-col gap-4">
+    <Dialog
+      open
+      onClose={onClose}
+      size="xl"
+      title={`Documentation patch: ${PATCH_TARGET_LABEL[patch.targetType] ?? String(patch.targetType)}`}
+      sub={<span className="mono">{patch.targetIdentifier}</span>}
+      footer={
+        <>
+            {isProposed && patch.canCurate && (
+              <>
+                <Button variant="danger" size="sm" type="button" disabled={isBusy} onClick={() => onReject(patch)}>
+                  Reject
+                </Button>
+                <Button variant="primary" size="sm" type="button" disabled={isBusy} onClick={() => onApply(patch)}>
+                  Apply
+                </Button>
+              </>
+            )}
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           <Fact label="Status">
             <Pill tone="info">{PATCH_STATUS_LABEL[patch.status] ?? patch.status}</Pill>
@@ -179,19 +185,7 @@ export function PatchDetailModal({ patch, onClose, onApply, onReject, isBusy }: 
         {isProposed && !patch.canCurate && (
           <Banner tone="info" title="You cannot apply or reject this patch" sub={patchCurateReason(patch.targetType)} />
         )}
-      </ModalBody>
-      <ModalFooter hints={closeHint}>
-        {isProposed && patch.canCurate && (
-          <>
-            <Button variant="danger" size="sm" type="button" disabled={isBusy} onClick={() => onReject(patch)}>
-              Reject
-            </Button>
-            <Button variant="primary" size="sm" type="button" disabled={isBusy} onClick={() => onApply(patch)}>
-              Apply
-            </Button>
-          </>
-        )}
-      </ModalFooter>
-    </Modal>
+      </div>
+    </Dialog>
   );
 }

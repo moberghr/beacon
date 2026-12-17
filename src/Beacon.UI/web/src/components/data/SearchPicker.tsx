@@ -1,10 +1,4 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type ReactNode,
-} from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, useId } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ChevronDown, X } from "lucide-react";
 import { Input } from "@/components/beacon";
@@ -42,6 +36,23 @@ export interface SearchPickerProps<T> {
 }
 
 /**
+ * Whether the list can open in the top layer, tied to its field by CSS anchor positioning. Elsewhere it keeps its
+ * place under the field (in the flow inside a dialog, so the dialog's own scroll shows all of it).
+ */
+const anchoredList =
+  typeof CSS !== "undefined" &&
+  typeof CSS.supports === "function" &&
+  CSS.supports("position-area: block-end") &&
+  typeof HTMLElement !== "undefined" &&
+  typeof HTMLElement.prototype.showPopover === "function";
+
+function showInTopLayer(element: HTMLDivElement | null) {
+  if (element && !element.matches(":popover-open")) {
+    element.showPopover();
+  }
+}
+
+/**
  * Search-as-you-type picker over a paged list endpoint: it never loads the whole table, only the first
  * page of matches for what the user types. Keyboard: ↑/↓ to move, Enter to pick, Esc to close.
  */
@@ -64,6 +75,8 @@ export function SearchPicker<T>({
   ariaLabel,
 }: SearchPickerProps<T>) {
   const [open, setOpen] = useState(false);
+  const listId = useId();
+  const anchorName = `--picker-${listId.replace(/[^a-zA-Z0-9]/g, "")}`;
   const [term, setTerm] = useState("");
   const [debounced, setDebounced] = useState("");
   const [highlight, setHighlight] = useState(0);
@@ -141,7 +154,11 @@ export function SearchPicker<T>({
   };
 
   return (
-    <div ref={containerRef} className={cn("relative", className)}>
+    <div
+      ref={containerRef}
+      className={cn("relative", className)}
+      style={anchoredList ? { anchorName } : undefined}
+    >
       {!open ? (
         <button
           type="button"
@@ -152,7 +169,7 @@ export function SearchPicker<T>({
           className={cn(
             "w-full bg-surface text-text border border-border-strong rounded-sm px-2.5 py-1.5 text-sm",
             "flex items-center gap-2 text-left justify-between disabled:opacity-60",
-            "focus:border-brand-500 focus:outline-none focus:shadow-ring",
+            "focus:border-brand-500 focus:outline-hidden focus:shadow-ring",
             hasError && "border-crit",
           )}
         >
@@ -173,6 +190,7 @@ export function SearchPicker<T>({
             type="text"
             role="combobox"
             aria-expanded
+            aria-controls={listId}
             aria-label={ariaLabel ?? placeholder}
             value={term}
             placeholder={placeholder}
@@ -185,8 +203,21 @@ export function SearchPicker<T>({
             aria-invalid={hasError}
           />
           <div
+            id={listId}
             role="listbox"
-            className="absolute top-[calc(100%+4px)] left-0 right-0 z-20 bg-surface border border-border rounded-sm shadow-pop max-h-72 overflow-auto"
+            {...(anchoredList
+              ? {
+                  popover: "manual" as const,
+                  ref: showInTopLayer,
+                  style: { positionAnchor: anchorName },
+                }
+              : {})}
+            className={cn(
+              "bg-surface text-text border border-border rounded-sm shadow-pop max-h-72 overflow-auto",
+              anchoredList
+                ? "anchored-list"
+                : "absolute top-[calc(100%+4px)] left-0 right-0 z-20 in-[.dialog-body]:static in-[.dialog-body]:mt-1 in-[.dialog-body]:shadow-none",
+            )}
           >
             {matches.isLoading && (
               <div className="text-text-muted p-3 text-sm">Searching…</div>

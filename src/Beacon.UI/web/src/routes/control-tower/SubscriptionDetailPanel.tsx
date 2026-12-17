@@ -1,7 +1,7 @@
-import { useId } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, ArrowRight, Loader2, ShieldAlert, UserX, X } from 'lucide-react';
-import { Banner, Pill, Card, Modal } from '@/components/beacon';
+import { AlertTriangle, ShieldAlert, UserX } from 'lucide-react';
+import { Banner, Pill, Card, SkeletonLines } from '@/components/beacon';
+import { Dialog } from '@/components/ui/Dialog';
 import { EmptyState } from '@/components/data/EmptyState';
 import { formatDateTime, formatNumber, formatRelativeTime } from '@/lib/format';
 import { useControlTowerSubscriptionDetail } from './queries';
@@ -44,9 +44,7 @@ function ExecutionRow({ exec }: { exec: ControlTowerExecutionItem }) {
         <span className="text-text" title={formatDateTime(exec.createdTime)}>
           {formatRelativeTime(exec.createdTime)}
         </span>
-        <span className="text-text-muted">·</span>
         <span className="text-text-muted">{formatNumber(exec.resultCount)} rows</span>
-        <span className="text-text-muted">·</span>
         <span className="text-text-muted">{Math.round(exec.executionTimeMs)}ms</span>
       </div>
       {failed && (
@@ -71,40 +69,27 @@ export function SubscriptionDetailPanel({
     row.subscriptionId,
     timeRangeDays,
   );
-  const titleId = useId();
 
   return (
-    <Modal open onClose={onClose} width={640} ariaLabel={row.queryName} className="max-h-[90vh]">
-      <div className="overflow-y-auto flex-1">
-        <header className="sticky top-0 bg-surface border-b border-border px-5 py-4 flex items-start gap-3 z-10">
-          <div className="flex-1 min-w-0">
-            <div className="text-2xs font-semibold uppercase tracking-eyebrow text-text-muted mb-1">
-              Subscription · #{row.subscriptionId}
-            </div>
-            <h2 id={titleId} className="text-lg font-semibold leading-tight tracking-tight truncate">
-              {row.queryName}
-            </h2>
-            {row.folderPath && (
-              <div className="text-xs text-text-muted mt-1 truncate">{row.folderPath}</div>
-            )}
-            <div className="flex flex-wrap items-center gap-1.5 mt-2">
-              {row.hasAnomalyDetection && <Pill tone="info">Anomaly detection</Pill>}
-              {row.aiActorName && <Pill tone="info">AI · {row.aiActorName}</Pill>}
-              {row.createTasks && <Pill tone="neutral">Creates tasks</Pill>}
-              {row.storeResults && <Pill tone="neutral">Stores results</Pill>}
-            </div>
+    <Dialog
+      open
+      onClose={onClose}
+      size="md"
+      title={row.queryName}
+      sub={
+        <>
+          Subscription <span className="mono">#{row.subscriptionId}</span>
+          {row.folderPath ? `, ${row.folderPath}` : ''}
+        </>
+      }
+    >
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {row.hasAnomalyDetection && <Pill tone="info">Anomaly detection</Pill>}
+            {row.aiActorName && <Pill tone="info">AI: {row.aiActorName}</Pill>}
+            {row.createTasks && <Pill tone="neutral">Creates tasks</Pill>}
+            {row.storeResults && <Pill tone="neutral">Stores results</Pill>}
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="shrink-0 size-8 grid place-items-center rounded-sm text-text-muted hover:bg-surface-2 hover:text-text"
-          >
-            <X size={16} />
-          </button>
-        </header>
-
-        <div className="p-5 flex flex-col gap-4">
           {row.notApproved && (
             <Banner
               tone="warn"
@@ -126,7 +111,7 @@ export function SubscriptionDetailPanel({
               to={`/subscriptions/${row.subscriptionId}`}
               className="inline-flex items-center gap-1.5 bg-surface text-text border border-border-strong rounded-sm text-sm px-2.5 py-1.5 hover:bg-surface-2"
             >
-              Open subscription <ArrowRight size={14} />
+              Open subscription
             </Link>
             {row.unresolvedTaskCount > 0 && (
               <Link
@@ -139,9 +124,7 @@ export function SubscriptionDetailPanel({
           </div>
 
           {isLoading && (
-            <div className="flex items-center gap-2 text-text-muted text-sm py-6 justify-center">
-              <Loader2 className="animate-spin" size={16} /> Loading detail…
-            </div>
+            <SkeletonLines lines={3} label="Loading subscription detail" />
           )}
 
           {isError && (
@@ -155,7 +138,7 @@ export function SubscriptionDetailPanel({
           {detail && (
             <>
               <section>
-                <div className="text-2xs font-semibold uppercase tracking-eyebrow text-text-muted mb-2">
+                <div className="text-xs font-medium text-text-muted mb-2">
                   Recent executions ({detail.recentExecutions.length})
                 </div>
                 <Card>
@@ -172,7 +155,7 @@ export function SubscriptionDetailPanel({
               </section>
 
               <section>
-                <div className="text-2xs font-semibold uppercase tracking-eyebrow text-text-muted mb-2">
+                <div className="text-xs font-medium text-text-muted mb-2">
                   Open tasks ({detail.openTasks.length})
                 </div>
                 <Card>
@@ -187,7 +170,6 @@ export function SubscriptionDetailPanel({
                           className="flex items-center gap-2 px-3 py-2 text-xs border-b border-border last:border-b-0 hover:bg-surface-2"
                         >
                           <span className="text-text font-mono">#{task.taskId}</span>
-                          <span className="text-text-muted">·</span>
                           <span className="text-text">{formatNumber(task.latestResultCount)} rows</span>
                           {task.snoozedUntil && (
                             <Pill tone="info">Snoozed</Pill>
@@ -203,7 +185,7 @@ export function SubscriptionDetailPanel({
               </section>
 
               <section>
-                <div className="text-2xs font-semibold uppercase tracking-eyebrow text-text-muted mb-2">
+                <div className="text-xs font-medium text-text-muted mb-2">
                   Recent anomalies ({detail.recentAnomalies.length})
                 </div>
                 <Card>
@@ -221,7 +203,6 @@ export function SubscriptionDetailPanel({
                             <span className="text-text" title={formatDateTime(a.detectedTime)}>
                               {formatRelativeTime(a.detectedTime)}
                             </span>
-                            <span className="text-text-muted">·</span>
                             <span className="text-text-muted">value {a.currentValue}</span>
                             {a.acknowledged && (
                               <Pill tone="neutral" className="ml-auto">
@@ -240,13 +221,12 @@ export function SubscriptionDetailPanel({
               </section>
 
               <section className="text-2xs text-text-subtle">
-                Cron: <code className="font-mono">{detail.cronExpression}</code> · window:{' '}
+                Cron: <code className="font-mono">{detail.cronExpression}</code>, window{' '}
                 {detail.timeRangeDays}d
               </section>
             </>
           )}
         </div>
-      </div>
-    </Modal>
+    </Dialog>
   );
 }

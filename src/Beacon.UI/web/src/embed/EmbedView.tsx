@@ -58,7 +58,7 @@ export function EmbedView({ token, frameMarker, onExpired }: EmbedViewProps) {
   }, [state.kind, onExpired]);
 
   if (state.kind === 'loading') {
-    return <Notice title="Loading…" />;
+    return <Loading />;
   }
 
   if (state.kind === 'expired') {
@@ -73,11 +73,28 @@ export function EmbedView({ token, frameMarker, onExpired }: EmbedViewProps) {
   return <ResultTable data={state.data} />;
 }
 
+// The embed entry imports none of the app (embedBundle.test.ts), so the loading bars and the table classes are
+// written out here. They follow src/components/data/tableStyles.ts: keep the two alike.
+function Loading() {
+  return (
+    <div role="status" aria-live="polite" className="flex flex-col gap-2.5 p-4">
+      <span className="sr-only">Loading the view</span>
+      {['w-1/3', 'w-full', 'w-5/6', 'w-2/3'].map(width => (
+        <span key={width} aria-hidden className={`block h-3 rounded-sm bg-border animate-skeleton ${width}`} />
+      ))}
+    </div>
+  );
+}
+
+const HEAD_CELL = 'px-4 py-2 text-left text-xs font-medium text-text-muted whitespace-nowrap';
+const BODY_CELL = 'px-4 py-(--row-pad) align-middle whitespace-nowrap text-text';
+const NUMERIC = ' text-right tabular-nums';
+
 function Notice({ title, sub }: { title: string; sub?: string }) {
   return (
-    <div role="status" className="flex min-h-[8rem] flex-col items-center justify-center gap-1 p-6 text-center">
-      <p className="text-sm font-semibold text-text">{title}</p>
-      {sub && <p className="text-xs text-text-muted">{sub}</p>}
+    <div role="status" className="flex min-h-32 flex-col items-center justify-center gap-1 p-6 text-center">
+      <p className="m-0 text-sm font-medium text-text">{title}</p>
+      {sub && <p className="m-0 text-sm text-text-muted">{sub}</p>}
     </div>
   );
 }
@@ -88,19 +105,28 @@ function valueOf(row: Record<string, unknown>, column: string): unknown {
 }
 
 function ResultTable({ data }: { data: EmbedRender }) {
+  // A column whose every value is a number is set like one: right-aligned, in tabular figures.
+  const numeric = data.columns.map(
+    column =>
+      data.rows.some(row => typeof valueOf(row, column) === 'number') &&
+      data.rows.every(row => {
+        const value = valueOf(row, column);
+        return value == null || typeof value === 'number';
+      }),
+  );
   return (
-    <div className="flex flex-col gap-2 p-4">
-      {data.title && <h1 className="text-base font-semibold text-text">{data.title}</h1>}
-      <div className="overflow-auto rounded-md border border-border bg-surface">
+    <div className="flex flex-col gap-2.5 p-4">
+      {data.title && <h1 className="m-0 text-lg font-semibold tracking-tightish text-text">{data.title}</h1>}
+      <div className="max-h-[calc(100dvh-5.5rem)] overflow-auto rounded-lg border border-border bg-surface">
         <table className="w-full border-collapse text-sm">
-          <thead className="bg-surface-2">
+          <thead className="sticky top-0 z-10 bg-surface shadow-[inset_0_-1px_0_var(--border)]">
             <tr>
               {/* Keyed by position: a result may name two columns alike (SELECT a.id, b.id). */}
               {data.columns.map((column, index) => (
                 <th
                   key={index}
                   scope="col"
-                  className="whitespace-nowrap border-b border-border px-3 py-2 text-left text-xs font-semibold text-text-muted"
+                  className={HEAD_CELL + (numeric[index] ? NUMERIC : '')}
                 >
                   {column}
                 </th>
@@ -110,15 +136,15 @@ function ResultTable({ data }: { data: EmbedRender }) {
           <tbody>
             {data.rows.length === 0 ? (
               <tr>
-                <td colSpan={Math.max(data.columns.length, 1)} className="px-3 py-6 text-center text-text-muted">
+                <td colSpan={Math.max(data.columns.length, 1)} className="px-4 py-8 text-center text-sm text-text-muted">
                   No rows
                 </td>
               </tr>
             ) : (
               data.rows.map((row, rowIndex) => (
-                <tr key={rowIndex} className="border-b border-border last:border-b-0">
+                <tr key={rowIndex} className="border-b border-border last:border-b-0 hover:bg-surface-2">
                   {data.columns.map((column, index) => (
-                    <td key={index} className="whitespace-nowrap px-3 py-1.5 text-text">
+                    <td key={index} className={BODY_CELL + (numeric[index] ? NUMERIC : '')}>
                       <Cell value={valueOf(row, column)} />
                     </td>
                   ))}
@@ -129,7 +155,7 @@ function ResultTable({ data }: { data: EmbedRender }) {
         </table>
       </div>
       {data.truncated && (
-        <p className="text-xs text-text-muted">
+        <p className="m-0 text-xs text-text-muted">
           Truncated at {data.maxRows.toLocaleString()} {data.maxRows === 1 ? 'row' : 'rows'}.
         </p>
       )}

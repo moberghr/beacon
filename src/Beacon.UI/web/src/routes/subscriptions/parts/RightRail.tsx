@@ -121,14 +121,13 @@ export function RightRail({ subscription, executions, onSelectTab }: RightRailPr
           ) : (
             (() => {
               const latest = list
-                .slice()
-                .sort((a, b) => +new Date(b.createdTime) - +new Date(a.createdTime))[0];
+                .toSorted((a, b) => +new Date(b.createdTime) - +new Date(a.createdTime))[0];
               return (
                 <>
                   <CheckRow
                     tone={latest.status === NotificationStatus.NotificationSent ? 'ok' : latest.status === NotificationStatus.Timeout || latest.status === NotificationStatus.Failed || latest.status === NotificationStatus.Skipped ? 'warn' : 'pending'}
                     title={NOTIFICATION_STATUS_LABEL[latest.status] ?? 'unknown'}
-                    detail={`${latest.resultCount.toLocaleString()} result${latest.resultCount === 1 ? '' : 's'} · ${Math.round(latest.executionTimeMs)} ms`}
+                    detail={`${latest.resultCount.toLocaleString()} result${latest.resultCount === 1 ? '' : 's'}, ${Math.round(latest.executionTimeMs)} ms`}
                   />
                   <CheckRow
                     tone={latest.recipientNames.length > 0 ? 'ok' : 'pending'}
@@ -189,14 +188,14 @@ function PersonRow({
     <div className="flex items-center gap-2.5">
       <div
         className={cn(
-          'shrink-0 size-7 grid place-items-center rounded-sm text-2xs font-semibold uppercase tracking-eyebrow',
-          muted ? 'bg-surface-2 text-text-muted' : 'bg-brand-100 text-brand-700',
+          'shrink-0 size-7 grid place-items-center rounded-sm text-2xs font-semibold',
+          muted ? 'bg-surface-2 text-text-muted' : 'bg-brand-100 text-brand-700 dark:text-brand-300',
         )}
       >
         {muted ? <Users className="size-3" /> : initials(name)}
       </div>
       <div className="flex-1 min-w-0">
-        <div className="text-2xs font-semibold uppercase tracking-eyebrow text-text-muted">{role}</div>
+        <div className="text-xs font-medium text-text-muted">{role}</div>
         <div className="text-sm font-medium truncate">{name}</div>
         <div className="text-xs text-text-muted truncate">{sub}</div>
       </div>

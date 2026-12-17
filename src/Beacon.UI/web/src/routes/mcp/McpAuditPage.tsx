@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { AlertTriangle, RotateCcw, ScrollText } from 'lucide-react';
+import { Activity, AlertTriangle, RotateCcw, ScrollText } from 'lucide-react';
 import { DataTable, type Column } from '@/components/data/DataTable';
 import { EmptyState } from '@/components/data/EmptyState';
 import { Banner, Button, Card, CardActions, CardBody, CardHead, CardSub, CardTitle, Field, Input, PageHeader, Pill } from '@/components/beacon';
@@ -21,8 +21,8 @@ export default function McpAuditPage() {
 
   if (allowed === undefined) {
     return (
-      <div className="flex flex-col gap-3 p-7">
-        <PageHeader variant="signal" eyebrow="MCP" prefix="MCP" emphasis="audit" sub={<span className="text-text-muted">Loading…</span>} />
+      <div className="flex flex-col gap-5 p-7">
+        <PageHeader icon={Activity} title="MCP audit" />
       </div>
     );
   }
@@ -81,8 +81,8 @@ function McpAuditView() {
         )
         : <span className="text-text-muted">—</span>,
     },
-    { key: 'duration', header: 'Duration', render: x => <span className="mono text-xs">{formatNumber(x.executionTimeMs)} ms</span> },
-    { key: 'rows', header: 'Rows', render: x => <span className="mono text-xs">{formatNumber(x.resultRowCount)}</span> },
+    { key: 'duration', header: 'Duration', render: x => <span className="text-xs">{formatNumber(x.executionTimeMs)} ms</span> },
+    { key: 'rows', header: 'Rows', render: x => <span className="text-xs">{formatNumber(x.resultRowCount)}</span> },
     {
       key: 'outcome',
       header: 'Outcome',
@@ -100,11 +100,9 @@ function McpAuditView() {
   return (
     <div className="flex flex-col gap-5 p-7">
       <PageHeader
-        variant="signal"
-        eyebrow="MCP"
-        prefix="MCP"
-        emphasis="audit"
-        sub="What agents did through the MCP server: which tool, as whom, in which project, and with what outcome. Reading the audit is recorded too."
+        icon={Activity}
+        title="MCP audit"
+        description="What agents did through the MCP server: which tool, as whom, in which project, and with what outcome. Reading the audit is recorded too."
       />
 
       <Card>
@@ -189,13 +187,14 @@ function McpAuditView() {
               rows={list.items}
               paging={list.paging}
               loading={list.loading}
+              pending={list.isLoading}
               rowKey={x => x.id}
               onRowClick={setOpened}
               gridTemplate={GRID_TEMPLATE}
               empty={
                 <EmptyState
                   icon={<ScrollText />}
-                  title={list.isLoading ? 'Loading calls…' : 'No tool calls'}
+                  title="No tool calls"
                   description={list.isLoading || auditWindow.error !== undefined ? '' : 'Nothing was recorded in this window with these filters.'}
                 />
               }

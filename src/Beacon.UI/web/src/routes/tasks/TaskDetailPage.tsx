@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { AlertTriangle } from 'lucide-react';
+import { SkeletonLines } from '@/components/beacon';
 import { EmptyState } from '@/components/data/EmptyState';
 import { isNotFound, NOT_FOUND_DETAIL } from '@/lib/api';
 import { useAuth, useIsAdmin } from '@/auth/useAuth';
@@ -120,7 +121,7 @@ export default function TaskDetailPage() {
   if (detail.isLoading || !task) {
     return (
       <div className="flex flex-col gap-5 p-7">
-        <div className="text-text-muted">Loading task…</div>
+        <SkeletonLines lines={4} label="Loading task" />
       </div>
     );
   }
@@ -177,10 +178,10 @@ export default function TaskDetailPage() {
             comments={comments.data?.comments ?? []}
             related={related.data?.related ?? []}
             onRefresh={() => {
-              detail.refetch();
-              executions.refetch();
-              related.refetch();
-              history.refetch();
+              void detail.refetch();
+              void executions.refetch();
+              void related.refetch();
+              void history.refetch();
             }}
           />
           <InvestigationLogCard taskId={task.id} textareaId={COMMENT_TEXTAREA_ID} />

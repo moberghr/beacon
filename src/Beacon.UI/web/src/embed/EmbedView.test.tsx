@@ -169,6 +169,26 @@ describe('embed page', () => {
     expect(screen.queryByText(/Truncated/)).not.toBeInTheDocument();
   });
 
+  it('sets a column of numbers right-aligned and leaves text columns alone', async () => {
+    recordRenders({ body: result });
+
+    render(<EmbedView token={tokenExpiringIn(300)} frameMarker="marker-1" />);
+
+    expect(await screen.findByRole('columnheader', { name: 'orders' })).toHaveClass('text-right', 'tabular-nums');
+    expect(screen.getByRole('cell', { name: '12' })).toHaveClass('text-right', 'tabular-nums');
+    expect(screen.getByRole('columnheader', { name: 'region' })).not.toHaveClass('text-right');
+    // "note" holds a null and a text: not a number column.
+    expect(screen.getByRole('cell', { name: 'late' })).not.toHaveClass('text-right');
+  });
+
+  it('says what is loading while Beacon has not answered', () => {
+    recordRenders({ body: result });
+
+    render(<EmbedView token={tokenExpiringIn(300)} frameMarker="marker-1" />);
+
+    expect(screen.getByRole('status')).toHaveTextContent('Loading the view');
+  });
+
   it('says where a truncated result was cut', async () => {
     recordRenders({ body: { ...result, truncated: true, maxRows: 2 } });
 

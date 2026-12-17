@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { toast } from 'sonner';
 import { AlertTriangle, Settings as SettingsIcon } from 'lucide-react';
 import { EmptyState } from '@/components/data/EmptyState';
-import { Button, Card, CardBody, Field, Input, PageHeader } from '@/components/beacon';
+import { Button, Card, CardBody, Field, Input, PageHeader, SkeletonLines } from '@/components/beacon';
 import { describeError } from '@/lib/api';
 import {
   useChangeOwnPassword,
@@ -30,16 +30,17 @@ export default function SettingsPage() {
 
   if (isLoading) {
     return (
-      <div className="flex flex-col gap-4 p-7">
-        <PageHeader eyebrow="Account" prefix="Your" emphasis="settings" sub={<span className="text-text-muted">Loading…</span>} />
+      <div className="flex flex-col gap-5 p-7">
+        <PageHeader icon={SettingsIcon} title="Your settings" />
+        <SkeletonLines lines={3} label="Loading account" />
       </div>
     );
   }
 
   if (isError) {
     return (
-      <div className="flex flex-col gap-4 p-7">
-        <PageHeader eyebrow="Account" prefix="Your" emphasis="settings" />
+      <div className="flex flex-col gap-5 p-7">
+        <PageHeader icon={SettingsIcon} title="Your settings" />
         <EmptyState
           icon={<AlertTriangle />}
           title="Failed to load account"
@@ -51,16 +52,16 @@ export default function SettingsPage() {
 
   if (!user) {
     return (
-      <div className="flex flex-col gap-4 p-7">
-        <PageHeader eyebrow="Account" prefix="Your" emphasis="settings" />
+      <div className="flex flex-col gap-5 p-7">
+        <PageHeader icon={SettingsIcon} title="Your settings" />
         <EmptyState icon={<SettingsIcon />} title="No account information available" />
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col gap-4 p-7">
-      <PageHeader eyebrow="Account" prefix="Your" emphasis="settings" sub={<span className="text-text-muted">Your account.</span>} />
+    <div className="flex flex-col gap-5 p-7">
+      <PageHeader icon={SettingsIcon} title="Your settings" description="Your account." />
 
       <Card>
         <CardBody>

@@ -79,7 +79,7 @@ describe('MCP audit export', () => {
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Download' }));
     await waitFor(() => expect(downloadJson).toHaveBeenCalledTimes(1));
     const rows = vi.mocked(downloadJson).mock.calls[0][1] as Record<string, unknown>[];
-    expect(Object.keys(rows[0]).sort()).toEqual([
+    expect(Object.keys(rows[0]).toSorted()).toEqual([
       'callerHash', 'callerKind', 'callerName', 'clientName', 'clientVersion', 'createdTime', 'errorMessage', 'executionTimeMs',
       'httpStatusCode', 'projectId', 'projectName', 'responseBytes', 'resultRowCount', 'tool', 'userId', 'userLabel',
     ]);

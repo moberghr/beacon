@@ -8,6 +8,7 @@ import {
   CardHead,
   CardSub,
   CardTitle,
+  SkeletonLines,
   Textarea,
 } from '@/components/beacon';
 import { useAuth } from '@/auth/useAuth';
@@ -56,7 +57,7 @@ export function InvestigationLogCard({ taskId, textareaId }: { taskId: number; t
             />
             <div className="flex items-center gap-2">
               <span className="text-text-muted text-xs">
-                Markdown supported · <span className="mono">{content.length}/{MAX_LEN}</span>
+                Markdown supported, <span className="mono">{content.length}/{MAX_LEN}</span>
               </span>
               <div className="ml-auto flex gap-1.5">
                 <Button
@@ -81,7 +82,7 @@ export function InvestigationLogCard({ taskId, textareaId }: { taskId: number; t
           </div>
         </div>
 
-        {isLoading && <span className="text-text-muted">Loading notes…</span>}
+        {isLoading && <SkeletonLines lines={3} label="Loading notes" />}
 
         {!isLoading && comments.length === 0 && (
           <div className="flex items-start gap-3 p-5 rounded-md border border-dashed border-border bg-surface-2">
@@ -124,7 +125,7 @@ export function InvestigationLogCard({ taskId, textareaId }: { taskId: number; t
 
 function Avatar({ name }: { name?: string | null }) {
   return (
-    <div className="shrink-0 size-8 grid place-items-center rounded-sm bg-brand-100 text-brand-700 text-2xs font-semibold uppercase tracking-eyebrow">
+    <div className="shrink-0 size-8 grid place-items-center rounded-sm bg-brand-100 text-brand-700 dark:text-brand-300 text-2xs font-semibold">
       {initials(name)}
     </div>
   );

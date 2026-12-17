@@ -255,7 +255,7 @@ function DataSourceConnectionDiff({
         </div>
       ) : (
         <div>
-          <div className="text-2xs font-semibold uppercase tracking-eyebrow text-text-muted mb-1">
+          <div className="text-xs font-medium text-text-muted mb-1">
             {previous ? 'Settings the change sets or changes' : 'Settings it connects with'}
           </div>
           {proposed.changedSettings.length === 0 ? (
@@ -272,7 +272,7 @@ function DataSourceConnectionDiff({
         </div>
       )}
       <div>
-        <div className="text-2xs font-semibold uppercase tracking-eyebrow text-text-muted mb-1">Linked projects now</div>
+        <div className="text-xs font-medium text-text-muted mb-1">Linked projects now</div>
         {currentProjects.length === 0 ? (
           <div className="text-xs text-text-muted">No project links the data source.</div>
         ) : (
@@ -355,7 +355,7 @@ function LlmConnectionDiff({ previous, proposed }: { previous: LlmConnectionView
         <div className="text-xs text-text-muted">No credential is stored.</div>
       ) : (
         <div>
-          <div className="text-2xs font-semibold uppercase tracking-eyebrow text-text-muted mb-1">Credentials</div>
+          <div className="text-xs font-medium text-text-muted mb-1">Credentials</div>
           <ul className="m-0 p-0 list-none flex flex-col gap-1 text-sm" aria-label="Credentials">
             {proposed.credentials.map(x => {
               const was = before.get(x.name);
@@ -404,7 +404,7 @@ function HeaderFingerprints({
 
   return (
     <div>
-      <div className="text-2xs font-semibold uppercase tracking-eyebrow text-text-muted mb-1">Custom headers</div>
+      <div className="text-xs font-medium text-text-muted mb-1">Custom headers</div>
       <ul className="m-0 p-0 list-none flex flex-col gap-1 text-sm" aria-label="Custom headers">
         {after.map(x => {
           const was = before.get(x.name);
@@ -485,7 +485,7 @@ function CodeChange({
 function Code({ label, text }: { label: string; text: string }) {
   return (
     <div>
-      <div className="text-2xs font-semibold uppercase tracking-eyebrow text-text-muted mb-1">{label}</div>
+      <div className="text-xs font-medium text-text-muted mb-1">{label}</div>
       <pre className="bg-surface-2 border border-border rounded-sm p-2.5 text-xs m-0 whitespace-pre-wrap overflow-auto max-h-80 mono">
         {text || <span className="text-text-muted">(empty)</span>}
       </pre>

@@ -25,7 +25,7 @@ const COLUMNS: Column<NotificationEntry>[] = [
     key: 'when',
     header: 'When',
     sortKey: 'createdTime',
-    render: n => <span className="text-text-muted mono">{formatDateTime(n.createdTime)}</span>,
+    render: n => <span className="text-text-muted">{formatDateTime(n.createdTime)}</span>,
   },
   {
     key: 'query',
@@ -80,14 +80,10 @@ export default function NotificationsPage() {
   return (
     <div className="flex flex-col gap-5 p-7">
       <PageHeader
-        variant="pulse"
-        eyebrow="Activity"
-        emphasis="Notifications"
-        sub={
-          isLoading
-            ? <span className="text-text-muted">Loading…</span>
-            : <span className="text-text-muted">{formatNumber(data?.totalCount ?? 0)} execution{data?.totalCount === 1 ? '' : 's'}</span>
-        }
+        icon={Bell}
+        title="Notifications"
+        count={data?.totalCount}
+        description="Every subscription run and how its delivery went."
         actions={
           <Button onClick={() => refetch()} disabled={isLoading} icon={<RefreshCw />}>
             Refresh
@@ -129,8 +125,8 @@ export default function NotificationsPage() {
           empty={
             <EmptyState
               icon={<Bell />}
-              title={isLoading ? 'Loading notifications…' : 'No notifications yet'}
-              description={isLoading ? '' : 'Notifications will appear once a subscription fires.'}
+              title="No notifications yet"
+              description="Notifications will appear once a subscription fires."
             />
           }
         />

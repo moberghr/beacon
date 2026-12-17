@@ -4,7 +4,7 @@ import { RefreshCw, Plus, Users, AlertTriangle } from 'lucide-react';
 import { DataTable, type Column } from '@/components/data/DataTable';
 import { EmptyState } from '@/components/data/EmptyState';
 import { Button, Pill, Card, CardBody, Input, PageHeader } from '@/components/beacon';
-import { formatDateTime, formatNumber } from '@/lib/format';
+import { formatDateTime } from '@/lib/format';
 import { useSearchFilter } from '@/lib/usePagedList';
 import { useAccess, useAuth } from '@/auth/useAuth';
 import { useRequirePermission } from '@/auth/useRequirePermission';
@@ -27,8 +27,8 @@ export default function UsersListPage() {
 
   if (allowed === undefined) {
     return (
-      <div className="flex flex-col gap-3 p-7">
-        <PageHeader eyebrow="Access" prefix="User" emphasis="management" sub={<span className="text-text-muted">Loading…</span>} />
+      <div className="flex flex-col gap-5 p-7">
+        <PageHeader icon={Users} title="User management" />
       </div>
     );
   }
@@ -101,7 +101,7 @@ function UsersList() {
             type="button"
             className="cursor-pointer disabled:cursor-not-allowed border-0 bg-transparent p-0"
             disabled={u.isSuperAdmin || blocked != null || toggle.isPending}
-            onClick={e => { e.stopPropagation(); handleToggle(u); }}
+            onClick={e => { e.stopPropagation(); void handleToggle(u); }}
             title={u.isSuperAdmin ? 'Cannot toggle a super admin' : blocked ?? 'Click to toggle'}
           >
             <Pill tone={u.isEnabled ? 'ok' : 'crit'}>{u.isEnabled ? 'Enabled' : 'Disabled'}</Pill>
@@ -115,19 +115,16 @@ function UsersList() {
       header: 'Last login',
       render: u => u.lastLoginAt ? formatDateTime(u.lastLoginAt) : <span className="text-text-muted">Never</span>,
     },
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- handleToggle only closes over the mutation's stable mutateAsync
   ], [toggle.isPending, isAdmin, me?.userName, roles, pendingAdminGrants]);
 
   return (
-    <div className="flex flex-col gap-3 p-7">
+    <div className="flex flex-col gap-5 p-7">
       <PageHeader
-        eyebrow="Access"
-        prefix="User"
-        emphasis="management"
-        sub={
-          usersQuery.isLoading
-            ? <span className="text-text-muted">Loading…</span>
-            : <span className="text-text-muted">{formatNumber(totalCount)} user{totalCount === 1 ? '' : 's'}</span>
-        }
+        icon={Users}
+        title="User management"
+        count={usersQuery.data ? totalCount : undefined}
+        description="Who can sign in to Beacon and the roles they hold."
         actions={
           <>
             <Button icon={<RefreshCw />} type="button" onClick={() => usersQuery.refetch()} disabled={usersQuery.isLoading}>
@@ -171,8 +168,8 @@ function UsersList() {
             empty={
               <EmptyState
                 icon={<Users />}
-                title={usersQuery.isLoading ? 'Loading users…' : 'No users yet'}
-                description={usersQuery.isLoading ? '' : 'Add a user to grant access to Beacon.'}
+                title="No users yet"
+                description="Add a user to grant access to Beacon."
               />
             }
           />

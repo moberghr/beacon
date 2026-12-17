@@ -18,7 +18,7 @@ export function useRequirePermission(...permissions: BeaconPermission[]): boolea
   useEffect(() => {
     if (allowed === false) {
       toast.error(`The ${required} permission is required for this page.`);
-      navigate('/home', { replace: true });
+      void navigate('/home', { replace: true });
     }
   }, [allowed, required, navigate]);
 

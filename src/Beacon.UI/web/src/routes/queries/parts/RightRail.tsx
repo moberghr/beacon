@@ -122,7 +122,7 @@ export function RightRail({ query, editHref, previewed = false }: RightRailProps
           <CheckRow
             tone="ok"
             title={`${query.dataSourceNames.length} data source${query.dataSourceNames.length === 1 ? '' : 's'}`}
-            detail={query.dataSourceNames.join(' · ') || '—'}
+            detail={query.dataSourceNames.join(', ') || '—'}
           />
           <CheckRow
             tone={query.isCrossDatabase ? 'warn' : 'ok'}
@@ -140,10 +140,10 @@ export function RightRail({ query, editHref, previewed = false }: RightRailProps
       <div className="flex items-start gap-3 p-3.5 rounded-md border border-info/30 bg-info-bg">
         <Lightbulb className="size-4 text-info shrink-0 mt-0.5" />
         <div className="text-sm">
-          <div className="font-medium">Tip · iteration</div>
+          <div className="font-medium">Tip: iteration</div>
           <div className="text-xs text-text-muted mt-0.5">
             Use the{' '}
-            <Link to={editHref} className="mono text-brand-600">editor</Link>
+            <Link to={editHref} className="text-brand-600 underline dark:text-brand-300">editor</Link>
             {' '}to modify steps and SQL. Press <Kbd>⌘</Kbd><Kbd>↵</Kbd> to preview results.
           </div>
         </div>
@@ -187,13 +187,13 @@ function PersonRow({
           'size-7 rounded-full inline-flex items-center justify-center text-2xs font-semibold',
           muted
             ? 'bg-surface-2 text-text-muted border border-border'
-            : 'bg-brand-100 text-brand-700 border border-brand-200',
+            : 'bg-brand-100 text-brand-700 dark:text-brand-300 border border-brand-200',
         )}
       >
         {muted ? <Users size={12} /> : initials(name)}
       </div>
       <div className="flex-1 min-w-0">
-        <div className="text-2xs font-semibold uppercase tracking-eyebrow text-text-muted">{role}</div>
+        <div className="text-xs font-medium text-text-muted">{role}</div>
         <div className="text-sm font-medium truncate">{name}</div>
         <div className="text-xs text-text-muted truncate">{sub}</div>
       </div>

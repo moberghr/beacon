@@ -8,6 +8,10 @@ updates:
     directory: "/src/Beacon.UI/web"
     schedule:
       interval: weekly
+  - package-ecosystem: npm
+    directory: "/src/Beacon.UI/web/tools/codegen"
+    schedule:
+      interval: weekly
   - package-ecosystem: github-actions
     directory: "/"
     schedule:

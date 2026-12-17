@@ -1,0 +1,18 @@
+{
+  "name": "beacon-web-codegen",
+  "private": true,
+  "version": "0.0.0",
+  "description": "The generator of src/api/generated/beacon-api.ts. It lives apart from the app because openapi-typescript needs TypeScript 5, and the app compiles with TypeScript 7.",
+  "type": "module",
+  "engines": {
+    "node": ">=26",
+    "npm": ">=11.20"
+  },
+  "scripts": {
+    "generate": "node generate.mjs"
+  },
+  "devDependencies": {
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3"
+  }
+}

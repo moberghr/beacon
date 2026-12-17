@@ -38,7 +38,7 @@ export function Pager({
         className,
       )}
     >
-      <span className="mono">
+      <span className="tabular-nums">
         {first.toLocaleString()}–{last.toLocaleString()} of{" "}
         {totalCount.toLocaleString()}
       </span>
@@ -97,7 +97,7 @@ export function pageWindow(
       (x) => x >= 0 && x < pageCount,
     ),
   );
-  const sorted = [...pages].sort((a, b) => a - b);
+  const sorted = [...pages].toSorted((a, b) => a - b);
   const result: Array<number | "gap"> = [];
   for (const entry of sorted) {
     const previous = result[result.length - 1];
