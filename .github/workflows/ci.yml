@@ -19,6 +19,22 @@ jobs:
     name: "Build and test"
     runs-on: ubuntu-latest
 
+    # Only the "OpenAPI snapshot" step uses it. A throwaway database inside the job: no password, no data, gone with
+    # the runner.
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.7-pg17-bookworm@sha256:b513c48566e4777cd3370451400000c78eda6a08131d68f4c31d4a76f27bd8fd
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: beacon_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
     steps:
     - name: Checkout
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -39,7 +55,9 @@ jobs:
       with:
         node-version: '26'
         cache: npm
-        cache-dependency-path: src/Beacon.UI/web/package-lock.json
+        cache-dependency-path: |
+          src/Beacon.UI/web/package-lock.json
+          src/Beacon.UI/web/tools/codegen/package-lock.json
 
     - name: Pin npm
       run: |
@@ -50,6 +68,16 @@ jobs:
       working-directory: src/Beacon.UI/web
       run: npm ci && npm run lint && npm test
 
+    # The client's types are generated from openapi.json: a changed document without a regenerated file fails here.
+    - name: Generated API types are up to date
+      working-directory: src/Beacon.UI/web
+      run: |
+        npm run codegen
+        if ! git diff --exit-code -- src/api/generated/beacon-api.ts; then
+          echo "::error::src/api/generated/beacon-api.ts differs from what 'npm run codegen' writes. Run it and commit the file."
+          exit 1
+        fi
+
     - name: Restore dependencies
       run: dotnet restore --locked-mode
 
@@ -58,6 +86,16 @@ jobs:
 
     - name: Run tests
       run: dotnet test --configuration Release --no-build --verbosity normal
+
+    # openapi.json must equal the document the API serves. The test needs a running host, so it is skipped above
+    # (no database there) and required here: with BEACON_REQUIRE_HOST_TESTS a host that cannot start fails the step.
+    - name: OpenAPI snapshot
+      env:
+        BEACON_TEST_CONNECTION_STRING: Host=localhost;Port=5432;Database=beacon_test;Username=postgres
+        BEACON_REQUIRE_HOST_TESTS: '1'
+      run: >-
+        dotnet test src/Beacon.Tests/Beacon.Tests.csproj --configuration Release --no-build --framework net10.0
+        --filter "FullyQualifiedName~OpenApiSnapshotTests"
 
   # Packs every packable project from a clean checkout, the way the release build does, and checks the packages. A
   # packing regression (static web assets, a stale obj/) otherwise shows up only at release time. Version is a

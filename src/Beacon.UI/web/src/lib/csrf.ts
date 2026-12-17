@@ -31,7 +31,7 @@ export function ensureAntiforgeryPrimed(force = false): Promise<void> {
 }
 
 /**
- * Authenticated fetch wrapper shared by the generated NSwag client and
+ * Authenticated fetch wrapper shared by the typed client (`beaconApi()`) and
  * `fetchJson`. Primes the antiforgery cookie if absent, attaches the header
  * on mutations, and lets 401s bubble up so callers can redirect to the
  * login page.

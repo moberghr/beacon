@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { beaconApi } from '@/api/client';
+import { beaconApi, apiResult } from '@/api/client';
 import { usePagedList } from '@/lib/usePagedList';
 import { NotificationType } from '@/lib/enums';
 import { createSimpleMutation } from '@/lib/mutations';
@@ -76,7 +76,7 @@ export function useCreateRecipient() {
     createSimpleMutation<RecipientFormValues, { id: number; awaitingApproval: boolean; message: string | null }>({
       qc,
       mutationFn: async (values) => {
-        const r = await beaconApi().createRecipient(values as never);
+        const r = await apiResult(beaconApi().POST('/beacon/api/recipients', { body: values as never }));
         return { id: r.id ?? 0, awaitingApproval: r.awaitingApproval ?? false, message: r.message ?? null };
       },
       invalidate: [RECIPIENTS_KEY],
@@ -90,7 +90,7 @@ export function useUpdateRecipient() {
   return useMutation(
     createSimpleMutation<{ id: number; values: RecipientFormValues }, void>({
       qc,
-      mutationFn: ({ id, values }) => beaconApi().updateRecipient(id, values as never),
+      mutationFn: ({ id, values }) => apiResult(beaconApi().PUT('/beacon/api/recipients/{id}', { params: { path: { id } }, body: values as never })),
       invalidate: [RECIPIENTS_KEY],
       errorFallback: 'Update recipient failed',
     }),
@@ -102,7 +102,7 @@ export function useDeleteRecipient() {
   return useMutation(
     createSimpleMutation<number, void>({
       qc,
-      mutationFn: (id) => beaconApi().deleteRecipient(id),
+      mutationFn: (id) => apiResult(beaconApi().DELETE('/beacon/api/recipients/{id}', { params: { path: { id } } })),
       invalidate: [RECIPIENTS_KEY],
       errorFallback: 'Delete recipient failed',
     }),

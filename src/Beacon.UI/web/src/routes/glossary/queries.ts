@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
-import { beaconApi } from '@/api/client';
+import { beaconApi, apiResult } from '@/api/client';
 import { usePagedList } from '@/lib/usePagedList';
 import { createSimpleMutation } from '@/lib/mutations';
 
@@ -59,7 +59,7 @@ export function useCreateGlossaryTerm() {
   return useMutation(
     createSimpleMutation<GlossaryTermFormValues, number>({
       qc,
-      mutationFn: async (values) => (await beaconApi().createGlossaryTerm(values as never)).id ?? 0,
+      mutationFn: async (values) => (await apiResult(beaconApi().POST('/beacon/api/glossary', { body: values as never }))).id ?? 0,
       invalidate: [GLOSSARY_KEY],
       errorFallback: 'Create glossary term failed',
     }),
@@ -73,7 +73,7 @@ export function useUpdateGlossaryTerm() {
   return useMutation(
     createSimpleMutation<{ id: number; values: GlossaryTermUpdate }, void>({
       qc,
-      mutationFn: ({ id, values }) => beaconApi().updateGlossaryTerm(id, values as never),
+      mutationFn: ({ id, values }) => apiResult(beaconApi().PUT('/beacon/api/glossary/{id}', { params: { path: { id } }, body: values as never })),
       invalidate: [GLOSSARY_KEY],
       errorFallback: 'Update glossary term failed',
     }),
@@ -85,7 +85,7 @@ export function useDeleteGlossaryTerm() {
   return useMutation(
     createSimpleMutation<number, void>({
       qc,
-      mutationFn: (id) => beaconApi().deleteGlossaryTerm(id),
+      mutationFn: (id) => apiResult(beaconApi().DELETE('/beacon/api/glossary/{id}', { params: { path: { id } } })),
       invalidate: [GLOSSARY_KEY],
       errorFallback: 'Delete glossary term failed',
     }),

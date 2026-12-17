@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { unwrap } from '@/lib/api';
-import { beaconApi } from '@/api/client';
+import { beaconApi, apiResult } from '@/api/client';
 import { usePagedList } from '@/lib/usePagedList';
 import { createSimpleMutation } from '@/lib/mutations';
 
@@ -74,7 +74,7 @@ export function useCreateApiKey() {
   return useMutation(
     createSimpleMutation<CreateApiKeyPayload, CreateApiKeyResult>({
       qc,
-      mutationFn: async (body) => unwrap<CreateApiKeyResult>(await beaconApi().createApiKey(body)),
+      mutationFn: async (body) => unwrap<CreateApiKeyResult>(await apiResult(beaconApi().POST('/beacon/api/api-keys', { body: { ...body, expiresAt: body.expiresAt?.toISOString() ?? null } }))),
       invalidate: [KEYS],
       errorFallback: 'Create API key failed',
     }),
@@ -86,7 +86,7 @@ export function useRevokeApiKey() {
   return useMutation(
     createSimpleMutation<number, unknown>({
       qc,
-      mutationFn: (id) => beaconApi().revokeApiKey(id),
+      mutationFn: (id) => apiResult(beaconApi().DELETE('/beacon/api/api-keys/{id}', { params: { path: { id } } })),
       invalidate: [KEYS],
       errorFallback: 'Revoke API key failed',
     }),
@@ -99,7 +99,7 @@ export function useAdminRevokeApiKey() {
   return useMutation(
     createSimpleMutation<number, unknown>({
       qc,
-      mutationFn: (id) => beaconApi().adminRevokeApiKey(id),
+      mutationFn: (id) => apiResult(beaconApi().DELETE('/beacon/api/api-keys/admin/{id}', { params: { path: { id } } })),
       invalidate: [KEYS],
       errorFallback: 'Revoke API key failed',
     }),

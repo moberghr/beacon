@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { beaconApi } from '@/api/client';
+import { beaconApi, apiResult } from '@/api/client';
 import { ApiError, describeError, fetchJson, unwrap } from '@/lib/api';
 import { beaconFetch } from '@/lib/csrf';
 import { useBackgroundTaskStatus } from '@/lib/useBackgroundTask';
@@ -177,7 +177,7 @@ export function useSoleProject() {
 export function useProjectDetailQuery(id: number | undefined) {
   return useQuery({
     queryKey: ['projects', id],
-    queryFn: async () => unwrap<GetProjectDetailResult>(await beaconApi().getProjectDetail(id as number)),
+    queryFn: async () => unwrap<GetProjectDetailResult>(await apiResult(beaconApi().GET('/beacon/api/projects/{id}', { params: { path: { id: id as number } } }))),
     enabled: typeof id === 'number' && Number.isFinite(id),
   });
 }
@@ -185,7 +185,7 @@ export function useProjectDetailQuery(id: number | undefined) {
 export function useProjectDocumentationQuery(id: number | undefined) {
   return useQuery({
     queryKey: ['projects', id, 'documentation'],
-    queryFn: async () => unwrap<GetProjectDocumentationResult>(await beaconApi().getProjectDocumentation(id as number)),
+    queryFn: async () => unwrap<GetProjectDocumentationResult>(await apiResult(beaconApi().GET('/beacon/api/projects/{id}/documentation', { params: { path: { id: id as number } } }))),
     enabled: typeof id === 'number' && Number.isFinite(id),
   });
 }
@@ -217,7 +217,7 @@ export function useImportedDocumentsQuery(id: number | undefined) {
   return useQuery({
     queryKey: ['projects', id, 'imported-documents'],
     queryFn: async () =>
-      unwrap<{ documents: ImportedDocumentSummaryEntry[] }>(await beaconApi().getImportedDocuments(id as number))
+      unwrap<{ documents: ImportedDocumentSummaryEntry[] }>(await apiResult(beaconApi().GET('/beacon/api/projects/{id}/imported-documents', { params: { path: { id: id as number } } })))
         .documents,
     enabled: typeof id === 'number' && Number.isFinite(id),
   });
@@ -228,7 +228,7 @@ export function useImportedDocumentQuery(projectId: number, documentId: number) 
   return useQuery({
     queryKey: ['projects', projectId, 'imported-documents', documentId],
     queryFn: async () =>
-      unwrap<{ document: ImportedDocumentContentEntry }>(await beaconApi().getImportedDocument(projectId, documentId))
+      unwrap<{ document: ImportedDocumentContentEntry }>(await apiResult(beaconApi().GET('/beacon/api/projects/{id}/imported-documents/{documentId}', { params: { path: { id: projectId, documentId } } })))
         .document,
   });
 }
@@ -238,7 +238,7 @@ export function useUpdateRepositoryToken() {
   return useMutation(
     createSimpleMutation<{ repoId: number; accessToken: string | null }, unknown>({
       qc,
-      mutationFn: ({ repoId, accessToken }) => beaconApi().updateRepositoryToken(repoId, { accessToken }),
+      mutationFn: ({ repoId, accessToken }) => apiResult(beaconApi().PUT('/beacon/api/projects/repositories/{id}/token', { params: { path: { id: repoId } }, body: { accessToken } })),
       invalidate: [['projects']],
       errorFallback: 'Update repository token failed',
     }),
@@ -250,7 +250,7 @@ export function useUpdateDocumentationSection() {
   return useMutation(
     createSimpleMutation<{ sectionId: number; content: string; projectId: number }, unknown>({
       qc,
-      mutationFn: ({ sectionId, content }) => beaconApi().updateDocumentationSection(sectionId, { content }),
+      mutationFn: ({ sectionId, content }) => apiResult(beaconApi().PUT('/beacon/api/projects/documentation-sections/{id}', { params: { path: { id: sectionId } }, body: { content } })),
       invalidate: (vars) => [['projects', vars.projectId, 'documentation']],
       errorFallback: 'Update documentation section failed',
     }),
@@ -264,13 +264,13 @@ export function useUpdateDocumentationSection() {
 export function useStartProjectDocumentationGeneration() {
   return useMutation({
     mutationFn: async (projectId: number) =>
-      unwrap<BackgroundTaskTicket>(await beaconApi().startProjectDocumentationGeneration(projectId)),
+      unwrap<BackgroundTaskTicket>(await apiResult(beaconApi().POST('/beacon/api/projects/{id}/documentation-generations', { params: { path: { id: projectId } } }))),
   });
 }
 
 export function useProjectDocumentationGenerationStatus(projectId: number, ticket: BackgroundTaskTicket | null) {
   return useBackgroundTaskStatus(['projects', projectId, 'documentation-generation'] as const, ticket, async (taskId) =>
-    unwrap<BackgroundTaskStatus>(await beaconApi().getProjectDocumentationGeneration(projectId, taskId)),
+    unwrap<BackgroundTaskStatus>(await apiResult(beaconApi().GET('/beacon/api/projects/{id}/documentation-generations/{taskId}', { params: { path: { id: projectId, taskId } } }))),
   );
 }
 
@@ -278,7 +278,7 @@ export function useProjectDocumentationGenerationStatus(projectId: number, ticke
 export function useInstructDocumentationSection() {
   return useMutation({
     mutationFn: async ({ sectionId, instruction }: { sectionId: number; instruction: string }) =>
-      unwrap<{ updatedContent: string }>(await beaconApi().instructDocumentation(sectionId, { instruction }))
+      unwrap<{ updatedContent: string }>(await apiResult(beaconApi().POST('/beacon/api/projects/documentation-sections/{id}/instruct', { params: { path: { id: sectionId } }, body: { instruction } })))
         .updatedContent,
     onError: (err) => toast.error(describeError(err, 'The instruction could not be applied')),
   });
@@ -494,13 +494,13 @@ export function useLinkProjectDataSources(projectId: number) {
 export function useStartRepositoryScan() {
   return useMutation({
     mutationFn: async (projectId: number) =>
-      unwrap<BackgroundTaskTicket>(await beaconApi().startRepositoryScan(projectId)),
+      unwrap<BackgroundTaskTicket>(await apiResult(beaconApi().POST('/beacon/api/projects/{id}/scans', { params: { path: { id: projectId } } }))),
   });
 }
 
 export function useRepositoryScanStatus(projectId: number, ticket: BackgroundTaskTicket | null) {
   return useBackgroundTaskStatus(['projects', projectId, 'repository-scan'] as const, ticket, async (taskId) =>
-    unwrap<BackgroundTaskStatus>(await beaconApi().getRepositoryScan(projectId, taskId)),
+    unwrap<BackgroundTaskStatus>(await apiResult(beaconApi().GET('/beacon/api/projects/{id}/scans/{taskId}', { params: { path: { id: projectId, taskId } } }))),
   );
 }
 
@@ -574,7 +574,7 @@ export function useCreateKnowledgeSource(projectId: number) {
   return useMutation(
     createSimpleMutation<KnowledgeSourceInput, unknown>({
       qc,
-      mutationFn: (input) => beaconApi().createKnowledgeSource(projectId, input),
+      mutationFn: (input) => apiResult(beaconApi().POST('/beacon/api/projects/{projectId}/knowledge-sources', { params: { path: { projectId } }, body: input })),
       invalidate: [knowledgeSourcesKey(projectId)],
       successMsg: 'Knowledge source added. Test its connection, then sync it.',
       errorFallback: 'Adding the knowledge source failed',
@@ -589,7 +589,7 @@ export function useUpdateKnowledgeSource(projectId: number) {
   return useMutation(
     createSimpleMutation<{ id: number; input: KnowledgeSourceInput }, unknown>({
       qc,
-      mutationFn: ({ id, input }) => beaconApi().updateKnowledgeSource(id, input),
+      mutationFn: ({ id, input }) => apiResult(beaconApi().PUT('/beacon/api/knowledge-sources/{id}', { params: { path: { id } }, body: input })),
       invalidate: [knowledgeSourcesKey(projectId)],
       successMsg: 'Knowledge source saved',
       errorFallback: 'Saving the knowledge source failed',
@@ -607,7 +607,7 @@ export function useRemoveKnowledgeSource(projectId: number) {
   return useMutation(
     createSimpleMutation<number, void>({
       qc,
-      mutationFn: (id) => beaconApi().deleteKnowledgeSource(id),
+      mutationFn: (id) => apiResult(beaconApi().DELETE('/beacon/api/knowledge-sources/{id}', { params: { path: { id } } })),
       invalidate: [knowledgeSourcesKey(projectId), ['projects', projectId, 'imported-documents']],
       successMsg: 'Knowledge source removed',
       errorFallback: 'Removing the knowledge source failed',
@@ -622,7 +622,7 @@ export function useSetKnowledgeSourceEnabled(projectId: number) {
   return useMutation(
     createSimpleMutation<{ id: number; enabled: boolean }, unknown>({
       qc,
-      mutationFn: ({ id, enabled }) => beaconApi().setKnowledgeSourceState(id, { enabled }),
+      mutationFn: ({ id, enabled }) => apiResult(beaconApi().PUT('/beacon/api/knowledge-sources/{id}/enabled', { params: { path: { id } }, body: { enabled } })),
       invalidate: [knowledgeSourcesKey(projectId)],
       successMsg: ({ enabled }) => (enabled ? 'Knowledge source enabled' : 'Knowledge source disabled'),
       errorFallback: 'Changing the knowledge source failed',
@@ -634,14 +634,14 @@ export function useSetKnowledgeSourceEnabled(projectId: number) {
 export function useTestKnowledgeSource() {
   return useMutation({
     mutationFn: async ({ id, overrides }: { id: number; overrides?: KnowledgeSourceTestOverrides }) =>
-      unwrap<KnowledgeSourceTestResult>(await beaconApi().testKnowledgeSource(id, overrides ?? {})),
+      unwrap<KnowledgeSourceTestResult>(await apiResult(beaconApi().POST('/beacon/api/knowledge-sources/{id}/test', { params: { path: { id } }, body: overrides ?? {} }))),
   });
 }
 
 /** Starts a sync as a background task (202 with its ticket); 429 while one is queued or running. */
 export function useStartKnowledgeSourceSync() {
   return useMutation({
-    mutationFn: async (id: number) => unwrap<BackgroundTaskTicket>(await beaconApi().startKnowledgeSourceSync(id)),
+    mutationFn: async (id: number) => unwrap<BackgroundTaskTicket>(await apiResult(beaconApi().POST('/beacon/api/knowledge-sources/{id}/syncs', { params: { path: { id } } }))),
   });
 }
 
@@ -649,7 +649,7 @@ export function useKnowledgeSourceSyncStatus(knowledgeSourceId: number, ticket: 
   return useBackgroundTaskStatus(
     ['knowledge-sources', knowledgeSourceId, 'sync'] as const,
     ticket,
-    async (taskId) => unwrap<BackgroundTaskStatus>(await beaconApi().getKnowledgeSourceSync(knowledgeSourceId, taskId)),
+    async (taskId) => unwrap<BackgroundTaskStatus>(await apiResult(beaconApi().GET('/beacon/api/knowledge-sources/{id}/syncs/{taskId}', { params: { path: { id: knowledgeSourceId, taskId } } }))),
     { retryReads: 3, retryDelayMs: 1000 },
   );
 }

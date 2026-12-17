@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { httpErrorInfo, unwrap } from '@/lib/api';
-import { beaconApi } from '@/api/client';
+import { beaconApi, apiResult } from '@/api/client';
 import { createSimpleMutation } from '@/lib/mutations';
 import { AUTH_QUERY_KEY, UNAUTHENTICATED_USER } from '@/lib/queryClient';
 import type { CurrentUser } from '@/auth/useAuth';
@@ -28,7 +28,7 @@ export function useUserSettingsQuery() {
   return useQuery({
     queryKey: USER_SETTINGS_KEY,
     queryFn: async () =>
-      unwrap<GetUserSettingsResult>(await beaconApi().getUserSettings()),
+      unwrap<GetUserSettingsResult>(await apiResult(beaconApi().GET('/beacon/api/user-settings'))),
   });
 }
 
@@ -40,7 +40,7 @@ export function useChangeOwnPassword() {
   const qc = useQueryClient();
   const options = createSimpleMutation<ChangeOwnPasswordPayload, void>({
     qc,
-    mutationFn: (values) => beaconApi().changeOwnPassword(values),
+    mutationFn: (values) => apiResult(beaconApi().POST('/beacon/api/user-settings/change-password', { body: values })),
     errorFallback: 'Change password failed',
   });
   return useMutation({

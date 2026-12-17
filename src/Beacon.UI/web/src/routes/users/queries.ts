@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { unwrap } from '@/lib/api';
-import { beaconApi } from '@/api/client';
+import { beaconApi, apiResult } from '@/api/client';
 import { usePagedList } from '@/lib/usePagedList';
 import { createSimpleMutation } from '@/lib/mutations';
 import { OwnedResourceKind } from '@/lib/enums';
@@ -102,7 +102,7 @@ export function useUsersList() {
 export function useRolesQuery() {
   return useQuery({
     queryKey: ROLES_KEY,
-    queryFn: async () => unwrap<GetRolesResult>(await beaconApi().getRoles()),
+    queryFn: async () => unwrap<GetRolesResult>(await apiResult(beaconApi().GET('/beacon/api/users/roles'))),
   });
 }
 
@@ -111,7 +111,7 @@ export function useCreateInternalUser() {
   return useMutation(
     createSimpleMutation<CreateInternalUserPayload, void>({
       qc,
-      mutationFn: (payload) => beaconApi().createInternalUser(payload as never),
+      mutationFn: (payload) => apiResult(beaconApi().POST('/beacon/api/users/internal', { body: payload as never })),
       invalidate: [USERS_ALL_KEY],
       errorFallback: 'Create user failed',
     }),
@@ -123,7 +123,7 @@ export function useCreateExternalUser() {
   return useMutation(
     createSimpleMutation<CreateExternalUserPayload, void>({
       qc,
-      mutationFn: (payload) => beaconApi().createExternalUser(payload as never),
+      mutationFn: (payload) => apiResult(beaconApi().POST('/beacon/api/users/external', { body: payload as never })),
       invalidate: [USERS_ALL_KEY],
       errorFallback: 'Create user failed',
     }),
@@ -135,7 +135,7 @@ export function useUpdateUser() {
   return useMutation(
     createSimpleMutation<{ id: number; payload: UpdateUserPayload }, void>({
       qc,
-      mutationFn: ({ id, payload }) => beaconApi().updateUser(id, payload as never),
+      mutationFn: ({ id, payload }) => apiResult(beaconApi().PUT('/beacon/api/users/{id}', { params: { path: { id } }, body: payload as never })),
       invalidate: [USERS_ALL_KEY],
       errorFallback: 'Update user failed',
     }),
@@ -151,7 +151,7 @@ export function useSetUserRoles() {
   return useMutation(
     createSimpleMutation<{ id: number; roleIds: number[] }, void>({
       qc,
-      mutationFn: ({ id, roleIds }) => beaconApi().setUserRoles(id, { roleIds }),
+      mutationFn: ({ id, roleIds }) => apiResult(beaconApi().PUT('/beacon/api/users/{id}/roles', { params: { path: { id } }, body: { roleIds } })),
       invalidate: [USERS_ALL_KEY],
       errorFallback: 'Saving the roles failed',
       errorToast: false,
@@ -164,7 +164,7 @@ export function useToggleUserEnabled() {
   return useMutation(
     createSimpleMutation<number, void>({
       qc,
-      mutationFn: (id) => beaconApi().toggleUserEnabled(id),
+      mutationFn: (id) => apiResult(beaconApi().POST('/beacon/api/users/{id}/toggle-enabled', { params: { path: { id } } })),
       invalidate: [USERS_ALL_KEY],
       errorFallback: 'Toggle user enabled failed',
     }),
@@ -180,7 +180,7 @@ export function useSignUserOutEverywhere() {
   return useMutation(
     createSimpleMutation<number, void>({
       qc,
-      mutationFn: (id) => beaconApi().signUserOutEverywhere(id),
+      mutationFn: (id) => apiResult(beaconApi().POST('/beacon/api/users/{id}/sign-out-everywhere', { params: { path: { id } } })),
       invalidate: [USERS_ALL_KEY],
       errorFallback: 'Signing the user out failed',
     }),
@@ -196,7 +196,7 @@ export function useOwnedResources(userId: number, kind: OwnedResourceKind, page:
     queryKey: [...USERS_ALL_KEY, userId, 'owned-resources', kind, page],
     queryFn: async () =>
       unwrap<PagedList<OwnedResource>>(
-        await beaconApi().getUserOwnedResources(userId, kind, page, OWNED_RESOURCES_PAGE_SIZE, undefined),
+        await apiResult(beaconApi().GET('/beacon/api/users/{id}/owned-resources', { params: { path: { id: userId }, query: { Kind: kind, Page: page, PageSize: OWNED_RESOURCES_PAGE_SIZE } } })),
       ),
     enabled,
     placeholderData: keepPreviousData,
@@ -214,7 +214,7 @@ interface PendingAdminGrant {
 /** Request id by user id: the Admin role grants waiting for approval. Only an Admin reads them. */
 async function fetchPendingAdminGrants(): Promise<Map<number, number>> {
   const page = unwrap<PagedList<PendingAdminGrant>>(
-    await beaconApi().getChangeApprovals(ChangeApprovalKind.AdminRoleGrant, 0, 100, undefined),
+    await apiResult(beaconApi().GET('/beacon/api/approvals/changes', { params: { query: { Kind: ChangeApprovalKind.AdminRoleGrant, Page: 0, PageSize: 100 } } })),
   );
   return new Map(page.items.map(x => [x.resourceId, x.id]));
 }

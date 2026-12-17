@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { unwrap } from '@/lib/api';
-import { beaconApi } from '@/api/client';
+import { beaconApi, apiResult } from '@/api/client';
 import { AiProvider, BedrockAuthMode } from '@/lib/enums';
 import { createSimpleMutation } from '@/lib/mutations';
 
@@ -109,7 +109,7 @@ export function useAdminSettingsQuery() {
   return useQuery({
     queryKey: ADMIN_SETTINGS_KEY,
     queryFn: async () =>
-      unwrap<GetAdminSettingsResult>(await beaconApi().getAdminSettings()),
+      unwrap<GetAdminSettingsResult>(await apiResult(beaconApi().GET('/beacon/api/admin-settings'))),
   });
 }
 
@@ -117,7 +117,7 @@ export function useLlmProvidersQuery() {
   return useQuery({
     queryKey: LLM_PROVIDERS_KEY,
     queryFn: async () =>
-      unwrap<LlmProvidersResult>(await beaconApi().getLlmProviders()),
+      unwrap<LlmProvidersResult>(await apiResult(beaconApi().GET('/beacon/api/admin-settings/llm-providers'))),
   });
 }
 
@@ -144,7 +144,7 @@ export function useUpdateAdminSettings() {
   return useMutation(
     createSimpleMutation<UpdateAdminSettingsPayload, void>({
       qc,
-      mutationFn: (values) => beaconApi().updateAdminSettings(values as never),
+      mutationFn: (values) => apiResult(beaconApi().PUT('/beacon/api/admin-settings', { body: values as never })),
       invalidate: [ADMIN_SETTINGS_KEY, ['approvals']],
       errorFallback: 'Update admin settings failed',
     }),
@@ -157,7 +157,7 @@ export function useTestLlmConnection() {
     createSimpleMutation<TestLlmConnectionPayload, TestLlmConnectionResult>({
       qc,
       mutationFn: async (values) =>
-        unwrap<TestLlmConnectionResult>(await beaconApi().testLlmConnection(values as never)),
+        unwrap<TestLlmConnectionResult>(await apiResult(beaconApi().POST('/beacon/api/admin-settings/test-llm', { body: values as never }))),
       errorFallback: 'Test LLM connection failed',
     }),
   );

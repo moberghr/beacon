@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { unwrap } from '@/lib/api';
-import { beaconApi } from '@/api/client';
+import { beaconApi, apiResult } from '@/api/client';
 import { usePagedList } from '@/lib/usePagedList';
 import { createSimpleMutation } from '@/lib/mutations';
 import type { ChangeApprovalOutcome } from '@/routes/approvals/queries';
@@ -173,7 +173,7 @@ export function useDataContract(id: number | null) {
   return useQuery({
     queryKey: id === null ? ['data-quality', 'contract', 'null'] : dataContractKey(id),
     queryFn: async () =>
-      unwrap<DataContractData>(await beaconApi().getDataContractDetail(id as number)),
+      unwrap<DataContractData>(await apiResult(beaconApi().GET('/beacon/api/data-quality/contracts/{id}', { params: { path: { id: id as number } } }))),
     enabled: id !== null,
   });
 }
@@ -183,7 +183,7 @@ export function useEvaluationHistory(id: number | null) {
     queryKey: id === null ? ['data-quality', 'contract', 'null', 'history'] : evaluationHistoryKey(id),
     queryFn: async () =>
       unwrap<{ evaluations: DataQualityEvaluationData[] }>(
-        await beaconApi().getEvaluationHistory(id as number, undefined),
+        await apiResult(beaconApi().GET('/beacon/api/data-quality/contracts/{id}/evaluations', { params: { path: { id: id as number } } })),
       ),
     enabled: id !== null,
   });
@@ -195,7 +195,7 @@ export function useEvaluateContract(id: number) {
     createSimpleMutation<void, DataQualityEvaluationData>({
       qc,
       mutationFn: async () =>
-        unwrap<DataQualityEvaluationData>(await beaconApi().evaluateDataContract(id)),
+        unwrap<DataQualityEvaluationData>(await apiResult(beaconApi().POST('/beacon/api/data-quality/contracts/{id}/evaluate', { params: { path: { id } } }))),
       invalidate: [dataContractKey(id), evaluationHistoryKey(id), DATA_QUALITY_OVERVIEW_KEY],
       errorFallback: 'Evaluate contract failed',
     }),
@@ -207,7 +207,7 @@ export function useDeleteContract() {
   return useMutation(
     createSimpleMutation<number, void>({
       qc,
-      mutationFn: (id) => beaconApi().deleteDataContract(id),
+      mutationFn: (id) => apiResult(beaconApi().DELETE('/beacon/api/data-quality/contracts/{id}', { params: { path: { id } } })),
       invalidate: [DATA_CONTRACTS_KEY, DATA_QUALITY_OVERVIEW_KEY],
       errorFallback: 'Delete contract failed',
     }),
@@ -220,7 +220,7 @@ export function useSetContractOwner(id: number) {
   return useMutation(
     createSimpleMutation<number, void>({
       qc,
-      mutationFn: (userId) => beaconApi().setDataContractOwner(id, { userId }),
+      mutationFn: (userId) => apiResult(beaconApi().PUT('/beacon/api/data-quality/contracts/{id}/owner', { params: { path: { id } }, body: { userId } })),
       invalidate: [DATA_CONTRACTS_KEY, dataContractKey(id)],
       successMsg: 'Owner updated',
       errorFallback: 'Changing the owner failed',
@@ -248,7 +248,7 @@ export function useCreateContract() {
     createSimpleMutation<CreateContractPayload, { dataContractId: number; awaitingApproval: boolean; message: string | null }>({
       qc,
       mutationFn: async (payload) => {
-        const result = await beaconApi().createDataContract(payload as never);
+        const result = await apiResult(beaconApi().POST('/beacon/api/data-quality/contracts', { body: payload as never }));
         return {
           dataContractId: result.dataContractId ?? 0,
           awaitingApproval: result.awaitingApproval ?? false,
@@ -268,7 +268,7 @@ export function useUpdateContract(id: number) {
   return useMutation(
     createSimpleMutation<Omit<CreateContractPayload, 'dataSourceId'> & { dataSourceId: number }, void>({
       qc,
-      mutationFn: (payload) => beaconApi().updateDataContract(id, payload as never),
+      mutationFn: (payload) => apiResult(beaconApi().PUT('/beacon/api/data-quality/contracts/{id}', { params: { path: { id } }, body: payload as never })),
       invalidate: [DATA_CONTRACTS_KEY, dataContractKey(id), DATA_QUALITY_OVERVIEW_KEY],
       errorFallback: 'Update contract failed',
       // The contract dialog shows the server's reason in a banner.

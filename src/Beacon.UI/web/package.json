@@ -15,7 +15,7 @@
     "lint": "oxlint --type-aware --deny-warnings",
     "test": "vitest run",
     "test:watch": "vitest",
-    "codegen": "dotnet nswag run nswag.config.json"
+    "codegen": "npm --prefix tools/codegen ci --no-audit --no-fund && npm --prefix tools/codegen run generate"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",
@@ -31,6 +31,7 @@
     "marked": "^18.4.2",
     "mermaid": "^13.0.0",
     "monaco-editor": "^0.58.0",
+    "openapi-fetch": "^0.17.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-hook-form": "^7.93.0",

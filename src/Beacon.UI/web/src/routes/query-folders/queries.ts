@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { beaconApi } from '@/api/client';
+import { beaconApi, apiResult } from '@/api/client';
 import { usePagedList } from '@/lib/usePagedList';
 import { createSimpleMutation } from '@/lib/mutations';
 
@@ -38,7 +38,7 @@ export function useCreateQueryFolder() {
     createSimpleMutation<QueryFolderFormValues, number>({
       qc,
       mutationFn: async (values) => {
-        const r = await beaconApi().createQueryFolder(values as never);
+        const r = await apiResult(beaconApi().POST('/beacon/api/query-folders', { body: values as never }));
         return r.folderId ?? 0;
       },
       invalidate: [FOLDERS_KEY],
@@ -52,7 +52,7 @@ export function useUpdateQueryFolder() {
   return useMutation(
     createSimpleMutation<{ id: number; name: string; description: string | null }, void>({
       qc,
-      mutationFn: ({ id, name, description }) => beaconApi().updateQueryFolder(id, { name, description } as never),
+      mutationFn: ({ id, name, description }) => apiResult(beaconApi().PUT('/beacon/api/query-folders/{id}', { params: { path: { id } }, body: { name, description } as never })),
       invalidate: [FOLDERS_KEY, ['queries']],
       errorFallback: 'Rename folder failed',
     }),
@@ -64,7 +64,7 @@ export function useDeleteQueryFolder() {
   return useMutation(
     createSimpleMutation<{ id: number; moveQueriesToParent: boolean }, void>({
       qc,
-      mutationFn: ({ id, moveQueriesToParent }) => beaconApi().deleteQueryFolder(id, moveQueriesToParent),
+      mutationFn: ({ id, moveQueriesToParent }) => apiResult(beaconApi().DELETE('/beacon/api/query-folders/{id}', { params: { path: { id }, query: { moveQueriesToParent } } })),
       invalidate: [FOLDERS_KEY, ['queries']],
       errorFallback: 'Delete folder failed',
     }),
@@ -77,7 +77,7 @@ export function useMoveQueryToFolder() {
   return useMutation(
     createSimpleMutation<{ queryId: number; folderId: number | null }, void>({
       qc,
-      mutationFn: ({ queryId, folderId }) => beaconApi().moveQueryToFolder(queryId, { folderId } as never),
+      mutationFn: ({ queryId, folderId }) => apiResult(beaconApi().PUT('/beacon/api/queries/{id}/folder', { params: { path: { id: queryId } }, body: { folderId } as never })),
       invalidate: [FOLDERS_KEY, ['queries']],
       errorFallback: 'Move query failed',
     }),

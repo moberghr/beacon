@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { unwrap } from '@/lib/api';
-import { beaconApi } from '@/api/client';
+import { beaconApi, apiResult } from '@/api/client';
 import { usePagedList } from '@/lib/usePagedList';
 import { createSimpleMutation } from '@/lib/mutations';
 import { ChangeApprovalKind } from '@/lib/enums';
@@ -133,7 +133,7 @@ export function useApprovalDetailQuery(id: number | undefined) {
   return useQuery({
     queryKey: DETAIL_KEY(id),
     queryFn: async () =>
-      unwrap<ApprovalRequestDetail>(await beaconApi().getApprovalDetail(id as number)),
+      unwrap<ApprovalRequestDetail>(await apiResult(beaconApi().GET('/beacon/api/approvals/{id}', { params: { path: { id: id as number } } }))),
     enabled: typeof id === 'number' && Number.isFinite(id),
   });
 }
@@ -154,7 +154,7 @@ export function useApproveQueryChange() {
     createSimpleMutation<ApproveArgs, unknown>({
       qc,
       mutationFn: ({ id, comment, expectedContentHash }) =>
-        beaconApi().approveQueryChange(id, { comment: comment ?? null, expectedContentHash }),
+        apiResult(beaconApi().POST('/beacon/api/approvals/{id}/approve', { params: { path: { id } }, body: { comment: comment ?? null, expectedContentHash } })),
       // Approving moves the query's live steps to the proposal.
       invalidate: [['approvals'], ['query'], ['queries']],
       errorFallback: 'Approve query change failed',
@@ -168,7 +168,7 @@ export function useRejectQueryChange() {
     createSimpleMutation<ApprovalActionArgs, unknown>({
       qc,
       mutationFn: ({ id, comment }) =>
-        beaconApi().rejectQueryChange(id, { comment: comment ?? null }),
+        apiResult(beaconApi().POST('/beacon/api/approvals/{id}/reject', { params: { path: { id } }, body: { comment: comment ?? null } })),
       invalidate: [['approvals']],
       errorFallback: 'Reject query change failed',
     }),
@@ -396,7 +396,7 @@ export function useChangeApprovalDetailQuery(id: number | undefined) {
   return useQuery({
     queryKey: CHANGE_DETAIL_KEY(id),
     queryFn: async () =>
-      unwrap<ChangeApprovalDetail>(await beaconApi().getChangeApprovalDetail(id as number)),
+      unwrap<ChangeApprovalDetail>(await apiResult(beaconApi().GET('/beacon/api/approvals/changes/{id}', { params: { path: { id: id as number } } }))),
     enabled: typeof id === 'number' && Number.isFinite(id),
   });
 }
@@ -425,7 +425,7 @@ export function useApproveChange() {
     createSimpleMutation<ChangeApproveArgs, unknown>({
       qc,
       mutationFn: ({ id, comment, expectedPayloadHash }) =>
-        beaconApi().approveChange(id, { comment: comment ?? null, expectedPayloadHash }),
+        apiResult(beaconApi().POST('/beacon/api/approvals/changes/{id}/approve', { params: { path: { id } }, body: { comment: comment ?? null, expectedPayloadHash } })),
       invalidate: GOVERNED_KEYS,
       errorFallback: 'Approve change failed',
     }),
@@ -437,7 +437,7 @@ export function useRejectChange() {
   return useMutation(
     createSimpleMutation<ApprovalActionArgs, unknown>({
       qc,
-      mutationFn: ({ id, comment }) => beaconApi().rejectChange(id, { comment: comment ?? null }),
+      mutationFn: ({ id, comment }) => apiResult(beaconApi().POST('/beacon/api/approvals/changes/{id}/reject', { params: { path: { id } }, body: { comment: comment ?? null } })),
       invalidate: GOVERNED_KEYS,
       errorFallback: 'Reject change failed',
     }),

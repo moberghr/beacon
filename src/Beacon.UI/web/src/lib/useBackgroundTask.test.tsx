@@ -19,7 +19,7 @@ function status(state: BackgroundTaskState, overrides: Partial<BackgroundTaskSta
     taskId: 31,
     jobId: 'job-1',
     state,
-    createdTime: new Date('2026-10-24T12:00:00Z'),
+    createdTime: '2026-10-24T12:00:00Z',
     startedTime: null,
     finishedTime: null,
     failureCode: null,

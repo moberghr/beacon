@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { unwrap } from '@/lib/api';
-import { beaconApi } from '@/api/client';
+import { beaconApi, apiResult } from '@/api/client';
 import { usePagedList } from '@/lib/usePagedList';
 import { createSimpleMutation } from '@/lib/mutations';
 
@@ -66,7 +66,7 @@ export function useCreateEmbedGrant() {
   return useMutation(
     createSimpleMutation<CreateEmbedGrantPayload, CreateEmbedGrantResult>({
       qc,
-      mutationFn: async body => unwrap<CreateEmbedGrantResult>(await beaconApi().createEmbedGrant(body)),
+      mutationFn: async body => unwrap<CreateEmbedGrantResult>(await apiResult(beaconApi().POST('/beacon/api/embed-grants', { body }))),
       invalidate: [KEYS],
       errorFallback: 'Create embed grant failed',
       // The create dialog shows the server's reason in a banner.
@@ -80,7 +80,7 @@ export function useRevokeEmbedGrant() {
   return useMutation(
     createSimpleMutation<number, unknown>({
       qc,
-      mutationFn: id => beaconApi().revokeEmbedGrant(id),
+      mutationFn: id => apiResult(beaconApi().POST('/beacon/api/embed-grants/{id}/revoke', { params: { path: { id } } })),
       invalidate: [KEYS],
       errorFallback: 'Revoke embed grant failed',
     }),

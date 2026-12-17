@@ -52,17 +52,22 @@ npm run build   # tsc -b && vite build → ../wwwroot/beacon
 
 ## TypeScript codegen
 
-The backend's OpenAPI document (`/openapi/v1.json`) is the contract. NSwag generates a typed fetch client from it.
+The backend's OpenAPI document (`/openapi/v1.json`) is the contract. Its copy in the repository is `openapi.json`, and
+`src/api/generated/beacon-api.ts` (the types and enums `beaconApi()` is checked against) is generated from that copy:
 
 ```bash
-# Repository root, once: restore the local nswag tool
-dotnet tool restore
+# After an API change, from the repository root, with a PostgreSQL the test host can use:
+BEACON_TEST_CONNECTION_STRING='…' BEACON_RECORD_OPENAPI=1 \
+  dotnet test src/Beacon.Tests --framework net10.0 --filter "FullyQualifiedName~OpenApiSnapshotTests"
 
-# With the backend running at https://localhost:7187, from src/Beacon.UI/web:
+# Then, from src/Beacon.UI/web:
 npm run codegen
 ```
 
-Output goes to `src/api/generated/beacon-api.ts`. Do not edit it by hand.
+Commit both files. `OpenApiSnapshotTests` fails while `openapi.json` differs from the document the API serves, and CI
+fails while the generated file differs from what `npm run codegen` writes. No running backend is needed to generate.
+The generator (`openapi-typescript`) lives in `tools/codegen` with its own lock file, because it needs TypeScript 5 and
+the app compiles with TypeScript 7.
 
 ## Tests
 
@@ -84,7 +89,8 @@ Vitest, React Testing Library and MSW. Tests sit next to the code they test.
 - `src/routes/<area>/`: one folder per page area, with its `queries.ts` next to the components.
 - `src/lib/api.ts`, `src/lib/csrf.ts`: the fetch wrapper (cookies and the antiforgery header).
 - `src/auth/useAuth.ts`: the React Query hook for the current user (`/beacon/api/auth/me`).
-- `src/api/generated/`: NSwag output.
+- `src/api/client.ts`: `beaconApi()`, the typed client (`openapi-fetch`) over the same fetch wrapper.
+- `src/api/generated/`: the generated types. Do not edit.
 - `src/mocks/`: MSW handlers for `dev:mock` and the tests.
 
 Icons come from `lucide-react`.

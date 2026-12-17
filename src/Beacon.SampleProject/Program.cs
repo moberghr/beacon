@@ -155,7 +155,7 @@ builder.Services.AddBeacon(builder.Configuration, options =>
     // LLM and embedding providers.
     .AddBeaconBedrock()
     .AddBeaconOnnxEmbeddings()
-    // OpenAPI document at /openapi/v1.json (consumed by NSwag for the React client), with named enum schemas.
+    // OpenAPI document at /openapi/v1.json (the React client's types are generated from it), with named enum schemas.
     .AddBeaconOpenApi();
 
 // Data Protection (protects the session cookie). Beacon's default: the key ring in the Beacon database under
@@ -222,7 +222,7 @@ app.UseStaticFiles();
 // /openapi in appsettings.json): a Beacon credential never authenticates another route of the host.
 app.UseBeaconPipeline();
 
-// OpenAPI document at /openapi/v1.json - consumed by NSwag for React TS codegen. Open in Development; elsewhere it needs
+// OpenAPI document at /openapi/v1.json - the React client's types are generated from it. Open in Development; elsewhere it needs
 // a signed-in Beacon caller (this sample lists /openapi in Beacon:Authentication:AdditionalPaths) unless
 // Beacon:OpenApi:Anonymous is true.
 app.MapBeaconOpenApi();

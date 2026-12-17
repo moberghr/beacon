@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { beaconApi } from '@/api/client';
+import { beaconApi, apiResult } from '@/api/client';
 import { unwrap } from '@/lib/api';
 import { createSimpleMutation } from '@/lib/mutations';
 import { McpEvalFailureTag } from '@/lib/enums';
@@ -33,7 +33,7 @@ export function useEvalRuns(projectId: number | null) {
   return useQuery({
     queryKey: [...EVAL_RUNS_KEY, projectId],
     queryFn: async () =>
-      unwrap<EvalRunListItem[]>(await beaconApi().getEvalRuns(projectId as number, EVAL_RUNS_TAKE)),
+      unwrap<EvalRunListItem[]>(await apiResult(beaconApi().GET('/beacon/api/eval/runs', { params: { query: { projectId: projectId as number, take: EVAL_RUNS_TAKE } } }))),
     enabled: projectId !== null,
     refetchInterval: query => (query.state.data?.some(x => x.status === EVAL_STATUS_RUNNING) ? 3000 : false),
   });
@@ -43,7 +43,7 @@ export function useEvalRuns(projectId: number | null) {
 export function useEvalResults(runId: number | null, runRunning = false) {
   return useQuery({
     queryKey: [...EVAL_RESULTS_KEY, runId],
-    queryFn: async () => unwrap<EvalResultItem[]>(await beaconApi().getEvalResults(runId as number)),
+    queryFn: async () => unwrap<EvalResultItem[]>(await apiResult(beaconApi().GET('/beacon/api/eval/runs/{runId}/results', { params: { path: { runId: runId as number } } }))),
     enabled: runId !== null,
     // The server writes a run's results when it ends, so a run still going has none yet.
     refetchInterval: runRunning ? 3000 : false,
@@ -56,7 +56,7 @@ export function useStartEvalRun() {
   return useMutation(
     createSimpleMutation<number, RunEvalResult>({
       qc,
-      mutationFn: async projectId => unwrap<RunEvalResult>(await beaconApi().runEval({ projectId })),
+      mutationFn: async projectId => unwrap<RunEvalResult>(await apiResult(beaconApi().POST('/beacon/api/eval/runs', { body: { projectId } }))),
       invalidate: [EVAL_RUNS_KEY, EVAL_RESULTS_KEY],
       successMsg: (_, result) => `Eval run #${result.runId} started.`,
       errorFallback: 'Starting the eval run failed',

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { beaconApi } from '@/api/client';
+import { beaconApi, apiResult } from '@/api/client';
 import { AUTH_QUERY_KEY, UNAUTHENTICATED_USER } from '@/lib/queryClient';
 import { disconnectBeaconHub } from '@/lib/useHubEvent';
 import {
@@ -35,7 +35,7 @@ export default function LogoutPage() {
     let cancelled = false;
     void (async () => {
       try {
-        await beaconApi().logout(undefined);
+        await apiResult(beaconApi().POST('/beacon/api/auth/logout'));
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : 'Sign-out failed');
       } finally {

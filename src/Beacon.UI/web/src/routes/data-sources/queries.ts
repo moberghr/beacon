@@ -1,6 +1,6 @@
 import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { unwrap } from '@/lib/api';
-import { beaconApi } from '@/api/client';
+import { beaconApi, apiResult } from '@/api/client';
 import { fetchJson } from '@/lib/api';
 import { fetchPagedList } from '@/lib/paging';
 import { usePagedList } from '@/lib/usePagedList';
@@ -215,7 +215,7 @@ export function useCreateDataSource() {
     createSimpleMutation<CreateDataSourcePayload, OperationResult>({
       qc,
       mutationFn: async (values) => {
-        const r = await beaconApi().createDataSource(values as never);
+        const r = await apiResult(beaconApi().POST('/beacon/api/data-sources', { body: values as never }));
         return { success: r.success ?? false, message: r.message ?? null, awaitingApproval: r.awaitingApproval === true };
       },
       invalidate: [DATA_SOURCES_KEY, ['projects']],
@@ -230,7 +230,7 @@ export function useTestDataSourceConnection() {
     createSimpleMutation<TestDataSourceConnectionPayload, OperationResult>({
       qc,
       mutationFn: async (values) => {
-        const r = await beaconApi().testDataSourceConnection(values as never);
+        const r = await apiResult(beaconApi().POST('/beacon/api/data-sources/test-connection', { body: values as never }));
         return { success: r.success ?? false, message: r.message ?? null };
       },
       errorFallback: 'Connection test failed',
@@ -265,7 +265,7 @@ export function useUpdateDataSource() {
   return useMutation(
     createSimpleMutation<UpdateDataSourcePayload, void>({
       qc,
-      mutationFn: ({ id, ...body }) => beaconApi().updateDataSource(id, body as never),
+      mutationFn: ({ id, ...body }) => apiResult(beaconApi().PUT('/beacon/api/data-sources/{id}', { params: { path: { id } }, body: body as never })),
       invalidate: [DATA_SOURCES_KEY],
       errorFallback: 'Replacing the connection failed',
       errorToast: false,
@@ -279,7 +279,7 @@ export function useSetDataSourceEnabled() {
   return useMutation(
     createSimpleMutation<{ id: number; enabled: boolean }, void>({
       qc,
-      mutationFn: ({ id, enabled }) => beaconApi().setDataSourceEnabled(id, { enabled }),
+      mutationFn: ({ id, enabled }) => apiResult(beaconApi().PUT('/beacon/api/data-sources/{id}/enabled', { params: { path: { id } }, body: { enabled } })),
       invalidate: [DATA_SOURCES_KEY],
       errorFallback: 'Changing whether the data source is enabled failed',
     }),
@@ -330,7 +330,7 @@ export function useDataSourceMetadataQuery(dataSourceId: number | null | undefin
   return useQuery({
     queryKey: ['data-sources', dataSourceId, 'metadata'] as const,
     queryFn: async () =>
-      unwrap<DatabaseMetadataSnapshot>(await beaconApi().getDataSourceMetadata(dataSourceId as number)),
+      unwrap<DatabaseMetadataSnapshot>(await apiResult(beaconApi().GET('/beacon/api/data-sources/{id}/metadata', { params: { path: { id: dataSourceId as number } } }))),
     enabled: dataSourceId != null && dataSourceId > 0,
     staleTime: 60_000,
     retry: false,
@@ -344,13 +344,13 @@ export function useDataSourceMetadataQuery(dataSourceId: number | null | undefin
 export function useStartDataSourceMetadataRefresh() {
   return useMutation({
     mutationFn: async (dataSourceId: number) =>
-      unwrap<BackgroundTaskTicket>(await beaconApi().startDataSourceMetadataRefresh(dataSourceId)),
+      unwrap<BackgroundTaskTicket>(await apiResult(beaconApi().POST('/beacon/api/data-sources/{id}/metadata-refreshes', { params: { path: { id: dataSourceId } } }))),
   });
 }
 
 export function useDataSourceMetadataRefreshStatus(dataSourceId: number, ticket: BackgroundTaskTicket | null) {
   return useBackgroundTaskStatus(['data-sources', dataSourceId, 'metadata-refresh'] as const, ticket, async (taskId) =>
-    unwrap<BackgroundTaskStatus>(await beaconApi().getDataSourceMetadataRefresh(dataSourceId, taskId)),
+    unwrap<BackgroundTaskStatus>(await apiResult(beaconApi().GET('/beacon/api/data-sources/{id}/metadata-refreshes/{taskId}', { params: { path: { id: dataSourceId, taskId } } }))),
   );
 }
 
@@ -359,7 +359,7 @@ export function useDeleteDataSource() {
   return useMutation(
     createSimpleMutation<number, void>({
       qc,
-      mutationFn: (id) => beaconApi().deleteDataSource(id),
+      mutationFn: (id) => apiResult(beaconApi().DELETE('/beacon/api/data-sources/{id}', { params: { path: { id } } })),
       invalidate: [DATA_SOURCES_KEY],
       errorFallback: 'Delete data source failed',
     }),
@@ -377,7 +377,7 @@ export function useSetMigrationWrites() {
     createSimpleMutation<{ id: number; allowMigrationWrites: boolean; force?: boolean }, void>({
       qc,
       mutationFn: ({ id, allowMigrationWrites, force }) =>
-        beaconApi().setDataSourceMigrationWrites(id, force ? { allowMigrationWrites, force } : { allowMigrationWrites }),
+        apiResult(beaconApi().PUT('/beacon/api/data-sources/{id}/migration-writes', { params: { path: { id } }, body: force ? { allowMigrationWrites, force } : { allowMigrationWrites } })),
       invalidate: [DATA_SOURCES_KEY],
       errorFallback: 'Changing the migration write target failed',
       errorToast: false,

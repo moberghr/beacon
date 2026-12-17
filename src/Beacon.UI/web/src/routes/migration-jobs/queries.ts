@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { fetchJson, unwrap } from '@/lib/api';
 import { usePagedList } from '@/lib/usePagedList';
-import { beaconApi } from '@/api/client';
+import { beaconApi, apiResult } from '@/api/client';
 import { createSimpleMutation } from '@/lib/mutations';
 import { useBackgroundTaskStatus } from '@/lib/useBackgroundTask';
 import type { BackgroundTaskStatus, BackgroundTaskTicket } from '@/api/generated/beacon-api';
@@ -55,13 +55,13 @@ export function useMigrationJobQuery(id: number | null) {
  */
 export function useStartMigrationJobRun() {
   return useMutation({
-    mutationFn: async (id: number) => unwrap<BackgroundTaskTicket>(await beaconApi().startMigrationJobRun(id)),
+    mutationFn: async (id: number) => unwrap<BackgroundTaskTicket>(await apiResult(beaconApi().POST('/beacon/api/migrations/jobs/{id}/runs', { params: { path: { id } } }))),
   });
 }
 
 export function useMigrationJobRunStatus(id: number, ticket: BackgroundTaskTicket | null) {
   return useBackgroundTaskStatus([...MIGRATION_JOBS_KEY, id, 'run'] as const, ticket, async (taskId) =>
-    unwrap<BackgroundTaskStatus>(await beaconApi().getMigrationJobRun(id, taskId)),
+    unwrap<BackgroundTaskStatus>(await apiResult(beaconApi().GET('/beacon/api/migrations/jobs/{id}/runs/{taskId}', { params: { path: { id, taskId } } }))),
   );
 }
 
@@ -71,7 +71,7 @@ export function useDeleteMigrationJob() {
     createSimpleMutation<{ id: number; force?: boolean }, { success: boolean; errorMessage: string | null }>({
       qc,
       mutationFn: async ({ id, force }) => {
-        const r = await beaconApi().deleteMigrationJob(id, force);
+        const r = await apiResult(beaconApi().DELETE('/beacon/api/migrations/jobs/{id}', { params: { path: { id }, query: { forceDelete: force } } }));
         return { success: r.success ?? false, errorMessage: r.errorMessage ?? null };
       },
       invalidate: [MIGRATION_JOBS_KEY],

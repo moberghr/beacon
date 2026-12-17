@@ -6,7 +6,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import { toast } from 'sonner';
 import { Database, Folder, GitBranch, Lock } from 'lucide-react';
-import { beaconApi } from '@/api/client';
+import { beaconApi, apiResult } from '@/api/client';
 import { Banner, Button, Card, CardBody, Field, Input, PageHeader, Textarea } from '@/components/beacon';
 import { describeError, unwrap } from '@/lib/api';
 import { useAccess } from '@/auth/useAuth';
@@ -55,7 +55,7 @@ function useCreateProject() {
   const qc = useQueryClient();
   return useMutation<CreateProjectResult, unknown, CreateProjectPayload>({
     mutationFn: async values =>
-      unwrap<CreateProjectResult>(await beaconApi().createProject(values as never)),
+      unwrap<CreateProjectResult>(await apiResult(beaconApi().POST('/beacon/api/projects', { body: values as never }))),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['projects'] }),
   });
 }

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { unwrap } from '@/lib/api';
-import { beaconApi } from '@/api/client';
+import { beaconApi, apiResult } from '@/api/client';
 import type { TaskPriority } from '@/lib/enums';
 import { createSimpleMutation } from '@/lib/mutations';
 import { usePagedList } from '@/lib/usePagedList';
@@ -145,7 +145,7 @@ export function useTasksList() {
 export function useTaskDetailQuery(id: number | undefined) {
   return useQuery({
     queryKey: ['task', id],
-    queryFn: async () => unwrap<TaskDetail>(await beaconApi().getTaskDetail(id as number)),
+    queryFn: async () => unwrap<TaskDetail>(await apiResult(beaconApi().GET('/beacon/api/tasks/{id}', { params: { path: { id: id as number } } }))),
     enabled: typeof id === 'number' && Number.isFinite(id),
   });
 }
@@ -154,7 +154,7 @@ export function useTaskExecutionsQuery(id: number | undefined) {
   return useQuery({
     queryKey: ['tasks', 'executions', id],
     queryFn: async () =>
-      unwrap<TaskExecutionsResult>(await beaconApi().getTaskExecutions(id as number)),
+      unwrap<TaskExecutionsResult>(await apiResult(beaconApi().GET('/beacon/api/tasks/{id}/executions', { params: { path: { id: id as number } } }))),
     enabled: typeof id === 'number' && Number.isFinite(id),
   });
 }
@@ -163,7 +163,7 @@ export function useTaskRelatedQuery(id: number | undefined) {
   return useQuery({
     queryKey: ['tasks', 'related', id],
     queryFn: async () =>
-      unwrap<TaskRelatedResult>(await beaconApi().getTaskRelated(id as number)),
+      unwrap<TaskRelatedResult>(await apiResult(beaconApi().GET('/beacon/api/tasks/{id}/related', { params: { path: { id: id as number } } }))),
     enabled: typeof id === 'number' && Number.isFinite(id),
   });
 }
@@ -172,7 +172,7 @@ export function useTaskResultHistoryQuery(id: number | undefined) {
   return useQuery({
     queryKey: ['tasks', 'result-history', id],
     queryFn: async () =>
-      unwrap<TaskResultHistoryResult>(await beaconApi().getTaskResultHistory(id as number)),
+      unwrap<TaskResultHistoryResult>(await apiResult(beaconApi().GET('/beacon/api/tasks/{id}/result-history', { params: { path: { id: id as number } } }))),
     enabled: typeof id === 'number' && Number.isFinite(id),
   });
 }
@@ -181,7 +181,7 @@ export function useTaskCommentsQuery(id: number | undefined) {
   return useQuery({
     queryKey: ['tasks', 'comments', id],
     queryFn: async () =>
-      unwrap<TaskCommentsResult>(await beaconApi().getTaskComments(id as number)),
+      unwrap<TaskCommentsResult>(await apiResult(beaconApi().GET('/beacon/api/tasks/{id}/comments', { params: { path: { id: id as number } } }))),
     enabled: typeof id === 'number' && Number.isFinite(id),
   });
 }
@@ -192,7 +192,7 @@ export function useAddTaskComment(id: number) {
     createSimpleMutation<string, { id: number }>({
       qc,
       mutationFn: async (content) => {
-        const r = await beaconApi().addTaskComment(id, { content });
+        const r = await apiResult(beaconApi().POST('/beacon/api/tasks/{id}/comments', { params: { path: { id } }, body: { content } }));
         return { id: r.id ?? 0 };
       },
       invalidate: [['tasks', 'comments', id]],
@@ -207,7 +207,7 @@ export function useResolveTask() {
     createSimpleMutation<{ id: number; resolutionNotes: string | null }, void>({
       qc,
       mutationFn: ({ id, resolutionNotes }) =>
-        beaconApi().resolveTask(id, { resolutionNotes }),
+        apiResult(beaconApi().POST('/beacon/api/tasks/{id}/resolve', { params: { path: { id } }, body: { resolutionNotes } })),
       invalidate: (vars) => [['tasks'], ['task', vars.id]],
       errorFallback: 'Resolve task failed',
     }),
@@ -223,7 +223,7 @@ export function useAssignTask(id: number) {
   return useMutation(
     createSimpleMutation<{ assigneeUserId: string | null }, void>({
       qc,
-      mutationFn: (vars) => beaconApi().assignTask(id, vars),
+      mutationFn: (vars) => apiResult(beaconApi().POST('/beacon/api/tasks/{id}/assign', { params: { path: { id } }, body: vars })),
       invalidate: [...taskInvalidations(id)],
       successMsg: 'Assignment updated',
       errorFallback: 'Assign failed',
@@ -236,7 +236,7 @@ export function useSnoozeTask(id: number) {
   return useMutation(
     createSimpleMutation<{ snoozeUntil: string | null }, void>({
       qc,
-      mutationFn: (vars) => beaconApi().snoozeTask(id, vars as never),
+      mutationFn: (vars) => apiResult(beaconApi().POST('/beacon/api/tasks/{id}/snooze', { params: { path: { id } }, body: vars as never })),
       invalidate: [...taskInvalidations(id)],
       successMsg: 'Snooze updated',
       errorFallback: 'Snooze failed',
@@ -249,7 +249,7 @@ export function useSetTaskPriority(id: number) {
   return useMutation(
     createSimpleMutation<{ priority: TaskPriority }, void>({
       qc,
-      mutationFn: (vars) => beaconApi().setTaskPriority(id, vars),
+      mutationFn: (vars) => apiResult(beaconApi().POST('/beacon/api/tasks/{id}/priority', { params: { path: { id } }, body: vars })),
       invalidate: [...taskInvalidations(id)],
       successMsg: 'Priority updated',
       errorFallback: 'Priority change failed',
@@ -262,7 +262,7 @@ export function useWatchTask(id: number) {
   return useMutation(
     createSimpleMutation<void, void>({
       qc,
-      mutationFn: () => beaconApi().watchTask(id),
+      mutationFn: () => apiResult(beaconApi().POST('/beacon/api/tasks/{id}/watch', { params: { path: { id } } })),
       invalidate: [...taskInvalidations(id)],
       successMsg: 'Watching task',
       errorFallback: 'Failed to watch task',
@@ -275,7 +275,7 @@ export function useUnwatchTask(id: number) {
   return useMutation(
     createSimpleMutation<void, void>({
       qc,
-      mutationFn: () => beaconApi().unwatchTask(id),
+      mutationFn: () => apiResult(beaconApi().POST('/beacon/api/tasks/{id}/unwatch', { params: { path: { id } } })),
       invalidate: [...taskInvalidations(id)],
       successMsg: 'Stopped watching',
       errorFallback: 'Failed to unwatch task',
@@ -288,7 +288,7 @@ export function useSetSubscriptionSla(subscriptionId: number, taskId?: number) {
   return useMutation(
     createSimpleMutation<{ slaHours: number | null }, void>({
       qc,
-      mutationFn: (vars) => beaconApi().setSubscriptionSla(subscriptionId, vars),
+      mutationFn: (vars) => apiResult(beaconApi().POST('/beacon/api/subscriptions/{id}/sla', { params: { path: { id: subscriptionId } }, body: vars })),
       invalidate:
         typeof taskId === 'number'
           ? [['task', taskId], ['tasks']]

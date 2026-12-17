@@ -19,7 +19,7 @@ import { Tabs } from '@/components/Tabs';
 import { useAccess } from '@/auth/useAuth';
 import { useRequirePermission } from '@/auth/useRequirePermission';
 import { unwrap } from '@/lib/api';
-import { beaconApi } from '@/api/client';
+import { beaconApi, apiResult } from '@/api/client';
 import { ProjectPicker } from '@/routes/projects/ProjectPicker';
 import {
   useMcpDeploymentLocks,
@@ -1110,7 +1110,7 @@ function ProjectContextPreview() {
     queryKey: ['project-mcp-context', selectedProjectId],
     queryFn: async () =>
       unwrap<{ context: string }>(
-        await beaconApi().getProjectMcpContext(selectedProjectId as number),
+        await apiResult(beaconApi().GET('/beacon/api/projects/{id}/mcp-context', { params: { path: { id: selectedProjectId as number } } })),
       ),
     enabled: selectedProjectId !== undefined,
   });

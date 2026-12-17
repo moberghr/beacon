@@ -16,7 +16,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { useAccess, useAuth } from '@/auth/useAuth';
-import { beaconApi } from '@/api/client';
+import { beaconApi, apiResult } from '@/api/client';
 import { BuildBadge } from '@/components/beacon/BuildBadge';
 import { useTheme } from '@/lib/useTheme';
 import type { Theme } from '@/lib/theme';
@@ -135,7 +135,7 @@ export function Sidebar({ onOpenPalette, drawerOpen = false, onCloseDrawer }: Si
     if (signingOut) return;
     setSigningOut(true);
     try {
-      await beaconApi().logout(everywhere ? true : undefined);
+      await apiResult(beaconApi().POST('/beacon/api/auth/logout', { params: { query: { everywhere: everywhere ? true : undefined } } }));
     } catch {
       if (everywhere) {
         setSigningOut(false);

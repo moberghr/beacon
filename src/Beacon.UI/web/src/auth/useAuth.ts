@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { unwrap } from '@/lib/api';
-import { beaconApi } from '@/api/client';
+import { beaconApi, apiResult } from '@/api/client';
 import type { ExternalLogin } from './externalLogin';
 import { accessOf, type Access, type CurrentPermissions } from './access';
 
@@ -34,7 +34,7 @@ export interface CurrentUser {
 export function useAuth() {
   return useQuery<CurrentUser>({
     queryKey: ['auth', 'me'],
-    queryFn: async () => unwrap<CurrentUser>(await beaconApi().getCurrentUser()),
+    queryFn: async () => unwrap<CurrentUser>(await apiResult(beaconApi().GET('/beacon/api/auth/me'))),
     // Sign-in and sign-out reload the page or write this key directly, and a 401 resets it, so the default 30 s
     // refetch on every mount only costs a round trip.
     staleTime: 5 * 60_000,
@@ -49,7 +49,7 @@ export function useAuth() {
 export function usePermissions(enabled: boolean) {
   return useQuery<CurrentPermissions>({
     queryKey: ['auth', 'permissions'],
-    queryFn: async () => unwrap<CurrentPermissions>(await beaconApi().getCurrentPermissions()),
+    queryFn: async () => unwrap<CurrentPermissions>(await apiResult(beaconApi().GET('/beacon/api/auth/permissions'))),
     enabled,
     refetchOnWindowFocus: true,
   });

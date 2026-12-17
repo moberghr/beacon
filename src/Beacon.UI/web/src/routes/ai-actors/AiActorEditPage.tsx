@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { AlertTriangle, BookOpen, Bot, Layers } from 'lucide-react';
-import { beaconApi } from '@/api/client';
+import { beaconApi, apiResult } from '@/api/client';
 import { Button, Card, CardBody, Field, PageHeader, SkeletonLines, Textarea } from '@/components/beacon';
 import { EmptyState } from '@/components/data/EmptyState';
 import { describeError, unwrap } from '@/lib/api';
@@ -34,7 +34,7 @@ function useRefineActor() {
   const qc = useQueryClient();
   return useMutation<RefineAiActorResult, unknown, { id: number; feedback: string }>({
     mutationFn: async ({ id, feedback }) =>
-      unwrap<RefineAiActorResult>(await beaconApi().refineAiActor(id, { feedback })),
+      unwrap<RefineAiActorResult>(await apiResult(beaconApi().POST('/beacon/api/ai-actors/{id}/refine', { params: { path: { id } }, body: { feedback } }))),
     onSuccess: (_data, vars) => {
       void qc.invalidateQueries({ queryKey: ['ai-actor', vars.id] });
     },
@@ -44,7 +44,7 @@ function useRefineActor() {
 function usePauseActor() {
   const qc = useQueryClient();
   return useMutation<ActorStateChangeResult, unknown, number>({
-    mutationFn: async id => unwrap<ActorStateChangeResult>(await beaconApi().pauseAiActor(id)),
+    mutationFn: async id => unwrap<ActorStateChangeResult>(await apiResult(beaconApi().POST('/beacon/api/ai-actors/{id}/pause', { params: { path: { id } } }))),
     onSuccess: (_data, id) => qc.invalidateQueries({ queryKey: ['ai-actor', id] }),
   });
 }
@@ -52,7 +52,7 @@ function usePauseActor() {
 function useResumeActor() {
   const qc = useQueryClient();
   return useMutation<ActorStateChangeResult, unknown, number>({
-    mutationFn: async id => unwrap<ActorStateChangeResult>(await beaconApi().resumeAiActor(id)),
+    mutationFn: async id => unwrap<ActorStateChangeResult>(await apiResult(beaconApi().POST('/beacon/api/ai-actors/{id}/resume', { params: { path: { id } } }))),
     onSuccess: (_data, id) => qc.invalidateQueries({ queryKey: ['ai-actor', id] }),
   });
 }

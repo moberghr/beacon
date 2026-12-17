@@ -1,19 +1,15 @@
 import { describe, it, expect } from 'vitest';
 import { ApiError, isNotFound, NOT_FOUND_DETAIL } from './api';
 
-// The generated NSwag client throws its own ApiException; it is recognised by shape.
-const generated = (status: number) => ({ isApiException: true, status, response: '', message: 'An unexpected server error occurred.' });
-
 describe('isNotFound', () => {
-  it('is true for a 404 from either client', () => {
+  it('is true for a 404', () => {
     expect(isNotFound(new ApiError(404, ''))).toBe(true);
-    expect(isNotFound(generated(404))).toBe(true);
   });
 
   it('is false for any other status, so a refused or failed request is not shown as missing', () => {
     expect(isNotFound(new ApiError(403, 'Forbidden'))).toBe(false);
     expect(isNotFound(new ApiError(500, ''))).toBe(false);
-    expect(isNotFound(generated(409))).toBe(false);
+    expect(isNotFound(new ApiError(409, ''))).toBe(false);
   });
 
   it('is false for failures that never got an HTTP answer', () => {
