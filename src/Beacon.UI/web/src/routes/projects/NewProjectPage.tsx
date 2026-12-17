@@ -93,7 +93,7 @@ export default function NewProjectPage() {
           description: 'It is open to everyone with a Beacon role: project membership is not kept in Beacon for this account.',
         });
       }
-      navigate(`/projects/${result.projectId}`);
+      void navigate(`/projects/${result.projectId}`);
     } catch (err) {
       toast.error(describeError(err, 'Create failed'));
     }

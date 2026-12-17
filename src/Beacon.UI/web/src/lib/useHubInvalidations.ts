@@ -40,7 +40,7 @@ function invalidateKeys(qc: QueryClient, coalescer: InvalidationCoalescer | unde
   }
 
   for (const key of keys) {
-    qc.invalidateQueries({ queryKey: key });
+    void qc.invalidateQueries({ queryKey: key });
   }
 }
 

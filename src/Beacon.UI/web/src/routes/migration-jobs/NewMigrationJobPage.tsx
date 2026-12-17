@@ -56,7 +56,7 @@ export default function NewMigrationJobPage() {
       }
       toast.success('Migration job created.');
       noteSubmittedForApproval(result);
-      navigate(`/migration-jobs/${result.migrationJobId}`);
+      void navigate(`/migration-jobs/${result.migrationJobId}`);
     } catch {
       // useCreateMigrationJob (createSimpleMutation) already toasts the error.
     }

@@ -162,7 +162,7 @@ export default function DataSourceDetailPage() {
     try {
       await deleteMutation.mutateAsync(entry.id);
       toast.success(`Deleted data source '${entry.name}'`);
-      navigate('/data-sources');
+      void navigate('/data-sources');
     } catch {
       // Error toast already raised by the delete mutation hook.
     }

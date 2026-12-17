@@ -147,7 +147,7 @@ export function Sidebar({ onOpenPalette, drawerOpen = false, onCloseDrawer }: Si
     setMenuOpen(false);
     queryClient.setQueryData(['auth', 'me'], null);
     await queryClient.invalidateQueries();
-    navigate('/login', { replace: true });
+    void navigate('/login', { replace: true });
   };
 
   const isSectionOpen = (label: string, items: NavItem[]) => {
@@ -286,6 +286,7 @@ export function Sidebar({ onOpenPalette, drawerOpen = false, onCloseDrawer }: Si
           <div
             ref={menuPopRef}
             role="menu"
+            tabIndex={-1}
             onKeyDown={onMenuKeyDown}
             className="absolute bottom-full left-2 z-50 mb-1 w-[calc(100%-16px)] min-w-[200px] rounded-md border border-border bg-surface py-1 shadow-pop"
           >

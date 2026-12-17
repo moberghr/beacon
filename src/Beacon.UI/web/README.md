@@ -68,6 +68,7 @@ Output goes to `src/api/generated/beacon-api.ts`. Do not edit it by hand.
 
 ```bash
 npm run test         # vitest run
+npm run lint         # oxlint with type-aware rules (.oxlintrc.json); CI fails on any finding
 npm run test:watch   # vitest in watch mode
 ```
 

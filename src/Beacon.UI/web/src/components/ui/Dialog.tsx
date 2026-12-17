@@ -127,6 +127,7 @@ export function Dialog({
   };
 
   return createPortal(
+    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- the scrim: a pointer-only way to close, Escape and the close button serve the keyboard
     <div
       onMouseDown={onScrimClick}
       className="fixed inset-0 z-50 grid items-start justify-items-center pt-[8vh] px-4 bg-black/35 backdrop-blur-sm"

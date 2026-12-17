@@ -124,7 +124,7 @@ export default function DataContractDetailPage() {
     deleteMutation.mutate(id, {
       onSuccess: () => {
         toast.success('Contract deleted.');
-        navigate('/data-quality');
+        void navigate('/data-quality');
       },
     });
   }

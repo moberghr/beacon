@@ -94,7 +94,7 @@ export function useMcpAuditList(defaults: { from: string; to: string }) {
 
   /** One page of the window as filtered, for the export download (not cached: every read is audited). */
   const fetchExportPage = async (exportPage: number, exportPageSize: number) => {
-    const result = await unwrap<GetMcpAuditLogsResult>(
+    const result = unwrap<GetMcpAuditLogsResult>(
       await beaconApi().getMcpAuditLogs(
         auditWindow.from!,
         auditWindow.to!,

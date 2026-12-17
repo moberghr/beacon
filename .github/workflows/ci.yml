@@ -46,9 +46,9 @@ jobs:
         npm install -g npm@11.20.0
         echo "node $(node --version) / npm $(npm --version)"
 
-    - name: Web tests
+    - name: Web lint and tests
       working-directory: src/Beacon.UI/web
-      run: npm ci && npm test
+      run: npm ci && npm run lint && npm test
 
     - name: Restore dependencies
       run: dotnet restore --locked-mode

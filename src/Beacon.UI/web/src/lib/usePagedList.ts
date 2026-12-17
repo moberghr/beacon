@@ -76,6 +76,7 @@ export function usePagedList<T, F extends Filters = Record<string, never>>(
         ]),
       ) as F,
     // filterDefaults is compared by value (filterKey): callers pass an object literal.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- filterDefaults is compared by value through filterKey
     [searchParams, urlKey, filterKey],
   );
 
@@ -120,6 +121,7 @@ export function usePagedList<T, F extends Filters = Record<string, never>>(
         else params.set(urlKey(name), value);
         params.delete(urlKey("page"));
       }, true),
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- filterDefaults is compared by value through filterKey
     [update, urlKey, filterKey],
   );
 
@@ -132,6 +134,7 @@ export function usePagedList<T, F extends Filters = Record<string, never>>(
         params.delete(urlKey("page"));
       }, true),
     // filterDefaults is compared by value (filterKey).
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- filterDefaults is compared by value through filterKey
     [update, urlKey, filterKey],
   );
 

@@ -41,7 +41,7 @@ export function createSimpleMutation<TVars, TData>(
           ? invalidate(vars, data)
           : invalidate ?? [];
       for (const key of keys) {
-        qc.invalidateQueries({ queryKey: key });
+        void qc.invalidateQueries({ queryKey: key });
       }
       if (successMsg !== undefined) {
         const msg =

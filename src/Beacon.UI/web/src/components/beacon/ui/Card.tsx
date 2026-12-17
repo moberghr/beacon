@@ -20,6 +20,7 @@ export function CardHead({ className, ...props }: React.HTMLAttributes<HTMLDivEl
 }
 
 export function CardTitle({ className, ...props }: React.HTMLAttributes<HTMLHeadingElement>) {
+  // oxlint-disable-next-line jsx-a11y/heading-has-content -- the content arrives as children in props
   return <h3 className={cn('m-0 text-sm font-semibold text-text', className)} {...props} />;
 }
 

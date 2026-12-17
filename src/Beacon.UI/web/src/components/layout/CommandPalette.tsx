@@ -61,7 +61,9 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
   const listId = useId();
 
   const commands = useMemo<Command[]>(() => {
-    const go = (path: string) => () => navigate(path);
+    const go = (path: string) => () => {
+      void navigate(path);
+    };
     const pages: Command[] = sections.flatMap(section =>
       section.items.map(item => ({
         id: `page:${item.slug}`,
@@ -104,7 +106,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
     return commands
       .map((command, index) => ({ command, index, score: rank(command.label, needle) }))
       .filter(x => x.score >= 0)
-      .sort((a, b) => a.score - b.score || a.index - b.index)
+      .toSorted((a, b) => a.score - b.score || a.index - b.index)
       .map(x => x.command);
   }, [commands, query]);
 
@@ -154,12 +156,14 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
   const sectioned = !query.trim();
 
   return createPortal(
+    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- the scrim: a pointer-only way to close
     <div
       className="fixed inset-0 z-[60] flex items-start justify-center bg-[oklch(20%_0.02_275/0.32)] px-4 pt-[12vh]"
       onMouseDown={e => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
+      {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- keys typed anywhere in the dialog move the selection */}
       <div
         role="dialog"
         aria-modal="true"
@@ -207,6 +211,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
                     {command.group}
                   </div>
                 )}
+                {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus -- focus stays in the input; the option is named by aria-activedescendant */}
                 <div
                   id={`${listId}-${command.id}`}
                   role="option"

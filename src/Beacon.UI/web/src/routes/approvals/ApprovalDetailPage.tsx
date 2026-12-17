@@ -84,7 +84,7 @@ export default function ApprovalDetailPage() {
         await reject.mutateAsync({ id: numericId, comment: trimmed });
         toast.success('Approval rejected');
       }
-      navigate('/approvals');
+      void navigate('/approvals');
     } catch {
       // useApprove/RejectQueryChange (createSimpleMutation) already toast the error.
     }

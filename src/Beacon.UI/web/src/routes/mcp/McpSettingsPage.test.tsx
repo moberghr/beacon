@@ -261,7 +261,7 @@ describe('McpSettingsPage', () => {
     fireEvent.click(screen.getByText('Save settings'));
 
     await waitFor(() => expect(body).toBeDefined());
-    expect(Object.keys(body!.data).sort()).toEqual(Object.keys(GLOBAL).sort());
+    expect(Object.keys(body!.data).toSorted()).toEqual(Object.keys(GLOBAL).toSorted());
     // Nothing edited: every value goes back exactly as it was read.
     expect(body!.data).toEqual(GLOBAL);
   });

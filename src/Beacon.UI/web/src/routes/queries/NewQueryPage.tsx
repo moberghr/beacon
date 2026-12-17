@@ -297,14 +297,14 @@ export default function NewQueryPage() {
     const newId = await saveQuery();
     if (newId == null) return;
     toast.success('Query created');
-    navigate(`/queries/${newId}`);
+    void navigate(`/queries/${newId}`);
   };
 
   const onSaveAndRun = async () => {
     const newId = await saveQuery();
     if (newId == null) return;
     toast.success('Query created — running…');
-    navigate(`/queries/${newId}`, { state: { run: true } });
+    void navigate(`/queries/${newId}`, { state: { run: true } });
   };
 
   const onSaveRef = useRef(onSave);

@@ -14,7 +14,7 @@ function mockSystemScheme(dark: boolean) {
   return {
     change(next: boolean) {
       query.matches = next;
-      for (const handler of [...handlers]) handler();
+      for (const handler of handlers) handler();
     },
     watchers: () => handlers.size,
   };

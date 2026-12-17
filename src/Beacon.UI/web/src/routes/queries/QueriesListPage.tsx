@@ -227,7 +227,7 @@ export default function QueriesListPage() {
     }
     const id = target.closest('[role="row"]')?.querySelector<HTMLElement>('[data-query-id]')?.dataset.queryId;
     if (id) {
-      navigate(`/queries/${id}`);
+      void navigate(`/queries/${id}`);
     }
   };
 

@@ -281,7 +281,7 @@ function planDecision<TVars extends { planId: number }>(
     ...options,
     onError: (...args: Parameters<NonNullable<typeof options.onError>>) => {
       for (const key of keys) {
-        qc.invalidateQueries({ queryKey: key });
+        void qc.invalidateQueries({ queryKey: key });
       }
       return options.onError?.(...args);
     },

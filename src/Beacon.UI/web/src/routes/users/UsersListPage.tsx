@@ -101,7 +101,7 @@ function UsersList() {
             type="button"
             className="cursor-pointer disabled:cursor-not-allowed border-0 bg-transparent p-0"
             disabled={u.isSuperAdmin || blocked != null || toggle.isPending}
-            onClick={e => { e.stopPropagation(); handleToggle(u); }}
+            onClick={e => { e.stopPropagation(); void handleToggle(u); }}
             title={u.isSuperAdmin ? 'Cannot toggle a super admin' : blocked ?? 'Click to toggle'}
           >
             <Pill tone={u.isEnabled ? 'ok' : 'crit'}>{u.isEnabled ? 'Enabled' : 'Disabled'}</Pill>
@@ -115,6 +115,7 @@ function UsersList() {
       header: 'Last login',
       render: u => u.lastLoginAt ? formatDateTime(u.lastLoginAt) : <span className="text-text-muted">Never</span>,
     },
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- handleToggle only closes over the mutation's stable mutateAsync
   ], [toggle.isPending, isAdmin, me?.userName, roles, pendingAdminGrants]);
 
   return (

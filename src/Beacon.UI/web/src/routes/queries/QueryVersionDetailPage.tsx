@@ -55,7 +55,7 @@ export default function QueryVersionDetailPage() {
       const result = await restoreMutation.mutateAsync(versionIdNum);
       setRestoreConfirm(false);
       // A restore that waits for approval changed nothing live: its pending version is in the history.
-      navigate(result.submittedForApproval ? `/queries/${queryId}/versions` : `/queries/${queryId}`);
+      void navigate(result.submittedForApproval ? `/queries/${queryId}/versions` : `/queries/${queryId}`);
     } catch {
       // Error toast already raised by the restore mutation hook.
     }

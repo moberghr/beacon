@@ -96,6 +96,7 @@ export const QueryRunPanel = forwardRef<HTMLDivElement, QueryRunPanelProps>(
     const page = view?.page ?? null;
 
     return (
+      // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Escape pressed inside the region closes it
       <div
         ref={ref}
         tabIndex={-1}

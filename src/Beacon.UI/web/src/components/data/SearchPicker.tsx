@@ -1,10 +1,4 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type ReactNode,
-} from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, useId } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ChevronDown, X } from "lucide-react";
 import { Input } from "@/components/beacon";
@@ -64,6 +58,7 @@ export function SearchPicker<T>({
   ariaLabel,
 }: SearchPickerProps<T>) {
   const [open, setOpen] = useState(false);
+  const listId = useId();
   const [term, setTerm] = useState("");
   const [debounced, setDebounced] = useState("");
   const [highlight, setHighlight] = useState(0);
@@ -173,6 +168,7 @@ export function SearchPicker<T>({
             type="text"
             role="combobox"
             aria-expanded
+            aria-controls={listId}
             aria-label={ariaLabel ?? placeholder}
             value={term}
             placeholder={placeholder}
@@ -185,6 +181,7 @@ export function SearchPicker<T>({
             aria-invalid={hasError}
           />
           <div
+            id={listId}
             role="listbox"
             className="absolute top-[calc(100%+4px)] left-0 right-0 z-20 bg-surface border border-border rounded-sm shadow-pop max-h-72 overflow-auto [.dialog-body_&]:static [.dialog-body_&]:mt-1 [.dialog-body_&]:shadow-none"
           >

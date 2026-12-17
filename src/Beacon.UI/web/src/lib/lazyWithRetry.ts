@@ -12,6 +12,7 @@ function isChunkLoadError(error: unknown): boolean {
   );
 }
 
+// oxlint-disable-next-line typescript/no-explicit-any -- React.lazy's own constraint: a component of any props
 export function lazyWithRetry<T extends ComponentType<any>>(
   factory: () => Promise<{ default: T }>,
 ): ReturnType<typeof lazy<T>> {

@@ -119,7 +119,7 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (auth.data?.isAuthenticated) {
-      navigate(returnTo ?? '/home', { replace: true });
+      void navigate(returnTo ?? '/home', { replace: true });
     }
   }, [auth.data?.isAuthenticated, navigate, returnTo]);
 

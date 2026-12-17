@@ -457,6 +457,8 @@ function EventDetailsDialog({
 }) {
   if (event == null) return null;
   const details = detailsOf(event.detailsJson);
+  // The elements below are tuple values, not list items: each row is keyed by its label where it is rendered.
+  /* oxlint-disable react/jsx-key */
   const rows: [string, ReactNode][] = [
     ['Event', <span className="mono text-xs">#{event.id}, {event.eventGuid}</span>],
     ['Time', <span>{formatDateTime(event.createdTime)} <span className="text-2xs text-text-subtle">{event.createdTime}</span></span>],
@@ -471,6 +473,7 @@ function EventDetailsDialog({
     ['Integrity key', <span className="mono text-xs">{event.keyId}</span>],
     ['Integrity', <VerdictPill verdict={verdict} />],
   ];
+  /* oxlint-enable react/jsx-key */
 
   return (
     <Dialog

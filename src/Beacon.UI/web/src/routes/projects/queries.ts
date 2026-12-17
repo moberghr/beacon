@@ -464,7 +464,7 @@ export function useUnlinkProjectDataSource() {
     ...options,
     onError: (...args) => {
       options.onError?.(...args);
-      qc.invalidateQueries({ queryKey: ['projects'] });
+      void qc.invalidateQueries({ queryKey: ['projects'] });
     },
   });
 }

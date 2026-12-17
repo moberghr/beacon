@@ -60,7 +60,7 @@ function FirstRunSetup() {
   });
 
   useEffect(() => {
-    (async () => {
+    void (async () => {
       try {
         const r = await fetchJson<SetupStatusResponse>('/beacon/api/setup/status');
         setStatus(r.isFirstRun ? 'open' : 'already');
@@ -183,6 +183,7 @@ function FirstRunSetup() {
               {errors.email && <AuthFieldError>{errors.email.message}</AuthFieldError>}
             </label>
 
+            {/* oxlint-disable-next-line jsx-a11y/label-has-associated-control -- the label wraps its input (AuthField) */}
             <label className="flex flex-col gap-1.5">
               <AuthLabel>Display name (optional)</AuthLabel>
               <AuthField

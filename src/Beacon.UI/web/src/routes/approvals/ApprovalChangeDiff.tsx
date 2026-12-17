@@ -230,6 +230,6 @@ function Change({ before, after }: { before: string; after: string }) {
 function parameterKey(step: QueryStepSnapshot): string {
   return (step.parameters ?? [])
     .map(x => `${x.name}|${x.type}|${x.placeholder ?? ''}`)
-    .sort()
+    .toSorted()
     .join('\n');
 }

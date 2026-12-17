@@ -34,7 +34,7 @@ async function enableMocking(): Promise<void> {
   });
 }
 
-enableMocking().then(() => {
+void enableMocking().then(() => {
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <QueryClientProvider client={queryClient}>

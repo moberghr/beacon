@@ -199,7 +199,7 @@ export default function SubscriptionDetailPage() {
             onSuccess: () => {
               setConfirmingArchive(false);
               // The detail route now 404s — return to the list.
-              navigate('/subscriptions');
+              void navigate('/subscriptions');
             },
             onError: () => setConfirmingArchive(false),
           });

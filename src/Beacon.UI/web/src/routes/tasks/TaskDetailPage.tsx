@@ -178,10 +178,10 @@ export default function TaskDetailPage() {
             comments={comments.data?.comments ?? []}
             related={related.data?.related ?? []}
             onRefresh={() => {
-              detail.refetch();
-              executions.refetch();
-              related.refetch();
-              history.refetch();
+              void detail.refetch();
+              void executions.refetch();
+              void related.refetch();
+              void history.refetch();
             }}
           />
           <InvestigationLogCard taskId={task.id} textareaId={COMMENT_TEXTAREA_ID} />

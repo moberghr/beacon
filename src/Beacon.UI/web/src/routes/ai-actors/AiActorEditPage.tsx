@@ -36,7 +36,7 @@ function useRefineActor() {
     mutationFn: async ({ id, feedback }) =>
       unwrap<RefineAiActorResult>(await beaconApi().refineAiActor(id, { feedback })),
     onSuccess: (_data, vars) => {
-      qc.invalidateQueries({ queryKey: ['ai-actor', vars.id] });
+      void qc.invalidateQueries({ queryKey: ['ai-actor', vars.id] });
     },
   });
 }

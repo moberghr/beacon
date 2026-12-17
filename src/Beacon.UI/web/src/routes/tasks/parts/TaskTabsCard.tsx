@@ -277,7 +277,7 @@ function buildActivity(
   }
 
   return entries
-    .sort((a, b) => b.ts - a.ts)
+    .toSorted((a, b) => b.ts - a.ts)
     .map(({ ts: _ts, ...rest }) => rest);
 }
 

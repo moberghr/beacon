@@ -258,7 +258,7 @@ export function useAdminGrantWatch() {
       }
 
       toast.info('Admin role submitted for approval: the user does not hold it until another Admin approves.', {
-        action: { label: 'View request', onClick: () => navigate(`/approvals/changes/${submitted[1]}`) },
+        action: { label: 'View request', onClick: () => void navigate(`/approvals/changes/${submitted[1]}`) },
       });
     };
   };

@@ -34,9 +34,9 @@ function groupBySchema(tables: TableMetadataDto[]): SchemaGroup[] {
   return Array.from(map.entries())
     .map(([schema, ts]) => ({
       schema,
-      tables: ts.sort((a, b) => a.tableName.localeCompare(b.tableName)),
+      tables: ts.toSorted((a, b) => a.tableName.localeCompare(b.tableName)),
     }))
-    .sort((a, b) => a.schema.localeCompare(b.schema));
+    .toSorted((a, b) => a.schema.localeCompare(b.schema));
 }
 
 const rowBase =

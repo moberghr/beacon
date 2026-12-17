@@ -808,7 +808,7 @@ function ProjectSettingsForm({ projectId, projectName, scopeSelector, readOnly }
   }
 
   function setOverride(key: OverrideKey, value: McpProjectSettingsData[OverrideKey]) {
-    setDraft(prev => ({ ...(prev ?? {}), [key]: value }));
+    setDraft(prev => ({ ...prev, [key]: value }));
   }
 
   // A non-Admin only tightens a safety switch (the server refuses the rest, 403): it keeps the switch on unless the

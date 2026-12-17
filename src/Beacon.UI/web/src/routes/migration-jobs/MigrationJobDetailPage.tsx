@@ -135,7 +135,7 @@ export default function MigrationJobDetailPage() {
         return;
       }
       toast.success('Migration job deleted');
-      navigate('/migration-jobs');
+      void navigate('/migration-jobs');
     } catch {
       // useDeleteMigrationJob (createSimpleMutation) already toasts the error.
     }
@@ -162,7 +162,7 @@ export default function MigrationJobDetailPage() {
           <>
             <Button
               type="button"
-              onClick={() => { listQuery.refetch(); executions.refetch(); }}
+              onClick={() => { void listQuery.refetch(); void executions.refetch(); }}
               icon={<RefreshCw />}
             >
               Refresh

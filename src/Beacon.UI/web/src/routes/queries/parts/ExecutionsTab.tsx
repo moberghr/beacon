@@ -131,7 +131,7 @@ function mergeByDate(
     }
   }
 
-  return Array.from(map.values()).sort((a, b) => b.date.localeCompare(a.date));
+  return Array.from(map.values()).toSorted((a, b) => b.date.localeCompare(a.date));
 }
 
 function isoDate(value: string): string {

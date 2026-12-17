@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Wand2 } from 'lucide-react';
 import { PageHeader, Button, Card, Input, Select, Textarea } from '@/components/beacon';
@@ -52,7 +52,7 @@ export default function McpPlaygroundPage() {
   const chatRef = useRef<HTMLDivElement>(null);
   const messageIdRef = useRef(0);
 
-  const toolNames = toolsQ.data?.toolNames ?? [];
+  const toolNames = useMemo(() => toolsQ.data?.toolNames ?? [], [toolsQ.data?.toolNames]);
 
   // The host may leave a built-in tool out (ask, say): start on one it serves.
   useEffect(() => {

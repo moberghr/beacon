@@ -33,7 +33,7 @@ export default function LogoutPage() {
   useEffect(() => {
     if (!confirmed) return;
     let cancelled = false;
-    (async () => {
+    void (async () => {
       try {
         await beaconApi().logout(undefined);
       } catch (e) {

@@ -23,7 +23,7 @@ function reportReviewError(qc: QueryClient, err: unknown, fallback: string, relo
   if (isChangedSinceReviewed(err)) {
     toast.error(CHANGED_SINCE_REVIEWED);
     for (const key of reload) {
-      qc.invalidateQueries({ queryKey: key });
+      void qc.invalidateQueries({ queryKey: key });
     }
     return;
   }

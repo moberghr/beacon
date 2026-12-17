@@ -266,6 +266,7 @@ function PeekDetails({ query }: { query: QueryListItem }) {
                   <span className="min-w-0 shrink truncate text-xs text-text-muted">{step.dataSourceName}</span>
                 </div>
                 <pre
+                  // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrolling block must be reachable by keyboard
                   tabIndex={0}
                   className="mono m-0 mt-1.5 overflow-x-auto rounded-sm border border-border bg-surface-sunk px-2.5 py-2 text-xs leading-relaxed text-text"
                 >

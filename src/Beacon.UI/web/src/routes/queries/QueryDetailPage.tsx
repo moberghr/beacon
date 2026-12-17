@@ -99,7 +99,7 @@ export default function QueryDetailPage() {
     if ((location.state as { run?: boolean } | null)?.run !== true) return;
     if (!query) return;
     autoRunFiredRef.current = true;
-    navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+    void navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
     void onExecute();
   }, [query, location, navigate, onExecute]);
 
@@ -112,7 +112,7 @@ export default function QueryDetailPage() {
         const tag = target?.tagName?.toLowerCase();
         if (tag === 'input' || tag === 'textarea' || target?.isContentEditable) return;
         e.preventDefault();
-        onExecute();
+        void onExecute();
       }
     };
     document.addEventListener('keydown', onKey);

@@ -159,7 +159,7 @@ export function useDataSourceCount(options: { databaseOnly?: boolean; migrationT
  * one and shared with the pickers' by-id cache — not the whole list.
  */
 export function useDataSourceLookup(ids: number[]) {
-  const unique = [...new Set(ids.filter(x => x > 0))].sort((a, b) => a - b);
+  const unique = [...new Set(ids.filter(x => x > 0))].toSorted((a, b) => a - b);
   const results = useQueries({
     queries: unique.map(id => ({
       queryKey: [...DATA_SOURCES_KEY, 'by-id', id],
