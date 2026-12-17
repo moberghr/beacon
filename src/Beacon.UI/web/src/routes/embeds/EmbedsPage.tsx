@@ -5,7 +5,7 @@ import { DataTable, type Column } from '@/components/data/DataTable';
 import { EmptyState } from '@/components/data/EmptyState';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Banner, Button, Card, PageHeader, Pill } from '@/components/beacon';
-import { formatDateTime, formatNumber } from '@/lib/format';
+import { formatDateTime } from '@/lib/format';
 import { CreateEmbedModal } from './CreateEmbedModal';
 import { useEmbedGrantsList, useRevokeEmbedGrant, type EmbedGrantEntry, type EmbedGrantStatus } from './queries';
 
@@ -122,18 +122,12 @@ export default function EmbedsPage() {
   };
 
   return (
-    <div className="flex flex-col gap-3 p-7">
+    <div className="flex flex-col gap-5 p-7">
       <PageHeader
-        eyebrow="Access"
-        prefix="Embedded"
-        emphasis="views"
-        sub={
-          isLoading ? (
-            <span className="text-text-muted">Loading…</span>
-          ) : (
-            <span className="text-text-muted">{formatNumber(data?.totalCount ?? 0)} grants</span>
-          )
-        }
+        icon={AppWindow}
+        title="Embeds"
+        count={data?.totalCount}
+        description="Grants that let another site frame a read-only view of an approved query."
         actions={
           <>
             <Button icon={<RefreshCw />} type="button" onClick={() => refetch()} disabled={isLoading}>
@@ -170,8 +164,8 @@ export default function EmbedsPage() {
             empty={
               <EmptyState
                 icon={<AppWindow />}
-                title={isLoading ? 'Loading embed grants…' : 'No embed grants yet'}
-                description={isLoading ? '' : 'Create a grant to let another site frame a read-only view of a query.'}
+                title="No embed grants yet"
+                description="Create a grant to let another site frame a read-only view of a query."
               />
             }
           />

@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   ListChecks,
   RefreshCw,
+  Radio,
   Search,
   Sparkles,
   UserX,
@@ -118,7 +119,7 @@ export default function ControlTowerPage() {
   const setOnlyOpenTasks = (value: boolean) => setFilter('openTasks', value ? 'true' : '');
   const setTimeRange = (value: string) => setFilter('timeRangeDays', value);
 
-  const { data, isLoading, isError, error } = list;
+  const { data, isError, error } = list;
   const isFetching = list.isFetching || statistics.isFetching;
   const refetch = () => {
     void list.refetch();
@@ -171,7 +172,7 @@ export default function ControlTowerPage() {
           <div className="font-semibold text-text truncate">{r.queryName}</div>
           <div className="flex items-center gap-2 mt-0.5 text-xs text-text-muted">
             {r.folderPath && <span className="truncate">{r.folderPath}</span>}
-            {r.aiActorName && <Pill tone="info">AI · {r.aiActorName}</Pill>}
+            {r.aiActorName && <Pill tone="info">AI: {r.aiActorName}</Pill>}
             {r.hasAnomalyDetection && <Pill tone="info">Anomaly</Pill>}
             {r.ownerNotAuthorized && (
               <Pill tone="warn" title="Scheduled runs are skipped until an Admin assigns an owner who has access">
@@ -253,17 +254,11 @@ export default function ControlTowerPage() {
   const gridTemplate = '0.7fr 2.4fr 0.8fr 1fr 0.9fr 1.1fr 1.4fr';
 
   return (
-    <div className="flex flex-col gap-4 p-7">
+    <div className="flex flex-col gap-5 p-7">
       <PageHeader
-        variant="pulse"
-        eyebrow="Operations"
-        prefix="Control"
-        emphasis="tower"
-        sub={
-          <span className="text-text-muted">
-            Real-time health across subscriptions · auto-refreshing every 30s
-          </span>
-        }
+        icon={Radio}
+        title="Control Tower"
+        description="Real-time health across subscriptions, refreshed every 30 seconds."
         actions={
           <Button
             icon={<RefreshCw className={isFetching ? 'animate-spin' : undefined} />}
@@ -412,12 +407,8 @@ export default function ControlTowerPage() {
               empty={
                 <EmptyState
                   icon={<Sparkles />}
-                  title={isLoading ? 'Loading subscription health…' : 'No matching subscriptions'}
-                  description={
-                    isLoading
-                      ? ''
-                      : 'Try a wider time range, clear filters, or create a subscription to start monitoring.'
-                  }
+                  title="No matching subscriptions"
+                  description="Try a wider time range, clear filters, or create a subscription to start monitoring."
                 />
               }
             />

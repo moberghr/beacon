@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { AlertTriangle, Clock } from 'lucide-react';
-import { Banner } from '@/components/beacon';
+import { Banner, SkeletonLines } from '@/components/beacon';
 import { EmptyState } from '@/components/data/EmptyState';
 import { describeError, isNotFound, NOT_FOUND_DETAIL } from '@/lib/api';
 import { sortToParam, toggleSort, type SortState } from '@/lib/paging';
@@ -146,7 +146,7 @@ export default function QueryDetailPage() {
   if (detail.isLoading || !query) {
     return (
       <div className="flex flex-col gap-5 p-7">
-        <div className="text-text-muted">Loading query…</div>
+        <SkeletonLines lines={4} label="Loading query" />
       </div>
     );
   }

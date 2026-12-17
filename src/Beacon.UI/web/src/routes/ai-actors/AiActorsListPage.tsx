@@ -61,7 +61,7 @@ export default function AiActorsListPage() {
       sortKey: 'lastThinkTime',
       header: 'Last think',
       render: r => r.lastThinkTime
-        ? <span className="text-text-muted mono">{formatDateTime(r.lastThinkTime)}</span>
+        ? <span className="text-text-muted">{formatDateTime(r.lastThinkTime)}</span>
         : <span className="text-text-muted">—</span>,
     },
   ], []);
@@ -69,14 +69,10 @@ export default function AiActorsListPage() {
   return (
     <div className="flex flex-col gap-5 p-7">
       <PageHeader
-        eyebrow="Automation"
-        prefix="AI"
-        emphasis="actors"
-        sub={
-          isLoading
-            ? <span className="text-text-muted">Loading…</span>
-            : <span className="text-text-muted">{formatNumber(data?.totalCount ?? 0)} actor(s)</span>
-        }
+        icon={Bot}
+        title="AI actors"
+        count={isLoading ? undefined : data?.totalCount ?? 0}
+        description="Automated analysts that watch a data source and raise tasks."
         actions={
           <>
             <Button variant="primary" onClick={() => setCreateOpen(true)} icon={<Plus />}>
@@ -134,9 +130,9 @@ export default function AiActorsListPage() {
           empty={
             <EmptyState
               icon={<Bot />}
-              title={isLoading ? 'Loading actors…' : dataSourceId === undefined ? 'No AI actors yet' : 'No actors for this data source'}
-              description={isLoading ? '' : 'Use the "New actor" button to create one.'}
-              action={!isLoading ? (
+              title={dataSourceId === undefined ? 'No AI actors yet' : 'No actors for this data source'}
+              description={'Use the "New actor" button to create one.'}
+              action={(
                 <Button
                   type="button"
                   variant="primary"
@@ -145,7 +141,7 @@ export default function AiActorsListPage() {
                 >
                   New actor
                 </Button>
-              ) : undefined}
+              )}
             />
           }
         />

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { AlertTriangle, ArrowLeftRight, Layers, RefreshCw } from 'lucide-react';
-import { Card, CardBody, Button, PageHeader, Pill } from '@/components/beacon';
+import { AlertTriangle, ArrowLeftRight, Layers, RefreshCw, Search } from 'lucide-react';
+import { Card, CardBody, Button, PageHeader, Pill, SkeletonLines } from '@/components/beacon';
 import { EmptyState } from '@/components/data/EmptyState';
 import { formatDateTime } from '@/lib/format';
 import { QueryVersionStatus } from '@/lib/enums';
@@ -28,7 +28,7 @@ export default function QueryVersionDetailPage() {
   if (Number.isNaN(queryId) || Number.isNaN(versionIdNum)) {
     return (
       <div className="flex flex-col gap-5 p-7">
-        <PageHeader eyebrow="Query version" emphasis="detail" />
+        <PageHeader icon={Search} title="Query version" parent={{ label: 'Queries', to: '/queries' }} />
         <EmptyState icon={<AlertTriangle size={20} />} title="Invalid id in URL" />
       </div>
     );
@@ -37,7 +37,7 @@ export default function QueryVersionDetailPage() {
   if (versionQuery.isError) {
     return (
       <div className="flex flex-col gap-5 p-7">
-        <PageHeader eyebrow="Query version" emphasis="detail" />
+        <PageHeader icon={Search} title="Query version" parent={{ label: 'Queries', to: '/queries' }} />
         <EmptyState
           icon={<AlertTriangle size={20} />}
           title="Failed to load version"
@@ -64,23 +64,21 @@ export default function QueryVersionDetailPage() {
   return (
     <div className="flex flex-col gap-5 p-7">
       <PageHeader
-        eyebrow="Query version"
-        emphasis={`Version v${version?.versionNumber ?? versionId}`}
-        sub={
-          <span className="text-text-muted">
-            <Link to={`/queries/${queryId}/versions`} className="text-brand-600">← versions</Link>
-            <span className="mx-1.5">·</span>
-            {version?.createdTime ? formatDateTime(version.createdTime) : '—'}
-            {version?.createdByUserName && (
-              <span className="ml-1.5">· by {version.createdByUserName}</span>
-            )}
-            {version?.changeSource && (
-              <span className="ml-1.5">· {version.changeSource}</span>
-            )}
-            {version?.changeReason && (
-              <span className="ml-1.5">· "{version.changeReason}"</span>
-            )}
-          </span>
+        icon={Search}
+        title={`Version v${version?.versionNumber ?? versionId}`}
+        parent={[
+          { label: 'Queries', to: '/queries' },
+          { label: 'Versions', to: `/queries/${queryId}/versions` },
+        ]}
+        description={
+          [
+            version?.createdTime ? formatDateTime(version.createdTime) : '—',
+            version?.createdByUserName && `by ${version.createdByUserName}`,
+            version?.changeSource,
+            version?.changeReason && `"${version.changeReason}"`,
+          ]
+            .filter(Boolean)
+            .join(', ')
         }
         actions={
           <div className="flex gap-2">
@@ -113,7 +111,7 @@ export default function QueryVersionDetailPage() {
       />
 
       {versionQuery.isLoading && (
-        <div className="text-text-muted">Loading version…</div>
+        <SkeletonLines lines={3} label="Loading version" />
       )}
 
       {version && (
@@ -129,7 +127,7 @@ export default function QueryVersionDetailPage() {
                 )}
               </div>
               <div className="text-text-muted text-xs mb-2">
-                {version.name} · {(version.steps ?? []).length} step{(version.steps ?? []).length === 1 ? '' : 's'}
+                {version.name}, {(version.steps ?? []).length} step{(version.steps ?? []).length === 1 ? '' : 's'}
               </div>
               {(version.steps ?? []).map(step => (
                 <StepBlock key={step.stepOrder} step={step} label="version" />
@@ -150,11 +148,11 @@ export default function QueryVersionDetailPage() {
               <div className="font-semibold mb-2 flex items-center gap-2">
                 Current version <Pill tone="ok">live</Pill>
               </div>
-              {currentQuery.isLoading && <div className="text-text-muted">Loading…</div>}
+              {currentQuery.isLoading && <SkeletonLines lines={3} label="Loading current version" />}
               {current && (
                 <>
                   <div className="text-text-muted text-xs mb-2">
-                    {current.name} · {current.steps.length} step{current.steps.length === 1 ? '' : 's'}
+                    {current.name}, {current.steps.length} step{current.steps.length === 1 ? '' : 's'}
                   </div>
                   {current.steps.map(step => (
                     <StepBlock

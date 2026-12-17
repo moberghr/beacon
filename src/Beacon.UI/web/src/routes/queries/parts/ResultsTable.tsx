@@ -51,7 +51,7 @@ export function ResultsTable({
                       type="button"
                       onClick={() => onSortChange(x)}
                       className={cn(
-                        'inline-flex items-center gap-1 uppercase tracking-eyebrow hover:text-text',
+                        'inline-flex items-center gap-1 hover:text-text',
                         active && 'text-text',
                         numeric.has(x) && 'flex-row-reverse',
                       )}
@@ -115,7 +115,7 @@ export function rowsToTsv(rows: PreviewRow[]): string {
 }
 
 const HEAD_CELL =
-  'text-left px-3.5 py-2.5 mono font-semibold uppercase tracking-eyebrow text-text-muted bg-surface-2 border-b border-border whitespace-nowrap';
+  'text-left px-3.5 py-2.5 mono font-medium text-text-muted bg-surface-2 border-b border-border whitespace-nowrap';
 const BODY_CELL = 'px-3.5 py-2 mono border-b border-border whitespace-nowrap';
 
 function collectColumns(rows: PreviewRow[]): string[] {

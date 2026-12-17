@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Button, Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/beacon';
+import { Button } from '@/components/beacon';
+import { Dialog } from '@/components/ui/Dialog';
 import { SearchMultiSelect } from '@/components/data/SearchMultiSelect';
 import type { DataSourceEntry } from '@/routes/data-sources/queries';
 import { useLinkProjectDataSources } from './queries';
@@ -37,14 +38,27 @@ export function LinkDataSourcesModal({ open, projectId, projectName, linkedDataS
   };
 
   return (
-    <Modal open={open} onClose={onClose} width={560} ariaLabel={`Link data sources to ${projectName}`}>
-      <ModalHeader
-        variant="nodes"
-        emphasis="Link data sources"
-        sub={`Members of ${projectName} can use the linked sources. Only Admins can link a source that is not in an open project yet.`}
-        onClose={onClose}
-      />
-      <ModalBody>
+    <Dialog
+      open={open}
+      onClose={onClose}
+      size="md"
+      title="Link data sources"
+      ariaLabel={`Link data sources to ${projectName}`}
+      sub={`Members of ${projectName} can use the linked sources. Only Admins can link a source that is not in an open project yet.`}
+      footer={
+        <>
+          <Button type="button" onClick={onClose}>Cancel</Button>
+          <Button
+            variant="primary"
+            type="button"
+            disabled={selected.length === 0 || link.isPending}
+            onClick={onSubmit}
+          >
+            {selected.length > 1 ? `Link ${selected.length} data sources` : 'Link data source'}
+          </Button>
+        </>
+      }
+    >
         <SearchMultiSelect<DataSourceEntry>
           path="/beacon/api/data-sources"
           queryKey={['data-sources']}
@@ -61,18 +75,6 @@ export function LinkDataSourcesModal({ open, projectId, projectName, linkedDataS
           lockedIds={linkedDataSourceIds}
           noun="data sources"
         />
-      </ModalBody>
-      <ModalFooter>
-        <Button type="button" onClick={onClose}>Cancel</Button>
-        <Button
-          variant="primary"
-          type="button"
-          disabled={selected.length === 0 || link.isPending}
-          onClick={onSubmit}
-        >
-          {selected.length > 1 ? `Link ${selected.length} data sources` : 'Link data source'}
-        </Button>
-      </ModalFooter>
-    </Modal>
+    </Dialog>
   );
 }

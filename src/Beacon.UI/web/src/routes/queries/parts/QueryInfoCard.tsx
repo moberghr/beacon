@@ -9,7 +9,7 @@ export function QueryInfoCard({ query }: { query: QueryDetail }) {
     ? `multi-step (${query.steps.length} steps)`
     : 'single-step';
   const dataSourcesText = query.dataSourceNames.length > 0
-    ? query.dataSourceNames.join(' · ')
+    ? query.dataSourceNames.join(', ')
     : '—';
 
   return (
@@ -23,15 +23,15 @@ export function QueryInfoCard({ query }: { query: QueryDetail }) {
           <KV label="Query ID" value={<span className="mono">#{query.id}</span>} />
           <KV
             label="Query type"
-            value={<Pill className="mono normal-case tracking-normal">{queryTypeLabel}</Pill>}
+            value={<Pill>{queryTypeLabel}</Pill>}
           />
           <KV
             label="Created"
-            value={<span className="mono">{formatDateTime(query.createdTime)}</span>}
+            value={<span>{formatDateTime(query.createdTime)}</span>}
           />
           <KV
             label="Data sources"
-            value={<span className="mono">{dataSourcesText}</span>}
+            value={<span>{dataSourcesText}</span>}
           />
           <KV
             label="Cross-source"
@@ -48,8 +48,8 @@ export function QueryInfoCard({ query }: { query: QueryDetail }) {
           <KV
             label="Owner"
             value={query.aiActorName
-              ? <span className="mono">{query.aiActorName} · AI</span>
-              : <span className="mono">user-defined</span>}
+              ? <span>{query.aiActorName}, AI</span>
+              : <span>user-defined</span>}
           />
           <KV
             label="Lock state"
@@ -65,11 +65,11 @@ export function QueryInfoCard({ query }: { query: QueryDetail }) {
           />
           <KV
             label="Total executions"
-            value={<span className="mono">{query.totalExecutions.toLocaleString()}</span>}
+            value={<span>{query.totalExecutions.toLocaleString()}</span>}
           />
           <KV
             label="Notifications sent"
-            value={<span className="mono">{query.sentNotifications.toLocaleString()}</span>}
+            value={<span>{query.sentNotifications.toLocaleString()}</span>}
           />
         </dl>
       </CardBody>
@@ -80,7 +80,7 @@ export function QueryInfoCard({ query }: { query: QueryDetail }) {
 function KV({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="flex items-start justify-between gap-3 py-1 border-b border-dashed border-border last:border-b-0">
-      <dt className="text-2xs font-semibold uppercase tracking-eyebrow text-text-muted">{label}</dt>
+      <dt className="text-xs font-medium text-text-muted">{label}</dt>
       <dd className="text-sm text-right">{value}</dd>
     </div>
   );

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
-import { Button, Pill } from '@/components/beacon';
+import { Button, Pill, SkeletonLines } from '@/components/beacon';
 import { Pager } from '@/components/data/Pager';
 import { Tabs } from '@/components/Tabs';
 import { useAccess } from '@/auth/useAuth';
@@ -62,7 +62,7 @@ export function OwnedResources({ userId }: { userId: number }) {
               <span>{describeError(query.error, 'The owned resources could not be loaded.')}</span>
             </div>
           ) : query.isLoading ? (
-            <div className="text-xs text-text-muted">Loading…</div>
+            <SkeletonLines lines={3} label="Loading owned resources" />
           ) : items.length === 0 ? (
             <div className="text-xs text-text-muted">None.</div>
           ) : (
@@ -83,9 +83,9 @@ export function OwnedResources({ userId }: { userId: number }) {
                   {x.isOwner && <Pill tone="info">Owner</Pill>}
                   {x.isCreator && <Pill>Creator</Pill>}
                   {x.isLastModifier && <Pill>Last change</Pill>}
-                  <span className="text-xs text-text-muted" title="Created · last changed">
+                  <span className="text-xs text-text-muted" title="Created, last changed">
                     {formatDate(x.createdTime)}
-                    {x.modifiedTime ? ` · ${formatDate(x.modifiedTime)}` : ''}
+                    {x.modifiedTime ? `, ${formatDate(x.modifiedTime)}` : ''}
                   </span>
                 </li>
               ))}

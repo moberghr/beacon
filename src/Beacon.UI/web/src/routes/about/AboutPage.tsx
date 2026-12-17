@@ -10,6 +10,7 @@ import {
   Lightbulb,
   Layers,
   Settings,
+  Info,
   type LucideIcon,
 } from 'lucide-react';
 import { Card, CardHead, CardTitle, CardBody, PageHeader, Pill } from '@/components/beacon';
@@ -91,13 +92,8 @@ const STACK = [
 
 export default function AboutPage() {
   return (
-    <div className="flex flex-col gap-4 p-7">
-      <PageHeader
-        eyebrow="Platform"
-        prefix="About"
-        emphasis="Beacon"
-        sub={<span className="text-text-muted">Semantic database monitoring and orchestration</span>}
-      />
+    <div className="flex flex-col gap-5 p-7">
+      <PageHeader icon={Info} title="About Beacon" description="Semantic database monitoring and orchestration." />
 
       <Card>
         <CardBody>
@@ -156,7 +152,7 @@ export default function AboutPage() {
           <div className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(220px,1fr))]">
             {STACK.map(s => (
               <div key={s.label}>
-                <div className="text-2xs font-semibold uppercase tracking-eyebrow text-text-muted">{s.label}</div>
+                <div className="text-xs font-medium text-text-muted">{s.label}</div>
                 <div className="flex gap-1.5 flex-wrap mt-1.5">
                   {s.items.map(item => <Pill key={item}>{item}</Pill>)}
                 </div>
@@ -167,7 +163,7 @@ export default function AboutPage() {
       </Card>
 
       <div className="text-text-muted text-center mt-6 text-xs">
-        Beacon · Mirko Budimir, Moberg
+        Beacon, Mirko Budimir, Moberg
       </div>
     </div>
   );

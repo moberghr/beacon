@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { AlertTriangle, CalendarClock, ShieldAlert, UserX } from 'lucide-react';
-import { Banner, Button } from '@/components/beacon';
+import { Banner, Button, SkeletonLines } from '@/components/beacon';
 import { EmptyState } from '@/components/data/EmptyState';
 import { isNotFound, NOT_FOUND_DETAIL } from '@/lib/api';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -85,7 +85,7 @@ export default function SubscriptionDetailPage() {
   if (detail.isLoading || !detail.data) {
     return (
       <div className="flex flex-col gap-5 p-7">
-        <div className="text-text-muted">Loading subscription…</div>
+        <SkeletonLines lines={4} label="Loading subscription" />
       </div>
     );
   }

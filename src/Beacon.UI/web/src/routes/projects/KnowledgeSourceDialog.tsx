@@ -1,6 +1,7 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import { AlertTriangle, PlugZap } from 'lucide-react';
-import { Banner, Button, Field, Input, Modal, ModalBody, ModalFooter, ModalHeader, Pill } from '@/components/beacon';
+import { Banner, Button, Field, Input, Pill } from '@/components/beacon';
+import { Dialog } from '@/components/ui/Dialog';
 import { describeError } from '@/lib/api';
 import {
   useCreateKnowledgeSource,
@@ -250,19 +251,23 @@ export function KnowledgeSourceDialog({ open, projectId, source, onClose }: Know
   const disabled = source?.disabledTime != null;
 
   return (
-    <Modal
+    <Dialog
       open={open}
       onClose={onClose}
-      width={600}
-      ariaLabel={editing ? `Edit ${source.name}` : 'Add a knowledge source'}
+      size="md"
+      title={editing ? 'Edit knowledge source' : 'Add a knowledge source'}
+      sub="Beacon imports the pages of these Confluence spaces into the project, where agents read them as documentation."
+      footer={
+        <>
+          <Button type="button" onClick={onClose} disabled={saving}>
+            Cancel
+          </Button>
+          <Button type="submit" form="knowledge-source-form" variant="primary" disabled={saving}>
+            {saving ? 'Saving…' : editing ? 'Save changes' : 'Add source'}
+          </Button>
+        </>
+      }
     >
-      <ModalHeader
-        variant="nodes"
-        emphasis={editing ? 'Edit knowledge source' : 'Add a knowledge source'}
-        sub="Beacon imports the pages of these Confluence spaces into the project, where agents read them as documentation."
-        onClose={onClose}
-      />
-      <ModalBody>
         <form id="knowledge-source-form" onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
           <Field label="Name" htmlFor="ks-name" hint="How the source is listed in this project.">
             <Input
@@ -412,15 +417,6 @@ export function KnowledgeSourceDialog({ open, projectId, source, onClose }: Know
             sub={saveError}
           />
         )}
-      </ModalBody>
-      <ModalFooter>
-        <Button type="button" onClick={onClose} disabled={saving}>
-          Cancel
-        </Button>
-        <Button type="submit" form="knowledge-source-form" variant="primary" disabled={saving}>
-          {saving ? 'Saving…' : editing ? 'Save changes' : 'Add source'}
-        </Button>
-      </ModalFooter>
-    </Modal>
+    </Dialog>
   );
 }

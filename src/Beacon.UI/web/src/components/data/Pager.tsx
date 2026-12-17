@@ -38,7 +38,7 @@ export function Pager({
         className,
       )}
     >
-      <span className="mono">
+      <span className="tabular-nums">
         {first.toLocaleString()}–{last.toLocaleString()} of{" "}
         {totalCount.toLocaleString()}
       </span>

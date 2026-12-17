@@ -84,14 +84,10 @@ export default function ProjectsListPage() {
   return (
     <div className="flex flex-col gap-5 p-7">
       <PageHeader
-        variant="nodes"
-        eyebrow="Workspaces"
-        emphasis="Projects"
-        sub={
-          isLoading
-            ? <span className="text-text-muted">Loading…</span>
-            : <span className="text-text-muted">{formatNumber(data?.totalCount ?? 0)} total</span>
-        }
+        icon={Folder}
+        title="Projects"
+        count={data?.totalCount}
+        description="Workspaces that group data sources, queries and the people who use them."
         actions={
           <>
             <Button onClick={() => refetch()} disabled={isLoading} icon={<RefreshCw />}>
@@ -143,8 +139,8 @@ export default function ProjectsListPage() {
           empty={
             <EmptyState
               icon={<Folder />}
-              title={isLoading ? 'Loading projects…' : 'No projects yet'}
-              description={isLoading ? '' : 'Projects will appear here once created.'}
+              title="No projects yet"
+              description="Projects will appear here once created."
             />
           }
         />

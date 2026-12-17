@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ChevronDown, ExternalLink } from 'lucide-react';
+import { SkeletonLines } from '@/components/beacon';
 import { cn } from '@/lib/utils';
 import { formatRelativeTime } from '@/lib/format';
 import { DocSectionContent } from './DocSectionContent';
@@ -106,7 +107,7 @@ function ImportedDocumentBody({ projectId, documentId }: { projectId: number; do
   const { data, isLoading, isError } = useImportedDocumentQuery(projectId, documentId);
 
   if (isLoading) {
-    return <span className="text-text-muted text-xs">Loading document…</span>;
+    return <SkeletonLines lines={2} label="Loading document" className="p-0" />;
   }
 
   if (isError || !data) {

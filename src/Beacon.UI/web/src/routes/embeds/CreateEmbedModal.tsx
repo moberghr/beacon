@@ -181,12 +181,12 @@ export function CreateEmbedModal({ open, onClose }: CreateEmbedModalProps) {
           </Field>
 
           <div className="flex flex-col gap-1.5">
-            <span className="text-2xs font-semibold uppercase tracking-eyebrow text-text-muted">Project</span>
+            <span className="text-xs font-medium text-text-muted">Project</span>
             <ProjectPicker value={project?.id} onSelect={setProject} />
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <span className="text-2xs font-semibold uppercase tracking-eyebrow text-text-muted">Query</span>
+            <span className="text-xs font-medium text-text-muted">Query</span>
             <Input
               aria-label="Search queries"
               placeholder="Search queries…"
@@ -238,7 +238,7 @@ export function CreateEmbedModal({ open, onClose }: CreateEmbedModalProps) {
 
           {runnable && parameters.length > 0 && (
             <div className="flex flex-col gap-2">
-              <span className="text-2xs font-semibold uppercase tracking-eyebrow text-text-muted">Parameters</span>
+              <span className="text-xs font-medium text-text-muted">Parameters</span>
               <span className="text-xs text-text-subtle">
                 Viewers cannot change any of them. A locked value is sent by your backend with each token and is readable
                 in the token: never lock a secret.
@@ -309,7 +309,7 @@ function CreatedGrant({
         </Button>
       </div>
       <div className="flex flex-col gap-1.5">
-        <span className="text-2xs font-semibold uppercase tracking-eyebrow text-text-muted">
+        <span className="text-xs font-medium text-text-muted">
           Exchange it for a token, per page view (server side)
         </span>
         <pre className="overflow-auto rounded-md border border-border bg-surface-2 p-3 text-xs">{exchange}</pre>

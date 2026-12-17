@@ -90,3 +90,59 @@ describe('DataTable accessibility', () => {
     expect(onRowClick).toHaveBeenCalledWith(rows[0]);
   });
 });
+
+describe('DataTable loading and row extras', () => {
+  it('draws skeleton rows with a status for screen readers while the first page is pending', () => {
+    render(
+      <DataTable
+        columns={columns}
+        rows={[]}
+        rowKey={r => r.id}
+        gridTemplate="1fr 1fr"
+        ariaLabel="Widgets"
+        pending
+        empty={<div>No widgets yet</div>}
+      />,
+    );
+    expect(screen.getByRole('status')).toHaveTextContent('Loading Widgets');
+    expect(screen.queryByText('No widgets yet')).not.toBeInTheDocument();
+    expect(screen.getByRole('table', { name: 'Widgets' })).toHaveAttribute('aria-busy', 'true');
+  });
+
+  it('shows the empty state once the page arrived with no rows', () => {
+    render(
+      <DataTable
+        columns={columns}
+        rows={[]}
+        rowKey={r => r.id}
+        gridTemplate="1fr 1fr"
+        pending={false}
+        empty={<div>No widgets yet</div>}
+      />,
+    );
+    expect(screen.getByText('No widgets yet')).toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('renders row actions without letting their click open the row', () => {
+    const onRowClick = vi.fn();
+    const onAction = vi.fn();
+    render(
+      <DataTable
+        columns={columns}
+        rows={rows}
+        rowKey={r => r.id}
+        gridTemplate="1fr 1fr"
+        onRowClick={onRowClick}
+        rowActions={r => (
+          <button type="button" onClick={() => onAction(r.id)}>
+            Run {r.name}
+          </button>
+        )}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Run Beta' }));
+    expect(onAction).toHaveBeenCalledWith(2);
+    expect(onRowClick).not.toHaveBeenCalled();
+  });
+});

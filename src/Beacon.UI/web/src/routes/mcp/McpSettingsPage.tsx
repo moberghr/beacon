@@ -4,9 +4,10 @@ import { useQuery } from '@tanstack/react-query';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { toast } from 'sonner';
-import { Eye, Lock, ShieldAlert } from 'lucide-react';
+import { Eye, Lock, ShieldAlert, SlidersHorizontal } from 'lucide-react';
 import {
   PageHeader,
+  SkeletonLines,
   Banner,
   Button,
   Card,
@@ -123,11 +124,7 @@ export default function McpSettingsPage() {
   if (allowed === undefined) {
     return (
       <div className="flex flex-col gap-5 p-7">
-        <PageHeader
-          variant="signal"
-          emphasis="MCP settings"
-          sub={<span className="text-text-muted">Loading…</span>}
-        />
+        <PageHeader icon={SlidersHorizontal} title="MCP settings" />
       </div>
     );
   }
@@ -276,12 +273,7 @@ function McpSettingsForm({ scopeSelector, readOnly, gateway }: { scopeSelector: 
   if (isLoading) {
     return (
       <div className="flex flex-col gap-5 p-7">
-        <PageHeader
-          variant="signal"
-          emphasis="MCP settings"
-          sub={<span className="text-text-muted">Loading…</span>}
-          actions={scopeSelector}
-        />
+        <PageHeader icon={SlidersHorizontal} title="MCP settings" actions={scopeSelector} />
       </div>
     );
   }
@@ -290,9 +282,9 @@ function McpSettingsForm({ scopeSelector, readOnly, gateway }: { scopeSelector: 
     return (
       <div className="flex flex-col gap-5 p-7">
         <PageHeader
-          variant="signal"
-          emphasis="MCP settings"
-          sub="Failed to load settings."
+          icon={SlidersHorizontal}
+          title="MCP settings"
+          description="Failed to load settings."
           actions={scopeSelector}
         />
       </div>
@@ -303,11 +295,9 @@ function McpSettingsForm({ scopeSelector, readOnly, gateway }: { scopeSelector: 
     <div className="flex flex-col gap-5 p-7">
       <form onSubmit={form.handleSubmit(onSubmit, onInvalid)} className="flex flex-col gap-4">
         <PageHeader
-          variant="signal"
-          eyebrow="MCP"
-          prefix="Configuring"
-          emphasis="MCP settings"
-          sub="Global defaults for the Model Context Protocol server: behavior, tool descriptions, and guardrails. Pick a project to override guardrails per project."
+          icon={SlidersHorizontal}
+          title="MCP settings"
+          description="Global defaults for the Model Context Protocol server: behavior, tool descriptions, and guardrails. Pick a project to override guardrails per project."
           actions={
             <div className="flex items-center gap-2">
               {scopeSelector}
@@ -779,13 +769,12 @@ function ProjectSettingsForm({ projectId, projectName, scopeSelector, readOnly }
     if (data) setDraft({ ...data.overrides });
   }, [data]);
 
-  const header = (sub: ReactNode, actions?: ReactNode) => (
+  const header = (sub?: ReactNode, actions?: ReactNode) => (
     <PageHeader
-      variant="signal"
-      eyebrow="MCP"
-      prefix="Overriding for"
-      emphasis={projectName}
-      sub={sub}
+      icon={SlidersHorizontal}
+      title={projectName}
+      parent={{ label: 'MCP settings', to: '/mcp-settings' }}
+      description={sub}
       actions={
         <div className="flex items-center gap-2">
           {scopeSelector}
@@ -798,7 +787,7 @@ function ProjectSettingsForm({ projectId, projectName, scopeSelector, readOnly }
   if (isLoading || (data && !draft)) {
     return (
       <div className="flex flex-col gap-5 p-7">
-        {header(<span className="text-text-muted">Loading…</span>)}
+        {header()}
       </div>
     );
   }
@@ -989,7 +978,7 @@ function OverrideRow({ field, overridden, value, clamped, mayTurnOff, mayClear, 
     inherit || clampHint ? (
       <>
         {inherit}
-        {inherit && clampHint ? ' · ' : ''}
+        {inherit && clampHint ? ', ' : ''}
         {clampHint}
       </>
     ) : undefined;
@@ -1136,7 +1125,7 @@ function ProjectContextPreview() {
         <ProjectPicker value={selectedProjectId} onSelect={x => setSelectedProjectId(x?.id)} />
       </Field>
 
-      {contextQuery.isLoading && <div className="text-text-muted">Loading context…</div>}
+      {contextQuery.isLoading && <SkeletonLines lines={3} label="Loading context" />}
       {contextQuery.isError && (
         <div className="text-xs text-crit">
           Failed to load context:{' '}

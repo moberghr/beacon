@@ -6,7 +6,6 @@ import { DataTable, type Column } from '@/components/data/DataTable';
 import { EmptyState } from '@/components/data/EmptyState';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Button, Card, Input, PageHeader, Pill } from '@/components/beacon';
-import { formatNumber } from '@/lib/format';
 import { useSearchFilter } from '@/lib/usePagedList';
 import {
   useDeleteSubscription,
@@ -100,13 +99,10 @@ export default function SubscriptionsListPage() {
   return (
     <div className="flex flex-col gap-5 p-7">
       <PageHeader
-        eyebrow="Delivery"
-        emphasis="Subscriptions"
-        sub={
-          isLoading
-            ? <span className="text-text-muted">Loading…</span>
-            : <span className="text-text-muted">{formatNumber(data?.totalCount ?? 0)} {status}</span>
-        }
+        icon={Inbox}
+        title="Subscriptions"
+        count={data?.totalCount}
+        description="Scheduled queries and who receives their results."
         actions={
           <>
             <Button icon={<RefreshCw />} onClick={() => refetch()} disabled={isLoading}>
@@ -163,8 +159,8 @@ export default function SubscriptionsListPage() {
             empty={
               <EmptyState
                 icon={<Inbox />}
-                title={isLoading ? 'Loading subscriptions…' : isArchivedView ? 'No archived subscriptions' : 'No subscriptions yet'}
-                description={isLoading || isArchivedView ? '' : 'Schedule a query and route its results to recipients.'}
+                title={isArchivedView ? 'No archived subscriptions' : 'No subscriptions yet'}
+                description={isArchivedView ? '' : 'Schedule a query and route its results to recipients.'}
               />
             }
           />

@@ -4,39 +4,30 @@
  * tokens (--brand-*, --surface, --text, --ok, --warn, etc.) live in :root
  * below and are mapped by name in tailwind.config.ts via var(). The
  * `@layer components` block defines a handful of bespoke helper classes
- * (.eyebrow, .beacon-beam, .kbd, .mono, .tok-prm, .tok-ref) that don't fit cleanly
+ * (.kbd, .mono, .tok-prm, .tok-ref) that don't fit cleanly
  * into Tailwind utilities.
  *
  * Switch themes with: document.documentElement.dataset.theme = 'dark'.
  */
+@import '@fontsource-variable/geist';
+@import '@fontsource-variable/geist-mono';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
+  /* One focus ring everywhere: a 2px brand outline that follows the element's own radius. */
   :focus-visible {
-    outline: none;
-    box-shadow: 0 0 0 3px oklch(43.5% 0.261 278 / 0.20);
+    outline: 2px solid var(--brand-500);
+    outline-offset: 2px;
+  }
+  [data-theme="dark"] :focus-visible {
+    outline-color: var(--brand-300);
   }
 }
 
 @layer components {
-  /* Eyebrow label — small, uppercase, tracked. */
-  .eyebrow {
-    @apply inline-flex items-center gap-2 text-2xs font-semibold uppercase tracking-eyebrow text-text-muted;
-  }
-  .eyebrow-sep {
-    color: var(--text-subtle);
-    opacity: 0.7;
-  }
-  .eyebrow-pin {
-    width: 6px;
-    height: 6px;
-    border-radius: 99px;
-    background: var(--brand-500);
-    box-shadow: 0 0 0 3px oklch(43.5% 0.261 278 / 0.18);
-  }
-
   /* Inline token highlights used by the query editor hints. */
   .tok-prm {
     background: var(--brand-50);
@@ -52,52 +43,6 @@
   }
   [data-theme="dark"] .tok-prm { background: oklch(28% 0.10 278); color: oklch(80% 0.13 278); }
   [data-theme="dark"] .tok-ref { background: oklch(24% 0.04 240); color: oklch(78% 0.13 240); }
-
-  /* Radar sweep beam — used by PageHeader signal variant and BeaconHero. */
-  .beacon-beam {
-    position: absolute;
-    left: -10%;
-    top: 50%;
-    width: 70%;
-    height: 2px;
-    background: linear-gradient(90deg, transparent 0%, var(--brand-500) 60%, transparent 100%);
-    transform-origin: 0 50%;
-    opacity: 0.55;
-    filter: blur(0.4px);
-    animation: beacon-sweep 6.5s cubic-bezier(.5, .05, .5, .95) infinite;
-  }
-  .beacon-beam::before {
-    content: '';
-    position: absolute;
-    right: 0;
-    top: -3px;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--brand-500);
-    box-shadow: 0 0 12px var(--brand-500), 0 0 24px var(--brand-400);
-  }
-
-  /* Concentric ping rings — used inside BeaconHero. */
-  .beacon-rings circle {
-    transform-origin: 0 100px;
-    animation: beacon-rings 4s ease-out infinite;
-  }
-  .beacon-rings circle:nth-child(2) { animation-delay: 1.3s; }
-  .beacon-rings circle:nth-child(3) { animation-delay: 2.6s; }
-
-  /* Hand-drawn scribble underline on emphasis words. */
-  .beacon-underline {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: -8px;
-    width: 100%;
-    height: 12px;
-    stroke-dasharray: 240;
-    stroke-dashoffset: 240;
-    animation: beacon-draw 1.4s 0.4s ease-out forwards;
-  }
 
   /* Mono helper — kept as a class so legacy callers and the design vocabulary
    * (e.g. inline `<span className="mono">…</span>`) keep working. */
@@ -124,7 +69,9 @@
 /* CSS variables that drive Tailwind config colors. Define directly here so we
  * no longer depend on styles-beacon.css. */
 :root {
-  --font-mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  color-scheme: light;
+  --font-sans: 'Geist Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
 
   /* Brand — Moberg Blue (#430cda), anchored at 500 */
   --brand-50:  oklch(97% 0.02 278);
@@ -170,15 +117,30 @@
   --bg:            oklch(96% 0 0); /* pure neutral grey (#f2f2f2) — zero chroma, no green/cool cast */
   --surface:       var(--n-0);
   --surface-2:     var(--n-25);
+  --surface-sunk:  oklch(97.3% 0 0); /* search fields, chips, code: one step below the canvas-to-card contrast */
   --border:        var(--n-150);
   --border-strong: var(--n-200);
   --text:          var(--n-900);
   --text-muted:    var(--n-500);
   --text-subtle:   var(--n-400);
+
+  /* Solid marks (run strips, chart bars): softer than the status text colours. */
+  --ok-fill:   oklch(72% 0.11 158);
+  --warn-fill: oklch(76% 0.15 75);
+  --crit-fill: oklch(62% 0.19 27);
+
+  /* Table row padding; [data-density="compact"] tightens it. */
+  --row-pad: 9px;
+}
+
+[data-density="compact"] {
+  --row-pad: 5px;
 }
 
 [data-theme="dark"] {
+  color-scheme: dark;
   --bg:            oklch(14% 0.008 275);
+  --surface-sunk:  oklch(15.5% 0.008 275);
   --surface:       oklch(17% 0.009 275);
   --surface-2:     oklch(20% 0.010 275);
   --border:        oklch(24% 0.010 275);
@@ -192,6 +154,14 @@
   --warn-bg: oklch(24% 0.05 80);
   --crit-bg: oklch(24% 0.06 25);
   --info-bg: oklch(24% 0.04 240);
+  /* Status text on dark surfaces: lighter, so it keeps 4.5:1 against --surface and the -bg tints. */
+  --ok:      oklch(76% 0.13 155);
+  --warn:    oklch(80% 0.14 75);
+  --crit:    oklch(72% 0.17 25);
+  --info:    oklch(74% 0.12 240);
+  --ok-fill:   oklch(62% 0.11 158);
+  --warn-fill: oklch(70% 0.14 75);
+  --crit-fill: oklch(60% 0.18 27);
 }
 
 @layer base {
@@ -200,6 +170,16 @@
     font-size: 14px;
     line-height: 1.5;
     font-feature-settings: "ss01", "cv11";
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Skeleton shimmer; still under reduced motion. */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 }
 

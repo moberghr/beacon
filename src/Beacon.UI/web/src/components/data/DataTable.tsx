@@ -2,7 +2,10 @@ import type { Key, ReactNode } from 'react';
 import { ArrowDown, ArrowUp, ArrowUpDown, Inbox } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { SortState } from '@/lib/paging';
+import { useDensity } from '@/lib/useDensity';
+import { Skeleton } from '@/components/beacon/ui/Skeleton';
 import { EmptyState } from './EmptyState';
+import { tableStyles } from './tableStyles';
 import { Pager, type PagerProps } from './Pager';
 
 export interface Column<T> {
@@ -33,7 +36,16 @@ interface DataTableProps<T> {
   paging?: Omit<PagerProps, 'className'>;
   /** Dims the rows while the next page or sort loads (the previous rows stay visible meanwhile). */
   loading?: boolean;
+  /** No rows have arrived yet: skeleton rows take the place of the empty state. */
+  pending?: boolean;
+  /** Controls shown at the end of a row on hover and on keyboard focus; they sit over the last cells. */
+  rowActions?: (row: T) => ReactNode;
+  /** Marks the row a side panel currently shows. */
+  isSelected?: (row: T) => boolean;
 }
+
+const SKELETON_ROWS = 6;
+const SKELETON_WIDTHS = ['w-3/5', 'w-2/5', 'w-1/2', 'w-1/3', 'w-2/3'];
 
 /**
  * Grid-based table. Sorting and paging are server-side: pass `sort` / `onSortChange` / `paging`, usually
@@ -52,21 +64,27 @@ export function DataTable<T>({
   onSortChange,
   paging,
   loading,
+  pending,
+  rowActions,
+  isSelected,
 }: DataTableProps<T>) {
+  const density = useDensity();
+  const showSkeleton = pending === true && rows.length === 0;
   return (
     <div
       role="table"
       aria-label={ariaLabel ?? 'Data table'}
       aria-rowcount={(paging?.totalCount ?? rows.length) + 1}
-      aria-busy={loading || undefined}
+      aria-busy={loading || pending || undefined}
+      data-density={density}
       className={cn(
-        'bg-surface border border-border rounded-md overflow-hidden shadow-sm',
+        tableStyles.frame,
         className,
       )}
     >
       <div
         role="row"
-        className="grid gap-2.5 px-4 py-2 bg-surface-2 border-b border-border text-2xs font-semibold uppercase tracking-eyebrow text-text-muted"
+        className="sticky top-[var(--page-head,0px)] z-10 grid gap-2.5 px-4 py-2 bg-surface border-b border-border text-xs font-medium text-text-muted"
         style={{ gridTemplateColumns: gridTemplate }}
       >
         {columns.map(c => {
@@ -84,7 +102,7 @@ export function DataTable<T>({
                   type="button"
                   onClick={() => onSortChange!(c.sortKey!)}
                   className={cn(
-                    'inline-flex items-center gap-1 uppercase tracking-eyebrow hover:text-text',
+                    'inline-flex items-center gap-1 rounded-xs font-medium hover:text-text',
                     active && 'text-text',
                     c.align === 'right' && 'flex-row-reverse',
                   )}
@@ -105,7 +123,29 @@ export function DataTable<T>({
       </div>
 
       <div className={cn(loading && 'opacity-60 transition-opacity')}>
-        {rows.length === 0
+        {showSkeleton ? (
+          <div role="status" aria-live="polite">
+            <span className="sr-only">Loading {ariaLabel ?? 'rows'}</span>
+            {Array.from({ length: SKELETON_ROWS }, (_, rowIndex) => (
+              <div
+                key={rowIndex}
+                aria-hidden
+                className="grid gap-2.5 px-4 py-[calc(var(--row-pad)+4px)] border-b border-border last:border-b-0 items-center"
+                style={{ gridTemplateColumns: gridTemplate }}
+              >
+                {columns.map((c, columnIndex) => (
+                  <Skeleton
+                    key={c.key}
+                    className={cn(
+                      SKELETON_WIDTHS[(rowIndex + columnIndex) % SKELETON_WIDTHS.length],
+                      c.align === 'right' && 'ml-auto',
+                    )}
+                  />
+                ))}
+              </div>
+            ))}
+          </div>
+        ) : rows.length === 0
           ? empty ?? (
               <EmptyState
                 icon={<Inbox />}
@@ -118,8 +158,9 @@ export function DataTable<T>({
                 key={rowKey(row, index)}
                 role="row"
                 className={cn(
-                  'grid gap-2.5 px-4 py-3 border-b border-border last:border-b-0 items-center text-sm',
-                  onRowClick && 'cursor-pointer hover:bg-surface-2',
+                  'group/row relative grid gap-2.5 px-4 py-[var(--row-pad)] border-b border-border last:border-b-0 items-center text-sm',
+                  onRowClick && 'cursor-pointer hover:bg-surface-2 focus-visible:outline-offset-[-2px]',
+                  isSelected?.(row) && 'bg-brand-50 hover:bg-brand-50',
                 )}
                 style={{ gridTemplateColumns: gridTemplate }}
                 onClick={
@@ -138,9 +179,12 @@ export function DataTable<T>({
                     : undefined
                 }
                 tabIndex={onRowClick ? 0 : undefined}
+                aria-selected={isSelected ? isSelected(row) : undefined}
                 onKeyDown={
                   onRowClick
                     ? e => {
+                        // Only the row's own keys: a link or button inside it keeps Enter and Space for itself.
+                        if (e.target !== e.currentTarget) return;
                         if (e.key === 'Enter' || e.key === ' ') {
                           e.preventDefault();
                           onRowClick(row);
@@ -154,6 +198,11 @@ export function DataTable<T>({
                     {c.render(row)}
                   </div>
                 ))}
+                {rowActions && (
+                  <div className="absolute inset-y-0 right-2 hidden items-center gap-0.5 rounded-sm bg-surface-2 pl-2 group-hover/row:flex group-focus-within/row:flex">
+                    {rowActions(row)}
+                  </div>
+                )}
               </div>
             ))}
       </div>

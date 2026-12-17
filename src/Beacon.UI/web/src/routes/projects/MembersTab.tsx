@@ -152,8 +152,8 @@ export function MembersTab({ projectId }: { projectId: number }) {
             empty={
               <EmptyState
                 icon={<Users />}
-                title={members.isLoading ? 'Loading members…' : 'No members yet'}
-                description={members.isLoading ? '' : 'Add people by display name above. Once the project is restricted, only its members and Admins can use it.'}
+                title="No members yet"
+                description={'Add people by display name above. Once the project is restricted, only its members and Admins can use it.'}
               />
             }
           />

@@ -120,17 +120,10 @@ export default function DataSourcesListPage() {
   return (
     <div className="flex flex-col gap-5 p-7">
       <PageHeader
-        variant="nodes"
-        eyebrow="Data"
-        prefix="Connected"
-        emphasis="data sources"
-        sub={
-          !listsSources
-            ? undefined
-            : isLoading
-              ? <span className="text-text-muted">Loading…</span>
-              : <span className="text-text-muted">{formatNumber(data?.totalCount ?? 0)} configured</span>
-        }
+        icon={Database}
+        title="Data sources"
+        count={listsSources ? data?.totalCount : undefined}
+        description="The databases, files and APIs Beacon can query."
         actions={
           <>
             {listsSources && (
@@ -189,8 +182,8 @@ export default function DataSourcesListPage() {
           empty={
             <EmptyState
               icon={<Database />}
-              title={isLoading ? 'Loading data sources…' : 'No data sources yet'}
-              description={isLoading ? '' : 'Connect a database, file, or API endpoint to start running queries.'}
+              title="No data sources yet"
+              description="Connect a database, file, or API endpoint to start running queries."
             />
           }
         />

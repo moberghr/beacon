@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { Button, Pill } from '@/components/beacon';
+import { Button, Pill, SkeletonLines } from '@/components/beacon';
+import { tableStyles } from '@/components/data/tableStyles';
+import { cn } from '@/lib/utils';
 import { EmptyState } from '@/components/data/EmptyState';
 import { GroundingRecheckKind, McpPatternStatus } from '@/lib/enums';
 import { showHiddenCharacters } from '@/lib/hiddenCharacters';
@@ -77,7 +79,7 @@ export function GroundingRecheckTab() {
       ) : ranFor !== projectId ? (
         <EmptyState title="Not checked yet" description="Run the recheck to list what today's checks refuse." />
       ) : recheck.isLoading ? (
-        <p className="text-text-muted">Checking grounding…</p>
+        <SkeletonLines lines={3} label="Checking grounding" />
       ) : recheck.isError ? (
         <EmptyState
           title="The recheck failed"
@@ -92,19 +94,20 @@ export function GroundingRecheckTab() {
           {result.refused.length === 0 ? (
             <EmptyState title="Nothing refused" description="Today's checks pass every golden case and pattern in use." />
           ) : (
-            <table className="w-full text-sm">
+            <div className={tableStyles.frame}>
+            <table className={tableStyles.table}>
               <thead>
-                <tr className="text-left text-2xs font-semibold uppercase tracking-eyebrow text-text-muted border-b border-border">
-                  <th className="px-2 py-2">Kind</th>
-                  <th className="px-2 py-2">Question</th>
-                  <th className="px-2 py-2">Refused</th>
-                  <th className="px-2 py-2">Actions</th>
+                <tr className={tableStyles.headRow}>
+                  <th scope="col" className={tableStyles.headCell}>Kind</th>
+                  <th scope="col" className={tableStyles.headCell}>Question</th>
+                  <th scope="col" className={tableStyles.headCell}>Refused</th>
+                  <th scope="col" className={tableStyles.headCell}>Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {result.refused.map(x => (
-                  <tr key={`${x.kind}-${x.id}`} className="border-b border-border last:border-b-0 align-top">
-                    <td className="px-2 py-2 whitespace-nowrap">
+                  <tr key={`${x.kind}-${x.id}`} className={cn(tableStyles.row, 'align-top')}>
+                    <td className={cn(tableStyles.cell, 'whitespace-nowrap')}>
                       <div>
                         {RECHECK_KIND_LABEL[x.kind] ?? x.kind} #{x.id}
                       </div>
@@ -115,10 +118,10 @@ export function GroundingRecheckTab() {
                         <div className="text-2xs text-text-muted">Promoted before attribution</div>
                       )}
                     </td>
-                    <td className="px-2 py-2 max-w-[280px] truncate" title={showHiddenCharacters(x.question ?? '')}>
+                    <td className={cn(tableStyles.cell, 'max-w-[280px] truncate')} title={showHiddenCharacters(x.question ?? '')}>
                       {x.question ? showHiddenCharacters(x.question) : '—'}
                     </td>
-                    <td className="px-2 py-2 max-w-[420px]">
+                    <td className={cn(tableStyles.cell, 'max-w-[420px]')}>
                       <ul className="m-0 flex list-none flex-col gap-1 p-0">
                         {x.questionRefusal && (
                           <li>
@@ -132,7 +135,7 @@ export function GroundingRecheckTab() {
                         )}
                       </ul>
                     </td>
-                    <td className="px-2 py-2">
+                    <td className={tableStyles.cell}>
                       {x.kind === GroundingRecheckKind.GoldenCase ? (
                         <Button variant="danger" size="sm" type="button" disabled={isBusy} onClick={() => setDeactivating(x)}>
                           Deactivate
@@ -147,6 +150,7 @@ export function GroundingRecheckTab() {
                 ))}
               </tbody>
             </table>
+            </div>
           )}
         </>
       ) : null}

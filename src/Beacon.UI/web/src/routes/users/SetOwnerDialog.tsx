@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Button, Field, Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/beacon';
+import { Button, Field } from '@/components/beacon';
+import { Dialog } from '@/components/ui/Dialog';
 import { SearchPicker } from '@/components/data/SearchPicker';
 import { useAccess, useAuth } from '@/auth/useAuth';
 
@@ -35,13 +36,27 @@ export function SetOwnerDialog({ open, noun, description, busy, onClose, onSubmi
   const namesSelf = !isAdmin && owner != null && me?.userName != null && owner.userName === me.userName;
 
   return (
-    <Modal open={open} onClose={onClose} width={480} ariaLabel={`Change the ${noun}'s owner`}>
-      <ModalHeader
-        emphasis="Change owner"
-        sub={description ?? `The owner may change, run and delete this ${noun}. Admins always can.`}
-        onClose={onClose}
-      />
-      <ModalBody>
+    <Dialog
+      open={open}
+      onClose={onClose}
+      size="sm"
+      title="Change owner"
+      ariaLabel={`Change the ${noun}'s owner`}
+      sub={description ?? `The owner may change, run and delete this ${noun}. Admins always can.`}
+      footer={
+        <>
+          <Button type="button" onClick={onClose}>Cancel</Button>
+          <Button
+            variant="primary"
+            type="button"
+            disabled={owner === null || namesSelf || busy}
+            onClick={() => owner && onSubmit(owner.id)}
+          >
+            Save owner
+          </Button>
+        </>
+      }
+    >
         <Field label="New owner">
           <SearchPicker<OwnerCandidate>
             path="/beacon/api/users"
@@ -58,19 +73,7 @@ export function SetOwnerDialog({ open, noun, description, busy, onClose, onSubmi
           />
         </Field>
         {namesSelf && <p className="m-0 mt-2 text-xs text-text-muted">{SELF_OWNER_NOTE}</p>}
-      </ModalBody>
-      <ModalFooter>
-        <Button type="button" onClick={onClose}>Cancel</Button>
-        <Button
-          variant="primary"
-          type="button"
-          disabled={owner === null || namesSelf || busy}
-          onClick={() => owner && onSubmit(owner.id)}
-        >
-          Save owner
-        </Button>
-      </ModalFooter>
-    </Modal>
+    </Dialog>
   );
 }
 

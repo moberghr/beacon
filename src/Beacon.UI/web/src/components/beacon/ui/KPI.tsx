@@ -38,7 +38,7 @@ export function KPI({
     >
       <div className="flex items-center gap-2">
         <span className={cn('inline-block w-1.5 h-1.5 rounded-full', dotClass[dot])} />
-        <span className="text-2xs font-semibold uppercase tracking-eyebrow text-text-muted">
+        <span className="text-xs font-medium text-text-muted">
           {label}
         </span>
       </div>

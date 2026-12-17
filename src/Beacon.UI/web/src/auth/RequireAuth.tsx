@@ -1,6 +1,6 @@
 import { useEffect, type ReactNode } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
-import { Button } from '@/components/beacon';
+import { Button, Skeleton } from '@/components/beacon';
 import { redirectToExternalLogin } from './externalLogin';
 import { useAuth, usePermissions } from './useAuth';
 
@@ -32,8 +32,12 @@ export function RequireAuth({ children }: RequireAuthProps) {
 
   if (isLoading) {
     return (
-      <div className="grid place-items-center h-full">
-        <span className="text-text-muted text-sm">Loading…</span>
+      <div className="grid place-items-center h-full" role="status" aria-live="polite">
+        <span className="sr-only">Loading</span>
+        <div className="flex w-48 flex-col gap-2.5">
+          <Skeleton className="w-full" />
+          <Skeleton className="w-2/3" />
+        </div>
       </div>
     );
   }
@@ -66,8 +70,12 @@ export function RequireAuth({ children }: RequireAuthProps) {
   // page whose every request answers 403.
   if (permissions.isPending) {
     return (
-      <div className="grid place-items-center h-full">
-        <span className="text-text-muted text-sm">Loading…</span>
+      <div className="grid place-items-center h-full" role="status" aria-live="polite">
+        <span className="sr-only">Loading</span>
+        <div className="flex w-48 flex-col gap-2.5">
+          <Skeleton className="w-full" />
+          <Skeleton className="w-2/3" />
+        </div>
       </div>
     );
   }

@@ -135,7 +135,7 @@ const PARAMETER_INPUT_TYPE: Record<number, string> = {
 
 const nullableNumber = (v: unknown) => (v === '' || v == null ? null : Number(v));
 
-const LABEL_CLS = 'text-2xs font-semibold uppercase tracking-eyebrow text-text-muted';
+const LABEL_CLS = 'text-xs font-medium text-text-muted';
 
 /**
  * Every statement of a run also stops at the deployment's statement limit (Beacon:Query:StatementTimeoutSeconds, 120
@@ -287,7 +287,7 @@ export function AddSubscriptionDialog({ open, onClose, initialQueryId }: AddSubs
                 <Field
                   key={p.placeholder}
                   label={<>{p.name} <span className="text-crit">*</span></>}
-                  hint={<>{p.description && <>{p.description} · </>}<span className="mono">{p.placeholder}</span></>}
+                  hint={<>{p.description && <>{p.description}, </>}<span className="mono">{p.placeholder}</span></>}
                 >
                   <Input
                     id={`sub-param-${i}`}

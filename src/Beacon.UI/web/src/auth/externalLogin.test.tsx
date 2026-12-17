@@ -104,7 +104,7 @@ describe('external login mode', () => {
 
     renderGuardedRoute();
 
-    expect(await screen.findByText(/sign in to your beacon workspace/i)).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sign in to Beacon' })).toBeInTheDocument();
     expect(redirectToExternalLogin).not.toHaveBeenCalled();
   });
 

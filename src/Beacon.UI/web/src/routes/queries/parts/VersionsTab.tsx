@@ -13,7 +13,7 @@ const GRID_TEMPLATE = '0.6fr 2fr 0.6fr 1fr 1.2fr 1.4fr';
 
 export function VersionsTab({ queryId }: VersionsTabProps) {
   const list = useQueryVersionsList(queryId, 'versions');
-  const { isLoading, isError, error } = list;
+  const { isError, error } = list;
 
   if (isError) {
     return (
@@ -66,7 +66,7 @@ export function VersionsTab({ queryId }: VersionsTabProps) {
       key: 'created',
       header: 'Created',
       render: v => (
-        <span className="text-text-muted mono">{v.createdTime ? formatDateTime(v.createdTime) : '—'}</span>
+        <span className="text-text-muted">{v.createdTime ? formatDateTime(v.createdTime) : '—'}</span>
       ),
     },
   ];
@@ -82,8 +82,8 @@ export function VersionsTab({ queryId }: VersionsTabProps) {
       empty={
         <EmptyState
           icon={<Clock size={20} />}
-          title={isLoading ? 'Loading versions…' : 'No versions yet'}
-          description={isLoading ? '' : 'Versions are saved when the query SQL is modified.'}
+          title="No versions yet"
+          description="Versions are saved when the query SQL is modified."
         />
       }
     />

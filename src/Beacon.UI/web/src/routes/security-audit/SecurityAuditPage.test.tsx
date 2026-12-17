@@ -124,7 +124,7 @@ describe('SecurityAuditPage', () => {
     const table = within(screen.getByRole('table', { name: 'Security audit events' }));
     const rows = table.getAllByRole('row').slice(1);
     expect(within(rows[0]).getByText('delivery.subscription_updated')).toBeInTheDocument();
-    expect(within(rows[0]).getByText('User · user #3')).toBeInTheDocument();
+    expect(within(rows[0]).getByText('User, user #3')).toBeInTheDocument();
     expect(within(rows[0]).getByText('subscription #8')).toBeInTheDocument();
     expect(within(rows[0]).getByText('#2')).toBeInTheDocument();
     expect(within(rows[1]).getByText('password sign in failed')).toBeInTheDocument();
@@ -431,8 +431,8 @@ describe('verdictsOf', () => {
 
 describe('actorOf', () => {
   it('names a user and a key by id, and a userless caller by the start of its keyed hash', () => {
-    expect(actorOf({ ...SUBSCRIPTION_UPDATED, actorKind: 'api_key', apiKeyId: 5 })).toBe('API key · user #3 · key #5');
-    expect(actorOf({ ...SIGN_IN_FAILED, actorKind: 'mcp_caller', callerHash: 'abcdef0123456789' })).toBe('MCP caller · abcdef01…');
+    expect(actorOf({ ...SUBSCRIPTION_UPDATED, actorKind: 'api_key', apiKeyId: 5 })).toBe('API key, user #3, key #5');
+    expect(actorOf({ ...SIGN_IN_FAILED, actorKind: 'mcp_caller', callerHash: 'abcdef0123456789' })).toBe('MCP caller, abcdef01…');
     expect(actorOf({ ...SIGN_IN_FAILED, actorKind: 'system' })).toBe('System');
   });
 });

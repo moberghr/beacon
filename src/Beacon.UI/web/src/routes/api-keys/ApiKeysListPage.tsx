@@ -6,7 +6,7 @@ import { EmptyState } from '@/components/data/EmptyState';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Button, Card, Banner, PageHeader } from '@/components/beacon';
 import { useAccess } from '@/auth/useAuth';
-import { formatDateTime, formatNumber } from '@/lib/format';
+import { formatDateTime } from '@/lib/format';
 import { useApiKeysList, useRevokeApiKey, type ApiKeyEntry } from './queries';
 import { GenerateApiKeyDialog } from './GenerateApiKeyDialog';
 import { AllApiKeysCard } from './AllApiKeysCard';
@@ -104,18 +104,12 @@ export default function ApiKeysListPage() {
   };
 
   return (
-    <div className="flex flex-col gap-3 p-7">
+    <div className="flex flex-col gap-5 p-7">
       <PageHeader
-        eyebrow="Access"
-        prefix="API"
-        emphasis="keys"
-        sub={
-          !ownKeys
-            ? <span className="text-text-muted">Every user's keys</span>
-            : isLoading
-              ? <span className="text-text-muted">Loading…</span>
-              : <span className="text-text-muted">{formatNumber(data?.totalCount ?? 0)} total</span>
-        }
+        icon={Key}
+        title="API keys"
+        count={ownKeys ? data?.totalCount : undefined}
+        description={ownKeys ? 'Keys for programmatic access to Beacon.' : "Every user's keys."}
         actions={
           ownKeys && (
             <>
@@ -156,14 +150,12 @@ export default function ApiKeysListPage() {
             empty={
               <EmptyState
                 icon={<Key />}
-                title={isLoading ? 'Loading API keys…' : 'No API keys yet'}
-                description={isLoading ? '' : 'Generate a key to enable programmatic access to Beacon.'}
+                title="No API keys yet"
+                description="Generate a key to enable programmatic access to Beacon."
                 action={
-                  isLoading ? null : (
-                    <Button variant="primary" type="button" onClick={() => setGenerateOpen(true)}>
-                      Generate first key
-                    </Button>
-                  )
+                  <Button variant="primary" type="button" onClick={() => setGenerateOpen(true)}>
+                    Generate first key
+                  </Button>
                 }
               />
             }

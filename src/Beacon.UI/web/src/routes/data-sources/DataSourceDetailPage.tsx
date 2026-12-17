@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { AlertTriangle, Ban, Database, GitFork, Hourglass, Key, KeyRound, Layers, RefreshCw, X } from 'lucide-react';
 import {
   PageHeader,
+  SkeletonLines,
   Banner,
   Button,
   Card,
@@ -103,7 +104,7 @@ export default function DataSourceDetailPage() {
   if (Number.isNaN(numericId)) {
     return (
       <div className="flex flex-col gap-5 p-7">
-        <PageHeader variant="nodes" emphasis="Data source" />
+        <PageHeader icon={Database} title="Data source" parent={{ label: 'Data sources', to: '/data-sources' }} />
         <EmptyState icon={<AlertTriangle />} title="Invalid data source id" description={String(id)} />
       </div>
     );
@@ -113,10 +114,11 @@ export default function DataSourceDetailPage() {
     return (
       <div className="flex flex-col gap-5 p-7">
         <PageHeader
-          variant="nodes"
-          emphasis="Data source"
-          sub={<span className="text-text-muted">Loading…</span>}
+          icon={Database}
+          title="Data source"
+          parent={{ label: 'Data sources', to: '/data-sources' }}
         />
+        <SkeletonLines lines={3} label="Loading data source" />
       </div>
     );
   }
@@ -125,9 +127,9 @@ export default function DataSourceDetailPage() {
     return (
       <div className="flex flex-col gap-5 p-7">
         <PageHeader
-          variant="nodes"
-          emphasis={`Data source #${numericId}`}
-          sub={<Link to="/data-sources" className="text-text-muted">← back to data sources</Link>}
+          icon={Database}
+          title={`Data source #${numericId}`}
+          parent={{ label: 'Data sources', to: '/data-sources' }}
         />
         <EmptyState
           icon={<AlertTriangle />}
@@ -143,9 +145,9 @@ export default function DataSourceDetailPage() {
     return (
       <div className="flex flex-col gap-5 p-7">
         <PageHeader
-          variant="nodes"
-          emphasis={`Data source #${numericId}`}
-          sub={<Link to="/data-sources" className="text-text-muted">← back to data sources</Link>}
+          icon={Database}
+          title={`Data source #${numericId}`}
+          parent={{ label: 'Data sources', to: '/data-sources' }}
         />
         <EmptyState
           icon={<Database />}
@@ -182,17 +184,10 @@ export default function DataSourceDetailPage() {
   return (
     <div className={`flex flex-col gap-5 p-7 ${tab === 'schema' ? 'h-dvh' : ''}`}>
       <PageHeader
-        variant="nodes"
-        eyebrow={<>Data <span className="eyebrow-sep">/</span> <span className="mono">#{entry.id}</span></>}
-        prefix="Connecting"
-        emphasis={entry.name}
-        sub={
-          <>
-            <Link to="/data-sources" className="text-text-muted">Data sources</Link>
-            <span className="mx-1.5">/</span>
-            <span className="mono">#{entry.id}</span>
-          </>
-        }
+        icon={Database}
+        title={entry.name}
+        parent={{ label: 'Data sources', to: '/data-sources' }}
+        description={<span className="mono">#{entry.id}</span>}
         actions={
           <>
             <Button
@@ -378,7 +373,7 @@ function OverviewTab({ entry, canEdit, metadataLoading }: OverviewProps) {
       </dl>
 
       {metadataLoading && (
-        <div className="text-xs text-text-muted mt-4">Loading metadata…</div>
+        <SkeletonLines lines={1} label="Loading metadata" className="mt-4 p-0" />
       )}
     </CardBody>
   );
@@ -388,7 +383,7 @@ function SchemaTab({ query }: { query: ReturnType<typeof useDataSourceMetadataQu
   const [selected, setSelected] = useState<{ schemaName: string; tableName: string } | null>(null);
 
   if (query.isLoading) {
-    return <CardBody><span className="text-text-muted">Loading schema…</span></CardBody>;
+    return <CardBody><SkeletonLines lines={3} label="Loading schema" /></CardBody>;
   }
 
   if (query.isError) {
@@ -495,7 +490,7 @@ function TableDetails({ table }: { table: TableMetadataDto }) {
           <div className="text-xs text-text-muted mt-1">{table.description}</div>
         )}
         <div className="text-xs text-text-muted mt-1">
-          {formatNumber(table.columns.length)} columns · {formatNumber(table.indexes.length)} indexes
+          {formatNumber(table.columns.length)} columns, {formatNumber(table.indexes.length)} indexes
         </div>
       </header>
 

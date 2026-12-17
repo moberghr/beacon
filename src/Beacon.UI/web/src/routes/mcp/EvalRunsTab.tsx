@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, Card, CardBody, CardHead, CardSub, CardTitle, Pill } from '@/components/beacon';
+import { Button, Card, CardBody, CardHead, CardSub, CardTitle, Pill, Skeleton, SkeletonLines } from '@/components/beacon';
+import { tableStyles } from '@/components/data/tableStyles';
+import { cn } from '@/lib/utils';
 import { EmptyState } from '@/components/data/EmptyState';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { formatDateTime } from '@/lib/format';
@@ -70,22 +72,23 @@ export function EvalRunsTab() {
       {projectId === null ? (
         <EmptyState title="Choose a project" description="Eval runs belong to one project's golden examples." />
       ) : runs.isLoading ? (
-        <p className="text-text-muted">Loading runs…</p>
+        <SkeletonLines lines={3} label="Loading runs" />
       ) : runs.isError ? (
         <EmptyState title="The runs could not be read" description={runs.error instanceof Error ? runs.error.message : 'Unknown error'} />
       ) : items.length === 0 ? (
         <EmptyState title="No eval runs" description="Run the eval to measure how the golden examples do today." />
       ) : (
-        <table className="w-full text-sm" aria-label="Eval runs">
+        <div className={tableStyles.frame}>
+        <table className={tableStyles.table} aria-label="Eval runs">
           <thead>
-            <tr className="text-left text-2xs font-semibold uppercase tracking-eyebrow text-text-muted border-b border-border">
-              <th className="px-2 py-2">Run</th>
-              <th className="px-2 py-2">Started</th>
-              <th className="px-2 py-2">Status</th>
-              <th className="px-2 py-2">Passed</th>
-              <th className="px-2 py-2">Accuracy</th>
-              <th className="px-2 py-2">Since previous</th>
-              <th className="px-2 py-2" />
+            <tr className={tableStyles.headRow}>
+              <th scope="col" className={tableStyles.headCell}>Run</th>
+              <th scope="col" className={tableStyles.headCell}>Started</th>
+              <th scope="col" className={tableStyles.headCell}>Status</th>
+              <th scope="col" className={tableStyles.headCell}>Passed</th>
+              <th scope="col" className={tableStyles.headCell}>Accuracy</th>
+              <th scope="col" className={tableStyles.headCell}>Since previous</th>
+              <th scope="col" className={tableStyles.headCell} />
             </tr>
           </thead>
           <tbody>
@@ -94,6 +97,7 @@ export function EvalRunsTab() {
             ))}
           </tbody>
         </table>
+        </div>
       )}
       {running && <p className="mt-2 text-2xs text-text-muted">A run is in progress; this list refreshes by itself.</p>}
 
@@ -117,20 +121,20 @@ function RunRow({ run, change, open, onToggle }: { run: EvalRunListItem; change:
   const tone = run.status === 'Completed' ? 'ok' : run.status === 'Failed' ? 'crit' : 'warn';
 
   return (
-    <tr className="border-b border-border last:border-b-0">
-      <td className="px-2 py-2 mono text-xs">#{run.id}</td>
-      <td className="px-2 py-2 text-text-muted">{formatDateTime(run.createdTime)}</td>
-      <td className="px-2 py-2">
+    <tr className={tableStyles.row}>
+      <td className={cn(tableStyles.cell, 'mono text-xs')}>#{run.id}</td>
+      <td className={cn(tableStyles.cell, 'text-text-muted')}>{formatDateTime(run.createdTime)}</td>
+      <td className={tableStyles.cell}>
         <Pill tone={tone}>{run.status}</Pill>
       </td>
-      <td className="px-2 py-2 mono text-xs">
+      <td className={cn(tableStyles.cell, 'mono text-xs')}>
         {run.passedCases ?? 0} / {run.totalCases ?? 0}
       </td>
-      <td className="px-2 py-2">{percent === null ? '—' : `${percent}%`}</td>
-      <td className="px-2 py-2 mono text-xs" aria-label={change === null ? 'No earlier finished run' : `Change ${change} points`}>
+      <td className={tableStyles.cell}>{percent === null ? '—' : `${percent}%`}</td>
+      <td className={cn(tableStyles.cell, 'mono text-xs')} aria-label={change === null ? 'No earlier finished run' : `Change ${change} points`}>
         {change === null ? '—' : change === 0 ? '±0' : `${change > 0 ? '+' : ''}${change} pts`}
       </td>
-      <td className="px-2 py-2 text-right">
+      <td className={cn(tableStyles.cell, 'text-right')}>
         <Button size="sm" type="button" aria-label={`${open ? 'Hide' : 'Show'} results of run ${run.id}`} onClick={onToggle}>
           {open ? 'Hide results' : 'Results'}
         </Button>
@@ -156,35 +160,38 @@ function RunResults({ runId, running }: { runId: number; running: boolean }) {
       <CardHead>
         <CardTitle>Run #{runId} results</CardTitle>
         <CardSub>
-          {results.isLoading ? 'Loading…' : `${all.length} ${all.length === 1 ? 'case' : 'cases'}${all.length > shown.length ? `, first ${shown.length} shown` : ''}`}
+          {results.isLoading ? <Skeleton className="h-3 w-20" /> : `${all.length} ${all.length === 1 ? 'case' : 'cases'}${all.length > shown.length ? `, first ${shown.length} shown` : ''}`}
         </CardSub>
       </CardHead>
       <CardBody>
         {results.isError ? (
           <EmptyState title="The results could not be read" description={results.error instanceof Error ? results.error.message : 'Unknown error'} />
-        ) : !results.isLoading && all.length === 0 ? (
+        ) : results.isLoading ? (
+          <SkeletonLines lines={3} label="Loading results" />
+        ) : all.length === 0 ? (
           <EmptyState title="No results yet" description="A run records its cases when it ends; this refreshes by itself until then." />
         ) : (
-          <table className="w-full text-sm" aria-label={`Results of run ${runId}`}>
+          <div className={tableStyles.frame}>
+          <table className={tableStyles.table} aria-label={`Results of run ${runId}`}>
             <thead>
-              <tr className="text-left text-2xs font-semibold uppercase tracking-eyebrow text-text-muted border-b border-border">
-                <th className="px-2 py-2">Case</th>
-                <th className="px-2 py-2">Outcome</th>
-                <th className="px-2 py-2">Failure</th>
-                <th className="px-2 py-2">Rows</th>
-                <th className="px-2 py-2">Generated SQL / error</th>
+              <tr className={tableStyles.headRow}>
+                <th scope="col" className={tableStyles.headCell}>Case</th>
+                <th scope="col" className={tableStyles.headCell}>Outcome</th>
+                <th scope="col" className={tableStyles.headCell}>Failure</th>
+                <th scope="col" className={tableStyles.headCell}>Rows</th>
+                <th scope="col" className={tableStyles.headCell}>Generated SQL / error</th>
               </tr>
             </thead>
             <tbody>
               {shown.map(x => (
-                <tr key={x.id} className="border-b border-border last:border-b-0 align-top">
-                  <td className="px-2 py-2 mono text-xs">#{x.evalCaseId}</td>
-                  <td className="px-2 py-2">{x.passed ? <Pill tone="ok">Passed</Pill> : <Pill tone="crit">Failed</Pill>}</td>
-                  <td className="px-2 py-2">
+                <tr key={x.id} className={cn(tableStyles.row, 'align-top')}>
+                  <td className={cn(tableStyles.cell, 'mono text-xs')}>#{x.evalCaseId}</td>
+                  <td className={tableStyles.cell}>{x.passed ? <Pill tone="ok">Passed</Pill> : <Pill tone="crit">Failed</Pill>}</td>
+                  <td className={tableStyles.cell}>
                     {x.failureTag === undefined || x.failureTag === McpEvalFailureTag.None ? '—' : (FAILURE_TAG_LABEL[x.failureTag] ?? x.failureTag)}
                   </td>
-                  <td className="px-2 py-2 mono text-xs">{x.resultRowCount ?? '—'}</td>
-                  <td className="px-2 py-2 max-w-[520px]">
+                  <td className={cn(tableStyles.cell, 'mono text-xs')}>{x.resultRowCount ?? '—'}</td>
+                  <td className={cn(tableStyles.cell, 'max-w-[520px]')}>
                     {x.executionError && <div className="text-crit">{showHiddenCharacters(x.executionError)}</div>}
                     {x.generatedSql ? (
                       <pre className="m-0 whitespace-pre-wrap break-words mono text-2xs">{showHiddenCharacters(x.generatedSql)}</pre>
@@ -197,6 +204,7 @@ function RunResults({ runId, running }: { runId: number; running: boolean }) {
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </CardBody>
     </Card>

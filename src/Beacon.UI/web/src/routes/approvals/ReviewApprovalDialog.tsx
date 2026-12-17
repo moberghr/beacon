@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { toast } from 'sonner';
 import { AlertTriangle, History, Info } from 'lucide-react';
 import { Dialog } from '@/components/ui/Dialog';
-import { Banner, Button, Field, Textarea } from '@/components/beacon';
+import { Banner, Button, Field, SkeletonLines, Textarea } from '@/components/beacon';
 import { ApprovalStatus } from '@/lib/enums';
 import { formatDateTime } from '@/lib/format';
 import {
@@ -106,7 +106,7 @@ export function ReviewApprovalDialog({ open, approvalId, onClose }: ReviewApprov
       }
     >
       <form id="review-approval-form" onSubmit={onSubmit} noValidate>
-        {detail.isLoading && <div className="text-text-muted">Loading approval detail…</div>}
+        {detail.isLoading && <SkeletonLines lines={3} label="Loading approval detail" />}
         {detail.isError && (
           <div className="text-xs text-crit">
             {detail.error instanceof Error ? detail.error.message : 'Failed to load approval'}
@@ -176,7 +176,7 @@ export function ReviewApprovalDialog({ open, approvalId, onClose }: ReviewApprov
 function KV({ label, value }: { label: React.ReactNode; value: React.ReactNode }) {
   return (
     <div className="flex items-start justify-between gap-3 py-1 border-b border-dashed border-border last:border-b-0">
-      <dt className="text-2xs font-semibold uppercase tracking-eyebrow text-text-muted">{label}</dt>
+      <dt className="text-xs font-medium text-text-muted">{label}</dt>
       <dd className="text-sm text-right">{value}</dd>
     </div>
   );

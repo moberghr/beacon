@@ -1,5 +1,5 @@
 import { useNavigate, useParams } from 'react-router-dom';
-import { AlertTriangle, ChevronRight, Layers } from 'lucide-react';
+import { AlertTriangle, ChevronRight, Layers, Search } from 'lucide-react';
 import { PageHeader, Pill } from '@/components/beacon';
 import { QueryVersionStatus } from '@/lib/enums';
 import { DataTable, type Column } from '@/components/data/DataTable';
@@ -54,7 +54,7 @@ const COLUMNS: Column<QueryVersionSummary>[] = [
     key: 'created',
     header: 'Created',
     render: v => (
-      <span className="text-text-muted mono">{v.createdTime ? formatDateTime(v.createdTime) : '—'}</span>
+      <span className="text-text-muted">{v.createdTime ? formatDateTime(v.createdTime) : '—'}</span>
     ),
   },
   {
@@ -76,7 +76,7 @@ export default function QueryVersionsPage() {
   if (Number.isNaN(queryId)) {
     return (
       <div className="flex flex-col gap-5 p-7">
-        <PageHeader eyebrow="Query" emphasis="versions" />
+        <PageHeader icon={Search} title="Versions" parent={{ label: 'Queries', to: '/queries' }} />
         <EmptyState icon={<AlertTriangle size={20} />} title="Invalid query id" description={String(id)} />
       </div>
     );
@@ -87,13 +87,10 @@ export default function QueryVersionsPage() {
   return (
     <div className="flex flex-col gap-5 p-7">
       <PageHeader
-        eyebrow="Query"
-        emphasis={`Query #${queryId} · versions`}
-        sub={
-          isLoading
-            ? <span className="text-text-muted">Loading…</span>
-            : <span className="text-text-muted">{formatNumber(data?.totalCount ?? 0)} versions</span>
-        }
+        icon={Search}
+        title="Versions"
+        parent={[{ label: 'Queries', to: '/queries' }, { label: `Query #${queryId}`, to: `/queries/${queryId}` }]}
+        count={isLoading ? undefined : data?.totalCount ?? 0}
       />
 
       {isError && (
@@ -115,8 +112,8 @@ export default function QueryVersionsPage() {
           empty={
             <EmptyState
               icon={<Layers size={20} />}
-              title={isLoading ? 'Loading versions…' : 'No versions yet'}
-              description={isLoading ? '' : 'Versions appear when the query is edited.'}
+              title="No versions yet"
+              description="Versions appear when the query is edited."
             />
           }
         />

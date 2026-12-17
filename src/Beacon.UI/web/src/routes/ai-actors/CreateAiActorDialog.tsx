@@ -177,13 +177,13 @@ export function CreateAiActorDialog({ open, onClose, initialDataSourceId }: Crea
         const dsName = selectedDataSource.data?.name ?? '—';
         return (
           <dl className="grid grid-cols-[140px_1fr] gap-x-3 gap-y-2 text-sm m-0">
-            <dt className="text-2xs font-semibold uppercase tracking-eyebrow text-text-muted self-center">Name</dt>
+            <dt className="text-xs font-medium text-text-muted self-center">Name</dt>
             <dd>{v.name || <span className="text-text-muted">(unset)</span>}</dd>
-            <dt className="text-2xs font-semibold uppercase tracking-eyebrow text-text-muted self-center">Data source</dt>
+            <dt className="text-xs font-medium text-text-muted self-center">Data source</dt>
             <dd>{dsName}</dd>
-            <dt className="text-2xs font-semibold uppercase tracking-eyebrow text-text-muted self-center">Max queries</dt>
+            <dt className="text-xs font-medium text-text-muted self-center">Max queries</dt>
             <dd>{v.maxQueries ?? <span className="text-text-muted">No limit</span>}</dd>
-            <dt className="text-2xs font-semibold uppercase tracking-eyebrow text-text-muted self-center">Activation</dt>
+            <dt className="text-xs font-medium text-text-muted self-center">Activation</dt>
             <dd>{v.activateImmediately ? 'Active immediately' : 'Draft'}</dd>
           </dl>
         );

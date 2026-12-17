@@ -2637,7 +2637,7 @@ export class BeaconApiClient {
     page: number | undefined,
     pageSize: number | undefined,
     sort: string | undefined,
-  ): Promise<PagedListOfQueryData> {
+  ): Promise<PagedListOfQueryListItem> {
     let url_ = this.baseUrl + "/beacon/api/queries?";
     if (queryId === null)
       throw new Error("The parameter 'queryId' cannot be null.");
@@ -2685,7 +2685,7 @@ export class BeaconApiClient {
 
   protected processGetQueries(
     response: Response,
-  ): Promise<PagedListOfQueryData> {
+  ): Promise<PagedListOfQueryListItem> {
     const status = response.status;
     let _headers: any = {};
     if (response.headers && response.headers.forEach) {
@@ -2700,7 +2700,7 @@ export class BeaconApiClient {
             : (JSON.parse(
                 _responseText,
                 this.jsonParseReviver,
-              ) as PagedListOfQueryData);
+              ) as PagedListOfQueryListItem);
         return result200;
       });
     } else if (status !== 200 && status !== 204) {
@@ -2713,7 +2713,7 @@ export class BeaconApiClient {
         );
       });
     }
-    return Promise.resolve<PagedListOfQueryData>(null as any);
+    return Promise.resolve<PagedListOfQueryListItem>(null as any);
   }
 
   /**
@@ -21247,8 +21247,8 @@ export interface PagedListOfQueryChangeHistoryItem {
   [key: string]: any;
 }
 
-export interface PagedListOfQueryData {
-  items: QueryData[];
+export interface PagedListOfQueryListItem {
+  items: QueryListItem[];
   totalCount: number;
   pageCount: number;
 
@@ -21689,6 +21689,36 @@ export interface QueryFolderData {
   sortOrder?: number;
   queryCount?: number;
   childFolderCount?: number;
+
+  [key: string]: any;
+}
+
+export interface QueryListItem {
+  queryId?: number | null;
+  name?: string;
+  description?: string | null;
+  folderId?: number | null;
+  folderPath?: string | null;
+  createdTime?: Date;
+  subscriptionsCount?: number;
+  steps?: QueryStepData[];
+  finalQuery?: string | null;
+  finalQueryDataSourceId?: number | null;
+  baseVersionId?: number | null;
+  isMultiStep?: boolean;
+  isCrossDataSource?: boolean;
+  isCrossDatabase?: boolean;
+  dataSourceNames?: string[] | null;
+  databaseEngines?: DatabaseEngineType[] | null;
+  aiActorId?: number | null;
+  aiActorName?: string | null;
+  sqlValue?: string;
+  dataSourceId?: number;
+  dataSourceName?: string;
+  parameters?: QueryParameterData[];
+  recentRuns?: string[];
+  averageExecutionMs?: number | null;
+  lastRunTime?: Date | null;
 
   [key: string]: any;
 }

@@ -1,9 +1,11 @@
 import { useState } from 'react';
-import { useNavigate, useParams, Link } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { useAccess } from '@/auth/useAuth';
 import { toast } from 'sonner';
-import { UserX } from 'lucide-react';
-import { PageHeader, Banner, Button, Card, KPI, KPIGrid, Pill } from '@/components/beacon';
+import { Shield, UserX } from 'lucide-react';
+import { PageHeader, Banner, Button, Card, KPI, KPIGrid, Pill, SkeletonLines } from '@/components/beacon';
+import { tableStyles } from '@/components/data/tableStyles';
+import { cn } from '@/lib/utils';
 import { EmptyState } from '@/components/data/EmptyState';
 import { isNotFound, NOT_FOUND_DETAIL } from '@/lib/api';
 import { Tabs } from '@/components/Tabs';
@@ -79,7 +81,8 @@ export default function DataContractDetailPage() {
   if (contractQ.isLoading) {
     return (
       <div className="flex flex-col gap-5 p-7">
-        <PageHeader variant="nodes" emphasis="Contract" sub={<span className="text-text-muted">Loading…</span>} />
+        <PageHeader icon={Shield} title="Contract" parent={{ label: 'Data quality', to: '/data-quality' }} />
+        <SkeletonLines lines={3} label="Loading contract" />
       </div>
     );
   }
@@ -129,10 +132,14 @@ export default function DataContractDetailPage() {
   return (
     <div className="flex flex-col gap-5 p-7">
       <PageHeader
-        variant="nodes"
-        eyebrow={<>Data quality <span className="eyebrow-sep">/</span> <span className="mono">#{c.id}</span></>}
-        emphasis={c.name}
-        sub={`${c.dataSourceName} / ${c.schemaName}.${c.tableName}`}
+        icon={Shield}
+        title={c.name}
+        parent={{ label: 'Data quality', to: '/data-quality' }}
+        description={
+          <>
+            <span className="mono">#{c.id}</span>, {c.dataSourceName} / {c.schemaName}.{c.tableName}
+          </>
+        }
         actions={
           <>
             <Button
@@ -162,10 +169,6 @@ export default function DataContractDetailPage() {
           onSubmit={userId => setOwnerMutation.mutate(userId, { onSuccess: () => setChangingOwner(false) })}
         />
       )}
-
-      <div>
-        <Link to="/data-quality" className="text-text-muted text-sm">← Back to data quality</Link>
-      </div>
 
       {c.ownerNotAuthorized && (
         <Banner
@@ -228,21 +231,21 @@ export default function DataContractDetailPage() {
 
       <Card className="p-4">
         {tab === 'rules' && (
-          <table className="w-full text-sm">
+          <table className={tableStyles.table}>
             <thead>
-              <tr className="text-left text-2xs font-semibold uppercase tracking-eyebrow text-text-muted border-b border-border">
-                <th className="px-2 py-2">Name</th>
-                <th className="px-2 py-2">Type</th>
-                <th className="px-2 py-2">Column</th>
-                <th className="px-2 py-2">Severity</th>
-                <th className="px-2 py-2">Weight</th>
-                <th className="px-2 py-2">Enabled</th>
+              <tr className={tableStyles.headRow}>
+                <th scope="col" className={tableStyles.headCell}>Name</th>
+                <th scope="col" className={tableStyles.headCell}>Type</th>
+                <th scope="col" className={tableStyles.headCell}>Column</th>
+                <th scope="col" className={tableStyles.headCell}>Severity</th>
+                <th scope="col" className={tableStyles.headCell}>Weight</th>
+                <th scope="col" className={tableStyles.headCell}>Enabled</th>
               </tr>
             </thead>
             <tbody>
               {c.rules.map(r => (
-                <tr key={r.id ?? r.name} className="border-b border-border last:border-b-0">
-                  <td className="px-2 py-2">
+                <tr key={r.id ?? r.name} className={tableStyles.row}>
+                  <td className={tableStyles.cell}>
                     <span className="flex items-center gap-2">
                       {r.name}
                       {r.awaitingApproval && (
@@ -254,11 +257,11 @@ export default function DataContractDetailPage() {
                       )}
                     </span>
                   </td>
-                  <td className="px-2 py-2">{RULE_TYPE_LABEL[r.ruleType] ?? r.ruleType}</td>
-                  <td className="px-2 py-2">{r.columnName ?? '—'}</td>
-                  <td className="px-2 py-2">{SEVERITY_LABEL[r.severity] ?? r.severity}</td>
-                  <td className="px-2 py-2">{r.weight}</td>
-                  <td className="px-2 py-2">{r.isEnabled ? 'Yes' : 'No'}</td>
+                  <td className={tableStyles.cell}>{RULE_TYPE_LABEL[r.ruleType] ?? r.ruleType}</td>
+                  <td className={tableStyles.cell}>{r.columnName ?? '—'}</td>
+                  <td className={tableStyles.cell}>{SEVERITY_LABEL[r.severity] ?? r.severity}</td>
+                  <td className={tableStyles.cell}>{r.weight}</td>
+                  <td className={tableStyles.cell}>{r.isEnabled ? 'Yes' : 'No'}</td>
                 </tr>
               ))}
             </tbody>
@@ -267,26 +270,26 @@ export default function DataContractDetailPage() {
 
         {tab === 'evaluations' && (
           historyQ.isLoading ? (
-            <p className="text-text-muted">Loading history…</p>
+            <SkeletonLines lines={3} label="Loading history" />
           ) : evaluations.length === 0 ? (
             <EmptyState title="No evaluations yet" description="Click 'Evaluate now' to run the first check." />
           ) : (
-            <table className="w-full text-sm">
+            <table className={tableStyles.table}>
               <thead>
-                <tr className="text-left text-2xs font-semibold uppercase tracking-eyebrow text-text-muted border-b border-border">
-                  <th className="px-2 py-2">Time</th>
-                  <th className="px-2 py-2">Score</th>
-                  <th className="px-2 py-2">Passed</th>
-                  <th className="px-2 py-2">Failed</th>
-                  <th className="px-2 py-2">Duration (ms)</th>
-                  <th className="px-2 py-2">Notes</th>
+                <tr className={tableStyles.headRow}>
+                  <th scope="col" className={tableStyles.headCell}>Time</th>
+                  <th scope="col" className={tableStyles.headCell}>Score</th>
+                  <th scope="col" className={tableStyles.headCell}>Passed</th>
+                  <th scope="col" className={tableStyles.headCell}>Failed</th>
+                  <th scope="col" className={tableStyles.headCell}>Duration (ms)</th>
+                  <th scope="col" className={tableStyles.headCell}>Notes</th>
                 </tr>
               </thead>
               <tbody>
                 {evaluations.map(ev => (
-                  <tr key={ev.id} className="border-b border-border last:border-b-0">
-                    <td className="px-2 py-2">{formatDateTime(ev.createdTime)}</td>
-                    <td className="px-2 py-2">
+                  <tr key={ev.id} className={tableStyles.row}>
+                    <td className={tableStyles.cell}>{formatDateTime(ev.createdTime)}</td>
+                    <td className={tableStyles.cell}>
                       <span className="flex items-center gap-1.5">
                         <Pill tone={scoreTone(ev.overallScore)}>{ev.overallScore.toFixed(1)}%</Pill>
                         {ev.isPartial && (
@@ -296,10 +299,10 @@ export default function DataContractDetailPage() {
                         )}
                       </span>
                     </td>
-                    <td className="px-2 py-2">{ev.passedRules} / {ev.totalRules}</td>
-                    <td className="px-2 py-2">{ev.failedRules}</td>
-                    <td className="px-2 py-2">{ev.executionTimeMs.toFixed(0)}</td>
-                    <td className="px-2 py-2 text-text-muted text-xs">{evaluationNote(ev) ?? '—'}</td>
+                    <td className={tableStyles.cell}>{ev.passedRules} / {ev.totalRules}</td>
+                    <td className={tableStyles.cell}>{ev.failedRules}</td>
+                    <td className={tableStyles.cell}>{ev.executionTimeMs.toFixed(0)}</td>
+                    <td className={cn(tableStyles.cell, 'text-text-muted text-xs')}>{evaluationNote(ev) ?? '—'}</td>
                   </tr>
                 ))}
               </tbody>
@@ -317,28 +320,28 @@ export default function DataContractDetailPage() {
         )}
 
         {tab === 'latest' && latest && (
-          <table className="w-full text-sm">
+          <table className={tableStyles.table}>
             <thead>
-              <tr className="text-left text-2xs font-semibold uppercase tracking-eyebrow text-text-muted border-b border-border">
-                <th className="px-2 py-2">Rule</th>
-                <th className="px-2 py-2">Status</th>
-                <th className="px-2 py-2">Score</th>
-                <th className="px-2 py-2">Actual</th>
-                <th className="px-2 py-2">Expected</th>
-                <th className="px-2 py-2">Message</th>
+              <tr className={tableStyles.headRow}>
+                <th scope="col" className={tableStyles.headCell}>Rule</th>
+                <th scope="col" className={tableStyles.headCell}>Status</th>
+                <th scope="col" className={tableStyles.headCell}>Score</th>
+                <th scope="col" className={tableStyles.headCell}>Actual</th>
+                <th scope="col" className={tableStyles.headCell}>Expected</th>
+                <th scope="col" className={tableStyles.headCell}>Message</th>
               </tr>
             </thead>
             <tbody>
               {latest.ruleResults.map(r => (
-                <tr key={r.id} className="border-b border-border last:border-b-0">
-                  <td className="px-2 py-2">{r.ruleName}</td>
-                  <td className="px-2 py-2">
+                <tr key={r.id} className={tableStyles.row}>
+                  <td className={tableStyles.cell}>{r.ruleName}</td>
+                  <td className={tableStyles.cell}>
                     <Pill tone={r.passed ? 'ok' : 'crit'}>{r.passed ? 'Pass' : 'Fail'}</Pill>
                   </td>
-                  <td className="px-2 py-2">{r.score.toFixed(1)}%</td>
-                  <td className="px-2 py-2">{r.actualValue ?? '—'}</td>
-                  <td className="px-2 py-2">{r.expectedValue ?? '—'}</td>
-                  <td className="px-2 py-2 text-text-muted">{r.message ?? ''}</td>
+                  <td className={tableStyles.cell}>{r.score.toFixed(1)}%</td>
+                  <td className={tableStyles.cell}>{r.actualValue ?? '—'}</td>
+                  <td className={tableStyles.cell}>{r.expectedValue ?? '—'}</td>
+                  <td className={cn(tableStyles.cell, 'text-text-muted')}>{r.message ?? ''}</td>
                 </tr>
               ))}
             </tbody>

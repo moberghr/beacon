@@ -16,7 +16,8 @@ import {
 } from '@/components/beacon';
 import { Tabs, type TabDef } from '@/components/Tabs';
 import { cn } from '@/lib/utils';
-import { formatDateTime, formatRelativeTime } from '@/lib/format';
+import { tableStyles } from '@/components/data/tableStyles';
+import { formatDateTime, formatDuration, formatNumber, formatRelativeTime } from '@/lib/format';
 import type {
   TaskCommentItem,
   TaskDetail,
@@ -114,10 +115,10 @@ export function TaskTabsCard({
           {executions.length === 0
             ? <div className="p-4"><span className="text-text-muted">No executions recorded.</span></div>
             : (
-              <div className="overflow-x-auto">
-                <table className="w-full border-collapse text-xs">
+              <div className={tableStyles.frame}>
+                <table className={tableStyles.table}>
                   <thead>
-                    <tr>
+                    <tr className={tableStyles.headRow}>
                       <Th>Execution</Th>
                       <Th>Executed at</Th>
                       <Th align="right">Duration</Th>
@@ -127,11 +128,11 @@ export function TaskTabsCard({
                   </thead>
                   <tbody>
                     {executions.map(x => (
-                      <tr key={x.id} className="hover:bg-surface-2">
+                      <tr key={x.id} className={tableStyles.row}>
                         <Td><span className="mono text-brand-600">#{x.id}</span></Td>
-                        <Td className="mono">{formatDateTime(x.executedAt)}</Td>
-                        <Td className="mono text-right">{x.durationMs.toFixed(2)} ms</Td>
-                        <Td className="mono text-right">{x.rowCount}</Td>
+                        <Td>{formatDateTime(x.executedAt)}</Td>
+                        <Td numeric>{formatDuration(x.durationMs)}</Td>
+                        <Td numeric>{formatNumber(x.rowCount)}</Td>
                         <Td>
                           <Pill tone={x.rowCount > 0 ? 'ok' : 'neutral'} dot>{x.status}</Pill>
                         </Td>
@@ -173,10 +174,10 @@ export function TaskTabsCard({
           {related.length === 0
             ? <div className="p-4"><span className="text-text-muted">No related tasks.</span></div>
             : (
-              <div className="overflow-x-auto">
-                <table className="w-full border-collapse text-xs">
+              <div className={tableStyles.frame}>
+                <table className={tableStyles.table}>
                   <thead>
-                    <tr>
+                    <tr className={tableStyles.headRow}>
                       <Th>Task</Th>
                       <Th>Opened</Th>
                       <Th align="right">Last result</Th>
@@ -185,12 +186,12 @@ export function TaskTabsCard({
                   </thead>
                   <tbody>
                     {related.map(r => (
-                      <tr key={r.id} className="hover:bg-surface-2">
+                      <tr key={r.id} className={tableStyles.row}>
                         <Td>
                           <Link to={`/tasks/${r.id}`} className="mono text-brand-600">#{r.id}</Link>
                         </Td>
-                        <Td className="mono text-text-subtle">{formatDateTime(r.createdAt)}</Td>
-                        <Td className="mono text-right">{r.latestResultCount}</Td>
+                        <Td className="text-text-subtle">{formatDateTime(r.createdAt)}</Td>
+                        <Td numeric>{formatNumber(r.latestResultCount)}</Td>
                         <Td>
                           {r.resolved
                             ? <Pill tone="ok" dot>resolved</Pill>
@@ -260,7 +261,7 @@ function buildActivity(
       time: formatDateTime(x.executedAt),
       tone: isAlert ? 'ok' : 'neutral',
       title: `Execution #${x.id} returned ${x.rowCount} row${x.rowCount === 1 ? '' : 's'}`,
-      sub: `${x.durationMs.toFixed(2)} ms · ${x.status}`,
+      sub: `${formatDuration(x.durationMs)}, ${x.status}`,
     });
   }
 
@@ -282,17 +283,14 @@ function buildActivity(
 
 function Th({ children, align }: { children: ReactNode; align?: 'right' }) {
   return (
-    <th className={cn(
-      'px-3.5 py-2.5 mono font-semibold uppercase tracking-eyebrow text-2xs text-text-muted bg-surface-2 border-b border-border whitespace-nowrap',
-      align === 'right' ? 'text-right' : 'text-left',
-    )}>
+    <th scope="col" className={cn(tableStyles.headCell, align === 'right' && tableStyles.numeric)}>
       {children}
     </th>
   );
 }
 
-function Td({ children, className }: { children: ReactNode; className?: string }) {
-  return <td className={cn('px-3.5 py-2.5 border-b border-border', className)}>{children}</td>;
+function Td({ children, className, numeric }: { children: ReactNode; className?: string; numeric?: boolean }) {
+  return <td className={cn(tableStyles.cell, numeric && tableStyles.numeric, className)}>{children}</td>;
 }
 
 function TLItem({

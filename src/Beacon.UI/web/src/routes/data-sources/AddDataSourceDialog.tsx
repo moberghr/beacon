@@ -642,7 +642,7 @@ export function AddDataSourceDialog({ open, onClose }: AddDataSourceDialogProps)
 
             {/* Not a <Field>: that wraps its children in a <label>, and the picker holds its own checkboxes. */}
             <div className="flex flex-col gap-1.5 mt-3.5">
-              <span className="text-2xs font-semibold uppercase tracking-eyebrow text-text-muted">Projects</span>
+              <span className="text-xs font-medium text-text-muted">Projects</span>
               {picksProjects ? (
                 <>
                   <SearchMultiSelect<DataSourceProjectChip>

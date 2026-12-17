@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { AlertTriangle, ArrowLeftRight, Layers, Play, RefreshCw, X } from 'lucide-react';
-import { PageHeader, Button, Card, CardBody, KPI, KPIGrid, Pill } from '@/components/beacon';
+import { PageHeader, Button, Card, CardBody, KPI, KPIGrid, Pill, SkeletonLines } from '@/components/beacon';
 import { Tabs, type TabDef } from '@/components/Tabs';
 import { DataTable, type Column } from '@/components/data/DataTable';
 import { EmptyState } from '@/components/data/EmptyState';
@@ -91,7 +91,7 @@ export default function MigrationJobDetailPage() {
   if (Number.isNaN(numericId)) {
     return (
       <div className="flex flex-col gap-5 p-7">
-        <PageHeader variant="pulse" emphasis="Migration job" />
+        <PageHeader icon={ArrowLeftRight} title="Migration job" parent={{ label: 'Data migration', to: '/migration-jobs' }} />
         <EmptyState icon={<AlertTriangle />} title="Invalid job id" description={String(id)} />
       </div>
     );
@@ -100,7 +100,7 @@ export default function MigrationJobDetailPage() {
   if (listQuery.isLoading) {
     return (
       <div className="flex flex-col gap-5 p-7">
-        <PageHeader variant="pulse" emphasis="Migration job" sub={<span className="text-text-muted">Loading…</span>} />
+        <PageHeader icon={ArrowLeftRight} title="Migration job" parent={{ label: 'Data migration', to: '/migration-jobs' }} />
       </div>
     );
   }
@@ -109,9 +109,9 @@ export default function MigrationJobDetailPage() {
     return (
       <div className="flex flex-col gap-5 p-7">
         <PageHeader
-          variant="pulse"
-          emphasis={`Migration job #${numericId}`}
-          sub={<Link to="/migration-jobs" className="text-text-muted">← back to migration jobs</Link>}
+          icon={ArrowLeftRight}
+          title={`Migration job #${numericId}`}
+          parent={{ label: 'Data migration', to: '/migration-jobs' }}
         />
         <EmptyState icon={<ArrowLeftRight />} title="Migration job not found" />
       </div>
@@ -154,16 +154,10 @@ export default function MigrationJobDetailPage() {
   return (
     <div className="flex flex-col gap-5 p-7">
       <PageHeader
-        variant="pulse"
-        eyebrow={<>Migration jobs <span className="eyebrow-sep">/</span> <span className="mono">#{job.id}</span></>}
-        emphasis={job.name}
-        sub={
-          <>
-            <Link to="/migration-jobs" className="text-text-muted">Migration jobs</Link>
-            <span className="mx-1.5">/</span>
-            <span className="mono">#{job.id}</span>
-          </>
-        }
+        icon={ArrowLeftRight}
+        title={job.name}
+        parent={{ label: 'Data migration', to: '/migration-jobs' }}
+        description={<span className="mono">#{job.id}</span>}
         actions={
           <>
             <Button
@@ -287,7 +281,7 @@ function OverviewTab({ job }: { job: OverviewJob }) {
         <dt className="text-text-muted">Destination</dt>
         <dd>
           <span className="font-semibold">{job.destinationDataSourceName}</span>
-          <span className="text-text-muted"> · </span>
+          <span className="text-text-muted">, </span>
           <span className="mono">{job.destinationTable}</span>
         </dd>
         <dt className="text-text-muted">Mode</dt>
@@ -303,7 +297,7 @@ function OverviewTab({ job }: { job: OverviewJob }) {
           ? <Pill tone="ok">On</Pill>
           : <span className="text-text-muted">Off</span>}</dd>
         <dt className="text-text-muted">Created</dt>
-        <dd className="mono">{formatDateTime(job.createdTime)}</dd>
+        <dd>{formatDateTime(job.createdTime)}</dd>
       </dl>
     </CardBody>
   );
@@ -345,15 +339,15 @@ function ExecutionsTab({ executions, tableProps, isLoading, isError, error }: {
     {
       key: 'duration',
       header: 'Duration',
-      render: r => <span className="mono">{r.executionDuration}</span>,
+      render: r => <span>{r.executionDuration}</span>,
     },
     {
       key: 'rows',
       header: 'Rows',
       render: r => (
         <span className="text-text-muted text-xs">
-          {formatNumber(r.sourceRowsRead)} read · {formatNumber(r.destinationRowsWritten)} written
-          {r.rowsFailed > 0 && <> · {formatNumber(r.rowsFailed)} failed</>}
+          {formatNumber(r.sourceRowsRead)} read, {formatNumber(r.destinationRowsWritten)} written
+          {r.rowsFailed > 0 && <>, {formatNumber(r.rowsFailed)} failed</>}
         </span>
       ),
     },
@@ -374,7 +368,7 @@ function ExecutionsTab({ executions, tableProps, isLoading, isError, error }: {
   ];
 
   if (isLoading) {
-    return <CardBody><span className="text-text-muted">Loading executions…</span></CardBody>;
+    return <CardBody><SkeletonLines lines={3} label="Loading executions" /></CardBody>;
   }
 
   if (isError) {

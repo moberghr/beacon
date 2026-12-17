@@ -3,7 +3,7 @@ import { fetchJson, unwrap } from '@/lib/api';
 import { beaconApi } from '@/api/client';
 import { fetchPagedList, listQueryString } from '@/lib/paging';
 import { usePagedList } from '@/lib/usePagedList';
-import { ChangeSource, ParameterType, QueryVersionStatus } from '@/lib/enums';
+import { ChangeSource, ParameterType, QueryVersionStatus, type DatabaseEngineType } from '@/lib/enums';
 import { createSimpleMutation } from '@/lib/mutations';
 
 // ---------- Versions ----------
@@ -530,6 +530,18 @@ export function usePreviewQueryMutation(id: number | undefined) {
 
 // ---------- Queries list ----------
 
+/** One step of a listed query, as `GET /beacon/api/queries` sends it. */
+export interface QueryListStep {
+  stepId: number;
+  stepOrder: number;
+  name: string;
+  sqlValue: string;
+  dataSourceName: string;
+  /** Null for a data source that is not a database (an API, CloudWatch, …). */
+  databaseEngineType: DatabaseEngineType | null;
+}
+
+/** Wire-aligned with `QueryListItem` on the backend; dates arrive as ISO strings. */
 export interface QueryListItem {
   queryId: number;
   name: string;
@@ -540,7 +552,16 @@ export interface QueryListItem {
   folderPath: string | null;
   aiActorId: number | null;
   aiActorName: string | null;
-  steps: { stepId: number; stepOrder: number; name: string; dataSourceName: string }[];
+  steps: QueryListStep[];
+  /**
+   * How each of the newest runs went, oldest first, at most 12: `ok`, `warn` (skipped) or `crit` (failed or timed
+   * out). Empty for a query that never ran, or whose runs the caller may not read.
+   */
+  recentRuns: string[];
+  /** Average execution time of those runs in milliseconds; null when there are none. */
+  averageExecutionMs: number | null;
+  /** When the newest of those runs was recorded (UTC); null when there are none. */
+  lastRunTime: string | null;
 }
 
 export interface QueriesListParams {

@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { Clock } from 'lucide-react';
-import { Pill, type PillProps } from '@/components/beacon';
+import { Pill, SkeletonLines, type PillProps } from '@/components/beacon';
 import { DataTable, type Column } from '@/components/data/DataTable';
 import { EmptyState } from '@/components/data/EmptyState';
 import { NotificationStatus } from '@/lib/enums';
@@ -30,7 +30,7 @@ const COLUMNS: Column<SubscriptionExecutionEntry>[] = [
         <Link to={`/notifications/${e.id}`} className="text-brand-600 font-medium">
           #{e.id}
         </Link>
-        <span className="text-text-muted mono text-xs">
+        <span className="text-text-muted text-xs">
           {formatDateTime(e.createdTime)}
         </span>
       </div>
@@ -50,7 +50,7 @@ const COLUMNS: Column<SubscriptionExecutionEntry>[] = [
   {
     key: 'results',
     header: 'Results',
-    render: e => <span className="mono">{e.resultCount.toLocaleString()}</span>,
+    render: e => <span>{e.resultCount.toLocaleString()}</span>,
   },
   {
     key: 'status',
@@ -93,7 +93,7 @@ export function ExecutionsTab({ subscriptionId, recipients }: ExecutionsTabProps
   }, [recipients]);
 
   if (list.isLoading) {
-    return <div className="p-4 text-text-muted">Loading executions…</div>;
+    return <SkeletonLines lines={4} label="Loading executions" />;
   }
   return (
     <DataTable

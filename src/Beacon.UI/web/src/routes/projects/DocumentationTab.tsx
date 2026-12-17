@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { AlertTriangle, BookOpen } from 'lucide-react';
-import { Button, CardBody, Pill } from '@/components/beacon';
+import { Button, CardBody, Pill, SkeletonLines } from '@/components/beacon';
 import { EmptyState } from '@/components/data/EmptyState';
 import { formatNumber, formatRelativeTime, formatDateTime } from '@/lib/format';
 import { useImportedDocumentsQuery, useProjectDocumentationQuery, type ProjectDocSectionEntry } from './queries';
@@ -18,7 +18,7 @@ export default function DocumentationTab({ projectId, canCurateHere }: { project
   const [instructing, setInstructing] = useState<ProjectDocSectionEntry | null>(null);
 
   if (isLoading || imported.isLoading) {
-    return <CardBody><span className="text-text-muted">Loading documentation…</span></CardBody>;
+    return <CardBody><SkeletonLines lines={3} label="Loading documentation" className="p-0" /></CardBody>;
   }
 
   const importedDocuments = imported.data ?? [];
@@ -68,11 +68,11 @@ export default function DocumentationTab({ projectId, canCurateHere }: { project
         <div className="text-text-muted text-xs mb-4">
           Generated <strong className="text-text">{formatRelativeTime(latest.generatedAt)}</strong>
           {' '}by <span className="mono">{latest.generatedByModel}</span>
-          {' · '}
-          {formatNumber(latest.tablesAnalyzed)} tables · {formatNumber(latest.codeReferencesAnalyzed)} code refs
-          {' · '}
+          {', '}
+          {formatNumber(latest.tablesAnalyzed)} tables, {formatNumber(latest.codeReferencesAnalyzed)} code refs
+          {', '}
           {formatNumber(latest.inputTokens + latest.outputTokens)} tokens
-          {' · '}
+          {', '}
           {formatDateTime(latest.generatedAt)}
         </div>
         {!canCurate && (

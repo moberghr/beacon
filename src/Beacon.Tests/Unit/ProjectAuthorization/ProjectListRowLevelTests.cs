@@ -185,7 +185,7 @@ public class ProjectListRowLevelTests
     [Test]
     public async Task Queries_AreTheOnesOneReadableProjectHolds_OrOpen_OrStepLessAndOwned()
     {
-        var page = await AnswerAsync<PagedList<QueryData>>(new GetQueriesQuery());
+        var page = await AnswerAsync<PagedList<QueryListItem>>(new GetQueriesQuery());
 
         page.Items.Select(x => x.QueryId).Should().BeEquivalentTo([100, 300, 600, 700, 900]);
         page.TotalCount.Should().Be(5);

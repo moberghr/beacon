@@ -28,7 +28,7 @@ export function FunctionalOnlyNotice() {
 
   return (
     <div className="flex flex-col gap-5 p-7">
-      <PageHeader eyebrow="Access" prefix="Project" emphasis="data" />
+      <PageHeader title="Project data" />
       <EmptyState
         icon={<Lock />}
         title="Project data needs a Viewer or Editor role"

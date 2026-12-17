@@ -57,7 +57,7 @@ export function SubscriptionInfoCard({ subscription }: SubscriptionInfoCardProps
               value={
                 <span className="inline-flex items-center gap-1.5">
                   <span>{subscription.cronDescription || '—'}</span>
-                  <Pill className="mono normal-case tracking-normal">
+                  <Pill className="mono">
                     {subscription.cronExpression || '—'}
                   </Pill>
                 </span>
@@ -87,7 +87,7 @@ export function SubscriptionInfoCard({ subscription }: SubscriptionInfoCardProps
             <KV
               label="Query timeout"
               value={
-                <span className="mono">
+                <span>
                   {subscription.timeoutSeconds != null
                     ? `${subscription.timeoutSeconds} seconds`
                     : 'deployment limit'}
@@ -116,7 +116,7 @@ export function SubscriptionInfoCard({ subscription }: SubscriptionInfoCardProps
             {subscription.aiActorName && (
               <KV
                 label="Created by"
-                value={<span className="mono">{subscription.aiActorName} · AI</span>}
+                value={<span>{subscription.aiActorName}, AI</span>}
               />
             )}
           </KvList>
@@ -217,7 +217,7 @@ function KvList({ children }: { children: ReactNode }) {
 function KV({ label, value }: { label: ReactNode; value: ReactNode }) {
   return (
     <div className="flex items-start justify-between gap-3 py-1 border-b border-dashed border-border last:border-b-0">
-      <dt className="text-2xs font-semibold uppercase tracking-eyebrow text-text-muted">{label}</dt>
+      <dt className="text-xs font-medium text-text-muted">{label}</dt>
       <dd className="text-sm text-right">{value}</dd>
     </div>
   );

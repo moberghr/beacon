@@ -12,6 +12,11 @@ export default {
   darkMode: ['selector', '[data-theme="dark"]'],
   theme: {
     extend: {
+      // Shell breakpoints: the sidebar is a drawer below `rail`, an icon rail up to `wide`, full from there.
+      screens: {
+        rail: '701px',
+        wide: '1101px',
+      },
       colors: {
         brand: {
           50: 'var(--brand-50)',
@@ -29,6 +34,7 @@ export default {
         bg: 'var(--bg)',
         surface: 'var(--surface)',
         'surface-2': 'var(--surface-2)',
+        'surface-sunk': 'var(--surface-sunk)',
         border: 'var(--border)',
         'border-strong': 'var(--border-strong)',
         text: 'var(--text)',
@@ -42,10 +48,13 @@ export default {
         'warn-bg': 'var(--warn-bg)',
         'crit-bg': 'var(--crit-bg)',
         'info-bg': 'var(--info-bg)',
+        'ok-fill': 'var(--ok-fill)',
+        'warn-fill': 'var(--warn-fill)',
+        'crit-fill': 'var(--crit-fill)',
       },
       fontFamily: {
-        sans: ['Geist', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
-        mono: ['Geist Mono', 'ui-monospace', 'SF Mono', 'Menlo', 'monospace'],
+        sans: ['Geist Variable', 'Geist', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
+        mono: ['Geist Mono Variable', 'Geist Mono', 'ui-monospace', 'SF Mono', 'Menlo', 'monospace'],
       },
       fontSize: {
         '2xs': ['10px', { lineHeight: '1.3' }],
@@ -70,35 +79,17 @@ export default {
       letterSpacing: {
         tightish: '-0.01em',
         tighter: '-0.025em',
-        eyebrow: '0.07em',
+        title: '-0.028em',
         label: '0.08em',
       },
       keyframes: {
-        'beacon-pulse': {
-          '0%, 100%': { opacity: '1', transform: 'scale(1)' },
-          '50%': { opacity: '0.6', transform: 'scale(0.85)' },
-        },
-        'beacon-sweep': {
-          '0%': { transform: 'rotate(-22deg)', opacity: '0' },
-          '10%': { opacity: '0.55' },
-          '50%': { transform: 'rotate(22deg)', opacity: '0.55' },
-          '60%': { opacity: '0' },
-          '100%': { transform: 'rotate(-22deg)', opacity: '0' },
-        },
-        'beacon-rings': {
-          '0%': { transform: 'scale(0.6)', opacity: '0' },
-          '20%': { opacity: '1' },
-          '100%': { transform: 'scale(1.4)', opacity: '0' },
-        },
-        'beacon-draw': {
-          to: { strokeDashoffset: '0' },
+        'skeleton': {
+          '0%, 100%': { opacity: '1' },
+          '50%': { opacity: '0.45' },
         },
       },
       animation: {
-        'beacon-pulse': 'beacon-pulse 2.4s ease-in-out infinite',
-        'beacon-sweep': 'beacon-sweep 6.5s cubic-bezier(.5,.05,.5,.95) infinite',
-        'beacon-rings': 'beacon-rings 4s ease-out infinite',
-        'beacon-draw': 'beacon-draw 1.4s 0.4s ease-out forwards',
+        skeleton: 'skeleton 1.6s ease-in-out infinite',
       },
     },
   },

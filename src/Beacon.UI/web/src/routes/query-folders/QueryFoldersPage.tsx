@@ -74,13 +74,10 @@ export default function QueryFoldersPage() {
   return (
     <div className="flex flex-col gap-5 p-7">
       <PageHeader
-        eyebrow="Alerts"
-        emphasis="Query folders"
-        sub={
-          isLoading
-            ? <span className="text-text-muted">Loading…</span>
-            : <span className="text-text-muted">{formatNumber(data?.totalCount ?? 0)} total</span>
-        }
+        icon={FolderTree}
+        title="Query folders"
+        count={data?.totalCount}
+        description="Folders that group saved queries."
         actions={
           <>
             <Button onClick={() => refetch()} disabled={isLoading} icon={<RefreshCw />}>Refresh</Button>
@@ -123,8 +120,8 @@ export default function QueryFoldersPage() {
             empty={
               <EmptyState
                 icon={<FolderTree />}
-                title={isLoading ? 'Loading folders…' : 'No folders yet'}
-                description={isLoading ? '' : 'Add a folder to group saved queries; move queries into it from the Queries page.'}
+                title="No folders yet"
+                description="Add a folder to group saved queries; move queries into it from the Queries page."
               />
             }
           />

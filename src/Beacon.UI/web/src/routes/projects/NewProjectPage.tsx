@@ -102,17 +102,9 @@ export default function NewProjectPage() {
   return (
     <div className="flex flex-col gap-5 p-7">
       <PageHeader
-        variant="nodes"
-        eyebrow="Workspaces"
-        prefix="New"
-        emphasis="project"
-        sub={
-          <span className="text-text-muted">
-            <Link to="/projects" className="text-text-muted">Projects</Link>
-            <span className="mx-1.5">/</span>
-            New
-          </span>
-        }
+        icon={Folder}
+        title="New project"
+        parent={{ label: 'Projects', to: '/projects' }}
         actions={
           <Link to="/projects">
             <Button type="button">Cancel</Button>
@@ -185,7 +177,7 @@ export default function NewProjectPage() {
                   <div className="font-semibold">{ds.name}</div>
                   <div className="text-text-muted mono text-xs">
                     {ds.dataSourceType}
-                    {ds.databaseEngineType && ` · ${ds.databaseEngineType}`}
+                    {ds.databaseEngineType && `, ${ds.databaseEngineType}`}
                   </div>
                 </>
               )}

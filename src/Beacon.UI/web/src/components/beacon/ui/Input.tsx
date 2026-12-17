@@ -57,7 +57,7 @@ export function Field({
 }) {
   return (
     <label htmlFor={htmlFor} className={cn('flex flex-col gap-1.5', className)}>
-      <span className="text-2xs font-semibold uppercase tracking-eyebrow text-text-muted">
+      <span className="text-xs font-medium text-text-muted">
         {label}
       </span>
       {children}

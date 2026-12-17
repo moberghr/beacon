@@ -27,7 +27,7 @@ describe('MigrationOverviewCard', () => {
 
     renderCard();
 
-    expect(await screen.findByRole('link', { name: 'Open jobs →' })).toHaveAttribute('href', '/migration-history');
+    expect(await screen.findByRole('link', { name: 'Open jobs' })).toHaveAttribute('href', '/migration-history');
   });
 
   it('offers no link to a holder of every other permission', async () => {
@@ -39,7 +39,7 @@ describe('MigrationOverviewCard', () => {
 
     expect(await screen.findByText('Data migration')).toBeInTheDocument();
     await screen.findByTestId('access-ready');
-    expect(screen.queryByRole('link', { name: 'Open jobs →' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Open jobs' })).not.toBeInTheDocument();
   });
 
   it('is not shown while the deployment does not run migrations', async () => {

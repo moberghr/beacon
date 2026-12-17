@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { Wand2 } from 'lucide-react';
 import { PageHeader, Button, Card, Input, Select, Textarea } from '@/components/beacon';
 import { ProjectPicker } from '../projects/ProjectPicker';
 import { useSoleProject } from '../projects/queries';
@@ -189,11 +190,9 @@ export default function McpPlaygroundPage() {
   return (
     <div className="flex flex-col gap-3 p-7 h-[calc(100vh-80px)]">
       <PageHeader
-        variant="signal"
-        eyebrow="MCP"
-        prefix="Exploring"
-        emphasis="playground"
-        sub="Test MCP tools interactively. Select a project and start asking questions."
+        icon={Wand2}
+        title="MCP playground"
+        description="Test MCP tools interactively. Select a project and start asking questions."
         actions={
           <>
             <ProjectPicker
@@ -208,7 +207,7 @@ export default function McpPlaygroundPage() {
               disabled={toolNames.length === 0}
             >
               {toolNames.length === 0 && (
-                <option value="" disabled>Loading tools…</option>
+                <option value="" disabled>Tools</option>
               )}
               {toolNames.map(t => (
                 <option key={t} value={t}>{t}</option>

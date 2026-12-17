@@ -1,12 +1,12 @@
 import { type ReactNode, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { AlertTriangle, Check, RefreshCw } from 'lucide-react';
+import { AlertTriangle, Check, ClipboardCheck, RefreshCw } from 'lucide-react';
 import { DataTable, type Column } from '@/components/data/DataTable';
 import { EmptyState } from '@/components/data/EmptyState';
 import { Button, PageHeader, Seg, type SegOption } from '@/components/beacon';
 import { useAccess } from '@/auth/useAuth';
 import { ChangeApprovalKind } from '@/lib/enums';
-import { formatDateTime, formatNumber, formatRelativeTime } from '@/lib/format';
+import { formatDateTime, formatRelativeTime } from '@/lib/format';
 import {
   CHANGE_KIND_LABEL,
   useChangeApprovalsList,
@@ -85,18 +85,13 @@ function KindSeg({
   return <Seg<KindFilter> ariaLabel="Kind of change" options={options} value={value} onChange={onChange} />;
 }
 
-function Header({ count, isLoading, onRefresh }: { count: number; isLoading: boolean; onRefresh: () => void }) {
+function Header({ count, isLoading, onRefresh }: { count: number | undefined; isLoading: boolean; onRefresh: () => void }) {
   return (
     <PageHeader
-      variant="pulse"
-      eyebrow="Workflow"
-      prefix="Pending"
-      emphasis="approvals"
-      sub={
-        isLoading
-          ? <span className="text-text-muted">Loading…</span>
-          : <span className="text-text-muted">{formatNumber(count)} pending</span>
-      }
+      icon={ClipboardCheck}
+      title="Approvals"
+      count={count}
+      description="Changes waiting for a second person's decision."
       actions={
         <Button icon={<RefreshCw />} onClick={onRefresh} disabled={isLoading}>
           Refresh
@@ -162,7 +157,7 @@ function QueryApprovals({ canReview, filter }: { canReview: boolean; filter: Rea
 
   return (
     <>
-      <Header count={data?.totalCount ?? 0} isLoading={isLoading} onRefresh={() => refetch()} />
+      <Header count={data?.totalCount} isLoading={isLoading} onRefresh={() => refetch()} />
       {filter}
 
       {isError && (
@@ -184,8 +179,8 @@ function QueryApprovals({ canReview, filter }: { canReview: boolean; filter: Rea
           empty={
             <EmptyState
               icon={<Check />}
-              title={isLoading ? 'Loading approvals…' : 'No pending approvals'}
-              description={isLoading ? '' : 'Query change requests will appear here when they are submitted.'}
+              title="No pending approvals"
+              description={'Query change requests will appear here when they are submitted.'}
             />
           }
         />
@@ -233,7 +228,7 @@ function ChangeApprovals({ kind, filter }: { kind: ChangeApprovalKind; filter: R
 
   return (
     <>
-      <Header count={data?.totalCount ?? 0} isLoading={isLoading} onRefresh={() => refetch()} />
+      <Header count={data?.totalCount} isLoading={isLoading} onRefresh={() => refetch()} />
       {filter}
 
       {isError && (
@@ -255,8 +250,8 @@ function ChangeApprovals({ kind, filter }: { kind: ChangeApprovalKind; filter: R
           empty={
             <EmptyState
               icon={<Check />}
-              title={isLoading ? 'Loading approvals…' : 'No pending approvals'}
-              description={isLoading ? '' : `${label} changes waiting for a second person's approval will appear here.`}
+              title="No pending approvals"
+              description={`${label} changes waiting for a second person's approval will appear here.`}
             />
           }
         />

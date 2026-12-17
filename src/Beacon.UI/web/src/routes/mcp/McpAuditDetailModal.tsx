@@ -1,13 +1,8 @@
-import { Button, Kbd, Modal, ModalBody, ModalFooter, ModalHeader, Pill } from '@/components/beacon';
+import { Button, Pill } from '@/components/beacon';
+import { Dialog } from '@/components/ui/Dialog';
 import { formatDateTimeSeconds, formatNumber } from '@/lib/format';
 import { ContentBlock, Fact } from './LearningDetailModals';
 import type { McpAuditLogItem } from './mcpAuditQueries';
-
-const closeHint = (
-  <>
-    <Kbd>Esc</Kbd> close
-  </>
-);
 
 /** Stored parameters are JSON; shown indented when they parse, as stored otherwise. */
 function pretty(parameters: string | null): string | null {
@@ -36,14 +31,21 @@ function Identifier({ label, value }: { label: string; value: string | number | 
  */
 export function McpAuditDetailModal({ call, onClose }: { call: McpAuditLogItem; onClose: () => void }) {
   return (
-    <Modal open onClose={onClose} width={900} ariaLabel="Tool call">
-      <ModalHeader
-        eyebrow="Tool call"
-        emphasis={call.tool}
-        suffix={<span className="mono text-base font-normal">#{call.id}</span>}
-        onClose={onClose}
-      />
-      <ModalBody className="flex flex-col gap-4">
+    <Dialog
+      open
+      onClose={onClose}
+      size="xl"
+      title={`Tool call: ${call.tool}`}
+      sub={<span className="mono">#{call.id}</span>}
+      footer={
+        <>
+            <Button size="sm" variant="secondary" type="button" onClick={onClose}>
+              Close
+            </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <Fact label="Time">{formatDateTimeSeconds(call.createdTime)}</Fact>
           <Fact label="Outcome">{call.errorMessage ? <Pill tone="crit">Error</Pill> : <Pill tone="ok">Success</Pill>}</Fact>
@@ -72,7 +74,7 @@ export function McpAuditDetailModal({ call, onClose }: { call: McpAuditLogItem; 
 
         {call.parameters === null || call.parameters === '' ? (
           <section className="flex flex-col gap-1">
-            <h3 className="eyebrow m-0">Parameters</h3>
+            <h3 className="m-0 text-xs font-medium text-text-muted">Parameters</h3>
             <p className="m-0 text-sm text-text-muted">Not stored: the call had none, or its project does not retain content.</p>
           </section>
         ) : (
@@ -80,7 +82,7 @@ export function McpAuditDetailModal({ call, onClose }: { call: McpAuditLogItem; 
         )}
 
         <section className="flex flex-col gap-2">
-          <h3 className="eyebrow m-0">Statements ({call.statements.length})</h3>
+          <h3 className="m-0 text-xs font-medium text-text-muted">Statements ({call.statements.length})</h3>
           {call.statements.length === 0 ? (
             <p className="m-0 text-sm text-text-muted">This call ran no statement on a data source.</p>
           ) : (
@@ -99,12 +101,7 @@ export function McpAuditDetailModal({ call, onClose }: { call: McpAuditLogItem; 
             ))
           )}
         </section>
-      </ModalBody>
-      <ModalFooter hints={closeHint}>
-        <Button size="sm" variant="secondary" type="button" onClick={onClose}>
-          Close
-        </Button>
-      </ModalFooter>
-    </Modal>
+      </div>
+    </Dialog>
   );
 }

@@ -95,7 +95,7 @@ describe('RelationshipsPage', () => {
     expect(screen.getByText('Foreign key')).toBeInTheDocument();
     expect(screen.getByText('Inferred')).toBeInTheDocument();
     expect(screen.getByText('Verified')).toBeInTheDocument();
-    expect(screen.getByText(/Unverified · 0\.90/)).toBeInTheDocument();
+    expect(screen.getByText(/Unverified, 0\.90/)).toBeInTheDocument();
   });
 
   it('shows an empty state and never invents rows when nothing is registered', async () => {

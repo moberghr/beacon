@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
-import { AlertTriangle, Plus } from 'lucide-react';
-import { PageHeader, Button, Card, Pill } from '@/components/beacon';
+import { AlertTriangle, Plus, Shield } from 'lucide-react';
+import { PageHeader, Button, Card, Pill, SkeletonLines } from '@/components/beacon';
+import { tableStyles } from '@/components/data/tableStyles';
+import { cn } from '@/lib/utils';
 import { Pager } from '@/components/data/Pager';
 import { EmptyState } from '@/components/data/EmptyState';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -44,11 +46,10 @@ export default function DataQualityPage() {
   return (
     <div className="flex flex-col gap-5 p-7">
       <PageHeader
-        variant="nodes"
-        eyebrow="Data"
-        prefix="Monitoring"
-        emphasis="data quality"
-        sub="Monitor data quality across data sources with automated contracts and checks."
+        icon={Shield}
+        title="Data quality"
+        count={contractsQ.tableProps.paging.totalCount}
+        description="Monitor data quality across data sources with automated contracts and checks."
         actions={
           <Button variant="primary" type="button" onClick={() => setCreateOpen(true)} icon={<Plus />}>
             New contract
@@ -56,7 +57,7 @@ export default function DataQualityPage() {
         }
       />
 
-      {overviewQ.isLoading && <p className="text-text-muted">Loading overview…</p>}
+      {overviewQ.isLoading && <SkeletonLines lines={2} label="Loading overview" />}
       {overviewQ.isError && (
         <EmptyState
           icon={<AlertTriangle size={20} />}
@@ -80,7 +81,7 @@ export default function DataQualityPage() {
 
       <h2 className="text-lg font-semibold mt-2 mb-0">Contracts</h2>
 
-      {contractsQ.isLoading && <p className="text-text-muted">Loading contracts…</p>}
+      {contractsQ.isLoading && <SkeletonLines lines={3} label="Loading contracts" />}
       {contractsQ.isError && (
         <EmptyState
           icon={<AlertTriangle size={20} />}
@@ -101,34 +102,34 @@ export default function DataQualityPage() {
       )}
       {contracts.length > 0 && (
         <Card className="overflow-hidden">
-          <table className="w-full text-sm">
+          <table className={tableStyles.table}>
             <thead>
-              <tr className="text-left text-2xs font-semibold uppercase tracking-eyebrow text-text-muted bg-surface-2 border-b border-border">
-                <th className="px-3 py-2">Name</th>
-                <th className="px-3 py-2">Table</th>
-                <th className="px-3 py-2">Data source</th>
-                <th className="px-3 py-2">Score</th>
-                <th className="px-3 py-2">Status</th>
-                <th className="px-3 py-2">Schedule</th>
-                <th className="px-3 py-2 w-px">Actions</th>
+              <tr className={tableStyles.headRow}>
+                <th scope="col" className={tableStyles.headCell}>Name</th>
+                <th scope="col" className={tableStyles.headCell}>Table</th>
+                <th scope="col" className={tableStyles.headCell}>Data source</th>
+                <th scope="col" className={tableStyles.headCell}>Score</th>
+                <th scope="col" className={tableStyles.headCell}>Status</th>
+                <th scope="col" className={tableStyles.headCell}>Schedule</th>
+                <th scope="col" className={cn(tableStyles.headCell, 'w-px')}>Actions</th>
               </tr>
             </thead>
             <tbody>
               {contracts.map(c => (
-                <tr key={c.id} className="border-b border-border last:border-b-0">
-                  <td className="px-3 py-2">
+                <tr key={c.id} className={tableStyles.row}>
+                  <td className={tableStyles.cell}>
                     <Link to={`/data-quality/${c.id}`} className="text-brand-600 hover:underline">{c.name}</Link>
                   </td>
-                  <td className="px-3 py-2 text-text-muted">{c.schemaName}.{c.tableName}</td>
-                  <td className="px-3 py-2">{c.dataSourceName}</td>
-                  <td className="px-3 py-2">
+                  <td className={cn(tableStyles.cell, 'text-text-muted')}>{c.schemaName}.{c.tableName}</td>
+                  <td className={tableStyles.cell}>{c.dataSourceName}</td>
+                  <td className={tableStyles.cell}>
                     {c.latestScore === null ? (
                       <span className="text-text-muted">Not evaluated</span>
                     ) : (
                       <Pill tone={scoreTone(c.latestScore)}>{c.latestScore.toFixed(0)}%</Pill>
                     )}
                   </td>
-                  <td className="px-3 py-2">
+                  <td className={tableStyles.cell}>
                     <div className="flex flex-wrap gap-1.5">
                       <Pill tone={c.isEnabled ? 'ok' : 'neutral'}>
                         {c.isEnabled ? 'Active' : 'Disabled'}
@@ -140,8 +141,8 @@ export default function DataQualityPage() {
                       )}
                     </div>
                   </td>
-                  <td className="px-3 py-2"><code className="mono text-xs">{c.cronExpression}</code></td>
-                  <td className="px-3 py-2">
+                  <td className={tableStyles.cell}><code className="mono text-xs">{c.cronExpression}</code></td>
+                  <td className={tableStyles.cell}>
                     <div className="flex gap-1.5">
                       <Link to={`/data-quality/${c.id}`}>
                         <Button variant="ghost" size="sm">View</Button>

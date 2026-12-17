@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { AlertTriangle, ArrowLeftRight } from 'lucide-react';
+import { AlertTriangle, ArrowLeftRight, Bot } from 'lucide-react';
 import { Button, Card, CardBody, KPI, KPIGrid, PageHeader, Pill } from '@/components/beacon';
 import { EmptyState } from '@/components/data/EmptyState';
 import { isNotFound, NOT_FOUND_DETAIL } from '@/lib/api';
@@ -28,7 +28,7 @@ function ownerLabel(actor: Pick<AiActorDetails, 'hasOwner' | 'ownerDisplayName'>
 export default function AiActorDetailPage() {
   const params = useParams<{ id: string }>();
   const id = params.id ? Number(params.id) : undefined;
-  const { data, isLoading, isError, error } = useAiActorDetailsQuery(id);
+  const { data, isError, error } = useAiActorDetailsQuery(id);
   const setOwner = useSetAiActorOwner(id ?? 0);
   // Giving an actor a new owner is a UserAdmin's (an Admin holds it).
   const canChangeOwner = useAccess().hasPermission('UserAdmin');
@@ -37,13 +37,11 @@ export default function AiActorDetailPage() {
   return (
     <div className="flex flex-col gap-5 p-7">
       <PageHeader
-        eyebrow="AI actor"
-        emphasis={data?.name ?? (isLoading ? 'Loading…' : 'AI actor')}
-        sub={
-          data
-            ? <span className="text-text-muted">on <strong>{data.dataSourceName}</strong> · {ACTOR_STATUS_LABEL[data.status ?? 0]}</span>
-            : null
-        }
+        icon={Bot}
+        title={data?.name ?? 'AI actor'}
+        parent={{ label: 'AI actors', to: '/ai-actors' }}
+        status={data ? <Pill>{ACTOR_STATUS_LABEL[data.status ?? 0]}</Pill> : undefined}
+        description={data ? <>On <strong>{data.dataSourceName}</strong></> : undefined}
         actions={
           <>
             {data && <AiActorActions actorId={data.actorId} actorName={data.name} status={data.status} />}

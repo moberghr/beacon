@@ -6,7 +6,6 @@ import {
   CardTitle,
   CardSub,
   CardActions,
-  CardBody,
 } from '@/components/beacon';
 import { formatNumber } from '@/lib/format';
 import { Mini } from './atoms';
@@ -14,8 +13,8 @@ import { useHomeMigrationSummaryQuery, useHomeTaskSummaryQuery } from './queries
 import { useAccess } from '@/auth/useAuth';
 
 /**
- * Migration overview card — totals, success rate, execution count, errors.
- * Self-contained: owns its own query hook and renders four Mini bars. The totals and the jobs are a
+ * Migration overview card — total jobs, successful and errored runs, executions.
+ * Self-contained: owns its own query hook and renders four figures. The totals and the jobs are a
  * MigrationOperator's (an Admin holds it); everyone else gets zeros and no link. Not shown at all while the
  * deployment does not run migrations.
  */
@@ -30,41 +29,29 @@ export function MigrationOverviewCard() {
   const successful = data?.successful ?? 0;
   const executions = data?.executions ?? 0;
   const errored = data?.errored ?? 0;
-  const successPct = total > 0 ? Math.round((successful / total) * 100) + '%' : '0%';
-  const execPct =
-    total > 0 ? Math.min(100, Math.round((executions / Math.max(total * 10, 1)) * 100)) + '%' : '0%';
-  const errorPct = total > 0 ? Math.round((errored / total) * 100) + '%' : '0%';
 
   return (
     <Card>
       <CardHead>
-        <ArrowLeftRight className="size-3.5 text-text-muted" />
+        <ArrowLeftRight className="size-3.5 text-text-muted" aria-hidden />
         <CardTitle>Data migration</CardTitle>
-        <CardSub>overview</CardSub>
         {opensJobs && (
           <CardActions>
             <Link
               to="/migration-history"
               className="text-xs font-medium text-brand-600 hover:underline"
             >
-              Open jobs →
+              Open jobs
             </Link>
           </CardActions>
         )}
       </CardHead>
-      <CardBody flush>
-        <div className="grid grid-cols-2 sm:grid-cols-4">
-          <Mini color="var(--info)" label="Total jobs" value={isLoading ? '—' : formatNumber(total)} bar="100%" />
-          <Mini color="var(--ok)" label="Successful" value={isLoading ? '—' : formatNumber(successful)} bar={successPct} />
-          <Mini
-            color="var(--brand-500)"
-            label="Executions"
-            value={isLoading ? '—' : formatNumber(executions)}
-            bar={execPct}
-          />
-          <Mini color="var(--crit)" label="Errored" value={isLoading ? '—' : formatNumber(errored)} bar={errorPct} />
-        </div>
-      </CardBody>
+      <div className="grid grid-cols-2 gap-px bg-border rail:grid-cols-4">
+        <Mini label="Total jobs" value={formatNumber(total)} loading={isLoading} />
+        <Mini label="Successful" value={formatNumber(successful)} loading={isLoading} />
+        <Mini label="Executions" value={formatNumber(executions)} loading={isLoading} />
+        <Mini label="Errored" value={formatNumber(errored)} loading={isLoading} tone={errored > 0 ? 'crit' : undefined} />
+      </div>
     </Card>
   );
 }
@@ -78,23 +65,19 @@ export function TaskMgmtCard() {
   const total = data?.total ?? 0;
   const open = data?.open ?? 0;
   const resolved = data?.resolved ?? 0;
-  const openPct = total > 0 ? Math.round((open / total) * 100) + '%' : '0%';
-  const resolvedPct = total > 0 ? Math.round((resolved / total) * 100) + '%' : '0%';
 
   return (
     <Card>
       <CardHead>
-        <Check className="size-3.5 text-text-muted" />
+        <Check className="size-3.5 text-text-muted" aria-hidden />
         <CardTitle>Task management</CardTitle>
-        <CardSub>{isLoading ? '—' : `${open} unresolved`}</CardSub>
+        {!isLoading && <CardSub>{formatNumber(open)} unresolved</CardSub>}
       </CardHead>
-      <CardBody flush>
-        <div className="grid grid-cols-3">
-          <Mini color="var(--text-muted)" label="Total" value={isLoading ? '—' : formatNumber(total)} bar="100%" />
-          <Mini color="var(--warn)" label="Open" value={isLoading ? '—' : formatNumber(open)} bar={openPct} />
-          <Mini color="var(--ok)" label="Resolved" value={isLoading ? '—' : formatNumber(resolved)} bar={resolvedPct} />
-        </div>
-      </CardBody>
+      <div className="grid grid-cols-3 gap-px bg-border">
+        <Mini label="Total" value={formatNumber(total)} loading={isLoading} />
+        <Mini label="Open" value={formatNumber(open)} loading={isLoading} />
+        <Mini label="Resolved" value={formatNumber(resolved)} loading={isLoading} />
+      </div>
     </Card>
   );
 }

@@ -109,8 +109,8 @@ describe('reviewing a query change', () => {
     expect(within(first).getByText('SELECT id FROM invoices WHERE open')).toBeInTheDocument();
     expect(within(first).getByText('finance-db')).toBeInTheDocument();
     expect(within(first).getByText('ledger-db')).toBeInTheDocument();
-    expect(within(first).getByText('n · Number · {n}')).toBeInTheDocument();
-    expect(within(first).getByText('n · String · {n}')).toBeInTheDocument();
+    expect(within(first).getByText('n, Number, {n}')).toBeInTheDocument();
+    expect(within(first).getByText('n, String, {n}')).toBeInTheDocument();
 
     const second = screen.getByRole('region', { name: 'Step 2' });
     expect(within(second).getByText('Added')).toBeInTheDocument();

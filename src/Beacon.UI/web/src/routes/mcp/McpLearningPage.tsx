@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, Lightbulb } from 'lucide-react';
 import {
   PageHeader,
   Button,
+  SkeletonLines,
   Card,
   KPI,
   KPIGrid,
@@ -11,6 +12,8 @@ import {
   Select,
   type PillProps,
 } from '@/components/beacon';
+import { tableStyles } from '@/components/data/tableStyles';
+import { cn } from '@/lib/utils';
 import { Pager } from '@/components/data/Pager';
 import { EmptyState } from '@/components/data/EmptyState';
 import { Tabs, type TabDef } from '@/components/Tabs';
@@ -125,14 +128,12 @@ export default function McpLearningPage() {
   return (
     <div className="flex flex-col gap-5 p-7">
       <PageHeader
-        variant="signal"
-        eyebrow="MCP"
-        prefix="Learning from"
-        emphasis="usage"
-        sub="The MCP server learns from every query. Review patterns, manage documentation improvements."
+        icon={Lightbulb}
+        title="MCP learning"
+        description="The MCP server learns from every query. Review patterns, manage documentation improvements."
       />
 
-      {statsQ.isLoading && <p className="text-text-muted">Loading stats…</p>}
+      {statsQ.isLoading && <SkeletonLines lines={2} label="Loading stats" />}
       {statsQ.isError && (
         <EmptyState
           icon={<AlertTriangle size={20} />}
@@ -199,36 +200,37 @@ export default function McpLearningPage() {
               </Select>
             </div>
             {patternsQ.isLoading ? (
-              <p className="text-text-muted">Loading patterns…</p>
+              <SkeletonLines lines={3} label="Loading patterns" />
             ) : filteredPatterns.length === 0 ? (
               <EmptyState title="No patterns" description="No learned patterns match the current filters." />
             ) : (
               <>
-              <table className="w-full text-sm">
+              <div className={tableStyles.frame}>
+              <table className={tableStyles.table}>
                 <thead>
-                  <tr className="text-left text-2xs font-semibold uppercase tracking-eyebrow text-text-muted border-b border-border">
-                    <th className="px-2 py-2">Type</th>
-                    <th className="px-2 py-2">Table</th>
-                    <th className="px-2 py-2">Column</th>
-                    <th className="px-2 py-2">Content</th>
-                    <th className="px-2 py-2">Conf.</th>
-                    <th className="px-2 py-2">Signals</th>
-                    <th className="px-2 py-2">Status</th>
-                    <th className="px-2 py-2">Actions</th>
+                  <tr className={tableStyles.headRow}>
+                    <th scope="col" className={tableStyles.headCell}>Type</th>
+                    <th scope="col" className={tableStyles.headCell}>Table</th>
+                    <th scope="col" className={tableStyles.headCell}>Column</th>
+                    <th scope="col" className={tableStyles.headCell}>Content</th>
+                    <th scope="col" className={tableStyles.headCell}>Conf.</th>
+                    <th scope="col" className={tableStyles.headCell}>Signals</th>
+                    <th scope="col" className={tableStyles.headCell}>Status</th>
+                    <th scope="col" className={tableStyles.headCell}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {filteredPatterns.map(p => (
-                    <tr key={p.id} className="border-b border-border last:border-b-0">
-                      <td className="px-2 py-2">{PATTERN_TYPE_LABEL[p.patternType] ?? p.patternType}</td>
-                      <td className="px-2 py-2">{p.tableName}</td>
-                      <td className="px-2 py-2">{p.columnName ?? '—'}</td>
-                      <td className="px-2 py-2 max-w-[300px] truncate" title={p.patternContent}>
+                    <tr key={p.id} className={tableStyles.row}>
+                      <td className={tableStyles.cell}>{PATTERN_TYPE_LABEL[p.patternType] ?? p.patternType}</td>
+                      <td className={tableStyles.cell}>{p.tableName}</td>
+                      <td className={tableStyles.cell}>{p.columnName ?? '—'}</td>
+                      <td className={cn(tableStyles.cell, 'max-w-[300px] truncate')} title={p.patternContent}>
                         {p.patternContent}
                       </td>
-                      <td className="px-2 py-2">{(p.confidence * 100).toFixed(0)}%</td>
-                      <td className="px-2 py-2">{p.signalCount}</td>
-                      <td className="px-2 py-2">
+                      <td className={tableStyles.cell}>{(p.confidence * 100).toFixed(0)}%</td>
+                      <td className={tableStyles.cell}>{p.signalCount}</td>
+                      <td className={tableStyles.cell}>
                         <div className="flex flex-wrap items-center gap-1">
                           <Pill tone={patternTone(p.status)}>
                             {PATTERN_STATUS_LABEL[p.status] ?? p.status}
@@ -240,7 +242,7 @@ export default function McpLearningPage() {
                           )}
                         </div>
                       </td>
-                      <td className="px-2 py-2">
+                      <td className={tableStyles.cell}>
                         <div className="flex flex-wrap items-center gap-1">
                           <Button size="sm" type="button" onClick={() => setViewingPattern(p)}>
                             View
@@ -269,6 +271,7 @@ export default function McpLearningPage() {
                   ))}
                 </tbody>
               </table>
+              </div>
               <Pager {...patternsQ.tableProps.paging} />
               </>
             )}
@@ -277,36 +280,37 @@ export default function McpLearningPage() {
 
         {activeTab === 'patches' && (
           patchesQ.isLoading ? (
-            <p className="text-text-muted">Loading patches…</p>
+            <SkeletonLines lines={3} label="Loading patches" />
           ) : patches.length === 0 ? (
             <EmptyState title="No documentation patches" />
           ) : (
             <>
-            <table className="w-full text-sm">
+            <div className={tableStyles.frame}>
+            <table className={tableStyles.table}>
               <thead>
-                <tr className="text-left text-2xs font-semibold uppercase tracking-eyebrow text-text-muted border-b border-border">
-                  <th className="px-2 py-2">Target</th>
-                  <th className="px-2 py-2">Identifier</th>
-                  <th className="px-2 py-2">Current</th>
-                  <th className="px-2 py-2">Proposed</th>
-                  <th className="px-2 py-2">Signals</th>
-                  <th className="px-2 py-2">Status</th>
-                  <th className="px-2 py-2">Actions</th>
+                <tr className={tableStyles.headRow}>
+                  <th scope="col" className={tableStyles.headCell}>Target</th>
+                  <th scope="col" className={tableStyles.headCell}>Identifier</th>
+                  <th scope="col" className={tableStyles.headCell}>Current</th>
+                  <th scope="col" className={tableStyles.headCell}>Proposed</th>
+                  <th scope="col" className={tableStyles.headCell}>Signals</th>
+                  <th scope="col" className={tableStyles.headCell}>Status</th>
+                  <th scope="col" className={tableStyles.headCell}>Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {patches.map(p => (
-                  <tr key={p.id} className="border-b border-border last:border-b-0">
-                    <td className="px-2 py-2">{PATCH_TARGET_LABEL[p.targetType] ?? p.targetType}</td>
-                    <td className="px-2 py-2">{p.targetIdentifier}</td>
-                    <td className="px-2 py-2 text-text-muted max-w-[220px] truncate" title={p.currentContent ?? undefined}>
+                  <tr key={p.id} className={tableStyles.row}>
+                    <td className={tableStyles.cell}>{PATCH_TARGET_LABEL[p.targetType] ?? p.targetType}</td>
+                    <td className={tableStyles.cell}>{p.targetIdentifier}</td>
+                    <td className={cn(tableStyles.cell, 'text-text-muted max-w-[220px] truncate')} title={p.currentContent ?? undefined}>
                       {p.currentContent ?? '—'}
                     </td>
-                    <td className="px-2 py-2 max-w-[220px] truncate" title={p.proposedContent}>
+                    <td className={cn(tableStyles.cell, 'max-w-[220px] truncate')} title={p.proposedContent}>
                       {p.proposedContent}
                     </td>
-                    <td className="px-2 py-2">{p.supportingSignalCount}</td>
-                    <td className="px-2 py-2">
+                    <td className={tableStyles.cell}>{p.supportingSignalCount}</td>
+                    <td className={tableStyles.cell}>
                       <Pill tone={patchTone(p.status)}>
                         {PATCH_STATUS_LABEL[p.status] ?? p.status}
                       </Pill>
@@ -314,7 +318,7 @@ export default function McpLearningPage() {
                         <div className="mt-0.5 text-2xs text-text-muted">by {p.appliedByName ?? UNKNOWN_REVIEWER}</div>
                       )}
                     </td>
-                    <td className="px-2 py-2">
+                    <td className={tableStyles.cell}>
                       <div className="flex flex-wrap items-center gap-1">
                         <Button size="sm" type="button" onClick={() => setViewingPatch(p)}>
                           View
@@ -353,6 +357,7 @@ export default function McpLearningPage() {
                 ))}
               </tbody>
             </table>
+            </div>
             <Pager {...patchesQ.tableProps.paging} />
             </>
           )
@@ -360,7 +365,7 @@ export default function McpLearningPage() {
 
         {activeTab === 'problems' && (
           statsQ.isLoading ? (
-            <p className="text-text-muted">Loading problem tables…</p>
+            <SkeletonLines lines={3} label="Loading problem tables" />
           ) : !stats ? (
             <EmptyState
               title="Stats unavailable"
@@ -369,28 +374,30 @@ export default function McpLearningPage() {
           ) : stats.problemTables.length === 0 ? (
             <EmptyState title="No problem tables" description="No tables with high error rates detected." />
           ) : (
-            <table className="w-full text-sm">
+            <div className={tableStyles.frame}>
+            <table className={tableStyles.table}>
               <thead>
-                <tr className="text-left text-2xs font-semibold uppercase tracking-eyebrow text-text-muted border-b border-border">
-                  <th className="px-2 py-2">Tables</th>
-                  <th className="px-2 py-2">Total queries</th>
-                  <th className="px-2 py-2">Errors</th>
-                  <th className="px-2 py-2">Error rate</th>
+                <tr className={tableStyles.headRow}>
+                  <th scope="col" className={tableStyles.headCell}>Tables</th>
+                  <th scope="col" className={tableStyles.headCell}>Total queries</th>
+                  <th scope="col" className={tableStyles.headCell}>Errors</th>
+                  <th scope="col" className={tableStyles.headCell}>Error rate</th>
                 </tr>
               </thead>
               <tbody>
                 {stats.problemTables.map((p, i) => (
-                  <tr key={i} className="border-b border-border last:border-b-0">
-                    <td className="px-2 py-2">{p.tablesUsed}</td>
-                    <td className="px-2 py-2">{p.totalQueries}</td>
-                    <td className="px-2 py-2">{p.errorCount}</td>
-                    <td className={`px-2 py-2 ${p.errorRate >= 0.5 ? 'text-crit' : 'text-warn'}`}>
+                  <tr key={i} className={tableStyles.row}>
+                    <td className={tableStyles.cell}>{p.tablesUsed}</td>
+                    <td className={tableStyles.cell}>{p.totalQueries}</td>
+                    <td className={tableStyles.cell}>{p.errorCount}</td>
+                    <td className={cn(tableStyles.cell, p.errorRate >= 0.5 ? 'text-crit' : 'text-warn')}>
                       {(p.errorRate * 100).toFixed(0)}%
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
+            </div>
           )
         )}
 

@@ -181,6 +181,8 @@ export function usePagedList<T, F extends Filters = Record<string, never>>(
         onPageChange: setPage,
       },
       loading: query.isFetching,
+      /** No page has arrived yet: the table draws skeleton rows in place of an empty state. */
+      pending: query.isPending,
     },
   };
 }

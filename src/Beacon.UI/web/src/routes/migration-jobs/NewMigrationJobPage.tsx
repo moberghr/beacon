@@ -65,16 +65,9 @@ export default function NewMigrationJobPage() {
   return (
     <div className="flex flex-col gap-5 p-7">
       <PageHeader
-        variant="pulse"
-        eyebrow={<>Migration jobs <span className="eyebrow-sep">/</span> New</>}
-        emphasis="New migration job"
-        sub={
-          <>
-            <Link to="/migration-jobs" className="text-text-muted">Migration jobs</Link>
-            <span className="mx-1.5">/</span>
-            New
-          </>
-        }
+        icon={ArrowLeftRight}
+        title="New migration job"
+        parent={{ label: 'Data migration', to: '/migration-jobs' }}
         actions={
           <Link to="/migration-jobs"><Button>Cancel</Button></Link>
         }

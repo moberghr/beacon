@@ -7,6 +7,7 @@ import {
   Check,
   Database,
   History,
+  ClipboardCheck,
   Info,
   Layers,
 } from 'lucide-react';
@@ -23,6 +24,7 @@ import {
   PageHeader,
   Pill,
   type PillProps,
+  SkeletonLines,
   Textarea,
 } from '@/components/beacon';
 import { useAccess } from '@/auth/useAuth';
@@ -65,7 +67,7 @@ export default function ApprovalDetailPage() {
   if (Number.isNaN(numericId)) {
     return (
       <div className="flex flex-col gap-5 p-7">
-        <PageHeader eyebrow="Workflow" emphasis="Approval" />
+        <PageHeader icon={ClipboardCheck} title="Approval" parent={{ label: 'Approvals', to: '/approvals' }} />
         <EmptyState icon={<AlertTriangle />} title="Invalid approval id" description={String(id)} />
       </div>
     );
@@ -96,15 +98,10 @@ export default function ApprovalDetailPage() {
   return (
     <div className="flex flex-col gap-5 p-7">
       <PageHeader
-        eyebrow="Workflow"
-        emphasis={data?.queryName ? `Approval: ${data.queryName}` : 'Approval'}
-        sub={
-          <span className="text-text-muted">
-            <Link to="/approvals" className="text-text-muted hover:text-text">Approvals</Link>
-            <span className="mx-1.5">/</span>
-            #{numericId}
-          </span>
-        }
+        icon={ClipboardCheck}
+        title={data?.queryName ? `Approval: ${data.queryName}` : 'Approval'}
+        parent={{ label: 'Approvals', to: '/approvals' }}
+        description={<span className="mono">#{numericId}</span>}
         actions={
           <Link to="/approvals">
             <Button icon={<ArrowLeftRight />}>All approvals</Button>
@@ -114,7 +111,7 @@ export default function ApprovalDetailPage() {
 
       {detail.isLoading && (
         <Card>
-          <CardBody><span className="text-text-muted">Loading approval…</span></CardBody>
+          <CardBody><SkeletonLines lines={3} label="Loading approval" /></CardBody>
         </Card>
       )}
 
@@ -150,7 +147,7 @@ export default function ApprovalDetailPage() {
                 <dt className="text-text-muted">Submitted by</dt>
                 <dd>{data.requestedByUserName ?? <span className="text-text-muted">Unknown</span>}</dd>
                 <dt className="text-text-muted">Submitted at</dt>
-                <dd className="mono">{data.createdTime ? formatDateTime(data.createdTime) : '—'}</dd>
+                <dd>{data.createdTime ? formatDateTime(data.createdTime) : '—'}</dd>
                 {data.reviewedByUserName && (
                   <>
                     <dt className="text-text-muted">Reviewed by</dt>
@@ -160,7 +157,7 @@ export default function ApprovalDetailPage() {
                 {data.reviewedAt && (
                   <>
                     <dt className="text-text-muted">Reviewed at</dt>
-                    <dd className="mono">{formatDateTime(data.reviewedAt)}</dd>
+                    <dd>{formatDateTime(data.reviewedAt)}</dd>
                   </>
                 )}
                 {data.reviewComment && (

@@ -1,5 +1,4 @@
-import { Link } from 'react-router-dom';
-import { RefreshCw, RotateCcw, UserCog, Zap } from 'lucide-react';
+import { Inbox, RefreshCw, RotateCcw, UserCog, Zap } from 'lucide-react';
 import { Button, PageHeader, Pill } from '@/components/beacon';
 import { formatDateTime } from '@/lib/format';
 import { SubscriptionStatus, type SubscriptionDetail } from '../queries';
@@ -34,41 +33,27 @@ export function SubscriptionHero({
 
   return (
     <PageHeader
-      variant="signal"
-      eyebrow={
+      icon={Inbox}
+      title={subscription.queryName}
+      parent={{ label: 'Subscriptions', to: '/subscriptions' }}
+      status={
         <>
-          <Link to="/subscriptions" className="hover:text-text">
-            Subscriptions
-          </Link>
-          <span className="eyebrow-sep">/</span>
-          <span className="mono normal-case tracking-normal">#{subscription.id}</span>
-          <span className="eyebrow-sep">·</span>
           {isActive ? (
-            <Pill tone="ok" dot>ACTIVE</Pill>
+            <Pill tone="ok" dot>Active</Pill>
           ) : (
-            <Pill dot>ARCHIVED</Pill>
+            <Pill dot>Archived</Pill>
           )}
-          {subscription.aiActorId != null && (
-            <>
-              <span className="eyebrow-sep">·</span>
-              <Pill tone="info">AI</Pill>
-            </>
-          )}
+          {subscription.aiActorId != null && <Pill tone="info">AI</Pill>}
         </>
       }
-      prefix="Watching"
-      emphasis={subscription.queryName}
-      sub={
+      description={
         <>
+          <span className="mono">#{subscription.id}</span>
+          {', '}
           {subscription.cronDescription || 'no schedule'}
-          {subscription.cronNextAt && (
-            <>
-              {' · '}next <span className="mono">{formatDateTime(subscription.cronNextAt)}</span>
-            </>
-          )}
-          {' · '}
-          <span className="mono">{subscription.recipients.length}</span>
-          {' '}recipient{subscription.recipients.length === 1 ? '' : 's'}
+          {subscription.cronNextAt && <>, next {formatDateTime(subscription.cronNextAt)}</>}
+          {', '}
+          {subscription.recipients.length} recipient{subscription.recipients.length === 1 ? '' : 's'}
         </>
       }
       actions={

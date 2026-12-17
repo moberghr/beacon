@@ -8,7 +8,7 @@ import { DataTable, type Column } from '@/components/data/DataTable';
 import { EmptyState } from '@/components/data/EmptyState';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { ChangeApprovalKind, MigrationMode } from '@/lib/enums';
-import { formatDateTime, formatNumber } from '@/lib/format';
+import { formatDateTime } from '@/lib/format';
 import { useAccess } from '@/auth/useAuth';
 import {
   useMigrationJobsList,
@@ -92,7 +92,7 @@ export default function MigrationJobsListPage() {
       key: 'created',
       sortKey: 'createdTime',
       header: 'Created',
-      render: r => <span className="mono text-text-muted">{formatDateTime(r.createdTime)}</span>,
+      render: r => <span className="text-text-muted">{formatDateTime(r.createdTime)}</span>,
     },
     {
       key: 'actions',
@@ -128,15 +128,10 @@ export default function MigrationJobsListPage() {
   return (
     <div className="flex flex-col gap-5 p-7">
       <PageHeader
-        variant="pulse"
-        eyebrow="Migrations"
-        prefix="Orchestrating"
-        emphasis="migration jobs"
-        sub={
-          isLoading
-            ? <span className="text-text-muted">Loading…</span>
-            : <span className="text-text-muted">{formatNumber(data?.totalCount ?? 0)} job(s)</span>
-        }
+        icon={ArrowLeftRight}
+        title="Data migration"
+        count={data?.totalCount}
+        description="Jobs that copy data from one data source into a table of another, on demand or on a schedule."
         actions={
           <>
             <Link to="/migration-history"><Button>History</Button></Link>
@@ -180,8 +175,8 @@ export default function MigrationJobsListPage() {
             isLoading || !readsNoProjectData ? (
               <EmptyState
                 icon={<ArrowLeftRight />}
-                title={isLoading ? 'Loading jobs…' : 'No migration jobs yet'}
-                description={isLoading ? '' : 'Create your first job above.'}
+                title="No migration jobs yet"
+                description="Create your first job above."
               />
             ) : (
               <EmptyState

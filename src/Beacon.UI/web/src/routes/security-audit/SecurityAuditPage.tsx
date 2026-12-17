@@ -60,8 +60,8 @@ export default function SecurityAuditPage() {
 
   if (allowed === undefined) {
     return (
-      <div className="flex flex-col gap-3 p-7">
-        <PageHeader eyebrow="Audit" prefix="Security" emphasis="audit" sub={<span className="text-text-muted">Loading…</span>} />
+      <div className="flex flex-col gap-5 p-7">
+        <PageHeader icon={ScrollText} title="Security audit" />
       </div>
     );
   }
@@ -175,10 +175,9 @@ function SecurityAuditView() {
   return (
     <div className="flex flex-col gap-5 p-7">
       <PageHeader
-        eyebrow="Audit"
-        prefix="Security"
-        emphasis="audit"
-        sub="Sign-ins, identities, keys, access, data sources, delivery, settings, approvals and curation, as recorded. Reading and verifying the trail are recorded too."
+        icon={ScrollText}
+        title="Security audit"
+        description="Sign-ins, identities, keys, access, data sources, delivery, settings, approvals and curation, as recorded. Reading and verifying the trail are recorded too."
       />
 
       <Card>
@@ -304,8 +303,8 @@ function SecurityAuditView() {
               empty={
                 <EmptyState
                   icon={<ScrollText />}
-                  title={list.isLoading ? 'Loading events…' : 'No events'}
-                  description={list.isLoading || auditWindow.error !== undefined ? '' : 'Nothing was recorded in this window with these filters.'}
+                  title="No events"
+                  description={auditWindow.error !== undefined ? '' : 'Nothing was recorded in this window with these filters.'}
                 />
               }
             />
@@ -407,7 +406,7 @@ export function actorOf(event: SecurityAuditEvent): string {
   if (event.actorUserId != null) parts.push(`user #${event.actorUserId}`);
   if (event.apiKeyId != null) parts.push(`key #${event.apiKeyId}`);
   if (event.actorUserId == null && event.callerHash) parts.push(`${event.callerHash.slice(0, 8)}…`);
-  return parts.join(' · ');
+  return parts.join(', ');
 }
 
 type DetailValue = string | number | boolean | null | DetailValue[] | { [key: string]: DetailValue };
@@ -459,8 +458,8 @@ function EventDetailsDialog({
   if (event == null) return null;
   const details = detailsOf(event.detailsJson);
   const rows: [string, ReactNode][] = [
-    ['Event', <span className="mono text-xs">#{event.id} · {event.eventGuid}</span>],
-    ['Time', <span>{formatDateTime(event.createdTime)} <span className="mono text-2xs text-text-subtle">{event.createdTime}</span></span>],
+    ['Event', <span className="mono text-xs">#{event.id}, {event.eventGuid}</span>],
+    ['Time', <span>{formatDateTime(event.createdTime)} <span className="text-2xs text-text-subtle">{event.createdTime}</span></span>],
     ['Action', <span className="mono text-xs">{event.action}</span>],
     ['Category', <span className="mono text-xs">{event.category}</span>],
     ['Outcome', <OutcomePill outcome={event.outcome} />],
@@ -492,7 +491,7 @@ function EventDetailsDialog({
       <dl className="m-0 grid gap-x-4 gap-y-2 text-sm" style={{ gridTemplateColumns: '140px 1fr' }}>
         {rows.map(([label, value]) => (
           <div key={label} className="contents">
-            <dt className="text-2xs font-semibold uppercase tracking-eyebrow text-text-muted pt-0.5">{label}</dt>
+            <dt className="text-xs font-medium text-text-muted pt-0.5">{label}</dt>
             <dd className="m-0 min-w-0">{value}</dd>
           </div>
         ))}

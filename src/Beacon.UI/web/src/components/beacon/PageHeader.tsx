@@ -1,137 +1,114 @@
 import * as React from 'react';
+import { Link } from 'react-router-dom';
+import type { LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { formatNumber } from '@/lib/format';
 
 /**
- * Compact page hero in the Beacon system.
+ * The top of every page: an icon tile, where the page sits, its title, one line about it, and its actions.
+ * It stays at the top of the viewport while the page scrolls, and publishes its height as `--page-head` so a
+ * table head below it can stick underneath.
  *
- * Three variants share the same skeleton (grid + emphasis word + underline)
- * but swap the background motif:
- *   - signal: scanning arcs + grid (default — pages about queries/alerts)
- *   - nodes:  pulsing graph nodes  (pages about projects / sources)
- *   - pulse:  ECG-like waveform    (pages about activity / health)
+ * It expects the page's own `p-7` padding around it (every page uses it) and cancels that padding to reach the
+ * edges of the main column.
  */
 export interface PageHeaderProps {
-  variant?: 'signal' | 'nodes' | 'pulse';
-  eyebrow?: React.ReactNode;
-  prefix?: React.ReactNode;
-  emphasis: React.ReactNode;
-  suffix?: React.ReactNode;
-  sub?: React.ReactNode;
+  /** The page's icon; the same one the sidebar shows for it. */
+  icon?: LucideIcon;
+  title?: React.ReactNode;
+  /** Where the page sits: the sidebar section, or for a detail page a link back to its list. */
+  parent?: { label: string; to?: string } | { label: string; to?: string }[];
+  /** Number of items the page lists; left out while it is unknown. */
+  count?: number | null;
+  /** One sentence about the page. */
+  description?: React.ReactNode;
+  /** A status mark beside the title, for detail pages. */
+  status?: React.ReactNode;
   actions?: React.ReactNode;
   className?: string;
+
 }
 
 export function PageHeader({
-  variant = 'signal',
-  eyebrow,
-  prefix,
-  emphasis,
-  suffix,
-  sub,
+  icon: Icon,
+  title,
+  parent,
+  count,
+  description,
+  status,
   actions,
   className,
 }: PageHeaderProps) {
-  const gridId = React.useId();
+  const ref = React.useRef<HTMLElement>(null);
+
+  React.useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) return undefined;
+    const root = document.documentElement;
+    const publish = () => root.style.setProperty('--page-head', `${element.offsetHeight}px`);
+    publish();
+    if (typeof ResizeObserver === 'undefined') {
+      return () => root.style.removeProperty('--page-head');
+    }
+    const observer = new ResizeObserver(publish);
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty('--page-head');
+    };
+  }, []);
+
+  const trail = parent == null ? [] : Array.isArray(parent) ? parent : [parent];
+
   return (
     <header
+      ref={ref}
       className={cn(
-        'relative isolate overflow-hidden rounded-lg border border-border',
-        'bg-gradient-to-b from-surface to-surface-2',
+        'sticky top-0 z-20 -mx-7 -mt-7 px-7 pt-5 pb-3.5 max-rail:pl-[68px] max-rail:pr-4 max-rail:pt-4 max-rail:min-h-[72px]',
+        'flex flex-wrap items-center gap-x-3.5 gap-y-2.5',
+        'bg-bg/90 backdrop-blur-md',
         className,
       )}
     >
-      <svg
-        className="absolute inset-0 w-full h-full text-text-subtle opacity-[0.14] pointer-events-none"
-        aria-hidden
-      >
-        <defs>
-          <pattern id={gridId} width="28" height="28" patternUnits="userSpaceOnUse">
-            <path d="M 28 0 L 0 0 0 28" fill="none" stroke="currentColor" strokeWidth="0.5" />
-          </pattern>
-        </defs>
-        <rect width="100%" height="100%" fill={`url(#${gridId})`} />
-      </svg>
-
-      {variant === 'signal' && <span className="beacon-beam" aria-hidden />}
-      {variant === 'nodes' && <NodesMotif />}
-      {variant === 'pulse' && <PulseMotif />}
-
-      <div className="relative px-6 py-5 flex items-start gap-4">
-        <div className="flex-1 min-w-0">
-          {eyebrow && (
-            <div className="eyebrow mb-2">
-              <span className="eyebrow-pin" />
-              {eyebrow}
-            </div>
-          )}
-          <h1 className="m-0 text-2xl font-semibold leading-tight tracking-tighter">
-            {prefix && <span className="text-text">{prefix} </span>}
-            <span className="relative inline-block italic font-semibold text-brand-700 dark:text-brand-300">
-              {emphasis}
-              <svg
-                className="beacon-underline"
-                viewBox="0 0 240 12"
-                preserveAspectRatio="none"
-                aria-hidden
-              >
-                <path
-                  d="M2 8 C 40 2, 80 11, 120 6 S 200 3, 238 7"
-                  fill="none"
-                  stroke="var(--brand-500)"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                />
-              </svg>
-            </span>
-            {suffix && <span className="text-text"> {suffix}</span>}
+      {Icon && (
+        <span
+          aria-hidden
+          className="hidden rail:grid shrink-0 size-10 place-items-center rounded-[11px] border border-border bg-surface text-brand-500 shadow-sm dark:text-brand-300"
+        >
+          <Icon className="size-[18px]" strokeWidth={1.75} />
+        </span>
+      )}
+      <div className="min-w-0 flex-1 basis-64">
+        {trail.length > 0 && (
+          <nav aria-label="Breadcrumb" className="mb-0.5 flex items-center gap-1.5 text-xs leading-none text-text-subtle">
+            {trail.map((item, index) => (
+              <React.Fragment key={`${item.label}-${index}`}>
+                {index > 0 && <span aria-hidden>/</span>}
+                {item.to ? (
+                  <Link to={item.to} className="rounded-xs text-text-muted hover:text-text hover:underline">
+                    {item.label}
+                  </Link>
+                ) : (
+                  <span>{item.label}</span>
+                )}
+              </React.Fragment>
+            ))}
+          </nav>
+        )}
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          <h1 className="m-0 min-w-0 text-[24px] font-semibold leading-[1.15] tracking-title text-text [overflow-wrap:anywhere]">
+            {title}
           </h1>
-          {sub && <p className="m-0 mt-2 text-sm text-text-muted">{sub}</p>}
+          {count != null && (
+            <span className="rounded-full bg-border px-2 py-px text-sm font-medium text-text-muted tabular-nums">
+              {formatNumber(count)}
+            </span>
+          )}
+          {status}
         </div>
-        {actions && <div className="shrink-0 flex items-center gap-2">{actions}</div>}
+        {description && <p className="m-0 mt-0.5 max-w-[78ch] text-sm text-text-muted">{description}</p>}
       </div>
+      {actions && <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div>}
     </header>
-  );
-}
-
-function NodesMotif() {
-  return (
-    <svg
-      className="absolute right-0 top-0 h-full w-[40%] opacity-50 pointer-events-none"
-      viewBox="0 0 320 140"
-      aria-hidden
-    >
-      {([[60, 40], [140, 60], [220, 30], [260, 90], [100, 100]] as const).map(([x, y], i) => (
-        <g key={i}>
-          <circle cx={x} cy={y} r="3" fill="var(--brand-500)" opacity="0.7" />
-          <circle
-            cx={x}
-            cy={y}
-            r="8"
-            fill="none"
-            stroke="var(--brand-500)"
-            strokeOpacity="0.25"
-            style={{ animation: `beacon-rings 4s ${i * 0.4}s ease-out infinite` }}
-          />
-        </g>
-      ))}
-    </svg>
-  );
-}
-
-function PulseMotif() {
-  return (
-    <svg
-      className="absolute right-0 top-0 h-full w-[45%] opacity-45 pointer-events-none"
-      viewBox="0 0 400 100"
-      preserveAspectRatio="none"
-      aria-hidden
-    >
-      <path
-        d="M0 50 L 80 50 L 100 30 L 120 70 L 140 20 L 160 80 L 180 50 L 400 50"
-        fill="none"
-        stroke="var(--brand-500)"
-        strokeWidth="1.5"
-      />
-    </svg>
   );
 }

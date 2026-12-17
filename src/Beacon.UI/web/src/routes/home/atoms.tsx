@@ -1,114 +1,133 @@
 import { type ReactNode } from 'react';
-import {
-  ArrowDown,
-  ArrowUp,
-  Info,
-  type LucideIcon,
-} from 'lucide-react';
+import { ArrowDown, ArrowUp, Info, type LucideIcon } from 'lucide-react';
+import { Skeleton } from '@/components/beacon';
 import { cn } from '@/lib/utils';
 
-export type DotTone = 'brand' | 'ok' | 'warn' | 'crit' | 'info';
-
-const dotClass: Record<DotTone, string> = {
-  brand: 'bg-brand-500',
-  ok: 'bg-ok',
-  warn: 'bg-warn',
-  crit: 'bg-crit',
-  info: 'bg-info',
-};
-
 export interface HomeKpiProps {
-  dot?: DotTone;
   label: string;
   value: ReactNode;
-  unit?: string;
+  /** While the figure loads: skeletons stand in for the value, the sparkline and the sub text. */
+  loading?: boolean;
   sub?: ReactNode;
   delta?: string;
   deltaDir?: 'up' | 'down';
+  /** The change is good news (fewer anomalies, a shorter run time). Any other change reads neutral. */
+  deltaGood?: boolean;
+  /** What the delta compares with, shown as its tooltip. */
+  deltaTitle?: string;
   spark?: ReactNode;
+  /** `md` for the panel's second row of smaller figures. */
+  size?: 'lg' | 'md';
+  className?: string;
 }
 
+/** One figure of the Home KPI panel: a column between hairlines, so it carries no border of its own. */
 export function HomeKpi({
-  dot = 'brand',
   label,
   value,
-  unit,
+  loading = false,
   sub,
   delta,
   deltaDir,
+  deltaGood = false,
+  deltaTitle,
   spark,
+  size = 'lg',
+  className,
 }: HomeKpiProps) {
-  const deltaIsImprovement = deltaDir === 'down';
   return (
-    <div className="bg-surface border border-border rounded-md p-4 flex flex-col gap-1.5 min-w-0">
-      <div className="flex items-center gap-2">
-        <span className={cn('inline-block w-1.5 h-1.5 rounded-full', dotClass[dot])} />
-        <span className="text-2xs font-semibold uppercase tracking-eyebrow text-text-muted">{label}</span>
-      </div>
-      <div className="flex items-baseline gap-1 mt-0.5">
-        <span className="text-[26px] font-semibold leading-none tracking-tighter">{value}</span>
-        {unit && <span className="text-sm text-text-muted">{unit}</span>}
-      </div>
-      <div className="flex items-center gap-2 text-xs text-text-muted mt-0.5">
-        {delta && (
+    <div className={cn('flex min-w-0 flex-col bg-surface px-4 pb-3 pt-3.5', className)}>
+      <div className="text-xs text-text-muted">{label}</div>
+      <div className="mt-1 flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+        {loading ? (
+          <Skeleton className={cn('my-1', size === 'lg' ? 'h-6 w-20' : 'h-5 w-16')} />
+        ) : (
           <span
             className={cn(
-              'inline-flex items-center gap-0.5 mono',
-              deltaIsImprovement ? 'text-ok' : 'text-text-muted',
+              'font-semibold leading-tight tracking-[-0.02em] tabular-nums text-text',
+              size === 'lg' ? 'text-[24px]' : 'text-[18px]',
             )}
           >
-            {deltaDir === 'up' ? <ArrowUp size={11} /> : <ArrowDown size={11} />}
+            {value}
+          </span>
+        )}
+        {!loading && delta && (
+          <span
+            title={deltaTitle}
+            className={cn(
+              'inline-flex items-center gap-0.5 text-xs font-medium tabular-nums',
+              deltaGood ? 'text-ok' : 'text-text-muted',
+            )}
+          >
+            {deltaDir === 'up' ? <ArrowUp size={11} aria-hidden /> : <ArrowDown size={11} aria-hidden />}
             {delta}
           </span>
         )}
-        {sub && <span>{sub}</span>}
       </div>
-      {spark && <div className="-mb-1 -mx-1 mt-1">{spark}</div>}
-    </div>
-  );
-}
-
-export interface StatRowProps {
-  Icon: LucideIcon;
-  label: string;
-  value: string;
-  trail?: ReactNode;
-}
-
-export function StatRow({ Icon, label, value, trail }: StatRowProps) {
-  return (
-    <div className="flex items-center gap-3 px-4 py-2.5 border-b border-border last:border-b-0">
-      <div className="size-7 rounded-sm bg-surface-2 grid place-items-center text-text-muted">
-        <Icon size={15} />
-      </div>
-      <div className="flex-1 min-w-0">
-        <div className="text-xs text-text-muted">{label}</div>
-        <div className="text-sm font-medium mono">{value}</div>
-      </div>
-      {trail}
+      {spark !== undefined && (
+        // The sparkline draws in a fixed box: stretched to the column, its stroke keeps its width.
+        <div className="mt-2 h-7 [&>svg]:block [&>svg]:h-7 [&>svg]:w-full [&_path]:[vector-effect:non-scaling-stroke]">
+          {loading ? <Skeleton className="h-7 w-full" /> : spark}
+        </div>
+      )}
+      {sub !== undefined && (
+        <div className="mt-1.5 min-w-0 text-xs text-text-subtle">
+          {loading ? <Skeleton className="my-0.5 h-2.5 w-28" /> : sub}
+        </div>
+      )}
     </div>
   );
 }
 
 export interface MiniProps {
-  color: string;
   label: string;
-  value: string;
-  bar: string;
+  value: ReactNode;
+  loading?: boolean;
+  /** Colours the figure, for a count that asks for attention. */
+  tone?: 'crit' | 'warn';
 }
 
-export function Mini({ color, label, value, bar }: MiniProps) {
+/** A small figure in a row of figures between hairlines (the summary cards at the bottom of Home). */
+export function Mini({ label, value, loading = false, tone }: MiniProps) {
   return (
-    <div className="flex flex-col gap-1.5 p-4 border-r border-border last:border-r-0">
-      <div className="flex items-center gap-1.5 text-2xs font-semibold uppercase tracking-eyebrow text-text-muted">
-        <span className="inline-block w-1.5 h-1.5 rounded-full" style={{ background: color }} />
-        {label}
-      </div>
-      <div className="text-xl font-semibold mono tracking-tighter">{value}</div>
-      <div className="h-1 rounded-full bg-surface-2 overflow-hidden">
-        <span className="block h-full rounded-full" style={{ width: bar, background: color }} />
-      </div>
+    <div className="flex min-w-0 flex-col gap-0.5 bg-surface px-4 py-3">
+      <div className="text-xs text-text-muted">{label}</div>
+      {loading ? (
+        <Skeleton className="my-1 h-5 w-12" />
+      ) : (
+        <div
+          className={cn(
+            'text-lg font-semibold tracking-[-0.01em] tabular-nums',
+            tone === 'crit' ? 'text-crit' : tone === 'warn' ? 'text-warn' : 'text-text',
+          )}
+        >
+          {value}
+        </div>
+      )}
     </div>
+  );
+}
+
+/**
+ * A chart-sized placeholder while a chart's data loads; it announces what is loading. `className` sets the chart's
+ * height (a literal class such as `h-[240px]`).
+ */
+export function ChartSkeleton({ label, className }: { label: string; className: string }) {
+  return (
+    <div role="status" aria-live="polite">
+      <span className="sr-only">{label}</span>
+      <Skeleton className={cn('w-full rounded-sm', className)} />
+    </div>
+  );
+}
+
+/** One key of a chart legend: a short line (a line chart's series) or a box (a bar's colour) and its name. */
+export function LegendKey({ swatch, label, shape = 'line' }: { swatch: string; label: string; shape?: 'line' | 'box' }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs text-text-muted">
+      <span aria-hidden className={cn(shape === 'line' ? 'h-0.5 w-3 rounded-full' : 'size-2 rounded-[2px]', swatch)} />
+      {label}
+    </span>
   );
 }
 
@@ -125,21 +144,28 @@ export interface FeedItemProps {
   Icon?: LucideIcon;
   title: string;
   meta?: string | null;
+  /** How long ago, short: "5m". */
   time: string;
+  /** The moment itself, for the `<time>` element and its tooltip. */
+  dateTime?: string;
+  timeTitle?: string;
 }
 
-export function FeedItem({ tone = 'info', Icon = Info, title, meta, time }: FeedItemProps) {
+/** One entry of the Recent activity feed; render it inside a `<ul>`. */
+export function FeedItem({ tone = 'info', Icon = Info, title, meta, time, dateTime, timeTitle }: FeedItemProps) {
   const c = feedTone[tone] ?? feedTone.info;
   return (
-    <div className="flex items-start gap-2.5 px-4 py-2.5 border-b border-border last:border-b-0">
-      <div className={cn('shrink-0 size-6 grid place-items-center rounded-sm', c.bg, c.fg)}>
-        <Icon size={12} />
-      </div>
-      <div className="flex-1 min-w-0">
+    <li className="flex items-start gap-2.5 border-b border-border px-4 py-2.5 last:border-b-0">
+      <span aria-hidden className={cn('grid size-[26px] shrink-0 place-items-center rounded-[7px]', c.bg, c.fg)}>
+        <Icon size={14} />
+      </span>
+      <div className="min-w-0 flex-1">
         <div className="text-sm text-text">{title}</div>
-        {meta && <div className="text-xs text-text-muted mt-0.5">{meta}</div>}
+        {meta && <div className="mt-0.5 text-xs text-text-muted">{meta}</div>}
       </div>
-      <div className="text-2xs text-text-subtle mono whitespace-nowrap pt-0.5">{time}</div>
-    </div>
+      <time dateTime={dateTime} title={timeTitle} className="whitespace-nowrap pt-0.5 text-xs text-text-subtle">
+        {time}
+      </time>
+    </li>
   );
 }

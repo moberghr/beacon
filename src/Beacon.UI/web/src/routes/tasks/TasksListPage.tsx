@@ -53,14 +53,10 @@ export default function TasksListPage() {
   return (
     <div className="flex flex-col gap-5 p-7">
       <PageHeader
-        variant="pulse"
-        eyebrow="Workload"
-        emphasis="Tasks"
-        sub={
-          isLoading
-            ? <span className="text-text-muted">Loading…</span>
-            : <span className="text-text-muted">{formatNumber(totalCount)} {status} task{totalCount === 1 ? '' : 's'}</span>
-        }
+        icon={Check}
+        title="Tasks"
+        count={isLoading ? undefined : totalCount}
+        description="Work raised by subscriptions and AI actors that someone needs to look into."
         actions={
           <Button icon={<RefreshCw />} onClick={() => refetch()} disabled={isLoading}>
             Refresh
@@ -101,8 +97,8 @@ export default function TasksListPage() {
           empty={
             <EmptyState
               icon={<Check />}
-              title={isLoading ? 'Loading tasks…' : 'No tasks here'}
-              description={isLoading ? '' : `No ${status === 'all' ? '' : status} tasks to show.`}
+              title="No tasks here"
+              description={`No ${status === 'all' ? '' : status} tasks to show.`}
             />
           }
         />

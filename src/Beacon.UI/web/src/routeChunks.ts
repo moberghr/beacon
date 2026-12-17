@@ -9,6 +9,7 @@ export const routeChunks = {
   NotificationsPage: () => import('./routes/notifications/NotificationsPage'),
   HomePage: () => import('./routes/home/HomePage'),
   AboutPage: () => import('./routes/about/AboutPage'),
+  NotFoundPage: () => import('./routes/not-found/NotFoundPage'),
   ControlTowerPage: () => import('./routes/control-tower/ControlTowerPage'),
   MigrationHistoryPage: () => import('./routes/migration-history/MigrationHistoryPage'),
   QueriesListPage: () => import('./routes/queries/QueriesListPage'),

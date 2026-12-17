@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { User, Lock, ShieldCheck, KeyRound } from 'lucide-react';
+import { Skeleton } from '@/components/beacon';
 import { ApiError, describeError, fetchJson } from '@/lib/api';
 // The login answer as the API declares it; passwordChangeRequired: the credentials were right, but an administrator set
 // the password, so a new one is sent as newPassword.
@@ -14,7 +15,6 @@ import { redirectToExternalLogin } from '@/auth/externalLogin';
 import {
   AuthLayout,
   AuthAlert,
-  EmphasisWord,
   AuthLabel,
   AuthField,
   AuthFieldError,
@@ -182,8 +182,18 @@ export default function LoginPage() {
   // Nothing is rendered until /auth/me answers, so an external-login host never flashes this form.
   if (auth.isLoading || externalLogin) {
     return (
-      <div className="grid place-items-center h-full">
-        <span className="text-text-muted text-sm">{externalLogin ? 'Redirecting to sign in…' : 'Loading…'}</span>
+      <div className="grid min-h-dvh place-items-center bg-surface" role="status" aria-live="polite">
+        {externalLogin ? (
+          <span className="text-sm text-text-muted">Redirecting to sign in…</span>
+        ) : (
+          <>
+            <span className="sr-only">Loading</span>
+            <div className="flex w-48 flex-col gap-2.5">
+              <Skeleton className="w-full" />
+              <Skeleton className="w-2/3" />
+            </div>
+          </>
+        )}
       </div>
     );
   }
@@ -193,12 +203,7 @@ export default function LoginPage() {
     const changing = newPasswordForm.formState.isSubmitting;
     return (
       <AuthLayout
-        eyebrow="NEW PASSWORD"
-        title={
-          <>
-            Choose your <EmphasisWord>own</EmphasisWord> password.
-          </>
-        }
+        title="Choose your own password"
         subtitle="An administrator set your current password. Choose a new one to finish signing in."
       >
         {serverError && <AuthAlert tone="error">{serverError}</AuthAlert>}
@@ -250,13 +255,7 @@ export default function LoginPage() {
 
   return (
     <AuthLayout
-      eyebrow="SIGN IN"
-      title={
-        <>
-          Welcome <EmphasisWord>back</EmphasisWord>.
-        </>
-      }
-      subtitle="Sign in to your Beacon workspace."
+      title="Sign in to Beacon"
     >
       {serverError && <AuthAlert tone="error">{serverError}</AuthAlert>}
 
@@ -279,7 +278,7 @@ export default function LoginPage() {
           </div>
 
           {passwordFormShown && (
-            <div className="relative my-5 flex items-center gap-3 text-xs font-medium uppercase tracking-wide text-text-subtle">
+            <div className="relative my-5 flex items-center gap-3 text-sm text-text-subtle">
               <span className="h-px flex-1 bg-border" />
               <span>or sign in with username</span>
               <span className="h-px flex-1 bg-border" />
@@ -320,15 +319,10 @@ export default function LoginPage() {
           <AuthSubmit disabled={isSubmitting}>
             {isSubmitting ? (
               <>
-                <AuthSpinner /> Verifying…
+                <AuthSpinner /> Signing in…
               </>
             ) : (
-              <>
-                Sign in
-                <span className="rounded-xs border border-white/25 bg-white/[0.18] px-1.5 py-px mono text-2xs text-white">
-                  ↵
-                </span>
-              </>
+              'Sign in'
             )}
           </AuthSubmit>
         </form>

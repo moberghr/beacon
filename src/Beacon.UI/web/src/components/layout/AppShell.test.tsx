@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { Route, Routes } from 'react-router-dom';
 import { renderWithProviders } from '@/test/render';
@@ -39,5 +39,26 @@ describe('AppShell', () => {
     mswServer.use(permissionsHandler());
     renderAt('/queries');
     expect(await screen.findByText('page content')).toBeInTheDocument();
+  });
+
+  it('opens the command palette on Ctrl+K and closes it on Escape', async () => {
+    mswServer.use(permissionsHandler({ isAdmin: true }));
+    renderAt('/queries');
+    expect(await screen.findByText('page content')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Search or jump to' })).not.toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
+    const palette = screen.getByRole('dialog', { name: 'Search or jump to' });
+    expect(screen.getByRole('combobox')).toHaveFocus();
+
+    fireEvent.keyDown(palette, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Search or jump to' })).not.toBeInTheDocument();
+  });
+
+  it('gives keyboard users a link that skips to the page', async () => {
+    mswServer.use(permissionsHandler({ isAdmin: true }));
+    renderAt('/queries');
+    expect(await screen.findByRole('link', { name: 'Skip to the page' })).toHaveAttribute('href', '#main');
+    expect(screen.getByRole('main')).toHaveAttribute('id', 'main');
   });
 });

@@ -25,7 +25,7 @@ interface QueryStepsCardProps {
 export function QueryStepsCard({ query, editHref }: QueryStepsCardProps) {
   const steps = [...query.steps].sort((a, b) => a.stepOrder - b.stepOrder);
   const totalParams = steps.reduce((sum, s) => sum + s.parameters.length, 0);
-  const stepsLabel = `${steps.length} step${steps.length === 1 ? '' : 's'} · ${totalParams} param${totalParams === 1 ? '' : 's'}`;
+  const stepsLabel = `${steps.length} step${steps.length === 1 ? '' : 's'}, ${totalParams} param${totalParams === 1 ? '' : 's'}`;
 
   return (
     <Card>
@@ -63,16 +63,16 @@ function StepRow({ step }: { step: QueryStep }) {
           {stepNum}
         </span>
         <span className="text-sm font-medium">{step.name}</span>
-        <Pill className="mono normal-case tracking-normal">read-only</Pill>
+        <Pill className="mono">read-only</Pill>
         <span className="mono text-text-subtle text-xs ml-2">
-          {step.dataSourceName} · {step.databaseEngineDescription}
+          {step.dataSourceName}, {step.databaseEngineDescription}
         </span>
       </div>
       <div className="p-3 flex flex-col gap-3">
         <div>
-          <div className="text-2xs font-semibold uppercase tracking-eyebrow text-text-muted mb-2 inline-flex items-center gap-2">
+          <div className="text-xs font-medium text-text-muted mb-2 inline-flex items-center gap-2">
             SQL query
-            <Pill className="mono normal-case tracking-normal">read-only</Pill>
+            <Pill className="mono">read-only</Pill>
           </div>
           <pre className="m-0 p-3 bg-surface-2 rounded-sm mono text-xs overflow-auto whitespace-pre-wrap max-h-60 border border-border">
             {step.sqlValue}
@@ -80,9 +80,9 @@ function StepRow({ step }: { step: QueryStep }) {
         </div>
         <div>
           <div className="flex items-center justify-between mb-2">
-            <div className="text-2xs font-semibold uppercase tracking-eyebrow text-text-muted inline-flex items-center gap-2">
+            <div className="text-xs font-medium text-text-muted inline-flex items-center gap-2">
               Parameters
-              <Pill className="mono normal-case tracking-normal">
+              <Pill className="mono">
                 {paramCount === 0 ? 'none' : `${paramCount} detected`}
               </Pill>
             </div>

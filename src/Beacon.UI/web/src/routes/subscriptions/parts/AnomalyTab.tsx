@@ -107,7 +107,7 @@ export function AnomalyTab({ subscription }: AnomalyTabProps) {
                     >
                       {p.isAnomaly && <AlertTriangle className="size-3 text-warn" />}
                       {p.notificationSent && <Bell className="size-3 text-text-muted" />}
-                      <span className="mono">{formatDateTime(p.dateTime)}</span>
+                      <span>{formatDateTime(p.dateTime)}</span>
                       <span className="text-text-muted">{p.resultCount.toLocaleString()} results</span>
                       {p.anomalySeverity && (
                         <Pill tone="warn" className="ml-auto">{p.anomalySeverity}</Pill>
@@ -151,7 +151,7 @@ function ThresholdStat({
 }: { label: string; value: number | null; tone?: 'warn' }) {
   return (
     <div>
-      <div className="text-2xs font-semibold uppercase tracking-eyebrow text-text-muted">
+      <div className="text-xs font-medium text-text-muted">
         {label}
       </div>
       <div

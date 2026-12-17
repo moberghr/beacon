@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
   ArrowLeft,
@@ -10,6 +10,7 @@ import {
   Lightbulb,
   Plus,
   RefreshCw,
+  Search,
   X,
   Zap,
 } from 'lucide-react';
@@ -331,20 +332,11 @@ export default function NewQueryPage() {
   return (
     <div className="flex flex-col gap-5 p-7" data-screen-label="02 Add New Query">
       <PageHeader
-        variant="signal"
-        eyebrow={
-          <>
-            <Link to="/queries" className="hover:text-text">Queries</Link>
-            <span className="eyebrow-sep">/</span>
-            <span className="normal-case tracking-normal">NEW</span>
-            <span className="eyebrow-sep">·</span>
-            <Pill className="mono normal-case tracking-normal">DRAFT</Pill>
-          </>
-        }
-        prefix="Compose a"
-        emphasis="cross-source"
-        suffix="query."
-        sub={
+        icon={Search}
+        title="New query"
+        parent={{ label: 'Queries', to: '/queries' }}
+        status={<Pill>Draft</Pill>}
+        description={
           <>
             Chain SQL steps across data sources, pipe earlier step results into the final query with{' '}
             <span className="mono">@result1</span>, and parameterize with{' '}
@@ -385,7 +377,7 @@ export default function NewQueryPage() {
               <Info className="size-3.5 text-text-muted" />
               <CardTitle>Query details</CardTitle>
               <CardActions>
-                <Pill className="mono normal-case tracking-normal">UNSAVED</Pill>
+                <Pill>Unsaved</Pill>
               </CardActions>
             </CardHead>
             <CardBody>
@@ -404,7 +396,7 @@ export default function NewQueryPage() {
                 </Field>
                 <Field
                   label={<>Description <span className="text-crit">*</span></>}
-                  hint={`${description.length}/280 · plain text.`}
+                  hint={`${description.length}/280, plain text.`}
                 >
                   <Textarea
                     id="new-query-desc"
@@ -423,7 +415,7 @@ export default function NewQueryPage() {
               <GitBranch className="size-3.5 text-text-muted" />
               <CardTitle>Cross-data-source query builder</CardTitle>
               <CardSub>
-                {steps.length} step{steps.length === 1 ? '' : 's'} · {totalParams} param{totalParams === 1 ? '' : 's'}
+                {steps.length} step{steps.length === 1 ? '' : 's'}, {totalParams} param{totalParams === 1 ? '' : 's'}
               </CardSub>
               <CardActions>
                 <Button variant="primary" icon={<Plus />} onClick={addStep}>Add step</Button>
@@ -440,7 +432,7 @@ export default function NewQueryPage() {
                           {String(idx + 1).padStart(2, '0')}
                         </span>
                         <span className="text-sm font-medium">Step {idx + 1}</span>
-                        <Pill className="mono normal-case tracking-normal">not run</Pill>
+                        <Pill className="mono">not run</Pill>
                         <div className="ml-auto flex gap-1">
                           <Button
                             size="sm"
@@ -477,7 +469,7 @@ export default function NewQueryPage() {
                         </div>
 
                         <div>
-                          <div className="text-2xs font-semibold uppercase tracking-eyebrow text-text-muted mb-1">SQL query</div>
+                          <div className="text-xs font-medium text-text-muted mb-1">SQL query</div>
                           <div className="text-xs text-text-subtle mb-2">
                             {idx === 0 ? (
                               <>First step has no upstream results. Use <span className="mono tok-prm">{`{param_name}`}</span> for parameters.</>
@@ -500,9 +492,9 @@ export default function NewQueryPage() {
 
                         <div>
                           <div className="flex items-center justify-between">
-                            <div className="text-2xs font-semibold uppercase tracking-eyebrow text-text-muted inline-flex items-center gap-2">
+                            <div className="text-xs font-medium text-text-muted inline-flex items-center gap-2">
                               Parameters
-                              <Pill className="mono normal-case tracking-normal">
+                              <Pill className="mono">
                                 {step.parameters.length === 0 ? 'none' : `${step.parameters.length} detected`}
                               </Pill>
                             </div>
@@ -566,18 +558,18 @@ export default function NewQueryPage() {
                   return (
                     <div key={step.draftId} className="contents">
                       <div className="px-3 py-2 rounded-md border border-border bg-surface min-w-[160px]">
-                        <div className="text-2xs font-semibold uppercase tracking-eyebrow text-text-muted">
-                          STEP {idx + 1} · {(step.name || `STEP ${idx + 1}`).toUpperCase()}
+                        <div className="text-xs font-medium text-text-muted">
+                          Step {idx + 1}, {step.name || `step ${idx + 1}`}
                         </div>
                         <div className="text-xs text-text-muted mt-0.5">
-                          {ds ? `${ds.name} · ${ds.engine}` : 'no source'}
+                          {ds ? `${ds.name}, ${ds.engine}` : 'no source'}
                         </div>
                       </div>
                       <ChevronRight size={14} className="text-text-subtle" />
                       {showResult && (
                         <>
                           <div className="px-3 py-2 rounded-md border border-info/30 bg-info-bg min-w-[120px]">
-                            <div className="text-2xs font-semibold uppercase tracking-eyebrow text-info mono normal-case tracking-normal">@result{idx + 1}</div>
+                            <div className="text-xs font-medium text-info mono">@result{idx + 1}</div>
                             <div className="text-xs text-text-muted mt-0.5">intermediate result</div>
                           </div>
                           <ChevronRight size={14} className="text-text-subtle" />
@@ -642,7 +634,7 @@ export default function NewQueryPage() {
           <div className="flex items-start gap-3 p-3.5 rounded-md border border-info/30 bg-info-bg">
             <Lightbulb className="size-4 text-info shrink-0 mt-0.5" />
             <div className="text-sm">
-              <div className="font-medium">Tip · pipe results</div>
+              <div className="font-medium">Tip: pipe results</div>
               <div className="text-xs text-text-muted mt-0.5">
                 Reference a previous step using <span className="mono">@result1</span> in the final query's{' '}
                 <span className="mono">FROM</span> clause to chain across sources.
@@ -654,7 +646,7 @@ export default function NewQueryPage() {
 
       <div className="flex items-center gap-2 px-5 py-3 border-t border-border bg-surface-2 rounded-md">
         <div className="text-2xs text-text-muted flex items-center gap-1.5">
-          <Pill className="mono normal-case tracking-normal">DRAFT</Pill>
+          <Pill>Draft</Pill>
           <span>Click a table in the explorer to insert it at the cursor.</span>
         </div>
         <div className="ml-auto flex items-center gap-1.5">

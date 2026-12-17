@@ -11,6 +11,7 @@ import {
   Field,
   Input,
   Select,
+  SkeletonLines,
   Textarea,
 } from '@/components/beacon';
 import { describeError } from '@/lib/api';
@@ -246,7 +247,7 @@ export function CreateDataContractDialog({ editContractId, onClose }: Props) {
       }
     >
       {editLoading && (
-        <div className="text-text-muted py-6 text-center">Loading contract…</div>
+        <SkeletonLines lines={3} label="Loading contract" />
       )}
 
       {editFailed && (

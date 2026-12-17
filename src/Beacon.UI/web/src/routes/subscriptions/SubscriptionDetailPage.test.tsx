@@ -136,8 +136,8 @@ describe('SubscriptionDetailPage', () => {
     // Destinations are never shown on a subscription, even if a server sent one.
     expect(screen.queryByText('ops@example.com')).not.toBeInTheDocument();
 
-    // Hero ACTIVE pill present.
-    expect(screen.getAllByText('ACTIVE').length).toBeGreaterThan(0);
+    // Hero Active pill present.
+    expect(screen.getAllByText('Active').length).toBeGreaterThan(0);
   });
 
   it('offers Reactivate instead of Archive for an archived subscription and posts to the reactivate endpoint', async () => {

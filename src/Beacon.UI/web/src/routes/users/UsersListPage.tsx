@@ -4,7 +4,7 @@ import { RefreshCw, Plus, Users, AlertTriangle } from 'lucide-react';
 import { DataTable, type Column } from '@/components/data/DataTable';
 import { EmptyState } from '@/components/data/EmptyState';
 import { Button, Pill, Card, CardBody, Input, PageHeader } from '@/components/beacon';
-import { formatDateTime, formatNumber } from '@/lib/format';
+import { formatDateTime } from '@/lib/format';
 import { useSearchFilter } from '@/lib/usePagedList';
 import { useAccess, useAuth } from '@/auth/useAuth';
 import { useRequirePermission } from '@/auth/useRequirePermission';
@@ -27,8 +27,8 @@ export default function UsersListPage() {
 
   if (allowed === undefined) {
     return (
-      <div className="flex flex-col gap-3 p-7">
-        <PageHeader eyebrow="Access" prefix="User" emphasis="management" sub={<span className="text-text-muted">Loading…</span>} />
+      <div className="flex flex-col gap-5 p-7">
+        <PageHeader icon={Users} title="User management" />
       </div>
     );
   }
@@ -118,16 +118,12 @@ function UsersList() {
   ], [toggle.isPending, isAdmin, me?.userName, roles, pendingAdminGrants]);
 
   return (
-    <div className="flex flex-col gap-3 p-7">
+    <div className="flex flex-col gap-5 p-7">
       <PageHeader
-        eyebrow="Access"
-        prefix="User"
-        emphasis="management"
-        sub={
-          usersQuery.isLoading
-            ? <span className="text-text-muted">Loading…</span>
-            : <span className="text-text-muted">{formatNumber(totalCount)} user{totalCount === 1 ? '' : 's'}</span>
-        }
+        icon={Users}
+        title="User management"
+        count={usersQuery.isLoading ? undefined : totalCount}
+        description="Who can sign in to Beacon and the roles they hold."
         actions={
           <>
             <Button icon={<RefreshCw />} type="button" onClick={() => usersQuery.refetch()} disabled={usersQuery.isLoading}>
@@ -171,8 +167,8 @@ function UsersList() {
             empty={
               <EmptyState
                 icon={<Users />}
-                title={usersQuery.isLoading ? 'Loading users…' : 'No users yet'}
-                description={usersQuery.isLoading ? '' : 'Add a user to grant access to Beacon.'}
+                title="No users yet"
+                description="Add a user to grant access to Beacon."
               />
             }
           />
