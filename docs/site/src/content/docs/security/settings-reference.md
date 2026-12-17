@@ -132,6 +132,8 @@ Each limit under `Beacon:RateLimits` is a window with two keys. `PermitLimit` is
 | `Beacon:RequestLimits:McpMaxInitializesPerCaller` | int | `60` | 0 or more; 0 turns it off | MCP `initialize` requests one caller may send per window. | not judged |
 | `Beacon:RequestLimits:McpInitializeWindowSeconds` | int | `60` | 0 or more; 0 turns it off | Window of the `initialize` limit. | not judged |
 
+The body limits and the API timeout apply on a full host (`UseBeaconAuthentication()`) and in an MCP gateway (`UseBeaconMcpGateway()`) alike.
+
 Details: [Rate and request limits](/security/rate-and-request-limits/).
 
 ## SQL execution

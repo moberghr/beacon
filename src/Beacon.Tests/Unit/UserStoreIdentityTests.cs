@@ -10,6 +10,7 @@ using Beacon.Tests.Common;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Moq;
+using Npgsql;
 using NUnit.Framework;
 
 namespace Beacon.Tests.Unit;
@@ -186,6 +187,61 @@ public class UserStoreIdentityTests
         saved.Should().BeEmpty();
     }
 
+    [Test]
+    public async Task AParallelFirstSignIn_ThatCreatedTheUserFirst_IsReadAgainOnAFreshContext()
+    {
+        var users = new List<BeaconUser> { SuperAdmin() };
+        var winner = SsoUser("sub-1", id: 9);
+        var contexts = new List<RecordingBeaconContext>();
+        var service = Service(users, contexts: contexts, onSave: () =>
+        {
+            users.Add(winner);
+            throw UniqueViolation();
+        });
+
+        var user = await service.GetOrCreateExternalUserAsync("sub-1", Provider, "ana", null, null, null);
+
+        user.Id.Should().Be(9, "the request that lost the race signs in as the user the other one created");
+        contexts.Should().HaveCount(2, "the failed save's context (an aborted transaction on PostgreSQL) is not read again");
+        winner.LastLoginAt.Should().NotBeNull();
+    }
+
+    [Test]
+    public async Task AParallelFirstSignIn_ReadAgain_KeepsTheRefusalOfADisabledUser()
+    {
+        var users = new List<BeaconUser> { SuperAdmin() };
+        var winner = SsoUser("sub-1", id: 9);
+        winner.IsEnabled = false;
+        var service = Service(users, onSave: () =>
+        {
+            users.Add(winner);
+            throw UniqueViolation();
+        });
+
+        var act = () => service.GetOrCreateExternalUserAsync("sub-1", Provider, "ana", null, null, null);
+
+        await act.Should().ThrowAsync<BeaconException>().WithMessage("*disabled*");
+    }
+
+    [TestCase(null)]
+    [TestCase("https://elsewhere.example.test/")]
+    public async Task AFirstSignIn_ThatCollidesWithAnotherAccount_IsRefused_WithoutNamingAValue(string? sameIdUnderProvider)
+    {
+        // Another account holds the user name (no row of this subject), or the subject id under another identity provider.
+        var users = new List<BeaconUser> { SuperAdmin() };
+        if (sameIdUnderProvider != null)
+        {
+            users.Add(SsoUser("sub-1", id: 9, provider: sameIdUnderProvider));
+        }
+
+        var service = Service(users, onSave: () => throw UniqueViolation());
+
+        var act = () => service.GetOrCreateExternalUserAsync("sub-1", Provider, "ana@corp.example", "ana@corp.example", "Ana", null);
+
+        var refusal = (await act.Should().ThrowAsync<BeaconException>()).Which;
+        refusal.Message.Should().NotContain("ana").And.NotContain("Ana").And.NotContain("sub-1").And.NotContain("example");
+    }
+
     [TestCase(null)]
     [TestCase("")]
     [TestCase("   ")]
@@ -286,7 +342,9 @@ public class UserStoreIdentityTests
         List<object>? saved = null,
         List<BeaconRole>? roles = null,
         Mock<IRoleService>? roleService = null,
-        bool hostOwnsSignIn = false)
+        bool hostOwnsSignIn = false,
+        Action? onSave = null,
+        List<RecordingBeaconContext>? contexts = null)
     {
         saved ??= [];
         var sets = new Dictionary<Type, object>
@@ -301,7 +359,13 @@ public class UserStoreIdentityTests
         var factory = new Mock<IDbContextFactory<BeaconContext>>();
         factory
             .Setup(x => x.CreateDbContextAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(() => new RecordingBeaconContext(sets, saved));
+            .ReturnsAsync(() =>
+            {
+                var context = new RecordingBeaconContext(sets, saved, onSave: onSave);
+                contexts?.Add(context);
+
+                return context;
+            });
 
         return new UserManagementService(
             factory.Object,
@@ -315,5 +379,10 @@ public class UserStoreIdentityTests
     private static BeaconConfiguration Configuration(bool hostOwnsSignIn)
     {
         return new BeaconConfiguration { UserManagement = { HostOwnsSignIn = hostOwnsSignIn } };
+    }
+
+    private static DbUpdateException UniqueViolation()
+    {
+        return new DbUpdateException("duplicate key value violates unique constraint", new PostgresException("duplicate key", "ERROR", "ERROR", "23505"));
     }
 }

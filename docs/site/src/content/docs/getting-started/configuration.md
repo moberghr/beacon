@@ -228,6 +228,10 @@ The forwarded-headers keys are read by the **sample host** only. A host embeddin
 }
 ```
 
+### Hosting under a path base
+
+Serve Beacon at the root of its host name, with its routes under `/beacon` (and `/.well-known` for MCP discovery). A host that calls `UsePathBase` (for example `/portal`, so that Beacon answers at `/portal/beacon`) is not supported: the React shell's assets are built for `/beacon/`, and the login, first-run setup and single sign-on redirects go to `/beacon/...` without the path base, so a signed-out browser is sent outside it. Behind a reverse proxy, forward `/beacon` to the host unchanged rather than mounting it under a prefix.
+
 ### Base URL configuration
 
 `BaseUrl` is the address of the Beacon UI in outgoing links (Teams, Slack, webhooks: `{BaseUrl}/notifications/{id}`). The UI lives under `/beacon`, so include it:
@@ -920,7 +924,7 @@ For every setting with examples and what a refusal looks like, see [Rate and req
 
 ## Request size and time limits
 
-Bound from `Beacon:RequestLimits`, validated at startup. They apply to Beacon's own routes only (`/beacon/api`, the hub under it and `/beacon/mcp`), through `UseBeaconAuthentication()`, and a host's own limit wins where it is stricter: a lower Kestrel `MaxRequestBodySize` is never raised. `0` turns one bound off. They do not touch the 5-minute Kestrel keep-alive and header timeouts or the 5-minute `HttpClient` timeout that AI calls need (see [Host setup](/integrate/host-setup/)).
+Bound from `Beacon:RequestLimits`, validated at startup. They apply to Beacon's own routes only (`/beacon/api`, the hub under it and `/beacon/mcp`), through `UseBeaconAuthentication()` or, in an [MCP gateway](/mcp/gateway/), `UseBeaconMcpGateway()`, and a host's own limit wins where it is stricter: a lower Kestrel `MaxRequestBodySize` is never raised. The timeout exemption of a long-running route is read from the endpoint routing selected, so a host that calls `UseRouting()` itself calls it before either. `0` turns one bound off. They do not touch the 5-minute Kestrel keep-alive and header timeouts or the 5-minute `HttpClient` timeout that AI calls need (see [Host setup](/integrate/host-setup/)).
 
 | Key | Type | Default | What it does |
 |---|---|---|---|

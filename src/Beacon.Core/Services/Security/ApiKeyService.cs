@@ -178,7 +178,10 @@ internal sealed class ApiKeyService(
             lifetimes);
         if (reason != null)
         {
-            logger.LogWarning("API key {ApiKeyId} refused: {Reason}", credential.Id, reason);
+            // A refused key is retried on every request: at most one Warning a minute in this process, as the bearer
+            // authenticator does, the rest at Debug. The key id and the reason only (§1.3).
+            var level = _lastUsedThrottle.TryClaimRefusalWarning(timeProvider) ? LogLevel.Warning : LogLevel.Debug;
+            logger.Log(level, "API key {ApiKeyId} refused: {Reason}", credential.Id, reason);
 
             // The one refusal the caller is told about: the key is genuine and works again once its owner signs in.
             if (reason == ApiKeyStatus.OwnerInactive)
@@ -374,8 +377,26 @@ internal sealed class ApiKeyService(
     }
 }
 
-/// <summary>When each API key's LastUsedAt was last written by this process; registered as a singleton.</summary>
+/// <summary>
+/// When each API key's LastUsedAt was last written by this process, and when a refused key may next be logged at Warning;
+/// registered as a singleton.
+/// </summary>
 internal sealed class ApiKeyLastUsedThrottle
 {
+    private static readonly TimeSpan RefusalWarningInterval = TimeSpan.FromMinutes(1);
+
+    private long _nextRefusalWarningAt = long.MinValue;
+
     public ConcurrentDictionary<int, DateTime> Writes { get; } = new();
+
+    /// <summary>At most one Warning per minute across all requests; false for the rest, which are logged at Debug.</summary>
+    public bool TryClaimRefusalWarning(TimeProvider timeProvider)
+    {
+        var now = timeProvider.GetTimestamp();
+        var next = Interlocked.Read(ref _nextRefusalWarningAt);
+        var interval = (long)(RefusalWarningInterval.TotalSeconds * timeProvider.TimestampFrequency);
+
+        return now >= next
+            && Interlocked.CompareExchange(ref _nextRefusalWarningAt, now + interval, next) == next;
+    }
 }

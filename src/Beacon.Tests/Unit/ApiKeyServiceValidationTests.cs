@@ -206,6 +206,28 @@ public class ApiKeyServiceValidationTests
         logs.Contains(refused.KeyHash).Should().BeFalse();
     }
 
+    [Test]
+    public async Task RefusedKeys_AreLoggedAtWarning_AtMostOnceAMinute_TheRestAtDebug()
+    {
+        var revoked = Credential(user: EnabledUser());
+        revoked.IsRevoked = true;
+        var logs = new LogRecorder();
+        var clock = new FakeTimeProvider(Now);
+        var service = BuildService(new ApiKeyOptions(), logs, clock, revoked);
+
+        await service.ValidateApiKeyAsync(PlainTextKey);
+        await service.ValidateApiKeyAsync(PlainTextKey);
+        clock.Advance(TimeSpan.FromSeconds(59));
+        await service.ValidateApiKeyAsync(PlainTextKey);
+        var withinAMinute = logs.Entries.Select(x => x.Level).ToList();
+        clock.Advance(TimeSpan.FromSeconds(2));
+        await service.ValidateApiKeyAsync(PlainTextKey);
+
+        withinAMinute.Should().Equal(LogLevel.Warning, LogLevel.Debug, LogLevel.Debug);
+        logs.Entries.Select(x => x.Level).Should().Equal(LogLevel.Warning, LogLevel.Debug, LogLevel.Debug, LogLevel.Warning);
+        logs.Entries.Should().OnlyContain(x => x.Message == "API key 7 refused: revoked");
+    }
+
     [TestCase(3, 3, true)]
     [TestCase(3, 4, false)]
     [TestCase(0, 2, false)]
@@ -271,7 +293,10 @@ public class ApiKeyServiceValidationTests
     private static ApiKeyService BuildService(params ApiKeyCredential[] credentials) =>
         BuildService(new ApiKeyOptions(), null, credentials);
 
-    private static ApiKeyService BuildService(ApiKeyOptions options, LogRecorder? logs, params ApiKeyCredential[] credentials)
+    private static ApiKeyService BuildService(ApiKeyOptions options, LogRecorder? logs, params ApiKeyCredential[] credentials) =>
+        BuildService(options, logs, new FakeTimeProvider(Now), credentials);
+
+    private static ApiKeyService BuildService(ApiKeyOptions options, LogRecorder? logs, FakeTimeProvider clock, params ApiKeyCredential[] credentials)
     {
         var factory = new Mock<IDbContextFactory<BeaconContext>>();
         factory
@@ -281,7 +306,7 @@ public class ApiKeyServiceValidationTests
         return new ApiKeyService(
             factory.Object,
             Options.Create(options),
-            new FakeTimeProvider(Now),
+            clock,
             new RecordingSecurityAudit(),
             TestProjectAccess.Actors(),
             logs?.For<ApiKeyService>() ?? NullLogger<ApiKeyService>.Instance);
