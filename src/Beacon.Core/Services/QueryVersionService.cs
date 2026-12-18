@@ -502,6 +502,12 @@ internal class QueryVersionService(
         var versionB = versions.FirstOrDefault(v => v.Id == versionIdB)
             ?? throw new InvalidOperationException($"Query version {versionIdB} not found.");
 
+        // A comparison is of one query's history: two versions of different queries are never set side by side.
+        if (versionA.QueryId != versionB.QueryId)
+        {
+            throw new InvalidOperationException("The two versions belong to different queries.");
+        }
+
         var authors = await AuthorLabelsAsync(context, [versionA.CreatedByUserId, versionB.CreatedByUserId], cancellationToken);
         var detailA = ToDetail(versionA, authors);
         var detailB = ToDetail(versionB, authors);

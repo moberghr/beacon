@@ -3,7 +3,7 @@ import { http, HttpResponse } from 'msw';
 import { fireEvent, screen } from '@testing-library/react';
 import { mswServer } from '../../../vitest.setup';
 import { renderWithProviders } from '@/test/render';
-import HostToolsPage from './HostToolsPage';
+import { HostToolsSection } from './HostToolsSection';
 
 const inventory = {
   projectName: 'Netgiro',
@@ -43,11 +43,11 @@ const inventory = {
   notExposed: ['GET /internal/report [report]: a file response cannot be a tool.'],
 };
 
-describe('HostToolsPage', () => {
+describe('HostToolsSection', () => {
   it('lists the tools, their mode and the endpoints that are not exposed', async () => {
     mswServer.use(http.get('*/beacon/api/mcp/host-tools', () => HttpResponse.json({ enabled: true, inventory })));
 
-    renderWithProviders(<HostToolsPage />);
+    renderWithProviders(<HostToolsSection />);
 
     expect(await screen.findByText('api_customer_overview')).toBeInTheDocument();
     expect(screen.getByText('GET /customers/{id}')).toBeInTheDocument();
@@ -58,7 +58,7 @@ describe('HostToolsPage', () => {
   it('filters by argument name and shows a tool\'s arguments when opened', async () => {
     mswServer.use(http.get('*/beacon/api/mcp/host-tools', () => HttpResponse.json({ enabled: true, inventory })));
 
-    renderWithProviders(<HostToolsPage />);
+    renderWithProviders(<HostToolsSection />);
     await screen.findByText('api_customer_overview');
 
     fireEvent.change(screen.getByLabelText('Search host tools'), { target: { value: 'request' } });
@@ -71,7 +71,7 @@ describe('HostToolsPage', () => {
   it('says so when the host exposes no endpoint tools', async () => {
     mswServer.use(http.get('*/beacon/api/mcp/host-tools', () => HttpResponse.json({ enabled: false, inventory: null })));
 
-    renderWithProviders(<HostToolsPage />);
+    renderWithProviders(<HostToolsSection />);
 
     expect(await screen.findByText('This host exposes no endpoint tools')).toBeInTheDocument();
   });

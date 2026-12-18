@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, Card, CardBody, CardHead, CardSub, CardTitle, Pill, Skeleton, SkeletonLines } from '@/components/beacon';
+import { Pager } from '@/components/data/Pager';
 import { tableStyles } from '@/components/data/tableStyles';
 import { cn } from '@/lib/utils';
 import { EmptyState } from '@/components/data/EmptyState';
@@ -9,7 +10,6 @@ import { showHiddenCharacters } from '@/lib/hiddenCharacters';
 import { McpEvalFailureTag } from '@/lib/enums';
 import { ProjectPicker } from '../projects/ProjectPicker';
 import {
-  EVAL_RESULTS_RENDER_CAP,
   EVAL_STATUS_RUNNING,
   FAILURE_TAG_LABEL,
   accuracyPercent,
@@ -152,15 +152,15 @@ function RunResults({ runId, running }: { runId: number; running: boolean }) {
     if (wasRunning.current && !running) void refetch();
     wasRunning.current = running;
   }, [running, refetch]);
-  const all = results.data ?? [];
-  const shown = all.slice(0, EVAL_RESULTS_RENDER_CAP);
+  const shown = results.items;
+  const total = results.data?.totalCount ?? 0;
 
   return (
     <Card className="mt-4">
       <CardHead>
         <CardTitle>Run #{runId} results</CardTitle>
         <CardSub>
-          {results.isLoading ? <Skeleton className="h-3 w-20" /> : `${all.length} ${all.length === 1 ? 'case' : 'cases'}${all.length > shown.length ? `, first ${shown.length} shown` : ''}`}
+          {results.isLoading ? <Skeleton className="h-3 w-20" /> : `${total} ${total === 1 ? 'case' : 'cases'}`}
         </CardSub>
       </CardHead>
       <CardBody>
@@ -168,7 +168,7 @@ function RunResults({ runId, running }: { runId: number; running: boolean }) {
           <EmptyState title="The results could not be read" description={results.error instanceof Error ? results.error.message : 'Unknown error'} />
         ) : results.isLoading ? (
           <SkeletonLines lines={3} label="Loading results" />
-        ) : all.length === 0 ? (
+        ) : total === 0 ? (
           <EmptyState title="No results yet" description="A run records its cases when it ends; this refreshes by itself until then." />
         ) : (
           <div className={tableStyles.frame}>
@@ -204,6 +204,7 @@ function RunResults({ runId, running }: { runId: number; running: boolean }) {
               ))}
             </tbody>
           </table>
+          <Pager {...results.tableProps.paging} className="border-t border-border" />
           </div>
         )}
       </CardBody>

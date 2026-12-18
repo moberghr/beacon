@@ -52,6 +52,11 @@ show what a call does before it runs.
 The gateway serves your `api_<name>` tools plus `get_context`, `search` and `get_documentation` over your documents.
 Every tool, argument and limit is described on [Server & tools](/mcp/server/).
 
+In Beacon, **MCP → MCP Overview** (`/mcp-overview`) shows what your deployment serves: the built-in tools the host
+registered, the host's endpoints exposed as tools (for a SecurityAdmin) and the saved queries exposed as tools among
+the queries you can read, each with whether its active version is approved. It is an inventory of the deployment:
+what one agent sees in `tools/list` also depends on its projects and its access there.
+
 ## How a call is governed
 
 ```mermaid

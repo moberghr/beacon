@@ -112,6 +112,8 @@ public class ApiKeyScopeEnforcementTests
         "/beacon/api/mcp/documentation-patches",
         "/beacon/api/mcp/learned-patterns",
         "/beacon/api/mcp/learning-stats",
+        "/beacon/api/mcp/overview",
+        "/beacon/api/mcp/overview/saved-queries",
         "/beacon/api/mcp/tools",
         "/beacon/api/notifications/",
         "/beacon/api/notifications/{id:int}",

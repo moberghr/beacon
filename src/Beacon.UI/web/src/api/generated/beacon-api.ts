@@ -1426,6 +1426,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/beacon/api/mcp/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetMcpOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/beacon/api/mcp/overview/saved-queries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetMcpOverviewSavedQueries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/beacon/api/mcp/tools/run": {
         parameters: {
             query?: never;
@@ -5202,6 +5234,23 @@ export interface components {
             key: string;
             claimTypes: string[];
         };
+        McpOverviewBuiltInTool: {
+            name: string;
+            description: string;
+        };
+        McpOverviewResult: {
+            builtInTools: components["schemas"]["McpOverviewBuiltInTool"][];
+            /** Format: int32 */
+            savedQueryNamedToolLimit: number;
+        };
+        McpOverviewSavedQuery: {
+            /** Format: int32 */
+            queryId?: number;
+            name?: string;
+            toolName?: string;
+            description?: null | string;
+            hasRunnableVersion?: boolean;
+        };
         /** @enum {integer} */
         McpPatternStatus: McpPatternStatus;
         /** @enum {integer} */
@@ -5633,6 +5682,13 @@ export interface components {
         };
         PagedListOfLearnedPatternEntry: {
             items: components["schemas"]["LearnedPatternEntry"][];
+            /** Format: int32 */
+            totalCount: number;
+            /** Format: int32 */
+            pageCount: number;
+        };
+        PagedListOfMcpOverviewSavedQuery: {
+            items: components["schemas"]["McpOverviewSavedQuery"][];
             /** Format: int32 */
             totalCount: number;
             /** Format: int32 */
@@ -7273,6 +7329,9 @@ export type McpCallerGrantSet = components['schemas']['McpCallerGrantSet'];
 export type McpDeploymentLock = components['schemas']['McpDeploymentLock'];
 export type McpGroupProjectsConfiguration = components['schemas']['McpGroupProjectsConfiguration'];
 export type McpHostClaimMappingConfiguration = components['schemas']['McpHostClaimMappingConfiguration'];
+export type McpOverviewBuiltInTool = components['schemas']['McpOverviewBuiltInTool'];
+export type McpOverviewResult = components['schemas']['McpOverviewResult'];
+export type McpOverviewSavedQuery = components['schemas']['McpOverviewSavedQuery'];
 export type McpProjectSettingsData = components['schemas']['McpProjectSettingsData'];
 export type McpSettingsData = components['schemas']['McpSettingsData'];
 export type McpSystemCallerConfiguration = components['schemas']['McpSystemCallerConfiguration'];
@@ -7305,6 +7364,7 @@ export type PagedListOfGoldenCandidateItem = components['schemas']['PagedListOfG
 export type PagedListOfGoldenCaseItem = components['schemas']['PagedListOfGoldenCaseItem'];
 export type PagedListOfKnowledgeSourceItem = components['schemas']['PagedListOfKnowledgeSourceItem'];
 export type PagedListOfLearnedPatternEntry = components['schemas']['PagedListOfLearnedPatternEntry'];
+export type PagedListOfMcpOverviewSavedQuery = components['schemas']['PagedListOfMcpOverviewSavedQuery'];
 export type PagedListOfMigrationExecutionDto = components['schemas']['PagedListOfMigrationExecutionDto'];
 export type PagedListOfMigrationJobListItem = components['schemas']['PagedListOfMigrationJobListItem'];
 export type PagedListOfNotificationEntry = components['schemas']['PagedListOfNotificationEntry'];
@@ -9671,6 +9731,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GetMcpToolsResult"];
+                };
+            };
+        };
+    };
+    GetMcpOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpOverviewResult"];
+                };
+            };
+        };
+    };
+    GetMcpOverviewSavedQueries: {
+        parameters: {
+            query?: {
+                Page?: number;
+                PageSize?: number;
+                Sort?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagedListOfMcpOverviewSavedQuery"];
                 };
             };
         };

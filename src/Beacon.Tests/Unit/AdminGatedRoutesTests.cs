@@ -122,7 +122,9 @@ public class AdminGatedRoutesTests
         ["GET /beacon/api/projects/{id:int}/member-candidates"] = BeaconPermissions.UserAdmin,
         ["PUT /beacon/api/projects/{id:int}/members/{userId:int}"] = BeaconPermissions.UserAdmin,
         ["DELETE /beacon/api/projects/{id:int}/members/{userId:int}"] = BeaconPermissions.UserAdmin,
-        ["GET /beacon/api/home/migration-summary"] = BeaconPermissions.MigrationOperator
+        ["GET /beacon/api/home/migration-summary"] = BeaconPermissions.MigrationOperator,
+        ["GET /beacon/api/mcp/overview"] = BeaconPermissions.SecurityAdmin + "|" + BeaconPermissions.Auditor,
+        ["GET /beacon/api/mcp/overview/saved-queries"] = BeaconPermissions.SecurityAdmin + "|" + BeaconPermissions.Auditor
     };
 
     [Test]

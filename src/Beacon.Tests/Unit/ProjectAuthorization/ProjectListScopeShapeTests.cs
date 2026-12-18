@@ -9,6 +9,7 @@ using Beacon.Core.Handlers.DataSources;
 using Beacon.Core.Handlers.Embed;
 using Beacon.Core.Handlers.Home;
 using Beacon.Core.Handlers.McpLearning;
+using Beacon.Core.Handlers.McpOverview;
 using Beacon.Core.Handlers.Notifications;
 using Beacon.Core.Handlers.Projects;
 using Beacon.Core.Handlers.Queries;
@@ -66,7 +67,8 @@ public class ProjectListScopeShapeTests
         [typeof(GetLearningStatsQuery)] = new GetLearningStatsQuery(),
         [typeof(GetExecutionLogQuery)] = new GetExecutionLogQuery { From = new DateTime(2026, 10, 1, 0, 0, 0, DateTimeKind.Utc), To = new DateTime(2026, 10, 8, 0, 0, 0, DateTimeKind.Utc) },
         [typeof(ExportExecutionLogQuery)] = new ExportExecutionLogQuery { From = new DateTime(2026, 10, 1, 0, 0, 0, DateTimeKind.Utc), To = new DateTime(2026, 10, 8, 0, 0, 0, DateTimeKind.Utc) },
-        [typeof(ListEmbedGrantsQuery)] = new ListEmbedGrantsQuery()
+        [typeof(ListEmbedGrantsQuery)] = new ListEmbedGrantsQuery(),
+        [typeof(GetMcpOverviewSavedQueriesQuery)] = new GetMcpOverviewSavedQueriesQuery()
     };
 
     public static IEnumerable<TestCaseData> FilteredRequests() =>

@@ -464,7 +464,9 @@ data contract rule. (MCP calls have their own [audit](/mcp/observability-and-aud
   `Beacon:Audit:ExecutionLog:Required: true` to refuse such a statement instead (its caller gets an error); with it on,
   the host fails to start when no execution log (`ISqlExecutionAudit`) is registered. The end of a statement that ran is
   recorded whatever the caller's cancellation, and never in place of its result.
-- **Read and export.** `GET /beacon/api/execution-log` (paged, newest first) and `GET /beacon/api/execution-log/export`
+- **Read and export.** **Admin → Execution Log** (`/execution-log`) reads it page by page and downloads the CSV; it
+  reads only when opened or when a filter, the sort or the page changes, never on a timer, because every read is
+  recorded. `GET /beacon/api/execution-log` (paged, newest first) and `GET /beacon/api/execution-log/export`
   (CSV, at most 10,000 rows; the `X-Beacon-Truncated` header says when more matched) take `from` and `to` (UTC, at most
   93 days apart) and optional `dataSourceId`, `triggeredByUserId`, `status` and `executionContext`. Both are an Auditor's
   or a SecurityAdmin's; an Auditor (or an Admin) reads every row, without project membership, as it reads the security

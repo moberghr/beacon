@@ -71,7 +71,8 @@ describe('Sidebar', () => {
     expect(screen.getByText('Projects')).toBeInTheDocument();
     expect(screen.getByText('MCP Learning')).toBeInTheDocument();
     expect(screen.getByText('MCP Audit')).toBeInTheDocument();
-    for (const name of ['Home', 'Control Tower', 'Data Sources', 'Queries', 'API Keys', 'MCP Playground', 'Approvals', 'User Management', 'Security Audit']) {
+    expect(screen.getByText('MCP Overview')).toBeInTheDocument();
+    for (const name of ['Home', 'Control Tower', 'Data Sources', 'Queries', 'API Keys', 'MCP Playground', 'Approvals', 'User Management', 'Security Audit', 'Execution Log']) {
       expect(screen.queryByText(name)).not.toBeInTheDocument();
     }
   });

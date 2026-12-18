@@ -75,8 +75,8 @@ describe('pagesOpenedBy', () => {
   // What each permission's routes admit on the server without a Viewer or Editor role.
   const expected: Record<BeaconPermission, string[]> = {
     Approver: ['/approvals'],
-    Auditor: ['/api-keys', '/mcp-settings', '/admin-settings', '/security-audit'],
-    SecurityAdmin: ['/mcp-settings', '/admin-settings'],
+    Auditor: ['/api-keys', '/mcp-overview', '/mcp-settings', '/admin-settings', '/security-audit', '/execution-log'],
+    SecurityAdmin: ['/mcp-overview', '/mcp-settings', '/admin-settings', '/execution-log'],
     UserAdmin: ['/users', '/api-keys'],
     DataSourceAdmin: ['/data-sources'],
     MigrationOperator: ['/migration-jobs', '/migration-history'],

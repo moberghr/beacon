@@ -82,9 +82,9 @@ describe('the embeds page and its navigation', () => {
     const on = accessOf({ canRead: false, canWrite: false, isAdmin: false, permissions: ['SecurityAdmin'], embedEnabled: true }, false);
     const off = accessOf({ canRead: false, canWrite: false, isAdmin: false, permissions: ['SecurityAdmin'] }, false);
 
-    expect(pagesOpenedBy(on).map(x => x.path)).toEqual(['/mcp-settings', '/admin-settings', '/embeds']);
+    expect(pagesOpenedBy(on).map(x => x.path)).toEqual(['/mcp-overview', '/mcp-settings', '/admin-settings', '/execution-log', '/embeds']);
     expect(on.opensEmbeds).toBe(true);
-    expect(pagesOpenedBy(off).map(x => x.path)).toEqual(['/mcp-settings', '/admin-settings']);
+    expect(pagesOpenedBy(off).map(x => x.path)).toEqual(['/mcp-overview', '/mcp-settings', '/admin-settings', '/execution-log']);
     expect(off.opensEmbeds).toBe(false);
   });
 });

@@ -55,7 +55,7 @@ public class FunctionalRoleReachTests
             .Where(x => BeaconPermissions.Policies[x.Value].Contains(permission))
             .Select(x => x.Key)
             .Concat(AdminGatedRoutesTests.AdmittingRoutes
-                .Where(x => x.Value == permission)
+                .Where(x => x.Value.Split('|').Contains(permission))
                 .Select(x => x.Key));
         reached.Should().BeEquivalentTo(expected);
     }

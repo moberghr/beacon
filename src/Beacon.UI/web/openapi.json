@@ -3710,6 +3710,79 @@
         }
       }
     },
+    "/beacon/api/mcp/overview": {
+      "get": {
+        "tags": [
+          "Mcp"
+        ],
+        "operationId": "GetMcpOverview",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpOverviewResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/beacon/api/mcp/overview/saved-queries": {
+      "get": {
+        "tags": [
+          "Mcp"
+        ],
+        "operationId": "GetMcpOverviewSavedQueries",
+        "parameters": [
+          {
+            "name": "Page",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "PageSize",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "Sort",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedListOfMcpOverviewSavedQuery"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/beacon/api/mcp/tools/run": {
       "post": {
         "tags": [
@@ -17820,6 +17893,72 @@
           }
         }
       },
+      "McpOverviewBuiltInTool": {
+        "required": [
+          "name",
+          "description"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      },
+      "McpOverviewResult": {
+        "required": [
+          "builtInTools",
+          "savedQueryNamedToolLimit"
+        ],
+        "type": "object",
+        "properties": {
+          "builtInTools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/McpOverviewBuiltInTool"
+            }
+          },
+          "savedQueryNamedToolLimit": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "McpOverviewSavedQuery": {
+        "type": "object",
+        "properties": {
+          "queryId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "name": {
+            "type": "string"
+          },
+          "toolName": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "hasRunnableVersion": {
+            "type": "boolean"
+          }
+        }
+      },
       "McpPatternStatus": {
         "enum": [
           0,
@@ -19763,6 +19902,38 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/LearnedPatternEntry"
+            }
+          },
+          "totalCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "pageCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "PagedListOfMcpOverviewSavedQuery": {
+        "required": [
+          "items",
+          "totalCount",
+          "pageCount"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/McpOverviewSavedQuery"
             }
           },
           "totalCount": {

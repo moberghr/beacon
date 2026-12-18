@@ -1520,6 +1520,19 @@ const mcpHandlers = [
       learningInjectionBudgetChars: 4000,
       learningSignalRetentionDays: 90,
     })),
+  // The mock host serves five built-in tools and exposes no saved query: the overview shows the list and an empty state.
+  http.get('/beacon/api/mcp/overview', () =>
+    HttpResponse.json({
+      builtInTools: [
+        { name: 'get_context', description: 'Project Overview' },
+        { name: 'ask', description: 'Ask a Data Question' },
+        { name: 'query', description: 'Run Read-Only Query' },
+        { name: 'get_documentation', description: 'Get Documentation' },
+        { name: 'search', description: 'Search Catalog' },
+      ],
+      savedQueryNamedToolLimit: 25,
+    })),
+  http.get('/beacon/api/mcp/overview/saved-queries', () => HttpResponse.json(paged([]))),
   http.get('/beacon/api/mcp/tools', () =>
     HttpResponse.json({
       toolNames: ['get_context', 'query', 'get_documentation', 'ask', 'search'],
@@ -1808,6 +1821,8 @@ const adminHandlers = [
 
   // Security audit trail (Auditor) — honest empty in the mock; a verification checks nothing (outcome empty, no event found).
   http.get('/beacon/api/security-audit', () => HttpResponse.json(paged([]))),
+  // Execution log (Auditor, SecurityAdmin) — honest empty in the mock.
+  http.get('/beacon/api/execution-log', () => HttpResponse.json(paged([]))),
   http.post('/beacon/api/security-audit/verify', async ({ request }) => {
     const body = (await request.json()) as { eventIds?: number[] | null };
     return HttpResponse.json({

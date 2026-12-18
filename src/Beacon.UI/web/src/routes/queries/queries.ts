@@ -87,6 +87,37 @@ export function useQueryVersionDetailQuery(versionId: number | undefined) {
   });
 }
 
+/** How a step differs between two versions: 0 unchanged, 1 modified, 2 added, 3 removed. */
+export type StepDiffType = 0 | 1 | 2 | 3;
+
+export interface QueryVersionStepDiff {
+  stepOrder: number;
+  diffType: StepDiffType;
+  stepA: QueryVersionStepSnapshot | null;
+  stepB: QueryVersionStepSnapshot | null;
+}
+
+export interface QueryVersionDiff {
+  versionA: QueryVersionDetail;
+  versionB: QueryVersionDetail;
+  nameChanged: boolean;
+  descriptionChanged: boolean;
+  finalQueryChanged: boolean;
+  stepDiffs: QueryVersionStepDiff[];
+}
+
+/** Two versions of one query side by side, steps paired by their place in the run; the server refuses versions of different queries. */
+export function useQueryVersionDiff(versionIdA: number | undefined, versionIdB: number | undefined) {
+  return useQuery({
+    queryKey: ['query-version-diff', versionIdA, versionIdB],
+    queryFn: async () =>
+      unwrap<QueryVersionDiff>(
+        await apiResult(beaconApi().GET('/beacon/api/query-versions/diff', { params: { query: { versionIdA: versionIdA as number, versionIdB: versionIdB as number } } })),
+      ),
+    enabled: typeof versionIdA === 'number' && Number.isFinite(versionIdA) && typeof versionIdB === 'number' && Number.isFinite(versionIdB),
+  });
+}
+
 export const QUERY_VERSION_STATUS_LABEL: Record<QueryVersionStatus, string> = {
   [QueryVersionStatus.Active]: 'Active',
   [QueryVersionStatus.Archived]: 'Archived',

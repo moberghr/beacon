@@ -57,7 +57,9 @@ const McpSettingsPage = lazyWithRetry(routeChunks.McpSettingsPage);
 const McpAuditPage = lazyWithRetry(routeChunks.McpAuditPage);
 const SecurityAuditPage = lazyWithRetry(routeChunks.SecurityAuditPage);
 const EmbedsPage = lazyWithRetry(routeChunks.EmbedsPage);
-const HostToolsPage = lazyWithRetry(routeChunks.HostToolsPage);
+const McpOverviewPage = lazyWithRetry(routeChunks.McpOverviewPage);
+const ExecutionLogPage = lazyWithRetry(routeChunks.ExecutionLogPage);
+const QueryVersionComparePage = lazyWithRetry(routeChunks.QueryVersionComparePage);
 const AiActorsListPage = lazyWithRetry(routeChunks.AiActorsListPage);
 const AiActorDetailPage = lazyWithRetry(routeChunks.AiActorDetailPage);
 const MigrationJobsListPage = lazyWithRetry(routeChunks.MigrationJobsListPage);
@@ -116,7 +118,7 @@ export default function App() {
                   <Route path="/mcp-learning" element={lazyRoute(McpLearningPage)} />
                   <Route path="/mcp-settings" element={lazyRoute(McpSettingsPage)} />
                   <Route path="/mcp-audit" element={lazyRoute(McpAuditPage)} />
-                  <Route path="/mcp-host-tools" element={lazyRoute(HostToolsPage)} />
+                  <Route path="/mcp-overview" element={lazyRoute(McpOverviewPage)} />
                   {/* The MCP gateway serves only the projects and MCP pages. */}
                   <Route element={<RequireFullBeacon />}>
                     <Route path="/settings" element={lazyRoute(SettingsPage)} />
@@ -139,6 +141,7 @@ export default function App() {
                     <Route path="/queries/:id" element={lazyRoute(QueryDetailPage)} />
                     <Route path="/queries/:id/edit" element={lazyRoute(QueryEditorPage)} />
                     <Route path="/queries/:id/versions" element={lazyRoute(QueryVersionsPage)} />
+                    <Route path="/queries/:id/versions/compare" element={lazyRoute(QueryVersionComparePage)} />
                     <Route path="/queries/:id/versions/:versionId" element={lazyRoute(QueryVersionDetailPage)} />
                     <Route path="/query-folders" element={lazyRoute(QueryFoldersPage)} />
                     <Route path="/glossary" element={lazyRoute(GlossaryPage)} />
@@ -157,6 +160,7 @@ export default function App() {
                     <Route path="/data-sources/:id/relationships" element={lazyRoute(RelationshipsPage)} />
                     <Route path="/admin-settings" element={lazyRoute(AdminSettingsPage)} />
                     <Route path="/security-audit" element={lazyRoute(SecurityAuditPage)} />
+                    <Route path="/execution-log" element={lazyRoute(ExecutionLogPage)} />
                     <Route path="/data-quality" element={lazyRoute(DataQualityPage)} />
                     <Route path="/data-quality/:id" element={lazyRoute(DataContractDetailPage)} />
                     <Route path="/mcp-playground" element={lazyRoute(McpPlaygroundPage)} />

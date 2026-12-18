@@ -27,6 +27,8 @@ import {
   ScrollText as IconAudit,
   Activity as IconMcpAudit,
   AppWindow as IconEmbed,
+  Network as IconOverview,
+  TerminalSquare as IconExecutionLog,
   type LucideIcon,
 } from 'lucide-react';
 import { useAccess, type Access, type BeaconPermission } from '@/auth/useAuth';
@@ -54,7 +56,7 @@ export interface NavSection {
 }
 
 /** The pages the MCP gateway's admin UI serves (everything else answers 404 there). */
-const GATEWAY_SLUGS = ['projects', 'mcp-settings', 'mcp-learning', 'mcp-audit'];
+const GATEWAY_SLUGS = ['projects', 'mcp-overview', 'mcp-settings', 'mcp-learning', 'mcp-audit'];
 
 const SECTIONS: NavSection[] = [
   {
@@ -95,6 +97,12 @@ const SECTIONS: NavSection[] = [
     label: 'MCP',
     items: [
       {
+        name: 'MCP Overview',
+        Icon: IconOverview,
+        slug: 'mcp-overview',
+        visible: access => readsProjectData(access) || access.hasAnyPermission('SecurityAdmin', 'Auditor'),
+      },
+      {
         name: 'API Keys',
         Icon: IconKey,
         slug: 'api-keys',
@@ -115,6 +123,7 @@ const SECTIONS: NavSection[] = [
       { name: 'Admin Settings', Icon: IconCog, slug: 'admin-settings', visible: opensFor('Auditor', 'SecurityAdmin') },
       { name: 'Embeds', Icon: IconEmbed, slug: 'embeds', visible: access => access.opensEmbeds },
       { name: 'Security Audit', Icon: IconAudit, slug: 'security-audit', visible: opensFor('Auditor') },
+      { name: 'Execution Log', Icon: IconExecutionLog, slug: 'execution-log', visible: opensFor('Auditor', 'SecurityAdmin') },
     ],
   },
 ];

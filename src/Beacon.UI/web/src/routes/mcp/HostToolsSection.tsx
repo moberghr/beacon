@@ -1,19 +1,20 @@
 import { Fragment, useMemo, useState } from 'react';
-import { AlertTriangle, ChevronDown, ChevronRight, Plug, RefreshCw } from 'lucide-react';
+import { AlertTriangle, ChevronDown, ChevronRight, Plug } from 'lucide-react';
 import { EmptyState } from '@/components/data/EmptyState';
-import { Banner, Button, Card, Input, PageHeader, Pill, SkeletonLines } from '@/components/beacon';
+import { Banner, Card, Input, Pill, SkeletonLines } from '@/components/beacon';
 import { tableStyles } from '@/components/data/tableStyles';
 import { formatNumber } from '@/lib/format';
 import { useHostTools, type HostTool } from './hostToolsQueries';
+import { SectionHead } from './McpOverviewSectionHead';
 
 function matches(tool: HostTool, term: string): boolean {
   const haystack = [tool.name, tool.route, tool.description, ...tool.arguments.map(x => x.name)].join(' ').toLowerCase();
   return haystack.includes(term);
 }
 
-/** The host application's endpoints exposed as MCP tools (SecurityAdmin): what agents can call, and how. */
-export default function HostToolsPage() {
-  const { data, isLoading, isError, error, refetch } = useHostTools();
+/** The host application's endpoints exposed as MCP tools (SecurityAdmin): the deployment's inventory, not one caller's list. */
+export function HostToolsSection() {
+  const { data, isError, error } = useHostTools();
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState<string | null>(null);
 
@@ -25,18 +26,12 @@ export default function HostToolsPage() {
   }, [inventory, search]);
 
   return (
-    <div className="flex flex-col gap-5 p-7">
-      <PageHeader
-        icon={Plug}
-        title="Host tools"
-        parent={{ label: 'MCP' }}
-        count={inventory?.tools.length ?? null}
-        description="The host application's endpoints exposed as MCP tools: what the deployment exposes, not what one caller may use."
-        actions={
-          <Button icon={<RefreshCw />} type="button" onClick={() => refetch()} disabled={isLoading}>
-            Refresh
-          </Button>
-        }
+    <section aria-labelledby="host-tools-heading" className="flex flex-col gap-3">
+      <SectionHead
+        id="host-tools-heading"
+        title="Host endpoint tools"
+        count={inventory?.tools.length}
+        description="The host application's endpoints exposed as MCP tools. This is what the deployment exposes, not what one caller may use: a tool reaches only mapped callers of its project."
       />
 
       {isError ? (
@@ -189,6 +184,6 @@ export default function HostToolsPage() {
           )}
         </>
       )}
-    </div>
+    </section>
   );
 }
