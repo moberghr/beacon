@@ -234,7 +234,11 @@ internal sealed class GitHubScannerService(
         }
 
         var name = segments[1].EndsWith(".git", StringComparison.OrdinalIgnoreCase) ? segments[1][..^4] : segments[1];
-        var valid = IdentifierPattern.IsMatch(segments[0]) && IdentifierPattern.IsMatch(name);
+        // '.' and '..' match the pattern but are dot segments, which a request URL would drop or climb.
+        var valid = IdentifierPattern.IsMatch(segments[0])
+            && IdentifierPattern.IsMatch(name)
+            && segments[0] is not ("." or "..")
+            && name is not ("." or "..");
         if (!valid)
         {
             throw new InvalidOperationException("The repository URL must name an owner and a repository.");

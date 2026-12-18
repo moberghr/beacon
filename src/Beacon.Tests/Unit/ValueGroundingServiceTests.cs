@@ -140,7 +140,7 @@ public class ValueGroundingServiceTests
     [Test]
     public void BuildProbeSql_SqlServer_UsesTopAndBrackets()
     {
-        var sql = ValueGroundingService.BuildProbeSql(DatabaseEngineType.MSSQL, "dbo", "Orders", "Status", "refunded");
+        var sql = ValueGroundingService.BuildProbeSql(Dialect(DatabaseEngineType.MSSQL), "dbo", "Orders", "Status", "refunded");
 
         sql.Should().Be("SELECT DISTINCT TOP 3 [Status] FROM [dbo].[Orders] WHERE LOWER([Status]) LIKE '%refunded%'");
     }
@@ -148,7 +148,7 @@ public class ValueGroundingServiceTests
     [Test]
     public void BuildProbeSql_AzureSynapse_UsesTopAndBrackets()
     {
-        var sql = ValueGroundingService.BuildProbeSql(DatabaseEngineType.AzureSynapse, "sales", "Facts", "Country", "germany");
+        var sql = ValueGroundingService.BuildProbeSql(Dialect(DatabaseEngineType.AzureSynapse), "sales", "Facts", "Country", "germany");
 
         sql.Should().Be("SELECT DISTINCT TOP 3 [Country] FROM [sales].[Facts] WHERE LOWER([Country]) LIKE '%germany%'");
     }
@@ -156,7 +156,7 @@ public class ValueGroundingServiceTests
     [Test]
     public void BuildProbeSql_PostgreSql_UsesDoubleQuotesAndLimit()
     {
-        var sql = ValueGroundingService.BuildProbeSql(DatabaseEngineType.PostgreSQL, "public", "orders", "status", "refunded");
+        var sql = ValueGroundingService.BuildProbeSql(Dialect(DatabaseEngineType.PostgreSQL), "public", "orders", "status", "refunded");
 
         sql.Should().Be("SELECT DISTINCT \"status\" FROM \"public\".\"orders\" WHERE LOWER(\"status\") LIKE '%refunded%' LIMIT 3");
     }
@@ -164,16 +164,26 @@ public class ValueGroundingServiceTests
     [Test]
     public void BuildProbeSql_MySql_UsesBackticksAndLimit()
     {
-        var sql = ValueGroundingService.BuildProbeSql(DatabaseEngineType.MySQL, "shop", "orders", "status", "refunded");
+        var sql = ValueGroundingService.BuildProbeSql(Dialect(DatabaseEngineType.MySQL), "shop", "orders", "status", "refunded");
 
         // Default MySQL sql_mode reads "status" as a string literal, not an identifier.
         sql.Should().Be("SELECT DISTINCT `status` FROM `shop`.`orders` WHERE LOWER(`status`) LIKE '%refunded%' LIMIT 3");
     }
 
+    // BigQuery and Databricks read a double-quoted name as a string: their probes quote names with backticks.
+    [TestCase(DataSourceType.BigQuery)]
+    [TestCase(DataSourceType.Databricks)]
+    public void BuildProbeSql_Warehouse_UsesBackticksAndLimit(DataSourceType dataSourceType)
+    {
+        var sql = ValueGroundingService.BuildProbeSql(DataSourceSqlDialect.Of(dataSourceType, null), "sales", "orders", "status", "refunded");
+
+        sql.Should().Be("SELECT DISTINCT `status` FROM `sales`.`orders` WHERE LOWER(`status`) LIKE '%refunded%' LIMIT 3");
+    }
+
     [Test]
     public void BuildProbeSql_SanitisesTheLiteralInsideThePattern()
     {
-        var sql = ValueGroundingService.BuildProbeSql(DatabaseEngineType.PostgreSQL, "public", "orders", "status", "O'Brien%_");
+        var sql = ValueGroundingService.BuildProbeSql(Dialect(DatabaseEngineType.PostgreSQL), "public", "orders", "status", "O'Brien%_");
 
         sql.Should().Contain("'%o''brien%'");
     }
@@ -181,7 +191,7 @@ public class ValueGroundingServiceTests
     [Test]
     public void BuildProbeSql_RejectsIdentifiersWithSpecialCharacters()
     {
-        var act = () => ValueGroundingService.BuildProbeSql(DatabaseEngineType.PostgreSQL, "public", "orders; DROP TABLE x", "status", "x");
+        var act = () => ValueGroundingService.BuildProbeSql(Dialect(DatabaseEngineType.PostgreSQL), "public", "orders; DROP TABLE x", "status", "x");
 
         act.Should().Throw<InvalidOperationException>().WithMessage("*table*");
     }
@@ -567,6 +577,32 @@ public class ValueGroundingServiceTests
         }
     }
 
+    // BigQuery and Databricks have no engine type and read a double-quoted name as a string: their probes quote names as
+    // their own dialects do (backticks), pass the gate and reach the source.
+    [TestCase(DataSourceType.BigQuery)]
+    [TestCase(DataSourceType.Databricks)]
+    public async Task BuildValueMatchesBlockAsync_OnAWarehouse_ProbesWithItsDialectsQuotes(DataSourceType dataSourceType)
+    {
+        var tables = new[] { new ValueGroundingTable("sales", "orders", new[] { new ValueGroundingColumn("status", "varchar", false, null, null) }) };
+        var provider = new Mock<IDataSourceProvider>();
+        provider
+            .Setup(x => x.ExecuteReadOnlyQueryAsync(It.IsAny<DataSource>(), It.IsAny<string>(), It.IsAny<Dictionary<string, object?>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ProviderQueryResult { Success = true, Rows = [new Dictionary<string, object?> { ["status"] = "REFUNDED" }] });
+        var (service, _) = BuildService(provider, dataSourceType: dataSourceType);
+
+        var block = await service.BuildValueMatchesBlockAsync(
+            DataSourceId, ProjectId, "orders that were 'refunded'", tables, NewSettings(), CancellationToken.None);
+
+        provider.Verify(
+            x => x.ExecuteReadOnlyQueryAsync(
+                It.IsAny<DataSource>(),
+                It.Is<string>(y => y.StartsWith("SELECT DISTINCT `status` FROM `sales`.`orders` WHERE LOWER(`status`) LIKE '%refunded%' LIMIT 3")),
+                It.IsAny<Dictionary<string, object?>>(),
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+        block.Should().Contain("sales.orders.status = 'REFUNDED'");
+    }
+
     // A host data source exposes only what the host allows: a probe of a table it does not expose is refused by the gate.
     [Test]
     public async Task BuildValueMatchesBlockAsync_AHostDataSourceTableTheHostDoesNotExpose_IsNeverProbed()
@@ -787,6 +823,8 @@ public class ValueGroundingServiceTests
         };
     }
 
+    private static string? Dialect(DatabaseEngineType engine) => DataSourceSqlDialect.Of(DataSourceType.Database, engine);
+
     private static (ValueGroundingService Service, Mock<IDbContextFactory<BeaconContext>> Factory) BuildService(
         Mock<IDataSourceProvider> provider,
         DataSourceType dataSourceType = DataSourceType.Database,
@@ -804,7 +842,7 @@ public class ValueGroundingServiceTests
             Name = "ds",
             DataSourceType = dataSourceType,
             EncryptedConnectionData = "encrypted",
-            DatabaseEngineType = dataSourceType == DataSourceType.Api ? null : engine,
+            DatabaseEngineType = dataSourceType == DataSourceType.Database ? engine : null,
             HostManagedKey = hostManagedKey
         };
 

@@ -12,8 +12,9 @@ internal sealed class GitHubApiClient(IHttpClientFactory httpClientFactory, IOpt
 
     public async Task<string> GetDefaultBranchAsync(string owner, string repo, string? accessToken, CancellationToken ct)
     {
+        var url = RepositoryUrl(owner, repo);
         var client = CreateClient(accessToken);
-        var response = await client.GetAsync($"{GitHubApiBase}/repos/{owner}/{repo}", HttpCompletionOption.ResponseHeadersRead, ct);
+        using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
         if (!response.IsSuccessStatusCode)
         {
             throw new HttpRequestException(
@@ -28,9 +29,10 @@ internal sealed class GitHubApiClient(IHttpClientFactory httpClientFactory, IOpt
 
     public async Task<(List<GitHubTreeItem> Items, bool Truncated)> GetRepositoryTreeAsync(string owner, string repo, string branch, string? accessToken, CancellationToken ct)
     {
+        var url = $"{RepositoryUrl(owner, repo)}/git/trees/{EscapePath(branch, "branch")}?recursive=1";
         var client = CreateClient(accessToken);
         // Use recursive tree API to get all files
-        var response = await client.GetAsync($"{GitHubApiBase}/repos/{owner}/{repo}/git/trees/{branch}?recursive=1", HttpCompletionOption.ResponseHeadersRead, ct);
+        using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
         response.EnsureSuccessStatusCode();
 
         var json = await ReadLimitedAsync(response, options.Value.MaxTreeResponseBytes, ct);
@@ -40,8 +42,10 @@ internal sealed class GitHubApiClient(IHttpClientFactory httpClientFactory, IOpt
 
     public async Task<string> GetFileContentAsync(string owner, string repo, string path, string branch, string? accessToken, CancellationToken ct)
     {
+        RefuseDotSegments(branch, "branch");
+        var url = $"{RepositoryUrl(owner, repo)}/contents/{EscapePath(path, "path")}?ref={Uri.EscapeDataString(branch)}";
         var client = CreateClient(accessToken);
-        var response = await client.GetAsync($"{GitHubApiBase}/repos/{owner}/{repo}/contents/{path}?ref={branch}", HttpCompletionOption.ResponseHeadersRead, ct);
+        using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
         response.EnsureSuccessStatusCode();
 
         // The JSON wraps base64 content: about 4/3 of the file plus line breaks and fields
@@ -57,6 +61,39 @@ internal sealed class GitHubApiClient(IHttpClientFactory httpClientFactory, IOpt
         }
 
         return System.Text.Encoding.UTF8.GetString(bytes);
+    }
+
+    // Each part of a URL is escaped on its own, so a name holding '#', '?', '%' or '/' names that resource and no other. A
+    // dot segment stays a dot segment when escaped, and the URI would drop or climb a path segment: it is refused.
+    private static string RepositoryUrl(string owner, string repo)
+    {
+        return $"{GitHubApiBase}/repos/{EscapeName(owner, nameof(owner))}/{EscapeName(repo, nameof(repo))}";
+    }
+
+    private static string EscapeName(string name, string parameter)
+    {
+        if (string.IsNullOrEmpty(name) || name is "." or "..")
+        {
+            throw new ArgumentException($"The GitHub {parameter} name cannot be empty or a dot segment.", parameter);
+        }
+
+        return Uri.EscapeDataString(name);
+    }
+
+    // A path or branch keeps its '/' between segments; every segment is escaped.
+    private static string EscapePath(string path, string parameter)
+    {
+        RefuseDotSegments(path, parameter);
+
+        return string.Join('/', path.Split('/').Select(Uri.EscapeDataString));
+    }
+
+    private static void RefuseDotSegments(string path, string parameter)
+    {
+        if (path.Split('/').Any(x => x is "." or ".."))
+        {
+            throw new ArgumentException($"The GitHub {parameter} cannot hold a dot segment.", parameter);
+        }
     }
 
     private static async Task<string> ReadLimitedAsync(HttpResponseMessage response, long maxBytes, CancellationToken ct)

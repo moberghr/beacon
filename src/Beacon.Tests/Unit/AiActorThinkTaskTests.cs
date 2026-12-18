@@ -208,12 +208,13 @@ public class AiActorThinkTaskTests
     [Test]
     public async Task TheTask_WhenTheCycleFails_Throws_SoTheTaskIsRecordedFailed_WithoutTheMessage()
     {
-        _service.LlmFailure = new InvalidOperationException("provider said: secret detail");
+        var failure = new InvalidOperationException("provider said: secret detail");
+        _service.LlmFailure = failure;
 
         var run = () => Executor(Interactive("ext-ana")).ExecuteAsync(new BackgroundTaskContext(1, ActorId, 1), CancellationToken.None);
 
         var thrown = await run.Should().ThrowAsync<InvalidOperationException>();
-        _service.Added.OfType<AiActorExecution>().Should().ContainSingle().Which.ErrorMessage.Should().Be("provider said: secret detail", "the cycle failed, with its reason on its execution");
+        _service.Added.OfType<AiActorExecution>().Should().ContainSingle().Which.ErrorMessage.Should().Be(AiActorService.CycleFailureMessage(failure), "the cycle failed, with its reason's type and code on its execution");
         thrown.Which.Message.Should().NotContain("secret detail");
         BackgroundTaskFailureCodes.Of(thrown.Which).Should().Be(BackgroundTaskFailureCodes.Failed);
     }

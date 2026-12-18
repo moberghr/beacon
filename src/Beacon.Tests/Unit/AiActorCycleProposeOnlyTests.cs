@@ -707,12 +707,13 @@ public partial class AiActorCycleProposeOnlyTests
     public async Task ExecuteThinkCycleAsync_RealFailure_StillSavesTheFailedStatusWithALiveToken()
     {
         var actor = SeedActor();
-        var service = BuildService(PlanJson, onLlmCall: () => throw new InvalidOperationException("model unavailable"));
+        var failure = new InvalidOperationException("model unavailable");
+        var service = BuildService(PlanJson, onLlmCall: () => throw failure);
 
         var result = await service.ExecuteThinkCycleAsync(ActorId, cancellationToken: CancellationToken.None);
 
         result.Success.Should().BeFalse();
-        result.ErrorMessage.Should().Be("model unavailable");
+        result.ErrorMessage.Should().Be(AiActorService.CycleFailureMessage(failure));
         actor.Status.Should().Be(AiActorStatus.Failed);
         _store.Executions.Should().ContainSingle().Which.Phase.Should().Be(AiActorExecutionPhase.Failed);
         _store.SaveTokensCancelled.Last().Should().BeFalse();
@@ -722,19 +723,20 @@ public partial class AiActorCycleProposeOnlyTests
     public async Task ExecuteThinkCycleAsync_WhenTheFailureSaveFails_KeepsTheOriginalFailure()
     {
         SeedActor();
+        var failure = new InvalidOperationException("model unavailable");
         var service = BuildService(
             PlanJson,
             onLlmCall: () =>
             {
                 _store.FailSaves = true;
 
-                throw new InvalidOperationException("model unavailable");
+                throw failure;
             });
 
         var result = await service.ExecuteThinkCycleAsync(ActorId, cancellationToken: CancellationToken.None);
 
         result.Success.Should().BeFalse();
-        result.ErrorMessage.Should().Be("model unavailable");
+        result.ErrorMessage.Should().Be(AiActorService.CycleFailureMessage(failure));
     }
 
     [Test]

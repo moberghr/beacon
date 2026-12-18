@@ -198,8 +198,9 @@ public class LlmProviderManager : ILlmConfigurationUpdater
                 }
             }
 
-            Interlocked.Exchange(ref _active, rebuilt);
+            var replaced = Interlocked.Exchange(ref _active, rebuilt);
             Interlocked.Exchange(ref _inactiveReason, inactiveReason);
+            Retire(replaced);
         }
     }
 
@@ -316,6 +317,16 @@ public class LlmProviderManager : ILlmConfigurationUpdater
         _logger.LogWarning(
             "LLM provider {Provider} is not installed: its package is not referenced or its registration was not added. No provider is active; install the provider or choose another one in Admin Settings.",
             provider);
+    }
+
+    // A replaced provider that holds a client of its own (Bedrock) is disposed: it ends the calls already sending on it and
+    // sends no new one.
+    private static void Retire(ActiveProviders replaced)
+    {
+        foreach (var provider in new[] { replaced.Main, replaced.Fast })
+        {
+            (provider as IDisposable)?.Dispose();
+        }
     }
 
     private sealed record ActiveProviders(ILlmProvider? Main, ILlmProvider? Fast)

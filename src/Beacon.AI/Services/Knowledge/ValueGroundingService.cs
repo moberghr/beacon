@@ -343,32 +343,24 @@ internal sealed class ValueGroundingService(
     }
 
     /// <summary>
-    /// Builds the bounded <c>LIKE</c> probe for one candidate column. Identifiers are validated against
-    /// the §1.10 whitelist (they come from the metadata catalog, never from the question) before being
-    /// interpolated; the literal is sanitised via <see cref="SanitizeLiteral"/>. Pure, internal for direct
-    /// unit testing.
+    /// Builds the bounded <c>LIKE</c> probe for one candidate column in <paramref name="dialect"/> (the data source's
+    /// <see cref="DataSourceSqlDialect"/>). Identifiers are validated against the §1.10 whitelist (they come from the
+    /// metadata catalog, never from the question) and quoted as the dialect quotes a name
+    /// (<see cref="SqlIdentifierGuard.Quote"/>: MySQL, BigQuery and Databricks read a double-quoted name as a string);
+    /// the literal is sanitised via <see cref="SanitizeLiteral"/>. Pure, internal for direct unit testing.
     /// </summary>
-    internal static string BuildProbeSql(DatabaseEngineType? engine, string schema, string table, string column, string literal)
+    internal static string BuildProbeSql(string? dialect, string schema, string table, string column, string literal)
     {
-        var validSchema = SqlIdentifierGuard.Validate(schema, "schema");
-        var validTable = SqlIdentifierGuard.Validate(table, "table");
-        var validColumn = SqlIdentifierGuard.Validate(column, "column");
+        var quotedSchema = SqlIdentifierGuard.Quote(SqlIdentifierGuard.Validate(schema, "schema"), dialect);
+        var quotedTable = SqlIdentifierGuard.Quote(SqlIdentifierGuard.Validate(table, "table"), dialect);
+        var quotedColumn = SqlIdentifierGuard.Quote(SqlIdentifierGuard.Validate(column, "column"), dialect);
         var pattern = $"%{SanitizeLiteral(literal)}%";
 
-        if (engine is DatabaseEngineType.MSSQL or DatabaseEngineType.AzureSynapse)
+        if (SqlDialects.IsTSql(dialect))
         {
-            var bracketSchema = SqlIdentifierGuard.EscapeQuote(validSchema, ']');
-            var bracketTable = SqlIdentifierGuard.EscapeQuote(validTable, ']');
-            var bracketColumn = SqlIdentifierGuard.EscapeQuote(validColumn, ']');
-            return $"SELECT DISTINCT TOP {ProbeResultLimit} [{bracketColumn}] FROM [{bracketSchema}].[{bracketTable}] WHERE LOWER([{bracketColumn}]) LIKE '{pattern}'";
+            return $"SELECT DISTINCT TOP {ProbeResultLimit} {quotedColumn} FROM {quotedSchema}.{quotedTable} WHERE LOWER({quotedColumn}) LIKE '{pattern}'";
         }
 
-        // MySQL only treats "..." as an identifier under ANSI_QUOTES; default sql_mode reads it as a
-        // string literal, so quote with backticks (same rule as ColumnValueSampler's probes).
-        var quoteChar = engine == DatabaseEngineType.MySQL ? '`' : '"';
-        var quotedSchema = $"{quoteChar}{SqlIdentifierGuard.EscapeQuote(validSchema, quoteChar)}{quoteChar}";
-        var quotedTable = $"{quoteChar}{SqlIdentifierGuard.EscapeQuote(validTable, quoteChar)}{quoteChar}";
-        var quotedColumn = $"{quoteChar}{SqlIdentifierGuard.EscapeQuote(validColumn, quoteChar)}{quoteChar}";
         return $"SELECT DISTINCT {quotedColumn} FROM {quotedSchema}.{quotedTable} WHERE LOWER({quotedColumn}) LIKE '{pattern}' LIMIT {ProbeResultLimit}";
     }
 
@@ -497,7 +489,7 @@ internal sealed class ValueGroundingService(
         IDataSourceProvider provider, DataSource dataSource, string? dialect, string? configuredDatabase, RowSecurityContext rowSecurity, CandidateColumn candidate,
         string literal, McpSettingsData settings, CancellationToken deadline, CancellationToken ct)
     {
-        var sql = BuildProbeSql(dataSource.DatabaseEngineType, candidate.Schema, candidate.Table, candidate.Column.ColumnName, literal);
+        var sql = BuildProbeSql(dialect, candidate.Schema, candidate.Table, candidate.Column.ColumnName, literal);
 
         // §1.5 — every probe passes the shared execution gate (regex guardrail, read-only AST, the source's own
         // database, the host policy) before it ever reaches the provider, and executes through the read-only variant

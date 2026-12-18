@@ -182,6 +182,10 @@ public class GitHubScannerBoundsTests
     [TestCase("https://gitlab.com/acme/ledger")]
     [TestCase("git@github.com:acme/ledger.git")]
     [TestCase("https://github.com/acme")]
+    [TestCase("acme/..")]
+    [TestCase("../ledger")]
+    [TestCase("acme/.")]
+    [TestCase("https://github.com/acme/..git")]
     public void ParseRepositoryUrl_RefusesEverythingElse(string url)
     {
         var parse = () => GitHubScannerService.ParseRepositoryUrl(url);

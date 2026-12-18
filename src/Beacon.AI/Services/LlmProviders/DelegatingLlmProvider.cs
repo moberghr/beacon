@@ -1,4 +1,5 @@
 using Beacon.AI.Models.Configuration;
+using Beacon.Core.Exceptions;
 using Beacon.Core.Helpers;
 using Beacon.Core.Models.Ai;
 using Microsoft.Extensions.Logging;
@@ -58,16 +59,43 @@ public class DelegatingLlmProvider : ILlmProvider
             var current = _manager.ActiveSnapshot();
             var currentMain = current.Main ?? throw NotConfigured();
 
-            return await Enqueue(currentMain, current.Configuration, current.Configuration.Model, request, cancellationToken);
+            return await EnqueueMainAsync(currentMain, current.Configuration, request, cancellationToken);
         }
 
-        return await Enqueue(main, configuration, configuration.Model, request, cancellationToken);
+        return await EnqueueMainAsync(main, configuration, request, cancellationToken);
     }
 
     public Task<TokenCount> CountTokensAsync(string text, CancellationToken cancellationToken = default)
     {
         var provider = RequireProvider();
         return provider.CountTokensAsync(text, cancellationToken);
+    }
+
+    // A main provider replaced while the request waited for a slot or a retry refuses it unsent: the request goes once to
+    // the provider that is active now. A fast provider's refusal already falls back to the active main provider.
+    private async Task<LlmResponse> EnqueueMainAsync(
+        ILlmProvider main,
+        LlmConfiguration configuration,
+        LlmRequest request,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await Enqueue(main, configuration, configuration.Model, request, cancellationToken);
+        }
+        catch (LlmProviderRetiredException)
+        {
+            var current = _manager.ActiveSnapshot();
+            var currentMain = current.Main ?? throw NotConfigured();
+            if (ReferenceEquals(currentMain, main))
+            {
+                throw;
+            }
+
+            _logger?.LogInformation("The LLM provider was replaced while a request waited; the request goes to the new one.");
+
+            return await Enqueue(currentMain, current.Configuration, current.Configuration.Model, request, cancellationToken);
+        }
     }
 
     private Task<LlmResponse> Enqueue(
