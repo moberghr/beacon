@@ -473,6 +473,10 @@ public class HostEndpointDispatchTests
         hits.Should().OnlyContain(x => HasProperty(x, "arguments"));
 
         all.StructuredContent!.Value.GetProperty("tools").EnumerateArray().Should().OnlyContain(x => HasProperty(x, "input_schema"));
+
+        // The catalog (an empty query) stays compact whatever include_schema says: it lists every tool.
+        var catalog = await service.CallAsync("search_api", Args(new { query = "", include_schema = true }), CancellationToken.None);
+        catalog.StructuredContent!.Value.GetProperty("tools").EnumerateArray().Should().NotBeEmpty().And.OnlyContain(x => !HasProperty(x, "input_schema"));
     }
 
     [Test]

@@ -34,4 +34,5 @@ public record GetMcpOverviewQuery : IRequest<McpOverviewResult>;
 
 public record McpOverviewResult(IReadOnlyList<McpOverviewBuiltInTool> BuiltInTools, int SavedQueryNamedToolLimit);
 
-public record McpOverviewBuiltInTool(string Name, string Description);
+/// <param name="Title">The title an MCP client shows for the tool.</param>
+public record McpOverviewBuiltInTool(string Name, string Title);

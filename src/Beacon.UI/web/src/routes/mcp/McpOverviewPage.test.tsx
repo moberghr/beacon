@@ -8,8 +8,8 @@ import McpOverviewPage from './McpOverviewPage';
 
 const OVERVIEW = {
   builtInTools: [
-    { name: 'get_context', description: 'Project Overview' },
-    { name: 'search', description: 'Search Catalog' },
+    { name: 'get_context', title: 'Project Overview' },
+    { name: 'search', title: 'Search Catalog' },
   ],
   savedQueryNamedToolLimit: 1,
 };
@@ -42,7 +42,7 @@ describe('McpOverviewPage', () => {
     expect(await builtIn.findByText('get_context')).toBeInTheDocument();
     expect(builtIn.getByText('Search Catalog')).toBeInTheDocument();
 
-    const queries = within(screen.getByRole('region', { name: /Saved queries exposed as tools/ }));
+    const queries = within(await screen.findByRole('region', { name: /Saved queries exposed as tools/ }));
     const approved = (await queries.findByText('q_daily_orders')).closest('[role="row"]') as HTMLElement;
     expect(within(approved).getByText('Yes')).toBeInTheDocument();
     expect(await within(approved).findByRole('link', { name: 'Daily orders' })).toHaveAttribute('href', '/queries/4');
@@ -66,12 +66,21 @@ describe('McpOverviewPage', () => {
     expect(await host.findByText('This host exposes no endpoint tools')).toBeInTheDocument();
   });
 
-  it('names the queries without a link in gateway mode, which serves no query pages', async () => {
+  it('leaves the saved queries out in gateway mode, which serves no saved-query tools', async () => {
+    const savedQueryRequests: string[] = [];
     serve({ isAdmin: true, gatewayMode: true });
+    mswServer.use(
+      http.get('*/beacon/api/mcp/overview/saved-queries', ({ request }) => {
+        savedQueryRequests.push(request.url);
+        return HttpResponse.json({ items: QUERIES, totalCount: 2, pageCount: 1 });
+      }),
+    );
 
     renderWithProviders(<McpOverviewPage />);
 
-    expect(await screen.findByText('Daily orders')).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Daily orders' })).not.toBeInTheDocument();
+    expect(await screen.findByText('get_context')).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: /Host endpoint tools/ })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: /Saved queries exposed as tools/ })).not.toBeInTheDocument();
+    expect(savedQueryRequests).toEqual([]);
   });
 });

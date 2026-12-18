@@ -17896,14 +17896,14 @@
       "McpOverviewBuiltInTool": {
         "required": [
           "name",
-          "description"
+          "title"
         ],
         "type": "object",
         "properties": {
           "name": {
             "type": "string"
           },
-          "description": {
+          "title": {
             "type": "string"
           }
         }

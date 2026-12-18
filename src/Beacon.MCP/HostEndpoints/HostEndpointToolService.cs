@@ -336,7 +336,7 @@ internal sealed class HostEndpointToolService(
         var visible = VisibleTools(access.Caller!);
         var listAll = Terms(query).Count == 0;
         var matches = listAll ? visible : Search(visible, query, limit);
-        var withSchema = includeSchema ? matches.Count : listAll ? 0 : SchemaResults;
+        var withSchema = listAll ? 0 : includeSchema ? matches.Count : SchemaResults;
         var payload = new JsonObject
         {
             ["tools"] = new JsonArray(matches
@@ -501,10 +501,6 @@ internal sealed class HostEndpointToolService(
     internal static string ArgumentSummary(HostEndpointToolDescriptor tool) =>
         string.Join(", ", tool.Parameters.Select(x => x.ArgumentName + (x.Required ? " (required)" : string.Empty) + ObjectProperties(x.Schema)));
 
-    /// <summary>
-    /// Names the tool's arguments (and an object argument's properties) after a response over the size cap, so the
-    /// caller can page or filter on the next call instead of guessing argument names. Names only, never a value.
-    /// </summary>
     // Whose refusal or failure a status is, so the caller does not take the host endpoint's answer for a broken Beacon
     // connection: Beacon reached the endpoint and passes its status on.
     internal static string StatusCause(int status, HostEndpointToolDescriptor tool)
@@ -521,12 +517,18 @@ internal sealed class HostEndpointToolService(
                 " Your Beacon connection is fine: the host application does not allow this caller to use the endpoint. Retrying will not help.",
             StatusCodes.Status404NotFound =>
                 " The endpoint found nothing for these arguments (or the record does not exist).",
+            // A write tool's change may have been applied before the failure: never advise a blind retry.
             >= 500 =>
-                " The host application failed while answering; Beacon and your connection are fine. It may work on a retry.",
+                " The host application failed while answering; Beacon and your connection are fine."
+                + (tool.ReadOnly ? " It may work on a retry." : WriteOutcomeUnknown),
             _ => string.Empty
         };
     }
 
+    /// <summary>
+    /// Names the tool's arguments (and an object argument's properties) after a response over the size cap, so the
+    /// caller can page or filter on the next call instead of guessing argument names. Names only, never a value.
+    /// </summary>
     internal static string NarrowingHint(HostEndpointToolDescriptor tool)
     {
         if (tool.Parameters.Count == 0)

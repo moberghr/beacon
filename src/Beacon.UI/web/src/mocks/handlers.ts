@@ -573,6 +573,37 @@ const queriesHandlers = [
         stepCount: 1,
       },
     ]))),
+  // Two versions compared (registered before the ':id' route, which would otherwise answer it): the mock query's
+  // second version widened the date window of its one step.
+  http.get('/beacon/api/query-versions/diff', ({ request }) => {
+    const url = new URL(request.url);
+    const mockVersion = (id: number, sql: string) => ({
+      id,
+      versionNumber: id === 101 ? 1 : 2,
+      label: id === 101 ? null : 'Mock v2',
+      status: id === 101 ? 2 : 1,
+      name: 'Demo: Daily Order Count',
+      description: 'Mock query against Sample Warehouse',
+      finalQuery: null,
+      createdTime: iso(id === 101 ? 20 : 3),
+      createdByUserName: 'Mock Admin',
+      changeSource: 'User',
+      changeReason: id === 101 ? null : 'Mock change — widened date window',
+      steps: [{ stepOrder: 1, sqlValue: sql, dataSourceId: 1, dataSourceName: 'Demo Warehouse (PostgreSQL)', name: 'Count orders', description: null }],
+    });
+    const before = 'SELECT COUNT(*) AS order_count\nFROM demo.orders\nWHERE created_at >= {startDate}';
+    const after = "SELECT COUNT(*) AS order_count\nFROM demo.orders\nWHERE created_at >= {startDate} - INTERVAL '1 day'";
+    const versionA = mockVersion(Number(url.searchParams.get('versionIdA')), before);
+    const versionB = mockVersion(Number(url.searchParams.get('versionIdB')), after);
+    return HttpResponse.json({
+      versionA,
+      versionB,
+      nameChanged: false,
+      descriptionChanged: false,
+      finalQueryChanged: false,
+      stepDiffs: [{ stepOrder: 1, diffType: 1, stepA: versionA.steps[0], stepB: versionB.steps[0] }],
+    });
+  }),
   // Version detail (QueryVersionDetail with step snapshots, unwrapped).
   http.get('/beacon/api/query-versions/:id', ({ params }) =>
     HttpResponse.json({
@@ -1524,11 +1555,11 @@ const mcpHandlers = [
   http.get('/beacon/api/mcp/overview', () =>
     HttpResponse.json({
       builtInTools: [
-        { name: 'get_context', description: 'Project Overview' },
-        { name: 'ask', description: 'Ask a Data Question' },
-        { name: 'query', description: 'Run Read-Only Query' },
-        { name: 'get_documentation', description: 'Get Documentation' },
-        { name: 'search', description: 'Search Catalog' },
+        { name: 'get_context', title: 'Project Overview' },
+        { name: 'ask', title: 'Ask a Data Question' },
+        { name: 'query', title: 'Run Read-Only Query' },
+        { name: 'get_documentation', title: 'Get Documentation' },
+        { name: 'search', title: 'Search Catalog' },
       ],
       savedQueryNamedToolLimit: 25,
     })),

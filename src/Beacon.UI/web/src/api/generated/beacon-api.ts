@@ -5236,7 +5236,7 @@ export interface components {
         };
         McpOverviewBuiltInTool: {
             name: string;
-            description: string;
+            title: string;
         };
         McpOverviewResult: {
             builtInTools: components["schemas"]["McpOverviewBuiltInTool"][];

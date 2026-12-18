@@ -36,7 +36,6 @@ internal static class BeaconGatewayApiProfile
         "GET /beacon/api/mcp/learned-patterns",
         "GET /beacon/api/mcp/tools",
         "GET /beacon/api/mcp/overview",
-        "GET /beacon/api/mcp/overview/saved-queries",
         "GET /beacon/api/mcp/host-tools",
         "GET /beacon/api/mcp/settings",
         "GET /beacon/api/mcp/settings/locks",

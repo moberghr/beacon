@@ -38,12 +38,15 @@ export function useEvalRuns(projectId: number | null) {
   });
 }
 
-/** The per-case results of one run (Admin), in case order, server-paged (`results*` in the URL). Read when a run is opened. */
+/**
+ * The per-case results of one run (Admin), in case order, server-paged. Read when a run is opened. The page is kept in the
+ * URL per run (`run4ResultsPage`), so another run opens on its own first page.
+ */
 export function useEvalResults(runId: number | null, runRunning = false) {
   return usePagedList<EvalResultItem>({
     queryKey: [...EVAL_RESULTS_KEY, runId],
     path: `/beacon/api/eval/runs/${runId}/results/paged`,
-    urlPrefix: 'results',
+    urlPrefix: `run${runId}Results`,
     enabled: runId !== null,
     // The server writes a run's results when it ends, so a run still going has none yet.
     refetchInterval: runRunning ? 3000 : undefined,

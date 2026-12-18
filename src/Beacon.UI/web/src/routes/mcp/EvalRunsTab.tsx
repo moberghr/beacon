@@ -101,7 +101,7 @@ export function EvalRunsTab() {
       )}
       {running && <p className="mt-2 text-2xs text-text-muted">A run is in progress; this list refreshes by itself.</p>}
 
-      {openRun !== null && <RunResults runId={openRun} running={items.some(x => x.id === openRun && x.status === EVAL_STATUS_RUNNING)} />}
+      {openRun !== null && <RunResults key={openRun} runId={openRun} running={items.some(x => x.id === openRun && x.status === EVAL_STATUS_RUNNING)} />}
 
       <ConfirmDialog
         open={confirming}

@@ -13,7 +13,7 @@ vi.mock('sonner', () => ({
 }));
 
 /** The pages a functional permission opens, by sidebar name. */
-const PERMISSION_PAGES = ['Data Migration', 'MCP Settings', 'Approvals', 'User Management', 'Admin Settings', 'Security Audit', 'MCP Audit'];
+const PERMISSION_PAGES = ['Data Migration', 'MCP Settings', 'Approvals', 'User Management', 'Admin Settings', 'Security Audit', 'MCP Audit', 'Execution Log'];
 
 function sessionOf(isAuthenticated: boolean, roles: string[], displayName: string, signOutEverywhereEnabled = true) {
   mswServer.use(
@@ -149,8 +149,8 @@ describe('Sidebar', () => {
 
   it.each([
     ['Approver', ['Approvals']],
-    ['Auditor', ['MCP Settings', 'Admin Settings', 'Security Audit', 'MCP Audit']],
-    ['SecurityAdmin', ['MCP Settings', 'Admin Settings']],
+    ['Auditor', ['MCP Settings', 'Admin Settings', 'Security Audit', 'MCP Audit', 'Execution Log']],
+    ['SecurityAdmin', ['MCP Settings', 'Admin Settings', 'Execution Log']],
     ['UserAdmin', ['User Management']],
     ['MigrationOperator', ['Data Migration']],
   ] as const)('shows a %s the pages that permission opens, and no other', async (permission, pages) => {
@@ -167,8 +167,9 @@ describe('Sidebar', () => {
         expect(screen.queryByText(name)).not.toBeInTheDocument();
       }
     }
-    // A Viewer or Editor role still reads project data.
+    // A Viewer or Editor role still reads project data, the MCP overview included.
     expect(screen.getByText('Queries')).toBeInTheDocument();
+    expect(screen.getByText('MCP Overview')).toBeInTheDocument();
   });
 
   it('shows no Data Migration entry, to an Admin either, while the deployment does not run migrations', async () => {

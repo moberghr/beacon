@@ -786,9 +786,6 @@ internal sealed class AskSqlPipeline(
         return report.Blocked ? report.BlockReason : null;
     }
 
-    // Every gate evaluation targets the ask's data source: its own configured database only, and for a host-exposed
-    // DbContext its host policy (allow-list, exclusions, masked columns), on the candidate AND on every repair, for the
-    // caller's row security on it.
     // The joins the semantic linter accepts: the paths the prompt showed and every declared relationship, so a real
     // foreign key the prompt had no room for is never reported as undeclared.
     internal static List<SchemaJoinStep> KnownJoins(SmartSchemaContext smartContext)
@@ -799,6 +796,9 @@ internal sealed class AskSqlPipeline(
             .ToList();
     }
 
+    // Every gate evaluation targets the ask's data source: its own configured database only, and for a host-exposed
+    // DbContext its host policy (allow-list, exclusions, masked columns), on the candidate AND on every repair, for the
+    // caller's row security on it.
     private static SqlGateRequest GateRequest(string sql, SmartSchemaContext smartContext, McpSettingsData settings, RowSecurityContext rowSecurity)
     {
         return SqlGateRequest.FromSettings(sql, smartContext.DatabaseDialect, settings, rowSecurity) with

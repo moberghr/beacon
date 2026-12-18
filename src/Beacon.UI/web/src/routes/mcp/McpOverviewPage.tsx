@@ -19,7 +19,9 @@ const GRID_TEMPLATE = '1.4fr 1.4fr 2.4fr 0.9fr';
 export default function McpOverviewPage() {
   const access = useAccess();
   const overview = useMcpOverview();
-  const savedQueries = useMcpSavedQueryTools();
+  // The gateway serves no saved-query tools (and not this list): the section is left out there, and until the mode is known.
+  const showSavedQueries = !access.isLoading && !access.gatewayMode;
+  const savedQueries = useMcpSavedQueryTools(showSavedQueries);
   const limit = overview.data?.savedQueryNamedToolLimit;
   const total = savedQueries.data?.totalCount;
 
@@ -29,10 +31,7 @@ export default function McpOverviewPage() {
       key: 'query',
       sortKey: 'name',
       header: 'Query',
-      // The gateway serves no query pages: the name is plain text there, and until the mode is known.
-      render: x => access.isLoading || access.gatewayMode
-        ? <span className="truncate">{x.name}</span>
-        : <Link className="truncate text-text hover:underline" to={`/queries/${x.queryId}`}>{x.name}</Link>,
+      render: x => <Link className="truncate text-text hover:underline" to={`/queries/${x.queryId}`}>{x.name}</Link>,
     },
     { key: 'description', header: 'Description', render: x => <span className="truncate text-text-muted" title={x.description ?? undefined}>{x.description ?? ''}</span> },
     {
@@ -45,7 +44,7 @@ export default function McpOverviewPage() {
   ];
 
   return (
-    <div className="flex flex-col gap-7 p-7">
+    <div className="flex flex-col gap-5 p-7">
       <PageHeader
         icon={Network}
         title="MCP overview"
@@ -84,7 +83,7 @@ export default function McpOverviewPage() {
                   {overview.data.builtInTools.map(x => (
                     <tr key={x.name} className={tableStyles.row}>
                       <td className={tableStyles.cell}><code className="mono text-xs font-semibold text-text">{x.name}</code></td>
-                      <td className={tableStyles.cell}>{x.description}</td>
+                      <td className={tableStyles.cell}>{x.title}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -97,6 +96,7 @@ export default function McpOverviewPage() {
       {/* Routes and arguments of the host's endpoints: a SecurityAdmin only (an Admin holds the permission). */}
       {access.hasAnyPermission('SecurityAdmin') && <HostToolsSection />}
 
+      {showSavedQueries && (
       <section aria-labelledby="saved-queries-heading" className="flex flex-col gap-3">
         <SectionHead
           id="saved-queries-heading"
@@ -133,6 +133,7 @@ export default function McpOverviewPage() {
           />
         )}
       </section>
+      )}
     </div>
   );
 }

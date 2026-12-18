@@ -23,7 +23,7 @@ internal sealed class QueryGuardrailService : IQueryGuardrailService
     // suffix ends the name right after it (address_id, zip_code_id, PhoneId, address_ids): that column holds a key, not
     // the value. Every other word, email among them (an email_id is often the address itself), matches whatever follows.
     private static readonly Regex PiiColumnPattern = new(
-        @"(email|e_mail|(?>telephone|phone|mobile|gsm|ip_address|address|zip_?code|postal(?:_?code)?)(?!_?ids?(?![a-z0-9_]))|ssn|social_security|tax_id|passport|credit_card|card_number|cvv|password|pwd|secret|token|birth_?date|dob|national_id|(?-i:(?<![A-Za-z])|(?<=[a-z])(?=[A-Z]))(iban|oib|jmbg)s?(?-i:(?![A-Za-z])|(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z]))|(account|acct)_?(no|nr|num|number)(?![a-z]))",
+        @"(email|e_mail|(?>telephone|phone|mobile|(?-i:(?<![A-Za-z])|(?<=[a-z])(?=[A-Z]))gsm|ip_address|address|zip_?code|postal(?:_?code)?)(?!_?ids?(?![a-z0-9_]))|ssn|social_security|tax_id|passport|credit_card|card_number|cvv|password|pwd|secret|token|birth_?date|dob|national_id|(?-i:(?<![A-Za-z])|(?<=[a-z])(?=[A-Z]))(iban|oib|jmbg)s?(?-i:(?![A-Za-z])|(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z]))|(account|acct)_?(no|nr|num|number)(?![a-z]))",
         RegexOptions.IgnoreCase | RegexOptions.Compiled,
         MatchTimeout);
 

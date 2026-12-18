@@ -29,7 +29,11 @@ public sealed record HostEndpointToolDetail(
 
 /// <summary>Every host endpoint tool the host exposes, whoever the caller is.</summary>
 /// <param name="CatalogMode">True when agents reach the tools through <c>search_api</c> / <c>call_api</c>.</param>
-/// <param name="NotExposed">One line per marked endpoint that is not exposed, with the reason.</param>
+/// <param name="NotExposed">
+/// The startup warnings about marked endpoints, one line each: a read-only tool on another verb than GET or HEAD, which
+/// is left out only when the host turned <c>AllowReadOnlyPost</c> off (the line says which). An endpoint that cannot
+/// be a tool at all stops startup and never reaches this list.
+/// </param>
 public sealed record HostEndpointToolInventory(
     string ProjectName,
     bool CatalogMode,

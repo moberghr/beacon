@@ -172,7 +172,7 @@ export function HostToolsSection() {
             <Card>
               <div className="flex flex-col gap-2 p-4">
                 <h2 className="text-sm font-semibold text-text">
-                  Marked endpoints that are not exposed ({formatNumber(inventory.notExposed.length)})
+                  Startup warnings about marked endpoints ({formatNumber(inventory.notExposed.length)})
                 </h2>
                 <ul className="flex list-disc flex-col gap-1 pl-5 text-sm text-text-muted">
                   {inventory.notExposed.map(x => (

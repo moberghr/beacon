@@ -6,7 +6,7 @@ import { usePagedList } from '@/lib/usePagedList';
 export interface McpBuiltInTool {
   name: string;
   /** The title an MCP client shows for the tool. */
-  description: string;
+  title: string;
 }
 
 export interface McpOverview {
@@ -37,8 +37,9 @@ export function useMcpOverview() {
 }
 
 /** The exposed saved queries, server-paged, by tool name (`queries*` in the URL). */
-export function useMcpSavedQueryTools() {
+export function useMcpSavedQueryTools(enabled = true) {
   return usePagedList<McpSavedQueryTool>({
+    enabled,
     queryKey: [...MCP_OVERVIEW_KEY, 'saved-queries'],
     path: '/beacon/api/mcp/overview/saved-queries',
     defaultSort: { column: 'toolName', direction: 'asc' },

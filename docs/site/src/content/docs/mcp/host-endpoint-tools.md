@@ -220,8 +220,9 @@ The eight built-in tools are unaffected.
 
 **MCP → MCP Overview** (`/mcp-overview`) shows a SecurityAdmin or an Admin, in its host endpoint tools section, every endpoint the host exposes: the
 tool name, its HTTP method and route, whether it is read-only or writes, and its arguments with where each is sent.
-The section also says whether agents get named tools or the catalog, and lists the marked endpoints that are not exposed
-with the reason. It reads `GET /beacon/api/mcp/host-tools`, which answers `enabled: false` when the host exposes none.
+The section also says whether agents get named tools or the catalog, and lists the startup
+warnings about marked endpoints (a read-only tool on another verb than GET or HEAD, exposed or left out as
+`AllowReadOnlyPost` says). It reads `GET /beacon/api/mcp/host-tools`, which answers `enabled: false` when the host exposes none.
 The list is not filtered by caller: it shows what the host exposes, not what one agent may call.
 
 ## Write tools

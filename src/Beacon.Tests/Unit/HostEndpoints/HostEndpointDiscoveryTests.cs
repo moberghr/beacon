@@ -105,7 +105,11 @@ public class HostEndpointDiscoveryTests
         HostEndpointToolService.StatusCause(401, tool).Should().Contain("Your Beacon connection is fine").And.Contain("authentication");
         HostEndpointToolService.StatusCause(403, tool).Should().Contain("does not allow this caller");
         HostEndpointToolService.StatusCause(400, tool).Should().Contain("Arguments this tool takes: id, include, X-Tenant.");
-        HostEndpointToolService.StatusCause(500, tool).Should().Contain("host application failed").And.Contain("retry");
+        HostEndpointToolService.StatusCause(500, tool).Should().Contain("host application failed").And.Contain("It may work on a retry");
+        HostEndpointToolService.StatusCause(500, tool with { ReadOnly = false }).Should()
+            .Contain("host application failed")
+            .And.Contain("check the host application before you retry", "a write may have been applied before the failure")
+            .And.NotContain("It may work on a retry");
         HostEndpointToolService.StatusCause(409, tool).Should().BeEmpty();
     }
 

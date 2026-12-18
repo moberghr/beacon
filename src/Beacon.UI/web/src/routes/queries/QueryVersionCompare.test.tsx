@@ -80,6 +80,28 @@ describe('comparing two versions of a query', () => {
     expect(within(screen.getByText('Load').closest('div') as HTMLElement).getByText('Unchanged')).toBeInTheDocument();
   });
 
+  it('shows a step only one of the versions has as added or removed', async () => {
+    mswServer.use(
+      http.get('*/beacon/api/query-versions/diff', () =>
+        HttpResponse.json({
+          versionA: version(11, 1), versionB: version(12, 2),
+          nameChanged: true, descriptionChanged: false, finalQueryChanged: false,
+          stepDiffs: [
+            { stepOrder: 1, diffType: 3, stepA: step('SELECT old'), stepB: null },
+            { stepOrder: 2, diffType: 2, stepA: null, stepB: step('SELECT new') },
+          ],
+        })),
+    );
+
+    renderRoutes('/queries/5/versions/compare?a=11&b=12');
+
+    expect(await screen.findByText('Removed')).toBeInTheDocument();
+    expect(screen.getByText('Added')).toBeInTheDocument();
+    expect(screen.getByText('SELECT old')).toBeInTheDocument();
+    expect(screen.getByText('SELECT new')).toBeInTheDocument();
+    expect(screen.getAllByText('Not in this version')).toHaveLength(2);
+  });
+
   it('asks for two versions when the link names none, and shows the server refusal of versions of different queries', async () => {
     const { unmount } = renderRoutes('/queries/5/versions/compare?a=11');
     expect(await screen.findByText('Choose two versions')).toBeInTheDocument();
