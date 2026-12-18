@@ -21,6 +21,7 @@ public class AiTransientFailuresTests
         yield return new TestCaseData(new LlmQueueSaturatedException()).SetName("{m}(queue saturated)");
         yield return new TestCaseData(new LlmQueueSaturatedException(new LlmTransientException("x"))).SetName("{m}(queue saturated on a retry)");
         yield return new TestCaseData(new LlmTransientException("x", TimeSpan.FromSeconds(3))).SetName("{m}(provider transient)");
+        yield return new TestCaseData(new LlmProviderRetiredException("x")).SetName("{m}(provider replaced twice while waiting)");
         yield return new TestCaseData(new HttpRequestException("x", null, HttpStatusCode.RequestTimeout)).SetName("{m}(HTTP 408)");
         yield return new TestCaseData(new HttpRequestException("x", null, HttpStatusCode.TooManyRequests)).SetName("{m}(HTTP 429)");
         yield return new TestCaseData(new HttpRequestException("x", null, HttpStatusCode.InternalServerError)).SetName("{m}(HTTP 500)");

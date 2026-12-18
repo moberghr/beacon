@@ -44,6 +44,20 @@ public class GitHubApiClientUrlTests
         uri.Query.Should().Be("?recursive=1");
     }
 
+    [Test]
+    public async Task GetDefaultBranchAsync_EscapesTheOwnerAndRepositoryNames()
+    {
+        var handler = new RecordingGitHub();
+        var client = Client(handler);
+
+        await client.GetDefaultBranchAsync("ac/me#x?", "le dg%er", null, CancellationToken.None);
+
+        var uri = handler.Requests.Should().ContainSingle().Subject;
+        uri.AbsolutePath.Should().Be("/repos/ac%2Fme%23x%3F/le%20dg%25er");
+        uri.Query.Should().BeEmpty();
+        uri.Fragment.Should().BeEmpty();
+    }
+
     [TestCase("..", "ledger")]
     [TestCase("acme", ".")]
     [TestCase("acme", "")]

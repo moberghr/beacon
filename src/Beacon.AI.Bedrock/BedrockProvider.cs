@@ -217,10 +217,11 @@ public class BedrockProvider : ILlmProvider, IDisposable
         if (request.Messages == null || !request.Messages.Any())
             throw new ArgumentException("Request must contain at least one message", nameof(request));
 
-        // A provider replaced while the request waited for a slot sends nothing: the next request goes to the new one.
+        // A provider replaced while the request waited for a slot or a retry sends nothing: the delegating provider hands
+        // the request to the new one.
         if (!TryBeginCall())
         {
-            throw new LlmTransientException(RetiredMessage);
+            throw new LlmProviderRetiredException(RetiredMessage);
         }
 
         try
