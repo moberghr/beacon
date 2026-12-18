@@ -33,6 +33,12 @@ export interface UsePagedListOptions<F extends Filters> {
   enabled?: boolean;
   /** Polling for live views, e.g. 30 000 ms for Control Tower. */
   refetchInterval?: number;
+  /** When the list may be read again without the user asking, for a list whose every read is recorded. */
+  queryOptions?: {
+    refetchOnReconnect?: boolean;
+    refetchOnWindowFocus?: boolean;
+    staleTime?: number;
+  };
 }
 
 /**
@@ -54,6 +60,7 @@ export function usePagedList<T, F extends Filters = Record<string, never>>(
     urlPrefix = "",
     enabled = true,
     refetchInterval,
+    queryOptions,
   } = options;
   const [searchParams, setSearchParams] = useSearchParams();
   const urlKey = useCallback(
@@ -151,6 +158,7 @@ export function usePagedList<T, F extends Filters = Record<string, never>>(
     placeholderData: keepPreviousData,
     enabled,
     refetchInterval,
+    ...queryOptions,
   });
 
   // A page past the end (last row of the last page deleted, stale link): step back to the last real page.

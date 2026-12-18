@@ -34,6 +34,12 @@ public sealed class SchemaGraph
     public int EdgeCount { get; private init; }
 
     /// <summary>
+    /// Every registered relationship as one hop from its source to its target, whatever paths a traversal
+    /// picks. A check that asks "is this join declared?" reads these, never a rendered subset of paths.
+    /// </summary>
+    public IReadOnlyList<SchemaJoinStep> Relationships { get; private init; } = [];
+
+    /// <summary>
     /// Builds the graph. Relationships whose endpoints are not both present in <paramref name="tables"/>
     /// are dropped rather than kept as dangling edges — a table can be removed from the source between
     /// metadata refreshes while its relationship rows survive.
@@ -57,14 +63,17 @@ public sealed class SchemaGraph
             adjacency[key] = [];
         }
 
+        var forward = new List<SchemaJoinStep>(liveEdges.Count);
         foreach (var edge in liveEdges)
         {
             var from = Qualify(edge.SourceSchema, edge.SourceTable);
             var to = Qualify(edge.TargetSchema, edge.TargetTable);
 
-            adjacency[from].Add(new SchemaJoinStep(
+            var step = new SchemaJoinStep(
                 from, edge.SourceColumn, to, edge.TargetColumn,
-                edge.Label, edge.Origin, edge.IsVerified, edge.Confidence, nodes[to].IsJunction));
+                edge.Label, edge.Origin, edge.IsVerified, edge.Confidence, nodes[to].IsJunction);
+            forward.Add(step);
+            adjacency[from].Add(step);
 
             // A join reads in both directions, so the graph is undirected for path purposes.
             adjacency[to].Add(new SchemaJoinStep(
@@ -72,7 +81,7 @@ public sealed class SchemaGraph
                 edge.Label, edge.Origin, edge.IsVerified, edge.Confidence, nodes[from].IsJunction));
         }
 
-        return new SchemaGraph(nodes, adjacency) { EdgeCount = liveEdges.Count };
+        return new SchemaGraph(nodes, adjacency) { EdgeCount = liveEdges.Count, Relationships = forward };
     }
 
     public bool Contains(string qualifiedName) => _nodes.ContainsKey(qualifiedName);

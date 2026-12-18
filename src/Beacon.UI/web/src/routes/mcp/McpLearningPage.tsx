@@ -20,6 +20,7 @@ import { Tabs, type TabDef } from '@/components/Tabs';
 import { useAccess, useIsAdmin } from '@/auth/useAuth';
 import { McpDocPatchStatus, McpPatternStatus } from '@/lib/enums';
 import { GoldenCandidatesTab, GoldenCasesTab } from './GoldenTabs';
+import { FeedbackTab } from './FeedbackTab';
 import { GroundingRecheckTab } from './GroundingRecheckTab';
 import { EvalRunsTab } from './EvalRunsTab';
 import { PatchDetailModal, PatternDetailModal, UNKNOWN_REVIEWER } from './LearningDetailModals';
@@ -43,9 +44,9 @@ import {
   type LearnedPatternEntry,
 } from './queries';
 
-type TabKey = 'patterns' | 'patches' | 'problems' | 'candidates' | 'golden' | 'recheck' | 'eval';
+type TabKey = 'patterns' | 'patches' | 'problems' | 'feedback' | 'candidates' | 'golden' | 'recheck' | 'eval';
 
-const ADMIN_TABS: TabKey[] = ['candidates', 'golden', 'recheck', 'eval'];
+const ADMIN_TABS: TabKey[] = ['feedback', 'candidates', 'golden', 'recheck', 'eval'];
 
 export default function McpLearningPage() {
   const statsQ = useLearningStats();
@@ -117,6 +118,7 @@ export default function McpLearningPage() {
   ];
   if (isAdmin && !gateway) {
     tabs.push(
+      { key: 'feedback', label: 'Feedback' },
       { key: 'candidates', label: 'Golden candidates' },
       { key: 'golden', label: 'Golden examples' },
       { key: 'recheck', label: 'Grounding recheck' },
@@ -401,6 +403,7 @@ export default function McpLearningPage() {
           )
         )}
 
+        {activeTab === 'feedback' && <FeedbackTab />}
         {activeTab === 'candidates' && <GoldenCandidatesTab />}
         {activeTab === 'golden' && <GoldenCasesTab />}
         {activeTab === 'recheck' && <GroundingRecheckTab />}

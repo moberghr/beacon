@@ -85,6 +85,57 @@ public class HostEndpointDiscoveryTests
     }
 
     [Test]
+    public void NarrowingHint_NamesTheArgumentsAndABodysProperties()
+    {
+        HostEndpointToolService.NarrowingHint(_host.Tool("thing_by_id"))
+            .Should().Contain("Arguments this tool takes: id, include, X-Tenant.");
+
+        var hint = HostEndpointToolService.NarrowingHint(_host.Tool("thing_search"));
+        hint.Should().Contain("request {");
+        hint.Should().Contain("nameContains");
+        hint.Should().Contain("take");
+    }
+
+    // A refusal or failure of the host endpoint is told apart from a broken Beacon connection.
+    [Test]
+    public void StatusCause_SaysWhoseRefusalOrFailureAStatusIs()
+    {
+        var tool = _host.Tool("thing_by_id");
+
+        HostEndpointToolService.StatusCause(401, tool).Should().Contain("Your Beacon connection is fine").And.Contain("authentication");
+        HostEndpointToolService.StatusCause(403, tool).Should().Contain("does not allow this caller");
+        HostEndpointToolService.StatusCause(400, tool).Should().Contain("Arguments this tool takes: id, include, X-Tenant.");
+        HostEndpointToolService.StatusCause(500, tool).Should().Contain("host application failed").And.Contain("It may work on a retry");
+        HostEndpointToolService.StatusCause(500, tool with { ReadOnly = false }).Should()
+            .Contain("host application failed")
+            .And.Contain("check the host application before you retry", "a write may have been applied before the failure")
+            .And.NotContain("It may work on a retry");
+        HostEndpointToolService.StatusCause(409, tool).Should().BeEmpty();
+    }
+
+    [Test]
+    public void Inventory_ListsEveryToolWithItsRouteAndArguments()
+    {
+        var inventory = new HostEndpointToolInventoryReader(_host.Registry, _host.Registry.Options).Get();
+
+        inventory.Tools.Select(x => x.Name).Should().Equal(_host.Registry.Tools.Select(x => x.Name));
+        inventory.CatalogMode.Should().Be(_host.Registry.IsCatalogMode);
+
+        var byId = inventory.Tools.Single(x => x.Name == "thing_by_id");
+        byId.ToolName.Should().Be("api_thing_by_id");
+        byId.HttpMethod.Should().Be("GET");
+        byId.Route.Should().StartWith("/").And.Contain("{id");
+        byId.ReadOnly.Should().BeTrue();
+        byId.Arguments.Select(x => (x.Name, x.Source, x.Required)).Should().Equal(
+            ("id", "Route", true),
+            ("include", "Query", false),
+            ("X-Tenant", "Header", false));
+        byId.Arguments[0].Type.Should().Be("integer");
+
+        inventory.Tools.Single(x => x.Name == "thing_search").Arguments.Single().Properties.Should().Contain(["nameContains", "take"]);
+    }
+
+    [Test]
     public void Schema_MvcFormModel_IsFlattenedIntoFields()
     {
         var tool = _host.Tool("loan_grid");

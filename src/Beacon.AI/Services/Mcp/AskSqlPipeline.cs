@@ -6,6 +6,7 @@ using Beacon.AI.Services.LlmProviders;
 using Beacon.Core.Configuration;
 using Beacon.Core.Helpers;
 using Beacon.Core.Models;
+using Beacon.Core.Models.Metadata;
 using Beacon.Core.RowSecurity;
 using Beacon.Core.Services.Security;
 using Beacon.Core.Services.Validation;
@@ -119,7 +120,7 @@ internal sealed class AskSqlPipeline(
         // a dry-run, execution or empty-result repair swaps it out — is re-linted against the same join /
         // PK / catalog context rather than describing stale, already-superseded SQL.
         var lintContext = new SchemaLintContext(
-            smartContext.JoinPaths.SelectMany(x => x.Steps).ToList(),
+            KnownJoins(smartContext),
             smartContext.PrimaryKeyCatalog,
             smartContext.SchemaCatalog);
 
@@ -658,7 +659,7 @@ internal sealed class AskSqlPipeline(
         }
 
         var lintContext = new SchemaLintContext(
-            smartContext.JoinPaths.SelectMany(x => x.Steps).ToList(),
+            KnownJoins(smartContext),
             smartContext.PrimaryKeyCatalog,
             smartContext.SchemaCatalog);
 
@@ -783,6 +784,16 @@ internal sealed class AskSqlPipeline(
         var report = gate.Evaluate(GateRequest(sql, smartContext, settings, rowSecurity));
 
         return report.Blocked ? report.BlockReason : null;
+    }
+
+    // The joins the semantic linter accepts: the paths the prompt showed and every declared relationship, so a real
+    // foreign key the prompt had no room for is never reported as undeclared.
+    internal static List<SchemaJoinStep> KnownJoins(SmartSchemaContext smartContext)
+    {
+        return smartContext.JoinPaths
+            .SelectMany(x => x.Steps)
+            .Concat(smartContext.DeclaredJoins)
+            .ToList();
     }
 
     // Every gate evaluation targets the ask's data source: its own configured database only, and for a host-exposed

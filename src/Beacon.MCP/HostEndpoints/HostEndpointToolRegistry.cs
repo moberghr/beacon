@@ -24,16 +24,30 @@ internal sealed class HostEndpointToolRegistry
 {
     private readonly Lazy<IReadOnlyList<HostEndpointToolDescriptor>> _tools;
     private readonly HostEndpointToolOptions _options;
+    private IReadOnlyList<string> _notExposed = [];
 
     public HostEndpointToolRegistry(IServiceProvider services, HostEndpointToolOptions options)
     {
         _options = options;
-        _tools = new Lazy<IReadOnlyList<HostEndpointToolDescriptor>>(() => Discover(services, options), LazyThreadSafetyMode.ExecutionAndPublication);
+        _tools = new Lazy<IReadOnlyList<HostEndpointToolDescriptor>>(() => Discover(services, options, x => _notExposed = x), LazyThreadSafetyMode.ExecutionAndPublication);
     }
 
     public IReadOnlyList<HostEndpointToolDescriptor> Tools => _tools.Value;
 
+    public HostEndpointToolOptions Options => _options;
+
     public bool IsCatalogMode => Tools.Count > _options.NamedToolLimit;
+
+    /// <summary>One line per marked endpoint discovery left out, with the reason (the startup warnings).</summary>
+    public IReadOnlyList<string> NotExposed
+    {
+        get
+        {
+            EnsureDiscovered();
+
+            return _notExposed;
+        }
+    }
 
     public void EnsureDiscovered() => _ = _tools.Value;
 
@@ -50,7 +64,10 @@ internal sealed class HostEndpointToolRegistry
             .FirstOrDefault();
     }
 
-    private static IReadOnlyList<HostEndpointToolDescriptor> Discover(IServiceProvider services, HostEndpointToolOptions options)
+    private static IReadOnlyList<HostEndpointToolDescriptor> Discover(
+        IServiceProvider services,
+        HostEndpointToolOptions options,
+        Action<IReadOnlyList<string>> notExposed)
     {
         var endpoints = services.GetService<EndpointDataSource>()?.Endpoints ?? [];
         var apiDescriptions = services.GetService<IApiDescriptionGroupCollectionProvider>()?
@@ -78,6 +95,8 @@ internal sealed class HostEndpointToolRegistry
             warnings,
             services.GetService<ParameterPolicyFactory>(),
             options.DescribeResults ? ResultSchemaOptions.From(services) : null);
+
+        notExposed(warnings);
 
         var logger = services.GetService<ILoggerFactory>()?.CreateLogger<HostEndpointToolRegistry>();
         foreach (var warning in warnings)

@@ -67,6 +67,12 @@ internal sealed partial class KnowledgeGraphService
         var primaryKeyCatalog = BuildPrimaryKeyCatalog(allTables.Select(t => (t.SchemaName, t.TableName, (IEnumerable<SchemaColumn>)t.Columns)));
         var dialect = DataSourceSqlDialect.Of(dataSource);
 
+        // What the semantic linter accepts as a declared join: every relationship, not only the paths a prompt shows.
+        var declaredJoins = await DeclaredJoinsAsync(
+            dataSourceId,
+            allTables.Select(x => (x.SchemaName, x.TableName, (IEnumerable<SchemaColumn>)x.Columns)),
+            ct);
+
         // Small schema fast path: send everything
         if (allTables.Count <= 40 && totalColumns <= 300)
         {
@@ -159,6 +165,7 @@ internal sealed partial class KnowledgeGraphService
                 SchemaCatalog = catalog,
                 PrimaryKeyCatalog = primaryKeyCatalog,
                 JoinPaths = allPaths,
+                DeclaredJoins = declaredJoins,
                 RowDataCategories = RowDataCategoriesOf(samplesShown, valueMatches, DocumentationListsValues(budgeted, documentation)),
                 KnowledgeItems = KnowledgeItemsShown(budgeted, descriptionItems, goldenExemplars, learnedPatternsBlock, glossary, documentation.Block)
             };
@@ -299,6 +306,7 @@ internal sealed partial class KnowledgeGraphService
             Capped = expansion.Capped,
             OmittedTableCount = expansion.OmittedTableCount,
             JoinPaths = expansion.JoinPaths,
+            DeclaredJoins = declaredJoins,
             RowDataCategories = RowDataCategoriesOf(samplesShown, smartValueMatches, DocumentationListsValues(smartBudgeted, smartDocumentation)),
             KnowledgeItems = KnowledgeItemsShown(
                 smartBudgeted, smartDescriptionItems, smartGoldenExemplars, smartPatternsBlock, smartGlossary, smartDocumentation.Block)

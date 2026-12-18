@@ -262,6 +262,14 @@ public class ImportedDocumentToolTests
         text.Should().Be("# Project: Netgiro\n\nThis project has no data sources, host application tools or imported documents yet.\n");
     }
 
+    // The overview says what the caller may do, so an assistant does not find out by a refused call.
+    [Test]
+    public void GetContext_AccessLine_SaysWhetherAdHocSqlIsAllowed()
+    {
+        GetContextTool.AccessLine(mayQuery: true).Should().Contain("run SQL here (`ask`, `query`, `dry_run`");
+        GetContextTool.AccessLine(mayQuery: false).Should().Contain("Ad-hoc SQL (`ask`, `query`, `dry_run`) is not allowed for you");
+    }
+
     private async Task<string> GetContextAsync(IHostEndpointToolOverview? tools)
     {
         var knowledgeGraph = new Mock<IKnowledgeGraphService>();

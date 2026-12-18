@@ -1,13 +1,14 @@
+import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { AlertTriangle, ChevronRight, Layers, Search } from 'lucide-react';
-import { PageHeader, Pill } from '@/components/beacon';
+import { AlertTriangle, ChevronRight, GitCompareArrows, Layers, Search } from 'lucide-react';
+import { Button, PageHeader, Pill } from '@/components/beacon';
 import { QueryVersionStatus } from '@/lib/enums';
 import { DataTable, type Column } from '@/components/data/DataTable';
 import { EmptyState } from '@/components/data/EmptyState';
 import { formatDateTime, formatNumber } from '@/lib/format';
 import { QUERY_VERSION_STATUS_LABEL, useQueryVersionsList, type QueryVersionSummary } from './queries';
 
-const COLUMNS: Column<QueryVersionSummary>[] = [
+const VERSION_COLUMNS: Column<QueryVersionSummary>[] = [
   {
     key: 'version',
     header: 'Version',
@@ -64,7 +65,13 @@ const COLUMNS: Column<QueryVersionSummary>[] = [
   },
 ];
 
-const GRID_TEMPLATE = '0.6fr 2fr 1fr 0.6fr 1fr 1.2fr 1.4fr 28px';
+const GRID_TEMPLATE = '36px 0.6fr 2fr 1fr 0.6fr 1fr 1.2fr 1.4fr 28px';
+
+/** A version chosen for the comparison; kept by id so the choice survives paging and sorting. */
+interface PickedVersion {
+  id: number;
+  versionNumber: number;
+}
 
 export default function QueryVersionsPage() {
   const { id } = useParams();
@@ -72,6 +79,41 @@ export default function QueryVersionsPage() {
   const queryId = id ? Number.parseInt(id, 10) : Number.NaN;
   const list = useQueryVersionsList(queryId);
   const { data, isError, error } = list;
+  const [picked, setPicked] = useState<PickedVersion[]>([]);
+
+  const toggle = (version: QueryVersionSummary) => {
+    setPicked(previous =>
+      previous.some(x => x.id === version.id)
+        ? previous.filter(x => x.id !== version.id)
+        : [...previous, { id: version.id, versionNumber: version.versionNumber }],
+    );
+  };
+
+  const columns: Column<QueryVersionSummary>[] = [
+    {
+      key: 'pick',
+      header: <span className="sr-only">Compare</span>,
+      render: v => {
+        const checked = picked.some(x => x.id === v.id);
+        return (
+          <input
+            type="checkbox"
+            aria-label={`Compare version ${v.versionNumber}`}
+            checked={checked}
+            disabled={!checked && picked.length >= 2}
+            onChange={() => toggle(v)}
+          />
+        );
+      },
+    },
+    ...VERSION_COLUMNS,
+  ];
+
+  // The older version on the left, whatever the order they were ticked in.
+  const compare = () => {
+    const [older, newer] = picked.toSorted((x, y) => x.versionNumber - y.versionNumber);
+    void navigate(`/queries/${queryId}/versions/compare?a=${older.id}&b=${newer.id}`);
+  };
 
   if (Number.isNaN(queryId)) {
     return (
@@ -91,6 +133,20 @@ export default function QueryVersionsPage() {
         title="Versions"
         parent={[{ label: 'Queries', to: '/queries' }, { label: `Query #${queryId}`, to: `/queries/${queryId}` }]}
         count={data?.totalCount}
+        description="Every saved version of the query. Tick two to compare them."
+        actions={
+          <div className="flex items-center gap-2">
+            {picked.length > 0 && (
+              <span className="text-xs text-text-muted">
+                {picked.map(x => `v${x.versionNumber}`).join(' and ')} chosen
+              </span>
+            )}
+            {picked.length > 0 && <Button onClick={() => setPicked([])}>Clear</Button>}
+            <Button variant="primary" icon={<GitCompareArrows />} onClick={compare} disabled={picked.length !== 2}>
+              Compare
+            </Button>
+          </div>
+        }
       />
 
       {isError && (
@@ -103,7 +159,7 @@ export default function QueryVersionsPage() {
 
       {!isError && (
         <DataTable
-          columns={COLUMNS}
+          columns={columns}
           rows={versions}
           {...list.tableProps}
           rowKey={v => v.id}

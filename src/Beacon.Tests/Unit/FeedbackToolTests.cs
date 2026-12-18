@@ -276,6 +276,21 @@ public class FeedbackToolTests
         audit.Logs.Should().ContainSingle().Which.ErrorMessage.Should().BeNull("the verdict was recorded");
     }
 
+    // A note the caller sent is confirmed as kept, or said to be dropped: never left unanswered.
+    [TestCase(true, " The note was kept with the verdict for the Admins who review feedback.")]
+    [TestCase(false, " The note was not kept: this project does not keep feedback content.")]
+    public async Task ARecordedVerdict_SaysWhetherTheNoteWasKept(bool noteKept, string ending)
+    {
+        var mediator = new Mock<IMediator>();
+        mediator.Setup(x => x.Send(It.IsAny<RecordQueryFeedbackCommand>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new RecordQueryFeedbackResult(false, null, noteKept));
+        var (tool, _) = BuildTool(mediator);
+
+        var result = await TestToolCalls.InvokeAsync(tool, x => x.ExecuteAsync(SignalId, "incorrect", null, "a note", cancellationToken: CancellationToken.None));
+
+        result.Content.OfType<TextContentBlock>().Single().Text.Should().EndWith($"join patterns from this answer.{ending}");
+    }
+
     // Through the real handler: corrected SQL the grounding SQL check refuses keeps the verdict and drops only the SQL; the
     // caller is told why, and the audit records a successful call with identifiers only.
     [Test]

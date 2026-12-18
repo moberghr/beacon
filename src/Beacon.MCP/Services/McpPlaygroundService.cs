@@ -20,6 +20,11 @@ internal sealed class McpPlaygroundService(IServiceProvider serviceProvider, Bea
         .Where(x => options.BuiltInTools.Contains(x))
         .ToList();
 
+    public IReadOnlyList<McpBuiltInTool> Tools { get; } = McpToolCatalog.Tools
+        .Where(x => options.BuiltInTools.Contains(x.Name))
+        .Select(x => new McpBuiltInTool(x.Name, x.Title))
+        .ToList();
+
     public async Task<McpPlaygroundResult> ExecuteToolAsync(
         string toolName, Dictionary<string, object?> arguments, int projectId, CancellationToken ct)
     {

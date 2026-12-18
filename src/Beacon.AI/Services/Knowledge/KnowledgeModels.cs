@@ -149,6 +149,13 @@ public record SmartSchemaContext
     public IReadOnlyList<SchemaJoinPath> JoinPaths { get; init; } = [];
 
     /// <summary>
+    /// Every relationship the data source declares: the registered ones and each foreign-key column of the stored
+    /// catalog. <see cref="JoinPaths"/> is only what the prompt shows (bounded, shortest paths), so the semantic
+    /// linter's UNDECLARED_JOIN check reads this list too and never flags a join the catalog lists as a foreign key.
+    /// </summary>
+    public IReadOnlyList<SchemaJoinStep> DeclaredJoins { get; init; } = [];
+
+    /// <summary>
     /// Primary-key column set per table, keyed like <see cref="SchemaCatalog"/> (lowercase <c>table</c>
     /// and lowercase <c>schema.table</c>; values are lowercase column names). Feeds the semantic
     /// linter's FANOUT_AGGREGATE check.

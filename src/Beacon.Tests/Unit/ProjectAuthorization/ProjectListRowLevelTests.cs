@@ -8,6 +8,7 @@ using Beacon.Core.Handlers.AiActors;
 using Beacon.Core.Handlers.DataQuality.GetDataContracts;
 using Beacon.Core.Handlers.DataSources;
 using Beacon.Core.Handlers.McpLearning;
+using Beacon.Core.Handlers.McpOverview;
 using Beacon.Core.Handlers.Projects;
 using Beacon.Core.Handlers.Queries;
 using Beacon.Core.Handlers.QueryVersions;
@@ -189,6 +190,23 @@ public class ProjectListRowLevelTests
 
         page.Items.Select(x => x.QueryId).Should().BeEquivalentTo([100, 300, 600, 700, 900]);
         page.TotalCount.Should().Be(5);
+    }
+
+    [Test]
+    public async Task McpOverviewSavedQueries_AreTheExposedQueriesTheCallerReads_EachWithWhetherItsActiveVersionIsApproved()
+    {
+        var world = new World();
+        world.NameTool(100, "orders");
+        world.NameTool(700, "daily");
+        world.NameTool(200, "unreadable");
+        world.NameTool(300, "switched_off", enabled: false);
+        world.MakeRunnable(700, 7102);
+
+        var page = await AnswerAsync<PagedList<McpOverviewSavedQuery>>(new GetMcpOverviewSavedQueriesQuery(), world);
+
+        page.Items.Select(x => (x.QueryId, x.ToolName, x.HasRunnableVersion))
+            .Should().Equal([(700, "q_daily", true), (100, "q_orders", false)], "by tool name; query 200 reads a source the caller cannot, 300 is not exposed");
+        page.TotalCount.Should().Be(2);
     }
 
     [Test]
@@ -432,6 +450,14 @@ public class ProjectListRowLevelTests
         public List<McpLearnedPattern> Patterns { get; } = [];
 
         public List<McpDocumentationPatch> Patches { get; } = [];
+
+        /// <summary>Gives the query an MCP tool name, exposed or not.</summary>
+        public void NameTool(int queryId, string toolName, bool enabled = true)
+        {
+            var query = _queries.Single(x => x.Id == queryId);
+            query.McpToolName = toolName;
+            query.McpToolEnabled = enabled;
+        }
 
         /// <summary>Makes <paramref name="versionId"/> the query's active version, approved: the one its MCP tool runs.</summary>
         public void MakeRunnable(int queryId, int versionId)

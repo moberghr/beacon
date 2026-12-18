@@ -245,6 +245,21 @@ public class ApprovalDecisionTests
         withSwap.StepDiffs.Select(x => x.DiffType).Should().Equal(StepDiffType.Modified, StepDiffType.Modified);
     }
 
+    // A comparison is of one query's history: versions of two different queries are refused, whoever may read both.
+    [Test]
+    public async Task TheStepDiff_RefusesVersionsOfDifferentQueries()
+    {
+        var store = new GovernanceStore();
+        var active = store.AddVersion(1, QueryVersionStatus.Active);
+        var foreign = store.AddVersion(2, QueryVersionStatus.Active);
+        foreign.QueryId = active.QueryId + 1;
+        var service = TestQueryServices.VersionService(store.Factory());
+
+        var act = () => service.DiffVersionsAsync(active.Id, foreign.Id, CancellationToken.None);
+
+        (await act.Should().ThrowAsync<InvalidOperationException>()).WithMessage("The two versions belong to different queries.");
+    }
+
     // Steps sharing an order leave the run order, and the review's step diff, to chance: such a proposal (recorded before
     // orders were checked) is not applied.
     [Test]

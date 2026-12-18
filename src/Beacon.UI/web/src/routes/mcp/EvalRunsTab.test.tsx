@@ -106,7 +106,7 @@ describe('Eval runs tab (Admin)', () => {
         bodies.push(await request.json());
         return HttpResponse.json({ runId: 9 });
       }),
-      http.get('*/beacon/api/eval/runs/9/results', () => HttpResponse.json([])),
+      http.get('*/beacon/api/eval/runs/9/results/paged', () => HttpResponse.json({ items: [], totalCount: 0, pageCount: 0 })),
     );
 
     await openTab();
@@ -124,11 +124,11 @@ describe('Eval runs tab (Admin)', () => {
   it('opens a run and shows each case with its outcome, failure kind, SQL and error', async () => {
     serve([run({ id: 4 })]);
     mswServer.use(
-      http.get('*/beacon/api/eval/runs/4/results', () =>
-        HttpResponse.json([
+      http.get('*/beacon/api/eval/runs/4/results/paged', () =>
+        HttpResponse.json({ totalCount: 2, pageCount: 1, items: [
           { id: 1, evalRunId: 4, evalCaseId: 11, generatedSql: 'SELECT 1', passed: true, failureTag: McpEvalFailureTag.None, executionError: null, judgeUsed: false, judgeVerdict: null, resultRowCount: 1, executionTimeMs: 5 },
           { id: 2, evalRunId: 4, evalCaseId: 12, generatedSql: 'SELECT bad', passed: false, failureTag: McpEvalFailureTag.ExecutionError, executionError: 'column bad does not exist', judgeUsed: false, judgeVerdict: null, resultRowCount: null, executionTimeMs: 7 },
-        ])),
+        ] })),
     );
 
     await openTab();
@@ -144,20 +144,35 @@ describe('Eval runs tab (Admin)', () => {
     expect(within(results.getByText('#11').closest('tr') as HTMLElement).getByText('Passed')).toBeInTheDocument();
   });
 
-  it('caps the rendered results and says how many cases there are', async () => {
+  it('reads the results a page at a time and says how many cases there are', async () => {
     serve([run({ id: 5 })]);
     const many = Array.from({ length: 250 }, (_, i) => ({
       id: i + 1, evalRunId: 5, evalCaseId: i + 1, generatedSql: 'SELECT 1', passed: true,
       failureTag: McpEvalFailureTag.None, executionError: null, judgeUsed: false, judgeVerdict: null, resultRowCount: 1, executionTimeMs: 1,
     }));
-    mswServer.use(http.get('*/beacon/api/eval/runs/5/results', () => HttpResponse.json(many)));
+    const pages: number[] = [];
+    mswServer.use(
+      http.get('*/beacon/api/eval/runs/5/results/paged', ({ request }) => {
+        const url = new URL(request.url);
+        const page = Number(url.searchParams.get('page') ?? 0);
+        const pageSize = Number(url.searchParams.get('pageSize') ?? 20);
+        pages.push(page);
+        return HttpResponse.json({ items: many.slice(page * pageSize, (page + 1) * pageSize), totalCount: many.length, pageCount: Math.ceil(many.length / pageSize) });
+      }),
+    );
 
     await openTab();
     fireEvent.click(await screen.findByRole('button', { name: 'Show results of run 5' }));
 
-    expect(await screen.findByText('250 cases, first 200 shown')).toBeInTheDocument();
-    const rows = within(screen.getByRole('table', { name: 'Results of run 5' })).getAllByRole('row');
-    expect(rows).toHaveLength(201);
+    expect(await screen.findByText('250 cases')).toBeInTheDocument();
+    const table = within(screen.getByRole('table', { name: 'Results of run 5' }));
+    expect(table.getAllByRole('row')).toHaveLength(21);
+    expect(table.getByText('#1')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /next/i }));
+
+    expect(await screen.findByText('#21')).toBeInTheDocument();
+    expect(pages).toEqual([0, 1]);
   });
 });
 
@@ -181,10 +196,10 @@ describe('results of a run that is going', () => {
       http.get('*/beacon/api/mcp/learned-patterns', () => HttpResponse.json({ items: [], totalCount: 0, pageCount: 0 })),
       http.get('*/beacon/api/mcp/documentation-patches', () => HttpResponse.json({ items: [], totalCount: 0, pageCount: 0 })),
       http.get('*/beacon/api/eval/runs', () => HttpResponse.json([run({ id: 8, status })])),
-      http.get('*/beacon/api/eval/runs/8/results', () =>
-        HttpResponse.json(status === 'Running' ? [] : [
+      http.get('*/beacon/api/eval/runs/8/results/paged', () =>
+        HttpResponse.json(status === 'Running' ? { items: [], totalCount: 0, pageCount: 0 } : { totalCount: 1, pageCount: 1, items: [
           { id: 1, evalRunId: 8, evalCaseId: 21, generatedSql: 'SELECT 1', passed: true, failureTag: McpEvalFailureTag.None, executionError: null, judgeUsed: false, judgeVerdict: null, resultRowCount: 1, executionTimeMs: 5 },
-        ])),
+        ] })),
     );
 
     await openTab();

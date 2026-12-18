@@ -26,6 +26,13 @@ internal sealed class GetContextTool(
     internal const int MaxDocuments = 50;
     internal const int MaxTools = 50;
 
+    internal static string AccessLine(bool mayQuery)
+    {
+        return mayQuery
+            ? "read the catalog and documentation, and run SQL here (`ask`, `query`, `dry_run`, saved-query tools)."
+            : "read the catalog and documentation, and run the saved-query tools (`q_*`) offered to you. Ad-hoc SQL (`ask`, `query`, `dry_run`) is not allowed for you in this project; a project admin grants it.";
+    }
+
     [McpServerTool(Name = "get_context", Title = "Project Overview", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false)]
     [Description("Get an overview of the project: its data sources, schemas, tables, quality scores and documentation status, the host application tools it serves and its imported documents. This is the starting point for understanding what the project offers. format='agents_md' returns a project brief in markdown for an agent workspace's AGENTS.md instead.")]
     public async Task<CallToolResult> ExecuteAsync(
@@ -120,6 +127,12 @@ internal sealed class GetContextTool(
             summary += "**Documentation:** Generated\n";
         }
 
+        // What this caller may do here, so an assistant learns it from the overview and not from a refused call.
+        if (dataSources.Count > 0)
+        {
+            summary += $"**Your access:** {AccessLine(projectContext.QueryProjectIds?.Contains(projectId) == true)}\n";
+        }
+
         if (endpointTools != null)
         {
             summary += $"**Host application tools:** {endpointTools.Tools.Count}\n";
@@ -200,7 +213,8 @@ internal sealed class GetContextTool(
         foreach (var tool in listing.Tools.Take(MaxTools))
         {
             text += $"- `{(listing.CatalogMode ? tool.Name : tool.ToolName)}`{(tool.ReadOnly ? "" : " (writes)")}";
-            text += string.IsNullOrWhiteSpace(tool.Description) ? "\n" : $" — {tool.Description.Trim()}\n";
+            text += string.IsNullOrWhiteSpace(tool.Description) ? string.Empty : $" — {tool.Description.Trim()}";
+            text += string.IsNullOrEmpty(tool.Arguments) ? "\n" : $" Arguments: {tool.Arguments}.\n";
         }
 
         if (listing.Tools.Count > MaxTools)

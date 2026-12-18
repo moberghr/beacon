@@ -182,6 +182,19 @@ public class SchemaGraphTests
         path.MinimumConfidence.Should().Be(0.9);
     }
 
+    // The join check reads these: every registered relationship once, whatever paths a traversal would pick.
+    [Test]
+    public void Relationships_ListEveryRegisteredRelationshipOnce_FromSourceToTarget()
+    {
+        var graph = ChainGraph();
+
+        graph.Relationships
+            .Select(x => $"{x.FromQualifiedName}.{x.FromColumn} = {x.ToQualifiedName}.{x.ToColumn}")
+            .Should().BeEquivalentTo(
+                "sales.order_lines.order_id = sales.orders.id",
+                "sales.orders.customer_id = sales.customers.id");
+    }
+
     [Test]
     public void Expand_ManyToManySeeds_PullsTheJunctionIntoTheDetailedSet()
     {

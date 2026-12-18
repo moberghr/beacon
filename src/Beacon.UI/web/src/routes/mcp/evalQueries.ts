@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { beaconApi, apiResult } from '@/api/client';
 import { unwrap } from '@/lib/api';
+import { usePagedList } from '@/lib/usePagedList';
 import { createSimpleMutation } from '@/lib/mutations';
 import { McpEvalFailureTag } from '@/lib/enums';
 import type { EvalResultItem, EvalRunListItem, RunEvalResult } from '@/api/generated/beacon-api';
@@ -12,8 +13,6 @@ export const EVAL_RESULTS_KEY = ['eval', 'results'] as const;
 
 /** The most recent runs one list reads (the endpoint takes a count, not a page). */
 export const EVAL_RUNS_TAKE = 50;
-/** The most results one drill-down renders; the run's own counts say how many cases it has. */
-export const EVAL_RESULTS_RENDER_CAP = 200;
 
 export const EVAL_STATUS_RUNNING = 'Running';
 
@@ -39,14 +38,18 @@ export function useEvalRuns(projectId: number | null) {
   });
 }
 
-/** The per-case results of one run (Admin), in case order. Read when a run is opened. */
+/**
+ * The per-case results of one run (Admin), in case order, server-paged. Read when a run is opened. The page is kept in the
+ * URL per run (`run4ResultsPage`), so another run opens on its own first page.
+ */
 export function useEvalResults(runId: number | null, runRunning = false) {
-  return useQuery({
+  return usePagedList<EvalResultItem>({
     queryKey: [...EVAL_RESULTS_KEY, runId],
-    queryFn: async () => unwrap<EvalResultItem[]>(await apiResult(beaconApi().GET('/beacon/api/eval/runs/{runId}/results', { params: { path: { runId: runId as number } } }))),
+    path: `/beacon/api/eval/runs/${runId}/results/paged`,
+    urlPrefix: `run${runId}Results`,
     enabled: runId !== null,
     // The server writes a run's results when it ends, so a run still going has none yet.
-    refetchInterval: runRunning ? 3000 : false,
+    refetchInterval: runRunning ? 3000 : undefined,
   });
 }
 

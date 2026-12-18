@@ -573,6 +573,37 @@ const queriesHandlers = [
         stepCount: 1,
       },
     ]))),
+  // Two versions compared (registered before the ':id' route, which would otherwise answer it): the mock query's
+  // second version widened the date window of its one step.
+  http.get('/beacon/api/query-versions/diff', ({ request }) => {
+    const url = new URL(request.url);
+    const mockVersion = (id: number, sql: string) => ({
+      id,
+      versionNumber: id === 101 ? 1 : 2,
+      label: id === 101 ? null : 'Mock v2',
+      status: id === 101 ? 2 : 1,
+      name: 'Demo: Daily Order Count',
+      description: 'Mock query against Sample Warehouse',
+      finalQuery: null,
+      createdTime: iso(id === 101 ? 20 : 3),
+      createdByUserName: 'Mock Admin',
+      changeSource: 'User',
+      changeReason: id === 101 ? null : 'Mock change — widened date window',
+      steps: [{ stepOrder: 1, sqlValue: sql, dataSourceId: 1, dataSourceName: 'Demo Warehouse (PostgreSQL)', name: 'Count orders', description: null }],
+    });
+    const before = 'SELECT COUNT(*) AS order_count\nFROM demo.orders\nWHERE created_at >= {startDate}';
+    const after = "SELECT COUNT(*) AS order_count\nFROM demo.orders\nWHERE created_at >= {startDate} - INTERVAL '1 day'";
+    const versionA = mockVersion(Number(url.searchParams.get('versionIdA')), before);
+    const versionB = mockVersion(Number(url.searchParams.get('versionIdB')), after);
+    return HttpResponse.json({
+      versionA,
+      versionB,
+      nameChanged: false,
+      descriptionChanged: false,
+      finalQueryChanged: false,
+      stepDiffs: [{ stepOrder: 1, diffType: 1, stepA: versionA.steps[0], stepB: versionB.steps[0] }],
+    });
+  }),
   // Version detail (QueryVersionDetail with step snapshots, unwrapped).
   http.get('/beacon/api/query-versions/:id', ({ params }) =>
     HttpResponse.json({
@@ -1456,6 +1487,8 @@ const aiActorsHandlers = [
 // ---------- mcp -----------------------------------------------------------------
 
 const mcpHandlers = [
+  // The mock host exposes no endpoint tools: the page shows its empty state.
+  http.get('/beacon/api/mcp/host-tools', () => HttpResponse.json({ enabled: false, inventory: null })),
   // The default deployment locks read-only enforcement and PII detection on.
   http.get('/beacon/api/mcp/settings/locks', () =>
     HttpResponse.json({
@@ -1518,6 +1551,19 @@ const mcpHandlers = [
       learningInjectionBudgetChars: 4000,
       learningSignalRetentionDays: 90,
     })),
+  // The mock host serves five built-in tools and exposes no saved query: the overview shows the list and an empty state.
+  http.get('/beacon/api/mcp/overview', () =>
+    HttpResponse.json({
+      builtInTools: [
+        { name: 'get_context', title: 'Project Overview' },
+        { name: 'ask', title: 'Ask a Data Question' },
+        { name: 'query', title: 'Run Read-Only Query' },
+        { name: 'get_documentation', title: 'Get Documentation' },
+        { name: 'search', title: 'Search Catalog' },
+      ],
+      savedQueryNamedToolLimit: 25,
+    })),
+  http.get('/beacon/api/mcp/overview/saved-queries', () => HttpResponse.json(paged([]))),
   http.get('/beacon/api/mcp/tools', () =>
     HttpResponse.json({
       toolNames: ['get_context', 'query', 'get_documentation', 'ask', 'search'],
@@ -1581,6 +1627,7 @@ const mcpHandlers = [
         },
       ]))),
   http.get('/beacon/api/eval/golden/candidates', () => HttpResponse.json(paged([]))),
+  http.get('/beacon/api/eval/feedback', () => HttpResponse.json(paged([]))),
   http.get('/beacon/api/eval/golden', () => HttpResponse.json([])),
   http.get('/beacon/api/eval/golden/paged', () => HttpResponse.json(paged([]))),
   http.get('/beacon/api/eval/runs/:runId/results/paged', () => HttpResponse.json(paged([]))),
@@ -1805,6 +1852,8 @@ const adminHandlers = [
 
   // Security audit trail (Auditor) — honest empty in the mock; a verification checks nothing (outcome empty, no event found).
   http.get('/beacon/api/security-audit', () => HttpResponse.json(paged([]))),
+  // Execution log (Auditor, SecurityAdmin) — honest empty in the mock.
+  http.get('/beacon/api/execution-log', () => HttpResponse.json(paged([]))),
   http.post('/beacon/api/security-audit/verify', async ({ request }) => {
     const body = (await request.json()) as { eventIds?: number[] | null };
     return HttpResponse.json({

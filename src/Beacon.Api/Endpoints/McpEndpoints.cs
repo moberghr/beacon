@@ -1,9 +1,11 @@
 using Beacon.Api.Authentication;
 using Beacon.Core.Authorization;
 using Beacon.Core.Data.Enums;
+using Beacon.Core.Handlers.HostTools;
 using Beacon.Core.Handlers.Mcp.RunMcpTool;
 using Beacon.Core.Handlers.McpAudit;
 using Beacon.Core.Handlers.McpLearning;
+using Beacon.Core.Handlers.McpOverview;
 using Beacon.Core.Handlers.McpSettings;
 using Beacon.Core.Models;
 using MediatR;
@@ -55,6 +57,12 @@ internal static class McpEndpoints
         })
         .WithName("UpdateMcpSettings")
         .RequireBeaconPermission(BeaconPermissions.SecurityAdminPolicy);
+
+        // The host's endpoints exposed as MCP tools (AddHostEndpointTools), whoever the caller: routes and arguments,
+        // so a SecurityAdmin only. Enabled is false when this process exposes none.
+        mcp.MapGet("/host-tools", (IMediator m, CancellationToken ct) => m.Send(new GetHostToolsQuery(), ct))
+            .WithName("GetHostTools")
+            .RequireBeaconPermission(BeaconPermissions.SecurityAdminPolicy);
 
         // Per-project overrides. GET mirrors the global GET, PUT likewise.
         mcp.MapGet("/projects/{projectId:int}/settings", (int projectId, IMediator m, CancellationToken ct) =>
@@ -117,6 +125,17 @@ internal static class McpEndpoints
 
         mcp.MapGet("/tools", (IMediator m, CancellationToken ct) => m.Send(new GetMcpToolsQuery(), ct))
             .WithName("GetMcpTools");
+
+        // What the MCP server serves: the built-in tools with their titles, and the saved queries exposed as tools
+        // among the queries the caller reads. A SecurityAdmin or Auditor reads the built-in list without project data;
+        // the saved-query list is scope-filtered, so it shows them only what a project of theirs holds.
+        mcp.MapGet("/overview", (IMediator m, CancellationToken ct) => m.Send(new GetMcpOverviewQuery(), ct))
+            .WithName("GetMcpOverview")
+            .AdmitBeaconPermission(BeaconPermissions.SecurityAdmin, BeaconPermissions.Auditor);
+
+        mcp.MapGet("/overview/saved-queries", ([AsParameters] GetMcpOverviewSavedQueriesQuery query, IMediator m, CancellationToken ct) => m.Send(query, ct))
+            .WithName("GetMcpOverviewSavedQueries")
+            .AdmitBeaconPermission(BeaconPermissions.SecurityAdmin, BeaconPermissions.Auditor);
 
         // §1.4 — the playground dispatches ask/query, which execute SQL; same Execute scope as
         // the MCP route and the REST SQL endpoints, so a Read-scoped key can't run SQL through it.

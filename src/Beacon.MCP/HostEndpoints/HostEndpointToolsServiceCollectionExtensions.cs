@@ -42,6 +42,7 @@ public static class HostEndpointToolsServiceCollectionExtensions
         services.TryAddTransient<HostEndpointToolService>();
         services.TryAddTransient<IHostEndpointToolOverview>(x => x.GetRequiredService<HostEndpointToolService>());
         services.AddTransient<IHostEndpointToolCatalog>(x => x.GetRequiredService<HostEndpointToolService>());
+        services.TryAddSingleton<IHostEndpointToolInventory, HostEndpointToolInventoryReader>();
         services.AddTransient<IStartupFilter, HostEndpointToolsStartupFilter>();
         // Served through the SDK's list/call handlers beside the attribute tools, after the saved-query tools.
         services.AddMcpDynamicToolSource<HostEndpointDynamicToolSource>();
