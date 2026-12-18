@@ -22,6 +22,19 @@ namespace Beacon.Tests.Unit;
 [TestFixture]
 public class BedrockAuthModeTests
 {
+    // Expired or refused credentials are named as such: no retry helps, and an administrator has to act.
+    [TestCase("ExpiredTokenException", BedrockProvider.ExpiredCredentialsMessage)]
+    [TestCase("UnrecognizedClientException", BedrockProvider.ExpiredCredentialsMessage)]
+    [TestCase("AccessDeniedException", BedrockProvider.AccessDeniedMessage)]
+    public void ACredentialFailure_IsNamedInBeaconsWording_WithoutTheServicesMessage(string errorCode, string expected)
+    {
+        var failure = BedrockProvider.CredentialFailure(new AmazonServiceException("the service's own text") { ErrorCode = errorCode });
+
+        failure!.Message.Should().Be($"{expected} ({errorCode})");
+        BedrockProvider.CredentialFailure(new AmazonServiceException("x") { ErrorCode = "ThrottlingException" }).Should().BeNull();
+        BedrockProvider.CredentialFailure(new InvalidOperationException("x")).Should().BeNull();
+    }
+
     [Test]
     public void AccessKeyMode_BuildsTheClientWithTheConfiguredStaticKeys()
     {

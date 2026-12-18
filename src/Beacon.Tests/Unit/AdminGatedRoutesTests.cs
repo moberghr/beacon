@@ -52,6 +52,7 @@ public class AdminGatedRoutesTests
         ["GET /beacon/api/mcp/settings/locks"] = BeaconPermissions.AuditorOrSecurityAdminPolicy,
         ["GET /beacon/api/mcp/settings/callers"] = BeaconPermissions.AuditorOrSecurityAdminPolicy,
         ["GET /beacon/api/mcp/settings/callers/grants"] = BeaconPermissions.AuditorOrSecurityAdminPolicy,
+        ["GET /beacon/api/mcp/host-tools"] = BeaconPermissions.SecurityAdminPolicy,
         ["GET /beacon/api/mcp/projects/{projectId:int}/settings"] = BeaconPermissions.AuditorOrSecurityAdminPolicy,
         ["GET /beacon/api/admin-settings/"] = BeaconPermissions.AuditorOrSecurityAdminPolicy,
         ["GET /beacon/api/admin-settings/llm-providers"] = BeaconPermissions.AuditorOrSecurityAdminPolicy,
@@ -236,6 +237,20 @@ public class AdminGatedRoutesTests
         save.Policies.Should().Contain(BeaconApiEndpoints.AdminPolicyName);
         save.RequiresLiveAdmin.Should().BeTrue();
         save.AdmittedPermissions.Should().BeEmpty("no functional permission opens it, a SecurityAdmin's included");
+    }
+
+    // The feedback list shows other users' questions, SQL and notes: an Admin's by live roles, like the rest of /eval.
+    [Test]
+    public async Task TheQueryFeedback_IsAnAdminsByLiveRoles()
+    {
+        var routes = await BeaconApiRoutes.ReadAsync();
+
+        var feedback = routes.Should().ContainSingle(x => x.Name == "GetQueryFeedback").Subject;
+
+        feedback.Key.Should().Be("GET /beacon/api/eval/feedback");
+        feedback.Policies.Should().Contain(BeaconApiEndpoints.AdminPolicyName);
+        feedback.RequiresLiveAdmin.Should().BeTrue();
+        feedback.AdmittedPermissions.Should().BeEmpty("no functional permission opens it");
     }
 
     // The grounding recheck shows a project's stored questions and SQL: an Admin's by live roles, like the rest of /eval.

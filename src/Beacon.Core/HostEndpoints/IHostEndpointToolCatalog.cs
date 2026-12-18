@@ -8,6 +8,9 @@ public sealed record HostEndpointToolSummary(string Name, string ToolName, strin
 {
     /// <summary>False for a write tool (exposed only with <c>AllowWriteTools</c>). Default true.</summary>
     public bool ReadOnly { get; init; } = true;
+
+    /// <summary>The tool's arguments on one line (<c>id (required), include</c>); empty when it takes none.</summary>
+    public string Arguments { get; init; } = string.Empty;
 }
 
 /// <summary>The host endpoint tools of one project.</summary>

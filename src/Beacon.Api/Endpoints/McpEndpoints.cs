@@ -1,6 +1,7 @@
 using Beacon.Api.Authentication;
 using Beacon.Core.Authorization;
 using Beacon.Core.Data.Enums;
+using Beacon.Core.Handlers.HostTools;
 using Beacon.Core.Handlers.Mcp.RunMcpTool;
 using Beacon.Core.Handlers.McpAudit;
 using Beacon.Core.Handlers.McpLearning;
@@ -55,6 +56,12 @@ internal static class McpEndpoints
         })
         .WithName("UpdateMcpSettings")
         .RequireBeaconPermission(BeaconPermissions.SecurityAdminPolicy);
+
+        // The host's endpoints exposed as MCP tools (AddHostEndpointTools), whoever the caller: routes and arguments,
+        // so a SecurityAdmin only. Enabled is false when this process exposes none.
+        mcp.MapGet("/host-tools", (IMediator m, CancellationToken ct) => m.Send(new GetHostToolsQuery(), ct))
+            .WithName("GetHostTools")
+            .RequireBeaconPermission(BeaconPermissions.SecurityAdminPolicy);
 
         // Per-project overrides. GET mirrors the global GET, PUT likewise.
         mcp.MapGet("/projects/{projectId:int}/settings", (int projectId, IMediator m, CancellationToken ct) =>

@@ -31,6 +31,46 @@ public class GroundingTranslationTests
 {
     [TestCase(false)]
     [TestCase(true)]
+    public async Task TheQueryFeedback_Translates(bool sqlServer)
+    {
+        var capture = Capture(sqlServer).AnsweringCountsWithOne();
+
+        await new GetQueryFeedbackHandler(capture.Factory()).Handle(
+            new GetQueryFeedbackQuery { ProjectId = 4, Verdict = McpUserVerdict.Incorrect },
+            CancellationToken.None);
+
+        capture.Commands.Should().HaveCount(2, "the count, then the page");
+        var page = capture.Commands[1];
+        if (sqlServer)
+        {
+            capture.Commands.Should().OnlyContain(x => x.Contains("[m].[UserVerdict] <> 0")
+                && x.Contains("[m].[ProjectId] = @")
+                && x.Contains("[m].[UserVerdict] = @"));
+            // EF Core 10 writes the fallback as COALESCE, EF Core 11 as ISNULL.
+            page.Should().MatchRegex(@"(COALESCE|ISNULL)\(\[m\]\.\[CorrectedSql\], \[m\]\.\[GeneratedSql\]\) AS \[AnswerSql\]")
+                .And.Contain("[m].[UserCorrectedSql] AS [CorrectedSql]")
+                .And.Contain("[m].[FeedbackReason] AS [Reason]")
+                .And.Contain("FROM [beacon].[Projects] AS [p]")
+                .And.Contain("[u].[Id] = [m].[UserId]")
+                .And.Contain("[u0].[Id] = [m].[FeedbackByUserId]");
+            page.Should().Contain("ORDER BY [m].[CreatedTime] DESC, [m].[Id]").And.Contain("OFFSET @");
+            return;
+        }
+
+        capture.Commands.Should().OnlyContain(x => x.Contains("m.user_verdict <> 0")
+            && x.Contains("m.project_id = @")
+            && x.Contains("m.user_verdict = @"));
+        page.Should().Contain("COALESCE(m.corrected_sql, m.generated_sql) AS \"AnswerSql\"")
+            .And.Contain("m.user_corrected_sql AS \"CorrectedSql\"")
+            .And.Contain("m.feedback_reason AS \"Reason\"")
+            .And.Contain("FROM beacon.projects AS p")
+            .And.Contain("u.id = m.user_id")
+            .And.Contain("u0.id = m.feedback_by_user_id");
+        page.Should().Contain("ORDER BY m.created_time DESC, m.id").And.Contain("LIMIT @");
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
     public async Task TheGoldenCandidates_Translates(bool sqlServer)
     {
         var capture = Capture(sqlServer).AnsweringCountsWithOne();

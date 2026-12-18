@@ -99,7 +99,10 @@ internal sealed class RecordQueryFeedbackHandler(
             logger.LogInformation("The corrected SQL of feedback on signal {SignalId} was not kept; the verdict was recorded", signal.Id);
         }
 
-        return new RecordQueryFeedbackResult(corrected.Sql != null, corrected.NotRecordedReason);
+        // Null when no note was sent, so the caller is told what became of one it did send.
+        bool? noteRecorded = string.IsNullOrWhiteSpace(request.Note) ? null : decision.AllowExplicitFeedbackContent;
+
+        return new RecordQueryFeedbackResult(corrected.Sql != null, corrected.NotRecordedReason, noteRecorded);
     }
 
     // Corrected SQL is checked in the dialect of the one data source the signal ran on, and stored without its comments.
@@ -211,4 +214,8 @@ public record RecordQueryFeedbackCommand(int SignalId, McpUserVerdict Verdict, s
 /// Why supplied corrected SQL was not kept (the verdict was recorded all the same); null when it was kept or none was
 /// supplied.
 /// </param>
-public record RecordQueryFeedbackResult(bool CorrectedSqlRecorded, string? CorrectedSqlNotRecordedReason);
+/// <param name="NoteRecorded">
+/// Whether a supplied note was kept with the verdict: false when the project's content retention does not allow it,
+/// null when no note was supplied.
+/// </param>
+public record RecordQueryFeedbackResult(bool CorrectedSqlRecorded, string? CorrectedSqlNotRecordedReason, bool? NoteRecorded = null);

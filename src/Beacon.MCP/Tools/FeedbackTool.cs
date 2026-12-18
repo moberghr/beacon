@@ -42,7 +42,7 @@ internal sealed class FeedbackTool(
     ];
 
     [McpServerTool(Name = "feedback", Title = "Record Answer Feedback", ReadOnly = false, Idempotent = true, Destructive = false, OpenWorld = false)]
-    [Description("Record whether a previous `ask` answer was correct. Pass the signal_id from that ask response. An 'incorrect' verdict keeps the answer out of the common-query and join patterns Beacon learns; a 'correct' one lists it for an Admin, who may promote it to a verified example for future answers. Corrected SQL is kept only when it passes Beacon's SQL check; the answer says when it was not kept. Only include a note when the user explicitly asked to record one.")]
+    [Description("Record whether a previous `ask` answer was correct. Pass the signal_id from that ask response. An 'incorrect' verdict keeps the answer out of the common-query and join patterns Beacon learns; a 'correct' one lists it for an Admin, who may promote it to a verified example for future answers. Corrected SQL is kept only when it passes Beacon's SQL check; the answer says when it was not kept, and whether a note was. A verdict rates this one answer and sets no lasting rule: what a code, status or business term means belongs in the project's glossary or the table's and column's description, which a curator edits in Beacon — tell the user so when the answer was wrong for that reason. Only include a note when the user explicitly asked to record one.")]
     public async Task<CallToolResult> ExecuteAsync(
         [Description("The signal_id from the ask response you are rating")] int signal_id,
         [Description("'correct' or 'incorrect'")] string verdict,
@@ -162,7 +162,7 @@ internal sealed class FeedbackTool(
         return scope.Allows(signalProjectId.Value, ProjectAction.Query);
     }
 
-    // What the verdict does, and whether the corrected SQL was kept (and why not).
+    // What the verdict does, and whether the corrected SQL and the note were kept (and why not).
     private static string Answer(int signalId, McpUserVerdict verdict, RecordQueryFeedbackResult result)
     {
         var effect = verdict == McpUserVerdict.Correct
@@ -174,7 +174,14 @@ internal sealed class FeedbackTool(
                 ? " The corrected SQL was kept with the verdict, without its comments."
                 : "";
 
-        return $"Feedback recorded for signal {signalId}. {effect}{correctedSql}";
+        var note = result.NoteRecorded switch
+        {
+            true => " The note was kept with the verdict for the Admins who review feedback.",
+            false => " The note was not kept: this project does not keep feedback content.",
+            null => ""
+        };
+
+        return $"Feedback recorded for signal {signalId}. {effect}{correctedSql}{note}";
     }
 
     private static bool TryParseVerdict(string verdict, out McpUserVerdict parsed)

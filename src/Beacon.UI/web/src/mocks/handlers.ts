@@ -1456,6 +1456,8 @@ const aiActorsHandlers = [
 // ---------- mcp -----------------------------------------------------------------
 
 const mcpHandlers = [
+  // The mock host exposes no endpoint tools: the page shows its empty state.
+  http.get('/beacon/api/mcp/host-tools', () => HttpResponse.json({ enabled: false, inventory: null })),
   // The default deployment locks read-only enforcement and PII detection on.
   http.get('/beacon/api/mcp/settings/locks', () =>
     HttpResponse.json({
@@ -1581,6 +1583,7 @@ const mcpHandlers = [
         },
       ]))),
   http.get('/beacon/api/eval/golden/candidates', () => HttpResponse.json(paged([]))),
+  http.get('/beacon/api/eval/feedback', () => HttpResponse.json(paged([]))),
   http.get('/beacon/api/eval/golden', () => HttpResponse.json([])),
   http.get('/beacon/api/eval/golden/paged', () => HttpResponse.json(paged([]))),
   http.get('/beacon/api/eval/runs/:runId/results/paged', () => HttpResponse.json(paged([]))),

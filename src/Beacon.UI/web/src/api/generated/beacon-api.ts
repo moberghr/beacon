@@ -1298,6 +1298,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/beacon/api/mcp/host-tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetHostTools"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/beacon/api/mcp/projects/{projectId}/settings": {
         parameters: {
             query?: never;
@@ -1481,7 +1497,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["GetQueryFeedback"];
         put?: never;
         post: operations["RecordQueryFeedback"];
         delete?: never;
@@ -4591,6 +4607,10 @@ export interface components {
             notificationsTrend30d: number[];
             perfBuckets: components["schemas"]["HomePerfBucket"][];
         };
+        GetHostToolsResult: {
+            enabled: boolean;
+            inventory: null | components["schemas"]["HostEndpointToolInventory"];
+        };
         GetImportedDocumentResult: {
             document: null | components["schemas"]["ImportedDocumentContent"];
         };
@@ -4875,6 +4895,35 @@ export interface components {
             p95Ms: number;
             /** Format: double */
             p99Ms: number;
+        };
+        HostEndpointToolArgument: {
+            name: string;
+            source: string;
+            required: boolean;
+            description: null | string;
+            type: null | string;
+            properties: string[];
+        };
+        HostEndpointToolDetail: {
+            name: string;
+            toolName: string;
+            description: string;
+            httpMethod: string;
+            route: string;
+            readOnly: boolean;
+            destructive: boolean;
+            idempotent: boolean;
+            arguments: components["schemas"]["HostEndpointToolArgument"][];
+            boundFromCaller: string[];
+        };
+        HostEndpointToolInventory: {
+            projectName: string;
+            catalogMode: boolean;
+            /** Format: int32 */
+            namedToolLimit: number;
+            writeToolsAllowed: boolean;
+            tools: components["schemas"]["HostEndpointToolDetail"][];
+            notExposed: string[];
         };
         ImportedDocumentContent: {
             /** Format: int32 */
@@ -5638,6 +5687,13 @@ export interface components {
             /** Format: int32 */
             pageCount: number;
         };
+        PagedListOfQueryFeedbackItem: {
+            items: components["schemas"]["QueryFeedbackItem"][];
+            /** Format: int32 */
+            totalCount: number;
+            /** Format: int32 */
+            pageCount: number;
+        };
         PagedListOfQueryFolderData: {
             items: components["schemas"]["QueryFolderData"][];
             /** Format: int32 */
@@ -6030,6 +6086,32 @@ export interface components {
         };
         /** @enum {integer} */
         QueryExecutionLogStatus: QueryExecutionLogStatus;
+        QueryFeedbackItem: {
+            /** Format: int32 */
+            signalId?: number;
+            /** Format: int32 */
+            projectId?: null | number;
+            projectName?: null | string;
+            /** Format: int32 */
+            dataSourceId?: null | number;
+            tool?: string;
+            question?: string;
+            verdict?: components["schemas"]["McpUserVerdict"];
+            reason?: null | components["schemas"]["McpFeedbackReason"];
+            note?: null | string;
+            answerSql?: null | string;
+            correctedSql?: null | string;
+            fromCurator?: boolean;
+            promoted?: boolean;
+            /** Format: int32 */
+            askedByUserId?: null | number;
+            askedByName?: null | string;
+            /** Format: int32 */
+            ratedByUserId?: null | number;
+            ratedByName?: null | string;
+            /** Format: date-time */
+            createdTime?: string;
+        };
         QueryFolderData: {
             /** Format: int32 */
             id?: number;
@@ -6259,6 +6341,7 @@ export interface components {
         RecordQueryFeedbackResult: {
             correctedSqlRecorded: boolean;
             correctedSqlNotRecordedReason: null | string;
+            noteRecorded?: null | boolean;
         };
         RefineAiActorBody: {
             feedback: string;
@@ -7133,6 +7216,7 @@ export type GetHomeActivityResult = components['schemas']['GetHomeActivityResult
 export type GetHomeMigrationSummaryResult = components['schemas']['GetHomeMigrationSummaryResult'];
 export type GetHomeTaskSummaryResult = components['schemas']['GetHomeTaskSummaryResult'];
 export type GetHomeTrendsResult = components['schemas']['GetHomeTrendsResult'];
+export type GetHostToolsResult = components['schemas']['GetHostToolsResult'];
 export type GetImportedDocumentResult = components['schemas']['GetImportedDocumentResult'];
 export type GetImportedDocumentsResult = components['schemas']['GetImportedDocumentsResult'];
 export type GetLlmProvidersResult = components['schemas']['GetLlmProvidersResult'];
@@ -7161,6 +7245,9 @@ export type GoldenCaseItem = components['schemas']['GoldenCaseItem'];
 export type GroundingRecheckItem = components['schemas']['GroundingRecheckItem'];
 export type HomeActivityItem = components['schemas']['HomeActivityItem'];
 export type HomePerfBucket = components['schemas']['HomePerfBucket'];
+export type HostEndpointToolArgument = components['schemas']['HostEndpointToolArgument'];
+export type HostEndpointToolDetail = components['schemas']['HostEndpointToolDetail'];
+export type HostEndpointToolInventory = components['schemas']['HostEndpointToolInventory'];
 export type ImportedDocumentContent = components['schemas']['ImportedDocumentContent'];
 export type ImportedDocumentSummary = components['schemas']['ImportedDocumentSummary'];
 export type IndexMetadataDto = components['schemas']['IndexMetadataDto'];
@@ -7225,6 +7312,7 @@ export type PagedListOfOwnedResourceItem = components['schemas']['PagedListOfOwn
 export type PagedListOfProjectMemberEntry = components['schemas']['PagedListOfProjectMemberEntry'];
 export type PagedListOfProjectSummaryEntry = components['schemas']['PagedListOfProjectSummaryEntry'];
 export type PagedListOfQueryChangeHistoryItem = components['schemas']['PagedListOfQueryChangeHistoryItem'];
+export type PagedListOfQueryFeedbackItem = components['schemas']['PagedListOfQueryFeedbackItem'];
 export type PagedListOfQueryFolderData = components['schemas']['PagedListOfQueryFolderData'];
 export type PagedListOfQueryListItem = components['schemas']['PagedListOfQueryListItem'];
 export type PagedListOfQueryVersionSummary = components['schemas']['PagedListOfQueryVersionSummary'];
@@ -7255,6 +7343,7 @@ export type QueryChangeHistoryItem = components['schemas']['QueryChangeHistoryIt
 export type QueryData = components['schemas']['QueryData'];
 export type QueryDetailsData = components['schemas']['QueryDetailsData'];
 export type QueryDraft = components['schemas']['QueryDraft'];
+export type QueryFeedbackItem = components['schemas']['QueryFeedbackItem'];
 export type QueryFolderData = components['schemas']['QueryFolderData'];
 export type QueryListItem = components['schemas']['QueryListItem'];
 export type QueryParameterData = components['schemas']['QueryParameterData'];
@@ -9381,6 +9470,26 @@ export interface operations {
             };
         };
     };
+    GetHostTools: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GetHostToolsResult"];
+                };
+            };
+        };
+    };
     GetMcpProjectSettings: {
         parameters: {
             query?: never;
@@ -9661,6 +9770,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PromoteSignalToGoldenResult"];
+                };
+            };
+        };
+    };
+    GetQueryFeedback: {
+        parameters: {
+            query?: {
+                ProjectId?: number;
+                Verdict?: components["schemas"]["McpUserVerdict"];
+                Page?: number;
+                PageSize?: number;
+                Sort?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagedListOfQueryFeedbackItem"];
                 };
             };
         };

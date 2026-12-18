@@ -168,6 +168,32 @@ public class BedrockProvider : ILlmProvider
         };
     }
 
+    internal const string ExpiredCredentialsMessage =
+        "AWS Bedrock refused Beacon's AWS credentials: they have expired or are not valid. Retrying will not help; a Beacon administrator has to renew them in the LLM settings.";
+
+    internal const string AccessDeniedMessage =
+        "AWS Bedrock denied Beacon's AWS credentials access to the configured model. Retrying will not help; a Beacon administrator has to grant the model in AWS or change the LLM settings.";
+
+    // A failure of Beacon's own AWS credentials, told apart by the service's error code so the caller learns that no
+    // retry helps and who can fix it. Beacon's wording only, never the service's message.
+    internal static AiServiceException? CredentialFailure(Exception exception)
+    {
+        if (exception is not Amazon.Runtime.AmazonServiceException service)
+        {
+            return null;
+        }
+
+        return service.ErrorCode switch
+        {
+            "ExpiredTokenException" or "ExpiredToken" or "UnrecognizedClientException" or "InvalidClientTokenId"
+                or "InvalidSignatureException" or "SignatureDoesNotMatch" =>
+                new AiServiceException($"{ExpiredCredentialsMessage} ({service.ErrorCode})", exception),
+            "AccessDeniedException" or "AccessDenied" =>
+                new AiServiceException($"{AccessDeniedMessage} ({service.ErrorCode})", exception),
+            _ => null
+        };
+    }
+
     public async Task<Beacon.Core.Models.Ai.LlmResponse> CompleteAsync(LlmRequest request, CancellationToken cancellationToken = default)
     {
         if (_client == null)
@@ -197,6 +223,10 @@ public class BedrockProvider : ILlmProvider
         catch (Exception ex) when (TransientFailure(ex) is { } transient)
         {
             throw transient;
+        }
+        catch (Exception ex) when (CredentialFailure(ex) is { } refused)
+        {
+            throw refused;
         }
         catch (Exception ex) when (ex is not AiServiceException)
         {
@@ -256,6 +286,10 @@ public class BedrockProvider : ILlmProvider
         catch (Exception ex) when (TransientFailure(ex) is { } transient)
         {
             throw transient;
+        }
+        catch (Exception ex) when (CredentialFailure(ex) is { } refused)
+        {
+            throw refused;
         }
         // Beacon's wording and the failure's type and code only (FailureCodes), never the service's message.
         catch (Amazon.BedrockRuntime.Model.ValidationException vex)

@@ -31,9 +31,11 @@ interface GlossaryTermDialogProps {
   projectId: number;
   /** The term to edit; null creates one. */
   term?: GlossaryTermEntry | null;
+  /** Text a new term's definition starts with (a feedback note); ignored when editing. */
+  initialDefinition?: string;
 }
 
-export function GlossaryTermDialog({ open, onClose, projectId, term }: GlossaryTermDialogProps) {
+export function GlossaryTermDialog({ open, onClose, projectId, term, initialDefinition }: GlossaryTermDialogProps) {
   const isEdit = term != null;
   const {
     register,
@@ -55,14 +57,14 @@ export function GlossaryTermDialog({ open, onClose, projectId, term }: GlossaryT
     reset({
       term: term?.term ?? '',
       synonyms: term?.synonyms ?? '',
-      definition: term?.definition ?? '',
+      definition: term?.definition ?? initialDefinition ?? '',
       targetSchema: term?.targetSchema ?? '',
       targetTable: term?.targetTable ?? '',
       targetColumn: term?.targetColumn ?? '',
       metricExpression: term?.metricExpression ?? '',
       isActive: term?.isActive ?? true,
     });
-  }, [open, term, reset]);
+  }, [open, term, initialDefinition, reset]);
 
   const onSubmit = handleSubmit(async values => {
     // On update the server leaves a null field untouched, so an emptied optional field is sent as '' to clear it.

@@ -374,6 +374,99 @@ describe('McpLearningPage golden curation (Admin)', () => {
     expect(screen.queryByRole('dialog', { name: /^Golden case/ })).toBeNull();
   });
 
+  it('lists rated answers, incorrect ones included, with the reason and the corrected SQL', async () => {
+    mockLearning([]);
+    let asked = '';
+    mswServer.use(
+      http.get('*/beacon/api/eval/feedback', ({ request }) => {
+        asked = new URL(request.url).search;
+        return HttpResponse.json(paged([{
+          signalId: 51,
+          projectId: 3,
+          projectName: 'Netgiro',
+          dataSourceId: 9,
+          tool: 'ask',
+          question: 'How many carts by status yesterday?',
+          verdict: 2,
+          reason: 3,
+          note: null,
+          answerSql: 'SELECT 1',
+          correctedSql: 'SELECT c.StatusId FROM dbo.Cart AS c',
+          fromCurator: false,
+          promoted: false,
+          askedByUserId: 4,
+          askedByName: 'Ana Analyst',
+          ratedByUserId: 4,
+          ratedByName: 'Ana Analyst',
+          createdTime: '2026-11-30T09:00:00Z',
+        }]));
+      }),
+    );
+
+    renderWithProviders(<McpLearningPage />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Feedback' }));
+
+    expect(await screen.findByText('How many carts by status yesterday?')).toBeInTheDocument();
+    expect(screen.getByText('Incorrect', { selector: 'span' })).toBeInTheDocument();
+    expect(screen.getByText('Wrong join')).toBeInTheDocument();
+    expect(screen.getByText('Corrected SQL')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'View feedback on signal 51' }));
+    expect(await screen.findByText('SELECT c.StatusId FROM dbo.Cart AS c')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Incorrect' }));
+    await waitFor(() => expect(asked).toContain('verdict=2'));
+  });
+
+  it('creates a glossary term in the project of the answer from a feedback note and its corrected SQL', async () => {
+    mockLearning([]);
+    let created: Record<string, unknown> | null = null;
+    mswServer.use(
+      http.get('*/beacon/api/eval/feedback', () =>
+        HttpResponse.json(paged([{
+          signalId: 62,
+          projectId: 3,
+          projectName: 'Netgiro',
+          dataSourceId: 9,
+          tool: 'ask',
+          question: 'How many failed transfers?',
+          verdict: 2,
+          reason: 5,
+          note: 'BankTransfer.Result 2 means failed.',
+          answerSql: 'SELECT 1',
+          correctedSql: 'SELECT COUNT(*) FROM dbo.BankTransfer WHERE Result = 2',
+          fromCurator: true,
+          promoted: false,
+          askedByUserId: 4,
+          askedByName: 'Ana Analyst',
+          ratedByUserId: 4,
+          ratedByName: 'Ana Analyst',
+          createdTime: '2026-12-01T09:00:00Z',
+        }]))),
+      http.post('*/beacon/api/glossary', async ({ request }) => {
+        created = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({ id: 8 });
+      }),
+    );
+
+    renderWithProviders(<McpLearningPage />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Feedback' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'View feedback on signal 62' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Create glossary term from this' }));
+
+    const definition = (await screen.findByLabelText(/Definition/)) as HTMLTextAreaElement;
+    expect(definition.value).toBe(
+      'BankTransfer.Result 2 means failed.\n\nCorrected SQL from the feedback:\nSELECT COUNT(*) FROM dbo.BankTransfer WHERE Result = 2',
+    );
+
+    fireEvent.change(screen.getByLabelText(/Term/), { target: { value: 'Failed transfer' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create term' }));
+
+    await waitFor(() => expect(created).not.toBeNull());
+    expect(created).toMatchObject({ projectId: 3, term: 'Failed transfer' });
+    expect(String(created!.definition)).toContain('BankTransfer.Result 2 means failed.');
+  });
+
   it('shows a candidate holding hidden characters escaped', async () => {
     mockLearning([]);
     mswServer.use(

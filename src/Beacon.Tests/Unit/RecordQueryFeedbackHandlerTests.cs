@@ -139,7 +139,7 @@ public class RecordQueryFeedbackHandlerTests
             new RecordQueryFeedbackCommand(1, McpUserVerdict.Correct, CorrectedSql: "SELECT status FROM orders", Note: "human fix"),
             CancellationToken.None);
 
-        result.Should().Be(new RecordQueryFeedbackResult(true, null));
+        result.Should().Be(new RecordQueryFeedbackResult(true, null, NoteRecorded: true));
         signal.UserCorrectedSql.Should().Be("SELECT status FROM orders");
         signal.FeedbackNote.Should().Be("human fix");
         store.Cases.Should().ContainSingle().Which.GoldSql.Should().Be("SELECT id FROM orders", "the golden case is an Admin's to edit");
@@ -157,7 +157,7 @@ public class RecordQueryFeedbackHandlerTests
             new RecordQueryFeedbackCommand(1, McpUserVerdict.Incorrect, Note: "wrong join"),
             CancellationToken.None);
 
-        result.Should().Be(new RecordQueryFeedbackResult(false, null), "no corrected SQL was supplied");
+        result.Should().Be(new RecordQueryFeedbackResult(false, null, NoteRecorded: true), "no corrected SQL was supplied, and the note was kept");
         signal.UserVerdict.Should().Be(McpUserVerdict.Incorrect);
         signal.FeedbackNote.Should().Be("wrong join");
         signal.UserCorrectedSql.Should().BeNull();
@@ -323,7 +323,7 @@ public class RecordQueryFeedbackHandlerTests
             new RecordQueryFeedbackCommand(1, McpUserVerdict.Correct, CorrectedSql: "SELECT 2", Note: "right, across both sources"),
             CancellationToken.None);
 
-        result.Should().Be(new RecordQueryFeedbackResult(false, RecordQueryFeedbackHandler.NoSingleDataSourceReason));
+        result.Should().Be(new RecordQueryFeedbackResult(false, RecordQueryFeedbackHandler.NoSingleDataSourceReason, NoteRecorded: true));
         signal.UserVerdict.Should().Be(McpUserVerdict.Correct);
         signal.UserCorrectedSql.Should().BeNull();
         signal.FeedbackNote.Should().Be("right, across both sources");
@@ -342,7 +342,7 @@ public class RecordQueryFeedbackHandlerTests
             new RecordQueryFeedbackCommand(1, McpUserVerdict.Correct, CorrectedSql: "SELECT 2", Note: "human fix"),
             CancellationToken.None);
 
-        result.Should().Be(new RecordQueryFeedbackResult(false, RecordQueryFeedbackHandler.RetentionOffReason));
+        result.Should().Be(new RecordQueryFeedbackResult(false, RecordQueryFeedbackHandler.RetentionOffReason, NoteRecorded: false));
         signal.UserVerdict.Should().Be(McpUserVerdict.Correct);
         signal.UserCorrectedSql.Should().BeNull();
         signal.FeedbackNote.Should().BeNull();

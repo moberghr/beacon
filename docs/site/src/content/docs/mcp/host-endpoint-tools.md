@@ -208,7 +208,21 @@ carries `readOnlyHint = false` (and `destructiveHint = true` if any of them is d
 `call_api` call. Each `search_api` result carries `read_only` (and, for a write tool, `destructive` and `idempotent`).
 `call_api` refuses (and audits) a `name` that is not a string or `arguments` that are not a JSON object (a string
 holding JSON, an array, a number) with an `Invalid arguments:` error; it never runs the tool without the arguments it
-was sent. `arguments` left out or `null` means none. The eight built-in tools are unaffected.
+was sent. `arguments` left out or `null` means none.
+
+`search_api` matches its keywords against tool names first, then argument names and routes, then descriptions. Every
+result lists the tool's arguments on one line (`id (required), include, request {nameContains, take}`); only the best
+three carry the full input schema, or all of them with `include_schema: true`. An empty query lists every tool by
+name, first description line and arguments, without schemas. `get_context` lists each tool's arguments the same way.
+The eight built-in tools are unaffected.
+
+### Seeing the tools in Beacon
+
+**MCP → Host Tools** (`/mcp-host-tools`, for a SecurityAdmin or an Admin) lists every endpoint the host exposes: the
+tool name, its HTTP method and route, whether it is read-only or writes, and its arguments with where each is sent.
+The page also says whether agents get named tools or the catalog, and lists the marked endpoints that are not exposed
+with the reason. It reads `GET /beacon/api/mcp/host-tools`, which answers `enabled: false` when the host exposes none.
+The list is not filtered by caller: it shows what the host exposes, not what one agent may call.
 
 ## Write tools
 
@@ -531,14 +545,16 @@ request) must make sure it accepts these requests.
   JSON array is wrapped as `{ "items": [...] }` (the text content is the unwrapped JSON).
 - 2xx text → text. An empty body → a "no content" line.
 - Any other content type → a tool error.
-- Non-2xx → a tool error with the status and a short body excerpt.
+- Non-2xx → a tool error with the status, one sentence on whose refusal or failure it is (400/422 the arguments, with the
+  arguments the tool takes; 401 the endpoint's own authentication; 403 the host's authorization; 5xx the host
+  application) and a short body excerpt, so an assistant does not take the endpoint's answer for a broken Beacon connection.
 - An exception in the endpoint → your `IExceptionHandler`s run, in registration order, as `UseExceptionHandler()` runs
   them for a browser request (the host's request pipeline does not run for a dispatched call). The response the first one writes —
   the 403, 404 or 400 problem your application maps a deliberate refusal to — is the tool error, its body passed to the
   agent as the handler wrote it. A handler that takes the exception without setting a status answers 500. An exception no
   handler takes is a generic tool error (the message is not returned or logged). Set `UseHostExceptionHandlers = false` to
   always answer the generic error.
-- Over `MaxResponseBytes` → a tool error; narrow the request.
+- Over `MaxResponseBytes` → a tool error that returns nothing and names the arguments the tool takes (and a JSON body's properties), so the caller can page or filter on the next call.
 
 **Describing the result (`DescribeResults`).** Off by default. With `o.DescribeResults = true`, each tool whose endpoint
 declares a 2xx response type (`ActionResult<T>`, `[ProducesResponseType<T>(200)]`, `.Produces<T>()`, a typed minimal API

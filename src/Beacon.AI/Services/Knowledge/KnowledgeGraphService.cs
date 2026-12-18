@@ -561,6 +561,62 @@ internal sealed partial class KnowledgeGraphService(
     }
 
     /// <summary>
+    /// Every relationship the data source declares, for the semantic linter: the registered relationships plus each
+    /// foreign-key column of the stored catalog (a source scanned before relationships were registered has only
+    /// those). A graph that cannot be read leaves the foreign-key columns.
+    /// </summary>
+    private async Task<IReadOnlyList<SchemaJoinStep>> DeclaredJoinsAsync(
+        int dataSourceId,
+        IEnumerable<(string SchemaName, string TableName, IEnumerable<SchemaColumn> Columns)> tables,
+        CancellationToken ct)
+    {
+        var joins = ForeignKeyJoins(tables);
+
+        try
+        {
+            var graph = await schemaGraphService.GetGraphAsync(dataSourceId, ct);
+            joins.AddRange(graph.Relationships);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning("Schema graph relationships could not be read for data source {DataSourceId}; the join check uses foreign-key columns only ({Failure}).", dataSourceId, FailureCodes.Describe(ex));
+        }
+
+        return joins;
+    }
+
+    internal static List<SchemaJoinStep> ForeignKeyJoins(
+        IEnumerable<(string SchemaName, string TableName, IEnumerable<SchemaColumn> Columns)> tables)
+    {
+        var joins = new List<SchemaJoinStep>();
+        foreach (var table in tables)
+        {
+            foreach (var column in table.Columns)
+            {
+                if (column.ForeignKeyTable == null || column.ForeignKeyColumn == null)
+                {
+                    continue;
+                }
+
+                // The target's schema is not always stored; the linter matches a bare table name against a qualified one.
+                var target = column.ForeignKeySchema == null
+                    ? column.ForeignKeyTable
+                    : $"{column.ForeignKeySchema}.{column.ForeignKeyTable}";
+
+                joins.Add(new SchemaJoinStep(
+                    $"{table.SchemaName}.{table.TableName}", column.ColumnName, target, column.ForeignKeyColumn,
+                    string.Empty, SchemaRelationshipOrigin.ForeignKey, IsVerified: true, Confidence: 1.0, ToIsJunction: false));
+            }
+        }
+
+        return joins;
+    }
+
+    /// <summary>
     /// Expands the retrieved tables into the set worth describing in full, using the registered
     /// relationship graph so join paths, link tables and multi-hop routes are grounded rather than
     /// guessed. Fails CLOSED: a graph-construction error degrades to the pre-graph one-hop foreign-key

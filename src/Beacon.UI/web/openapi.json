@@ -3350,6 +3350,26 @@
         }
       }
     },
+    "/beacon/api/mcp/host-tools": {
+      "get": {
+        "tags": [
+          "Mcp"
+        ],
+        "operationId": "GetHostTools",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetHostToolsResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/beacon/api/mcp/projects/{projectId}/settings": {
       "get": {
         "tags": [
@@ -3911,6 +3931,76 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RecordQueryFeedbackResult"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Eval"
+        ],
+        "operationId": "GetQueryFeedback",
+        "parameters": [
+          {
+            "name": "ProjectId",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "Verdict",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/McpUserVerdict"
+            }
+          },
+          {
+            "name": "Page",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "PageSize",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "Sort",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedListOfQueryFeedbackItem"
                 }
               }
             }
@@ -15080,6 +15170,28 @@
           }
         }
       },
+      "GetHostToolsResult": {
+        "required": [
+          "enabled",
+          "inventory"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "inventory": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/HostEndpointToolInventory"
+              }
+            ]
+          }
+        }
+      },
       "GetImportedDocumentResult": {
         "required": [
           "document"
@@ -16285,6 +16397,141 @@
               "string"
             ],
             "format": "double"
+          }
+        }
+      },
+      "HostEndpointToolArgument": {
+        "required": [
+          "name",
+          "source",
+          "required",
+          "description",
+          "type",
+          "properties"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "properties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "HostEndpointToolDetail": {
+        "required": [
+          "name",
+          "toolName",
+          "description",
+          "httpMethod",
+          "route",
+          "readOnly",
+          "destructive",
+          "idempotent",
+          "arguments",
+          "boundFromCaller"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "toolName": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "httpMethod": {
+            "type": "string"
+          },
+          "route": {
+            "type": "string"
+          },
+          "readOnly": {
+            "type": "boolean"
+          },
+          "destructive": {
+            "type": "boolean"
+          },
+          "idempotent": {
+            "type": "boolean"
+          },
+          "arguments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HostEndpointToolArgument"
+            }
+          },
+          "boundFromCaller": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "HostEndpointToolInventory": {
+        "required": [
+          "projectName",
+          "catalogMode",
+          "namedToolLimit",
+          "writeToolsAllowed",
+          "tools",
+          "notExposed"
+        ],
+        "type": "object",
+        "properties": {
+          "projectName": {
+            "type": "string"
+          },
+          "catalogMode": {
+            "type": "boolean"
+          },
+          "namedToolLimit": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "writeToolsAllowed": {
+            "type": "boolean"
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HostEndpointToolDetail"
+            }
+          },
+          "notExposed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -19760,6 +20007,38 @@
           }
         }
       },
+      "PagedListOfQueryFeedbackItem": {
+        "required": [
+          "items",
+          "totalCount",
+          "pageCount"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QueryFeedbackItem"
+            }
+          },
+          "totalCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "pageCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "PagedListOfQueryFolderData": {
         "required": [
           "items",
@@ -21473,6 +21752,120 @@
           "Abandoned"
         ]
       },
+      "QueryFeedbackItem": {
+        "type": "object",
+        "properties": {
+          "signalId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "projectId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "projectName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "dataSourceId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "tool": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/McpUserVerdict"
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/McpFeedbackReason"
+              }
+            ]
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "answerSql": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "correctedSql": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "fromCurator": {
+            "type": "boolean"
+          },
+          "promoted": {
+            "type": "boolean"
+          },
+          "askedByUserId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "askedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "ratedByUserId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "ratedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "createdTime": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "QueryFolderData": {
         "type": "object",
         "properties": {
@@ -22441,6 +22834,12 @@
             "type": [
               "null",
               "string"
+            ]
+          },
+          "noteRecorded": {
+            "type": [
+              "null",
+              "boolean"
             ]
           }
         }

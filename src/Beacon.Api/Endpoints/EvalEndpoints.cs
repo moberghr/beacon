@@ -51,6 +51,11 @@ internal static class EvalEndpoints
                 m.Send(query, ct))
             .WithName("GetGoldenCandidates");
 
+        // Every rated answer, correct or incorrect, with its reason, note and corrected SQL: read-only, newest first.
+        eval.MapGet("/feedback", ([AsParameters] GetQueryFeedbackQuery query, IMediator m, CancellationToken ct) =>
+                m.Send(query, ct))
+            .WithName("GetQueryFeedback");
+
         // Checks a project's active golden cases and approved learned patterns against today's grounding checks and lists
         // what they refuse, by id, with the reasons. Changes nothing: the Admin decides per row.
         eval.MapGet("/grounding/recheck", ([FromQuery] int projectId, IMediator m, CancellationToken ct) =>

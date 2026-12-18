@@ -1,8 +1,10 @@
 using System.Text;
 using Beacon.AI.Services.Knowledge;
+using Beacon.AI.Services.Mcp;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Models.Metadata;
 using Beacon.Core.Services.Metadata;
+using Beacon.Core.Services.Validation;
 using FluentAssertions;
 using NUnit.Framework;
 
@@ -125,6 +127,40 @@ public class SchemaJoinPathContextTests
         output.IndexOf("## Join Paths (verified)", StringComparison.Ordinal)
             .Should().BeLessThan(output.IndexOf("## Join Paths (UNVERIFIED", StringComparison.Ordinal),
                 "verified joins are the ones the model should reach for first");
+    }
+
+    // A foreign key the prompt showed no path for (the path list is bounded) is still a declared join: the semantic
+    // linter must not call it undeclared.
+    [Test]
+    public void KnownJoins_HoldAForeignKeyThePromptShowedNoPathFor_SoTheLinterDoesNotFlagIt()
+    {
+        var context = new SmartSchemaContext
+        {
+            FullContext = string.Empty,
+            JoinPaths = [],
+            DeclaredJoins = KnowledgeGraphService.ForeignKeyJoins(
+            [
+                ("dbo", "Loan",
+                [
+                    new SchemaColumn("Id", "int", true, false, null, null, null),
+                    new SchemaColumn("ProviderId", "int", false, false, "Provider", "Id", null)
+                ]),
+                ("dbo", "Provider", [new SchemaColumn("Id", "int", true, false, null, null, null)])
+            ])
+        };
+        var lintContext = new SchemaLintContext(
+            AskSqlPipeline.KnownJoins(context),
+            new Dictionary<string, IReadOnlySet<string>>(),
+            new Dictionary<string, HashSet<string>>());
+
+        var declared = new SqlSemanticLinter().Lint(
+            "SELECT l.Id FROM dbo.Loan l JOIN dbo.Provider p ON p.Id = l.ProviderId", "SQL Server", lintContext);
+        var undeclared = new SqlSemanticLinter().Lint(
+            "SELECT l.Id FROM dbo.Loan l JOIN dbo.Provider p ON p.Id = l.Id", "SQL Server", lintContext);
+
+        declared.Should().NotContain(x => x.Code == "UNDECLARED_JOIN");
+        undeclared.Should().ContainSingle(x => x.Code == "UNDECLARED_JOIN")
+            .Which.Message.Should().Contain("dbo.Loan.ProviderId = Provider.Id");
     }
 
     [Test]

@@ -57,6 +57,7 @@ const McpSettingsPage = lazyWithRetry(routeChunks.McpSettingsPage);
 const McpAuditPage = lazyWithRetry(routeChunks.McpAuditPage);
 const SecurityAuditPage = lazyWithRetry(routeChunks.SecurityAuditPage);
 const EmbedsPage = lazyWithRetry(routeChunks.EmbedsPage);
+const HostToolsPage = lazyWithRetry(routeChunks.HostToolsPage);
 const AiActorsListPage = lazyWithRetry(routeChunks.AiActorsListPage);
 const AiActorDetailPage = lazyWithRetry(routeChunks.AiActorDetailPage);
 const MigrationJobsListPage = lazyWithRetry(routeChunks.MigrationJobsListPage);
@@ -115,6 +116,7 @@ export default function App() {
                   <Route path="/mcp-learning" element={lazyRoute(McpLearningPage)} />
                   <Route path="/mcp-settings" element={lazyRoute(McpSettingsPage)} />
                   <Route path="/mcp-audit" element={lazyRoute(McpAuditPage)} />
+                  <Route path="/mcp-host-tools" element={lazyRoute(HostToolsPage)} />
                   {/* The MCP gateway serves only the projects and MCP pages. */}
                   <Route element={<RequireFullBeacon />}>
                     <Route path="/settings" element={lazyRoute(SettingsPage)} />

@@ -47,16 +47,21 @@ internal sealed class HostEndpointToolService(
     internal const string WriteOutcomeUnknown = " The change may have been applied: check the host application before you retry.";
 
     internal const int ErrorExcerptChars = 500;
+    private const int MaxHintProperties = 20;
     internal const int MaxSearchResults = 50;
     internal const int DefaultSearchResults = 10;
+
+    /// <summary>How many of a search's best hits carry their full input schema unless the caller asks for all.</summary>
+    internal const int SchemaResults = 3;
 
     private static readonly JsonElement SearchInputSchema = JsonSerializer.SerializeToElement(new JsonObject
     {
         ["type"] = "object",
         ["properties"] = new JsonObject
         {
-            ["query"] = new JsonObject { ["type"] = "string", ["description"] = "Keywords matched against tool names and descriptions. Empty lists every tool." },
-            ["limit"] = new JsonObject { ["type"] = "integer", ["description"] = $"Maximum tools returned (default {DefaultSearchResults}, max {MaxSearchResults})." }
+            ["query"] = new JsonObject { ["type"] = "string", ["description"] = "Keywords matched against tool names, argument names, routes and descriptions. Empty lists every tool by name, first description line and arguments." },
+            ["limit"] = new JsonObject { ["type"] = "integer", ["description"] = $"Maximum tools returned for a query (default {DefaultSearchResults}, max {MaxSearchResults})." },
+            ["include_schema"] = new JsonObject { ["type"] = "boolean", ["description"] = $"True returns every hit's full input schema. By default only the best {SchemaResults} hits carry it; every hit lists its arguments." }
         },
         ["additionalProperties"] = false
     });
@@ -131,7 +136,7 @@ internal sealed class HostEndpointToolService(
         }
 
         var tools = VisibleTools(access.Caller!)
-            .Select(x => new HostEndpointToolSummary(x.Name, x.ToolName, x.FirstDescriptionLine()) { ReadOnly = x.ReadOnly })
+            .Select(x => new HostEndpointToolSummary(x.Name, x.ToolName, x.FirstDescriptionLine()) { ReadOnly = x.ReadOnly, Arguments = ArgumentSummary(x) })
             .ToList();
 
         return tools.Count == 0 ? null : new HostEndpointToolListing(tools, registry.IsCatalogMode);
@@ -325,12 +330,17 @@ internal sealed class HostEndpointToolService(
             ? Math.Clamp(requested, 1, MaxSearchResults)
             : DefaultSearchResults;
 
+        var includeSchema = arguments != null && arguments.TryGetValue("include_schema", out var schemaElement) && schemaElement.ValueKind == JsonValueKind.True;
+
+        // An empty query is the catalog: every tool, compact. A query returns its best hits, the first ones with a schema.
         var visible = VisibleTools(access.Caller!);
-        var matches = Search(visible, query, limit);
+        var listAll = Terms(query).Count == 0;
+        var matches = listAll ? visible : Search(visible, query, limit);
+        var withSchema = includeSchema ? matches.Count : listAll ? 0 : SchemaResults;
         var payload = new JsonObject
         {
             ["tools"] = new JsonArray(matches
-                .Select(x => (JsonNode?)SearchResult(x))
+                .Select((x, i) => (JsonNode?)SearchResult(x, i < withSchema))
                 .ToArray()),
             ["total_tools"] = visible.Count
         };
@@ -340,13 +350,14 @@ internal sealed class HostEndpointToolService(
         return ToolHelper.Success(payload.ToJsonString(), payload);
     }
 
-    private static JsonObject SearchResult(HostEndpointToolDescriptor tool)
+    private static JsonObject SearchResult(HostEndpointToolDescriptor tool, bool withSchema)
     {
         var result = new JsonObject
         {
             ["name"] = tool.Name,
-            ["description"] = tool.Description,
-            ["read_only"] = tool.ReadOnly
+            ["description"] = withSchema ? tool.Description : tool.FirstDescriptionLine(),
+            ["read_only"] = tool.ReadOnly,
+            ["arguments"] = ArgumentSummary(tool)
         };
 
         if (!tool.ReadOnly)
@@ -360,17 +371,17 @@ internal sealed class HostEndpointToolService(
             result["title"] = tool.Title.Trim();
         }
 
-        result["input_schema"] = JsonNode.Parse(tool.InputSchema.GetRawText());
+        if (withSchema)
+        {
+            result["input_schema"] = JsonNode.Parse(tool.InputSchema.GetRawText());
+        }
 
         return result;
     }
 
     internal static IReadOnlyList<HostEndpointToolDescriptor> Search(IReadOnlyList<HostEndpointToolDescriptor> tools, string query, int limit)
     {
-        var terms = query
-            .Split([' ', ',', '_', '-'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(x => x.ToLowerInvariant())
-            .ToList();
+        var terms = Terms(query);
 
         if (terms.Count == 0)
         {
@@ -380,7 +391,7 @@ internal sealed class HostEndpointToolService(
         }
 
         return tools
-            .Select(x => new { Tool = x, Score = terms.Count(y => x.Name.Contains(y, StringComparison.OrdinalIgnoreCase) || x.Description.Contains(y, StringComparison.OrdinalIgnoreCase)) })
+            .Select(x => new { Tool = x, Score = terms.Sum(y => TermScore(x, y)) })
             .Where(x => x.Score > 0)
             .OrderByDescending(x => x.Score)
             .ThenBy(x => x.Tool.Name, StringComparer.Ordinal)
@@ -405,7 +416,7 @@ internal sealed class HostEndpointToolService(
                 var timedOut = WithWriteNotice(tool, $"The host endpoint timed out after {timeout.TotalSeconds:0.#} s.");
                 return (ToolHelper.Error(timedOut), timedOut);
             case HostEndpointDispatchOutcome.ResponseTooLarge:
-                var tooLarge = WithWriteNotice(tool, $"The host endpoint's response exceeded the {maxResponseBytes} byte limit; narrow the request.");
+                var tooLarge = WithWriteNotice(tool, $"The host endpoint's response exceeded the {maxResponseBytes} byte limit; narrow the request.{NarrowingHint(tool)}");
                 return (ToolHelper.Error(tooLarge), WithWriteNotice(tool, "Response exceeded the size limit."));
             case HostEndpointDispatchOutcome.Failed:
                 return (ToolHelper.Error(WithWriteNotice(tool, $"The host endpoint behind {tool.ToolName} failed with an unexpected error.")), WithWriteNotice(tool, "Execution failed with an unexpected error."));
@@ -419,6 +430,7 @@ internal sealed class HostEndpointToolService(
         if (status is < 200 or > 299)
         {
             var message = new StringBuilder($"The host endpoint returned HTTP {status} {reason}.".Replace(" .", "."));
+            message.Append(StatusCause(status, tool));
             if (isText && result.Body.Length > 0)
             {
                 var body = Encoding.UTF8.GetString(result.Body);
@@ -460,6 +472,92 @@ internal sealed class HostEndpointToolService(
         };
 
         return (ToolHelper.Success(text, structured), null);
+    }
+
+    private static List<string> Terms(string query) =>
+        query
+            .Split([' ', ',', '_', '-', '/'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(x => x.ToLowerInvariant())
+            .ToList();
+
+    // A term in the name outranks one in an argument name or the route, which outranks one in the description.
+    private static int TermScore(HostEndpointToolDescriptor tool, string term)
+    {
+        if (tool.Name.Contains(term, StringComparison.OrdinalIgnoreCase))
+        {
+            return 3;
+        }
+
+        if (tool.RouteTemplate.Contains(term, StringComparison.OrdinalIgnoreCase)
+            || tool.Parameters.Any(x => (x.ArgumentName + ObjectProperties(x.Schema)).Contains(term, StringComparison.OrdinalIgnoreCase)))
+        {
+            return 2;
+        }
+
+        return tool.Description.Contains(term, StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+    }
+
+    /// <summary>The tool's arguments on one line: <c>id (required), include, request {nameContains, take}</c>; empty for none.</summary>
+    internal static string ArgumentSummary(HostEndpointToolDescriptor tool) =>
+        string.Join(", ", tool.Parameters.Select(x => x.ArgumentName + (x.Required ? " (required)" : string.Empty) + ObjectProperties(x.Schema)));
+
+    /// <summary>
+    /// Names the tool's arguments (and an object argument's properties) after a response over the size cap, so the
+    /// caller can page or filter on the next call instead of guessing argument names. Names only, never a value.
+    /// </summary>
+    // Whose refusal or failure a status is, so the caller does not take the host endpoint's answer for a broken Beacon
+    // connection: Beacon reached the endpoint and passes its status on.
+    internal static string StatusCause(int status, HostEndpointToolDescriptor tool)
+    {
+        return status switch
+        {
+            StatusCodes.Status400BadRequest or StatusCodes.Status422UnprocessableEntity =>
+                tool.Parameters.Count == 0
+                    ? " The endpoint refused the request; this tool takes no arguments."
+                    : $" The endpoint refused the arguments. Arguments this tool takes: {ArgumentNames(tool)}.",
+            StatusCodes.Status401Unauthorized =>
+                " Your Beacon connection is fine: the endpoint's own authentication did not accept the identity the host application gives this tool's calls. Other tools may still work; retrying will not help, the host application's administrator has to allow it.",
+            StatusCodes.Status403Forbidden =>
+                " Your Beacon connection is fine: the host application does not allow this caller to use the endpoint. Retrying will not help.",
+            StatusCodes.Status404NotFound =>
+                " The endpoint found nothing for these arguments (or the record does not exist).",
+            >= 500 =>
+                " The host application failed while answering; Beacon and your connection are fine. It may work on a retry.",
+            _ => string.Empty
+        };
+    }
+
+    internal static string NarrowingHint(HostEndpointToolDescriptor tool)
+    {
+        if (tool.Parameters.Count == 0)
+        {
+            return " This tool takes no arguments, so it cannot be narrowed.";
+        }
+
+        return $" Nothing was returned. Arguments this tool takes: {ArgumentNames(tool)}. Pass a page size or a filter where one is among them.";
+    }
+
+    private static string ArgumentNames(HostEndpointToolDescriptor tool)
+    {
+        return string.Join(", ", tool.Parameters.Select(x => x.ArgumentName + ObjectProperties(x.Schema)));
+    }
+
+    private static string ObjectProperties(JsonElement schema)
+    {
+        if (schema.ValueKind != JsonValueKind.Object
+            || !schema.TryGetProperty("properties", out var properties)
+            || properties.ValueKind != JsonValueKind.Object)
+        {
+            return string.Empty;
+        }
+
+        var names = properties
+            .EnumerateObject()
+            .Select(x => x.Name)
+            .Take(MaxHintProperties)
+            .ToList();
+
+        return names.Count == 0 ? string.Empty : $" {{{string.Join(", ", names)}}}";
     }
 
     // A write tool's call that ended without the endpoint's answer may still have changed data: the text says so.
@@ -612,7 +710,7 @@ internal sealed class HostEndpointToolService(
         (writes == 0
             ? $"Search the {total} read-only endpoints of the host application (project '{options.ProjectName}') exposed as tools. "
             : $"Search the {total} endpoints of the host application (project '{options.ProjectName}') exposed as tools; {writes} of them change data (read_only: false). ") +
-        $"Returns each match's name, description, read_only flag and input schema; run one with {CallToolName}.";
+        $"Returns each match's name, description, read_only flag and arguments, and the input schema of the best {SchemaResults} (all with include_schema); an empty query lists every tool. Run one with {CallToolName}.";
 
     private static string CallDescription(int writes) =>
         writes == 0

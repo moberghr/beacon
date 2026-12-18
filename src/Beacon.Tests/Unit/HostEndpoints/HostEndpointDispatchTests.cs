@@ -383,6 +383,7 @@ public class HostEndpointDispatchTests
 
         result.IsError.Should().BeTrue();
         Text(result).Should().Contain("exceeded the 1024 byte limit");
+        Text(result).Should().Contain("This tool takes no arguments, so it cannot be narrowed.");
         host.AuditLogs.Should().ContainSingle().Which.Should().BeEquivalentTo(new { HttpStatusCode = (int?)null, ResponseBytes = (int?)null });
     }
 
@@ -447,7 +448,46 @@ public class HostEndpointDispatchTests
 
         other.Should().BeNull();
         listing!.CatalogMode.Should().BeFalse();
-        listing.Tools.Should().Contain(new HostEndpointToolSummary("thing_by_id", "api_thing_by_id", "One thing, echoing what the endpoint saw."));
+        listing.Tools.Should().Contain(new HostEndpointToolSummary("thing_by_id", "api_thing_by_id", "One thing, echoing what the endpoint saw.") { Arguments = "id (required), include, X-Tenant" });
+    }
+
+    [Test]
+    public async Task Search_RanksNameHitsFirst_MatchesArguments_AndKeepsSchemasToTheBestHits()
+    {
+        await using var host = await HostEndpointTestHost.StartAsync(configure: x => x.NamedToolLimit = 1);
+        var caller = HostEndpointTestHost.SystemCaller(HostEndpointTestClaims.Permission(HostEndpointTestHost.ViewThings));
+        var service = host.CreateService(HostEndpointTestHost.OuterRequest(caller));
+
+        var byArgument = await service.CallAsync("search_api", Args(new { query = "nameContains" }), CancellationToken.None);
+        var byName = await service.CallAsync("search_api", Args(new { query = "thing", limit = 50 }), CancellationToken.None);
+        var all = await service.CallAsync("search_api", Args(new { query = "thing", limit = 50, include_schema = true }), CancellationToken.None);
+
+        var argumentHit = byArgument.StructuredContent!.Value.GetProperty("tools").EnumerateArray().Should().ContainSingle().Subject;
+        argumentHit.GetProperty("name").GetString().Should().Be("thing_search");
+        argumentHit.GetProperty("arguments").GetString().Should().Contain("request (required) {").And.Contain("nameContains");
+
+        var hits = byName.StructuredContent!.Value.GetProperty("tools").EnumerateArray().ToList();
+        hits.Count.Should().BeGreaterThan(HostEndpointToolService.SchemaResults);
+        hits.Take(HostEndpointToolService.SchemaResults).Should().OnlyContain(x => HasProperty(x, "input_schema"));
+        hits.Skip(HostEndpointToolService.SchemaResults).Should().OnlyContain(x => !HasProperty(x, "input_schema"));
+        hits.Should().OnlyContain(x => HasProperty(x, "arguments"));
+
+        all.StructuredContent!.Value.GetProperty("tools").EnumerateArray().Should().OnlyContain(x => HasProperty(x, "input_schema"));
+    }
+
+    [Test]
+    public async Task Search_WithoutAQuery_ListsEveryToolWithoutSchemas()
+    {
+        await using var host = await HostEndpointTestHost.StartAsync(configure: x => x.NamedToolLimit = 1);
+        var caller = HostEndpointTestHost.SystemCaller(HostEndpointTestClaims.Permission(HostEndpointTestHost.ViewThings));
+
+        var result = await host.CreateService(HostEndpointTestHost.OuterRequest(caller)).CallAsync("search_api", null, CancellationToken.None);
+
+        var tools = result.StructuredContent!.Value.GetProperty("tools").EnumerateArray().ToList();
+        tools.Count.Should().Be(result.StructuredContent!.Value.GetProperty("total_tools").GetInt32());
+        tools.Count.Should().BeGreaterThan(HostEndpointToolService.DefaultSearchResults);
+        tools.Should().OnlyContain(x => !HasProperty(x, "input_schema"));
+        tools.Select(x => x.GetProperty("name").GetString()).Should().Contain("thing_by_id");
     }
 
     [TestCase(false, "- `api_thing_by_id` — One thing", "Call them by name.")]
@@ -479,4 +519,6 @@ public class HostEndpointDispatchTests
 
     internal static string Text(CallToolResult result) =>
         string.Concat(result.Content.OfType<TextContentBlock>().Select(x => x.Text));
+
+    private static bool HasProperty(JsonElement element, string name) => element.TryGetProperty(name, out _);
 }

@@ -246,6 +246,46 @@ export interface GoldenCandidateItem {
   sqlHash: string;
 }
 
+/** `McpUserVerdict.Correct` on the wire. */
+export const VERDICT_CORRECT = 1;
+
+/** `McpFeedbackReason` on the wire, as shown. */
+export const FEEDBACK_REASON_LABEL: Record<number, string> = {
+  1: 'Wrong table',
+  2: 'Wrong column',
+  3: 'Wrong join',
+  4: 'Wrong filter',
+  5: 'Wrong aggregation',
+  6: 'Wrong time range',
+  7: 'Misunderstood question',
+  8: 'Other',
+};
+
+/** `GET /eval/feedback` (Admin): an answer a caller rated, correct or incorrect. */
+export interface QueryFeedbackItem {
+  signalId: number;
+  projectId: number | null;
+  projectName: string | null;
+  dataSourceId: number | null;
+  tool: string;
+  /** Empty when the project does not retain query content. */
+  question: string;
+  /** 1 correct, 2 incorrect. */
+  verdict: number;
+  reason: number | null;
+  note: string | null;
+  answerSql: string | null;
+  /** The corrected SQL the rater sent, as stored; null when none was kept. */
+  correctedSql: string | null;
+  fromCurator: boolean;
+  promoted: boolean;
+  askedByUserId: number | null;
+  askedByName: string | null;
+  ratedByUserId: number | null;
+  ratedByName: string | null;
+  createdTime: string;
+}
+
 /** `GET /eval/golden` (Admin): a golden case, with who promoted and who last edited it (null: not recorded). */
 export interface GoldenCaseItem {
   id: number;
@@ -372,6 +412,7 @@ export const MCP_LEARNING_STATS_KEY = ['mcp', 'learning-stats'] as const;
 export const MCP_PATTERNS_KEY = ['mcp', 'patterns'] as const;
 export const MCP_PATCHES_KEY = ['mcp', 'patches'] as const;
 export const GOLDEN_CANDIDATES_KEY = ['eval', 'golden', 'candidates'] as const;
+export const QUERY_FEEDBACK_KEY = ['eval', 'feedback'] as const;
 export const GOLDEN_CASES_KEY = ['eval', 'golden', 'cases'] as const;
 export const GROUNDING_RECHECK_KEY = ['eval', 'grounding', 'recheck'] as const;
 
@@ -710,6 +751,17 @@ export function useGoldenCandidatesList(enabled: boolean) {
     path: '/beacon/api/eval/golden/candidates',
     filters: { projectId: '' },
     urlPrefix: 'candidates',
+    enabled,
+  });
+}
+
+/** Rated answers (Admin): server-paged, newest first, optionally one project and one verdict (`feedback*` in the URL). */
+export function useQueryFeedbackList(enabled: boolean) {
+  return usePagedList<QueryFeedbackItem, { projectId: string; verdict: string }>({
+    queryKey: QUERY_FEEDBACK_KEY,
+    path: '/beacon/api/eval/feedback',
+    filters: { projectId: '', verdict: '' },
+    urlPrefix: 'feedback',
     enabled,
   });
 }
