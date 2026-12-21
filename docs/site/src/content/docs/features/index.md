@@ -1,6 +1,7 @@
 ---
 title: Features
 description: "A map of every Beacon feature page: monitoring and moving data, the AI layer, and where the MCP and Security sections live."
+hub: true
 ---
 
 Every feature page, grouped as in the sidebar. New to Beacon? Read [Core concepts](/getting-started/concepts/) first,

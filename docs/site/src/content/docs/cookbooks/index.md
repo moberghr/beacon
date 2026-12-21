@@ -1,6 +1,7 @@
 ---
 title: Cookbooks
 description: "Task-shaped Beacon recipes, each one start to finish with a check that it works and a prompt you can hand to your coding agent: connect AI clients, publish tools, embed Beacon, single sign-on, alerting, data contracts and audit."
+hub: true
 ---
 
 Each recipe takes one goal from nothing to a verified result: what you need, the steps, how to check it works, what to

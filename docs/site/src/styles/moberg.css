@@ -123,89 +123,54 @@ body:has(main.bx) .sl-container { padding-bottom: 0; }
 .moberg-doc-footer a { color: var(--sl-color-accent-high); }
 .moberg-doc-footer .sep { opacity: 0.4; }
 
-/* ── Tables: Moberg dark header, 12px frame ────────────────────────────── */
-.sl-markdown-content table:not(:where(.not-content *)) {
-  display: table;
-  width: 100%;
-  border-collapse: separate;
-  border-spacing: 0;
+/* ── Tables: each sits in a frame that scrolls (div.bx-table, added by src/lib/rehype-tables.mjs) ──
+   The table fills the frame (narrow tables span the column) and a table too wide for the column scrolls inside
+   it, never over the table of contents. Long identifiers in cells break at <wbr> points the same step inserts. */
+.sl-markdown-content .bx-table {
+  overflow-x: auto;
   border: 1px solid var(--sl-color-hairline);
   border-radius: 12px;
-  overflow: hidden;
-  font-size: 0.875rem;
+  background:
+    linear-gradient(to right, var(--sl-color-bg) 30%, transparent) left / 2.5rem 100%,
+    linear-gradient(to left, var(--sl-color-bg) 30%, transparent) right / 2.5rem 100%,
+    radial-gradient(farthest-side at 0 50%, rgba(14, 10, 50, 0.14), transparent) left / 0.9rem 100%,
+    radial-gradient(farthest-side at 100% 50%, rgba(14, 10, 50, 0.14), transparent) right / 0.9rem 100%;
+  background-repeat: no-repeat;
+  background-attachment: local, local, scroll, scroll;
 }
-.sl-markdown-content :is(th, td):not(:where(.not-content *)) {
+.sl-markdown-content .bx-table > table:not(:where(.not-content *)) {
+  display: table;
+  width: 100%;
+  margin: 0;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+.sl-markdown-content .bx-table :is(th, td):not(:where(.not-content *)) {
   border: none;
   border-bottom: 1px solid var(--sl-color-hairline);
-  padding: 0.6rem 0.9rem;
+  padding: 0.65rem 0.95rem;
   vertical-align: top;
+  text-align: start;
 }
-.sl-markdown-content thead th:not(:where(.not-content *)) {
-  background: #121212;
-  color: #fff;
-  font-size: 0.72rem;
+.sl-markdown-content .bx-table :is(th, td):first-child:not(:where(.not-content *)) {
+  padding-inline-start: 1rem;
+  min-width: 8.5rem;
+}
+.sl-markdown-content .bx-table thead th:not(:where(.not-content *)) {
+  background: color-mix(in srgb, var(--sl-color-accent) 6%, var(--sl-color-bg));
+  color: var(--sl-color-white);
+  font-size: 0.8rem;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0;
+  white-space: nowrap;
 }
-:root[data-theme='dark'] .sl-markdown-content thead th:not(:where(.not-content *)) {
-  background: #262d38;
-  color: #f0f2f5;
+.sl-markdown-content .bx-table tbody tr:last-child td:not(:where(.not-content *)) { border-bottom: none; }
+.sl-markdown-content .bx-table tbody tr:hover td:not(:where(.not-content *)) {
+  background: color-mix(in srgb, var(--sl-color-accent) 3%, transparent);
 }
-.sl-markdown-content tbody tr:last-child td:not(:where(.not-content *)) { border-bottom: none; }
-.sl-markdown-content tbody tr:hover td:not(:where(.not-content *)) { background: var(--sl-color-gray-7, rgba(0, 0, 0, 0.02)); }
-@media (max-width: 50rem) {
-  .sl-markdown-content table:not(:where(.not-content *)) { display: block; overflow-x: auto; }
-}
-
-/* ── Headings: numbered-section feel for H2 ────────────────────────────── */
-.sl-markdown-content h2:not(:where(.not-content *)) {
-  padding-bottom: 0.35rem;
-  border-bottom: 1px solid var(--sl-color-hairline);
-}
-
-/* ── Asides: calmer, brand-tinted ──────────────────────────────────────── */
-.starlight-aside {
-  border-radius: 10px;
-}
-
-/* ── Sidebar: uppercase group labels ───────────────────────────────────── */
-.sidebar-content .group-label .large {
-  font-size: 0.72rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
-  color: var(--sl-color-gray-3);
-}
-
-/* ── Copy-for-AI button on page titles ─────────────────────────────────── */
-.bx-page-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-top: 0.75rem;
-}
-.bx-page-actions button,
-.bx-page-actions a {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  font-size: 0.78rem;
-  font-weight: 500;
-  padding: 0.3rem 0.75rem;
-  border: 1px solid var(--sl-color-hairline-shade);
-  border-radius: 20px;
-  background: transparent;
-  color: var(--sl-color-gray-2);
-  cursor: pointer;
-  text-decoration: none;
-  transition: color 0.15s, border-color 0.15s;
-}
-.bx-page-actions button:hover,
-.bx-page-actions a:hover {
-  color: var(--sl-color-accent);
-  border-color: var(--sl-color-accent);
-}
+.sl-markdown-content .bx-table td code:not(:where(.not-content *)) { overflow-wrap: break-word; }
 
 /* Landing: the custom footer replaces Starlight's doc footer. */
 body:has(main.bx) footer.sl-flex,
@@ -214,10 +179,5 @@ body:has(main.bx) .moberg-doc-footer { display: none; }
 /* Code: no ligatures, so `=>` and `--` must look like what you type. */
 code, pre, kbd, .expressive-code, .expressive-code * { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
 
-/* Dark theme: readable current-page item in the sidebar. */
-:root[data-theme='dark'] .sidebar-content a[aria-current='page'],
-:root[data-theme='dark'] .sidebar-content a[aria-current='page']:hover {
-  color: #13181e;
-}
 /* Landing: the dark footer sits flush with the bottom of the page. */
 body:has(main.bx) .main-pane > main { padding-bottom: 0; }

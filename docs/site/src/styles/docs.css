@@ -1,0 +1,425 @@
+/* ============================================================================
+   Beacon docs: the doc-page reading experience (page header, sidebar, headings,
+   asides, inline code, cards, diagrams, table of contents, previous/next).
+   Tokens live in moberg.css (tables too); this file lays out and styles pages.
+   ========================================================================== */
+
+/* ── Page header: eyebrow, title, reading time, Copy page menu ─────────── */
+.bx-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin: 0 0 0.85rem;
+  font-family: var(--sl-font-mono);
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--sl-color-gray-3);
+}
+.bx-eyebrow__dot {
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 50%;
+  background: var(--sl-color-accent);
+  box-shadow: 0 0 0 4px var(--sl-color-accent-low);
+}
+h1#_top {
+  font-size: clamp(2rem, 1.4rem + 2vw, 2.75rem);
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+}
+.bx-page-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1rem;
+  margin-top: 1.1rem;
+}
+.bx-read-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.82rem;
+  color: var(--sl-color-gray-3);
+}
+.bx-copy {
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+  border: 1px solid var(--sl-color-hairline-shade);
+  border-radius: 999px;
+  background: var(--sl-color-bg);
+}
+.bx-copy__main,
+.bx-copy__more > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  border: 0;
+  background: transparent;
+  color: var(--sl-color-gray-2);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 0.15s;
+}
+.bx-copy__main { padding: 0.32rem 0.7rem 0.32rem 0.8rem; border-radius: 999px 0 0 999px; }
+.bx-copy__more > summary {
+  list-style: none;
+  height: 100%;
+  padding: 0.32rem 0.6rem;
+  border-inline-start: 1px solid var(--sl-color-hairline-shade);
+  border-radius: 0 999px 999px 0;
+}
+.bx-copy__more > summary::-webkit-details-marker { display: none; }
+.bx-copy__more[open] > summary svg { transform: rotate(180deg); }
+.bx-copy__main:hover,
+.bx-copy__more > summary:hover,
+.bx-copy__more[open] > summary { color: var(--sl-color-accent); }
+:root[data-theme='dark'] :is(.bx-copy__main:hover, .bx-copy__more > summary:hover, .bx-copy__more[open] > summary) {
+  color: var(--sl-color-accent-high);
+}
+.bx-copy__menu {
+  position: absolute;
+  top: calc(100% + 0.45rem);
+  left: 0;
+  z-index: 20;
+  width: min(19rem, 80vw);
+  display: flex;
+  flex-direction: column;
+  padding: 0.4rem;
+  border: 1px solid var(--sl-color-hairline-shade);
+  border-radius: 12px;
+  background: var(--sl-color-bg-nav);
+  box-shadow: 0 18px 40px -12px rgba(14, 10, 50, 0.25);
+}
+.bx-copy__menu :is(a, button) {
+  display: block;
+  padding: 0.55rem 0.7rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+.bx-copy__menu :is(a, button):hover { background: var(--sl-color-accent-low); }
+.bx-copy__menu b { display: block; font-size: 0.86rem; font-weight: 600; color: var(--sl-color-white); }
+.bx-copy__menu span { display: block; margin-top: 1px; font-size: 0.76rem; line-height: 1.4; color: var(--sl-color-gray-3); }
+
+/* ── Sidebar: one section, its groups open ─────────────────────────────── */
+.sidebar-content .group-label .large {
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--sl-color-white);
+}
+.sidebar-content a {
+  font-size: 0.9rem;
+  border-radius: 8px;
+}
+.sidebar-content a[aria-current='page'],
+.sidebar-content a[aria-current='page']:hover,
+.sidebar-content a[aria-current='page']:focus {
+  background: var(--sl-color-accent-low);
+  color: var(--sl-color-accent);
+  font-weight: 600;
+}
+:root[data-theme='dark'] .sidebar-content a[aria-current='page'],
+:root[data-theme='dark'] .sidebar-content a[aria-current='page']:hover,
+:root[data-theme='dark'] .sidebar-content a[aria-current='page']:focus {
+  color: var(--sl-color-accent-high);
+}
+
+/* Phone menu button: a quiet square like the theme toggle, not a floating disc (Starlight 0.42 popover toggle). */
+button.sl-menu-button,
+:root[data-theme='light'] button.sl-menu-button {
+  border: 1px solid var(--sl-color-hairline-shade);
+  border-radius: 10px;
+  background-color: var(--sl-color-bg-nav);
+  color: var(--sl-color-gray-2);
+  box-shadow: none;
+}
+button.sl-menu-button:has(~ :popover-open),
+:root[data-theme='light'] button.sl-menu-button:has(~ :popover-open) {
+  border-color: var(--sl-color-accent);
+  background-color: var(--sl-color-accent-low);
+  color: var(--sl-color-accent);
+}
+
+/* ── Headings: a rule across the column with an accent mark on it ──────── */
+.sl-markdown-content .sl-heading-wrapper.level-h2:not(:where(.not-content *)) {
+  position: relative;
+  margin-top: 3rem;
+  padding-top: 1.6rem;
+  border-top: 1px solid var(--sl-color-hairline);
+}
+.sl-markdown-content .sl-heading-wrapper.level-h2:not(:where(.not-content *))::before {
+  content: '';
+  position: absolute;
+  top: -2px;
+  left: 0;
+  width: 2rem;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--sl-color-accent);
+}
+.sl-markdown-content h2:not(:where(.not-content *)) {
+  font-size: clamp(1.45rem, 1.2rem + 0.8vw, 1.75rem);
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+.sl-markdown-content .sl-heading-wrapper.level-h3:not(:where(.not-content *)) { margin-top: 2.2rem; }
+.sl-markdown-content h3:not(:where(.not-content *)) {
+  font-size: 1.2rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.sl-markdown-content h4:not(:where(.not-content *)) {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--sl-color-gray-1);
+}
+
+/* ── Body: links and inline code ───────────────────────────────────────── */
+.sl-markdown-content a:not(:where(.not-content *)):not(.bx-card__link) {
+  color: var(--sl-color-accent);
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.22em;
+  text-decoration-color: color-mix(in srgb, var(--sl-color-accent) 35%, transparent);
+  transition: text-decoration-color 0.15s;
+}
+.sl-markdown-content a:not(:where(.not-content *)):not(.bx-card__link):hover {
+  text-decoration-color: currentColor;
+}
+:root[data-theme='dark'] .sl-markdown-content a:not(:where(.not-content *)):not(.bx-card__link) {
+  color: var(--sl-color-accent-high);
+}
+.sl-markdown-content :not(pre) > code:not(:where(.not-content *)) {
+  padding: 0.1em 0.38em;
+  border: 1px solid color-mix(in srgb, var(--sl-color-accent) 14%, transparent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--sl-color-accent) 6%, transparent);
+  font-size: 0.85em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+/* ── Asides: a calm card per kind, its colour on the edge and the title ── */
+.starlight-aside {
+  --bx-tone: #2563eb;
+  --sl-color-asides-text-accent: var(--bx-tone);
+  --sl-color-asides-border: var(--bx-tone);
+  padding: 1rem 1.15rem;
+  border: 1px solid color-mix(in srgb, var(--bx-tone) 20%, transparent);
+  border-inline-start: 3px solid var(--bx-tone);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--bx-tone) 5%, var(--sl-color-bg));
+  color: var(--sl-color-gray-1);
+}
+.starlight-aside--tip { --bx-tone: #430cda; }
+.starlight-aside--caution { --bx-tone: #b45309; }
+.starlight-aside--danger { --bx-tone: #c81e1e; }
+:root[data-theme='dark'] .starlight-aside { --bx-tone: #6ea8ff; background: color-mix(in srgb, var(--bx-tone) 7%, var(--sl-color-bg)); }
+:root[data-theme='dark'] .starlight-aside--tip { --bx-tone: #9b8cff; }
+:root[data-theme='dark'] .starlight-aside--caution { --bx-tone: #fbbf24; }
+:root[data-theme='dark'] .starlight-aside--danger { --bx-tone: #f87171; }
+.starlight-aside__title {
+  gap: 0.55rem;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--bx-tone);
+}
+.starlight-aside__icon {
+  box-sizing: content-box;
+  width: 0.85rem;
+  height: 0.85rem;
+  padding: 0.3rem;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--bx-tone) 13%, transparent);
+}
+.starlight-aside__content { margin-top: 0.45rem; }
+.starlight-aside :not(pre) > code {
+  border-color: color-mix(in srgb, var(--bx-tone) 18%, transparent);
+  background: color-mix(in srgb, var(--bx-tone) 8%, transparent);
+}
+
+/* ── Code blocks: dark terminal panels (theme set in astro.config.mjs) ─── */
+.sl-markdown-content .expressive-code { margin-block: 1.25rem; }
+
+/* ── Diagrams: a framed card, like the code panels' light counterpart ──── */
+.sl-markdown-content pre.mermaid {
+  padding: 1.5rem 1rem;
+  border: 1px solid var(--sl-color-hairline);
+  border-radius: 12px;
+  background:
+    radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--sl-color-gray-4) 35%, transparent) 1px, transparent 0) 0 0 / 18px 18px,
+    var(--sl-color-bg);
+  overflow-x: auto;
+  text-align: center;
+}
+
+/* ── Hub cards: a section index page's link tables (src/lib/rehype-tables.mjs) ── */
+.sl-markdown-content .bx-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem;
+  margin-top: 1.25rem;
+  padding: 0;
+  list-style: none;
+}
+.sl-markdown-content .bx-cards > li + li { margin-top: 0; }
+.sl-markdown-content .bx-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 1.05rem 1.15rem 1.1rem;
+  border: 1px solid var(--sl-color-hairline-shade);
+  border-radius: 14px;
+  background: var(--sl-color-bg);
+  transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
+}
+.sl-markdown-content .bx-card > * { margin: 0; }
+.sl-markdown-content .bx-card:hover {
+  border-color: var(--sl-color-accent);
+  box-shadow: 0 14px 30px -20px rgba(67, 12, 218, 0.55);
+  transform: translateY(-1px);
+}
+.sl-markdown-content .bx-card__title {
+  font-size: 0.98rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--sl-color-white);
+}
+.sl-markdown-content .bx-card__title a.bx-card__link { color: inherit; text-decoration: none; }
+.sl-markdown-content .bx-card:hover .bx-card__title a.bx-card__link { color: var(--sl-color-accent); }
+.sl-markdown-content .bx-card__link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.sl-markdown-content .bx-card :is(.bx-card__text, .bx-card__meta) a { position: relative; z-index: 1; }
+.sl-markdown-content .bx-card__text {
+  font-size: 0.88rem;
+  line-height: 1.55;
+  color: var(--sl-color-gray-3);
+}
+.sl-markdown-content .bx-card__action {
+  margin-top: auto;
+  padding-top: 0.15rem;
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+.sl-markdown-content .bx-card__action a.bx-card__link { color: var(--sl-color-accent); text-decoration: none; }
+.sl-markdown-content .bx-card__action::after { content: ' →'; color: var(--sl-color-accent); }
+.sl-markdown-content .bx-card__meta {
+  align-self: flex-start;
+  margin-top: auto;
+  padding: 0.12rem 0.55rem;
+  border-radius: 999px;
+  background: var(--sl-color-gray-6);
+  font-family: var(--sl-font-mono);
+  font-size: 0.7rem;
+  color: var(--sl-color-gray-2);
+}
+.sl-markdown-content .bx-card__action + .bx-card__meta { margin-top: 0; }
+:root[data-theme='dark'] .sl-markdown-content :is(.bx-card:hover .bx-card__title a.bx-card__link, .bx-card__action a.bx-card__link, .bx-card__action::after) {
+  color: var(--sl-color-accent-high);
+}
+@media (max-width: 40rem) {
+  .sl-markdown-content .bx-cards { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ── On this page: a rail with a marker on the current heading ─────────── */
+starlight-toc nav > h2 {
+  margin-bottom: 0.6rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--sl-color-gray-2);
+}
+starlight-toc nav > ul {
+  border-inline-start: 1px solid var(--sl-color-hairline-shade);
+}
+starlight-toc a {
+  margin-inline-start: -1px;
+  border-inline-start: 2px solid transparent;
+  border-radius: 0;
+  font-size: 0.8rem;
+  color: var(--sl-color-gray-3);
+  transition: color 0.15s, border-color 0.15s;
+}
+starlight-toc a:hover { color: var(--sl-color-white); }
+starlight-toc a[aria-current='true'] {
+  border-inline-start-color: var(--sl-color-accent);
+  color: var(--sl-color-accent);
+  font-weight: 500;
+}
+:root[data-theme='dark'] starlight-toc a[aria-current='true'] { color: var(--sl-color-accent-high); }
+
+/* ── Previous / next ───────────────────────────────────────────────────── */
+.bx-pagination {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin-top: 1rem;
+}
+.bx-page-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 1rem 1.15rem;
+  border: 1px solid var(--sl-color-hairline-shade);
+  border-radius: 14px;
+  text-decoration: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.bx-page-card:hover {
+  border-color: var(--sl-color-accent);
+  box-shadow: 0 14px 30px -20px rgba(67, 12, 218, 0.55);
+}
+.bx-page-card--next { align-items: flex-end; text-align: end; }
+.bx-page-card__dir {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.78rem;
+  color: var(--sl-color-gray-3);
+}
+.bx-page-card__section {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.05rem 0.5rem;
+  border-radius: 999px;
+  background: var(--sl-color-accent-low);
+  color: var(--sl-color-accent);
+  font-size: 0.7rem;
+  font-weight: 500;
+}
+:root[data-theme='dark'] .bx-page-card__section { color: var(--sl-color-accent-high); }
+.bx-page-card__title {
+  font-size: 1.02rem;
+  font-weight: 600;
+  color: var(--sl-color-white);
+}
+.bx-page-card:hover .bx-page-card__title { color: var(--sl-color-accent); }
+:root[data-theme='dark'] .bx-page-card:hover .bx-page-card__title { color: var(--sl-color-accent-high); }
+@media (max-width: 40rem) {
+  .bx-pagination { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ── Header: translucent over the page ─────────────────────────────────── */
+header.header {
+  background-color: color-mix(in srgb, var(--sl-color-bg-nav) 82%, transparent);
+  -webkit-backdrop-filter: saturate(1.4) blur(14px);
+  backdrop-filter: saturate(1.4) blur(14px);
+}
