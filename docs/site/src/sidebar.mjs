@@ -1,11 +1,16 @@
 // The docs navigation. Shared by astro.config.mjs (Starlight sidebar) and the
 // llms*.txt endpoints, so the AI-readable bundles follow the same order as the site.
 
-/** @type {{ label: string, slug: string, summary: string, agents?: boolean, items: { label: string, slug: string }[] }[]} */
+/**
+ * `nav` names the top-navigation section a group belongs to (see NAV below): the header, the sidebar's section
+ * switcher, the page eyebrow and the route middleware all place a page by it.
+ * @type {{ label: string, slug: string, nav: string, summary: string, agents?: boolean, items: { label: string, slug: string }[] }[]}
+ */
 export const SECTIONS = [
   {
     label: 'Start here',
     slug: 'getting-started',
+    nav: 'get-started',
     summary: 'What Beacon is, what is new in 5.0, how to work with Beacon through an AI assistant, and running it locally in minutes.',
     items: [
       { label: 'Overview', slug: 'getting-started' },
@@ -19,6 +24,7 @@ export const SECTIONS = [
   {
     label: 'Explore Beacon',
     slug: 'explore',
+    nav: 'explore',
     agents: false,
     summary: 'Showcase pages for each product area, with worked examples.',
     items: [
@@ -35,6 +41,7 @@ export const SECTIONS = [
   {
     label: 'Cookbooks',
     slug: 'cookbooks',
+    nav: 'cookbooks',
     summary: 'Task-shaped recipes, each one start to finish with a prompt you can hand to your coding agent, and a library of prompts for coding agents, MCP users and admins.',
     items: [
       { label: 'All recipes', slug: 'cookbooks' },
@@ -44,6 +51,7 @@ export const SECTIONS = [
   {
     label: 'Connect AI to your data',
     slug: 'cookbooks',
+    nav: 'cookbooks',
     summary: 'Recipes for connecting AI assistants to Beacon and getting good answers from them.',
     items: [
       { label: 'Connect a coding agent', slug: 'cookbooks/connect-coding-agent' },
@@ -56,6 +64,7 @@ export const SECTIONS = [
   {
     label: 'Make your app AI-ready',
     slug: 'cookbooks',
+    nav: 'cookbooks',
     summary: 'Recipes for turning your own ASP.NET Core application into something AI assistants can use safely.',
     items: [
       { label: 'Expose an endpoint as a tool', slug: 'cookbooks/endpoint-as-tool' },
@@ -65,6 +74,7 @@ export const SECTIONS = [
   {
     label: 'Embed Beacon',
     slug: 'cookbooks',
+    nav: 'cookbooks',
     summary: 'Recipes for running Beacon inside your own application, on the stack you already have.',
     items: [
       { label: 'PostgreSQL + Warp', slug: 'cookbooks/embed-postgresql-warp' },
@@ -75,6 +85,7 @@ export const SECTIONS = [
   {
     label: 'Monitor & govern',
     slug: 'cookbooks',
+    nav: 'cookbooks',
     summary: 'Recipes for alerting, data quality and audit.',
     items: [
       { label: 'Alert Slack or Teams on a failed check', slug: 'cookbooks/alert-on-failed-check' },
@@ -85,6 +96,7 @@ export const SECTIONS = [
   {
     label: 'MCP',
     slug: 'mcp',
+    nav: 'mcp',
     summary:
       "Beacon's Model Context Protocol server: the tools, connecting AI clients with API keys or Entra sign-in, the gateway mode for your own application, and the audit.",
     items: [
@@ -98,6 +110,7 @@ export const SECTIONS = [
   {
     label: 'Extend MCP',
     slug: 'mcp',
+    nav: 'mcp',
     summary: 'Your own application behind MCP: the gateway mode, saved queries and endpoints as tools, your EF model and documents as grounding.',
     items: [
       { label: 'MCP gateway for your app', slug: 'mcp/gateway' },
@@ -111,6 +124,7 @@ export const SECTIONS = [
   {
     label: 'Integrate Beacon',
     slug: 'integrate',
+    nav: 'integrate',
     summary:
       'Embed Beacon in your own ASP.NET Core application: packages, host wiring, database, sign-in, access control, jobs, connectors, AI, MCP and production.',
     items: [
@@ -132,6 +146,7 @@ export const SECTIONS = [
   {
     label: 'Monitor & move data',
     slug: 'features',
+    nav: 'features',
     summary: 'Data sources, multi-step queries, scheduled subscriptions, alerts, tasks, anomaly detection, data quality and data migration.',
     items: [
       { label: 'Feature map', slug: 'features' },
@@ -149,6 +164,7 @@ export const SECTIONS = [
   {
     label: 'AI in the app',
     slug: 'features',
+    nav: 'features',
     summary: 'The AI layer inside Beacon: SQL assistance, documentation generation and AI actors.',
     items: [
       { label: 'AI integration', slug: 'features/ai-integration' },
@@ -158,6 +174,7 @@ export const SECTIONS = [
   {
     label: 'Security',
     slug: 'security',
+    nav: 'security',
     summary: 'The security model, a hardening guide and a page per protection: sign-in, browser protections, limits, the SQL gate, data-source connections, keys, LLM safety, locks, the regulated profile, retention and every security setting.',
     items: [
       { label: 'Security model', slug: 'security' },
@@ -184,6 +201,7 @@ export const SECTIONS = [
   {
     label: 'Reference',
     slug: 'reference',
+    nav: 'reference',
     summary: 'Configuration keys and the URLs Beacon serves.',
     items: [
       { label: 'Configuration', slug: 'getting-started/configuration' },
@@ -191,6 +209,46 @@ export const SECTIONS = [
     ],
   },
 ];
+
+/**
+ * The top-navigation sections, in header order. Explore is not here: it has its own menu of showcase pages.
+ * @type {{ id: string, label: string, path: string }[]}
+ */
+export const NAV = [
+  { id: 'get-started', label: 'Get started', path: '/getting-started/' },
+  { id: 'cookbooks', label: 'Cookbooks', path: '/cookbooks/' },
+  { id: 'mcp', label: 'MCP', path: '/mcp/' },
+  { id: 'integrate', label: 'Integrate', path: '/integrate/' },
+  { id: 'features', label: 'Features', path: '/features/' },
+  { id: 'security', label: 'Security', path: '/security/' },
+  { id: 'reference', label: 'Reference', path: '/getting-started/configuration/' },
+];
+
+/** Page slug → the group that lists it. Built from the items, never from a group's slug or a URL prefix. */
+const GROUP_OF = new Map(SECTIONS.flatMap((section) => section.items.map((item) => [item.slug, section])));
+
+/** A page no group lists (mcp/confluence) is placed by its first path segment. */
+const NAV_OF_PREFIX = { 'getting-started': 'get-started', explore: 'explore', cookbooks: 'cookbooks', mcp: 'mcp', integrate: 'integrate', features: 'features', security: 'security', reference: 'reference' };
+
+/** @param {string} slug */
+const normalise = (slug) => slug.replace(/^\/+|\/+$/g, '');
+
+/**
+ * The sidebar group that lists the page, if any.
+ * @param {string} slug a page slug such as `mcp/server` (slashes around it are ignored)
+ */
+export function groupOf(slug) {
+  return GROUP_OF.get(normalise(slug));
+}
+
+/**
+ * The top-navigation section of a page (`mcp`, `explore`, …), or undefined for the landing page.
+ * @param {string} slug a page slug such as `mcp/server` (slashes around it are ignored)
+ */
+export function sectionOf(slug) {
+  const clean = normalise(slug);
+  return GROUP_OF.get(clean)?.nav ?? NAV_OF_PREFIX[clean.split('/')[0]];
+}
 
 /** Old page URLs and where they live now; astro.config.mjs turns them into redirects. */
 export const MOVED = {

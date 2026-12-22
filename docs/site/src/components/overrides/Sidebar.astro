@@ -1,0 +1,125 @@
+---
+// Starlight's sidebar, scoped to the page's section by src/route-middleware.ts, with the way to the other sections
+// above it. On a phone the sidebar is the whole menu (the header's Menu is hidden there), so every section and Explore
+// are listed; on wider screens the header switches sections and the sidebar names the one the reader is in.
+// The default component is wrapped, not copied: it keeps the saved scroll state and the phone menu's footer (theme
+// toggle, GitHub link).
+import Default from '@astrojs/starlight/components/Sidebar.astro';
+import { NAV, sectionOf } from '../../sidebar.mjs';
+import { AREAS } from '../explore/areas';
+import SectionIcon from './SectionIcon.astro';
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const section = sectionOf(Astro.locals.starlightRoute.id);
+const entries = [...NAV, { id: 'explore', label: 'Explore', path: `/explore/${AREAS[0].slug}/` }];
+const current = entries.find((entry) => entry.id === section);
+
+// A section whose first group carries the section's own name ("Cookbooks" in Cookbooks) would say it twice.
+const [firstGroup] = Astro.locals.starlightRoute.sidebar;
+const repeatsHead = firstGroup?.label === current?.label;
+---
+
+{
+	current && (
+		<a class="bx-section-head" href={`${base}${current.path}`}>
+			<span class="bx-section-chip">
+				<SectionIcon section={current.id} size={15} />
+			</span>
+			{current.label}
+		</a>
+	)
+}
+<nav class="bx-switch" aria-label="Documentation sections">
+	<ul>
+		{
+			entries.map((entry) => (
+				<li>
+					<a href={`${base}${entry.path}`} aria-current={entry.id === section ? 'true' : undefined}>
+						<SectionIcon section={entry.id} size={15} />
+						{entry.label}
+					</a>
+				</li>
+			))
+		}
+	</ul>
+</nav>
+<div class:list={['bx-groups', { 'bx-groups--repeats-head': repeatsHead }]}>
+	<Default />
+</div>
+
+<style>
+	.bx-section-head {
+		display: flex;
+		align-items: center;
+		gap: 0.55rem;
+		margin: 0.6rem 0 0;
+		padding-inline: 0.5rem;
+		font-size: 0.95rem;
+		font-weight: 600;
+		color: var(--sl-color-white);
+		text-decoration: none;
+	}
+	.bx-section-chip {
+		display: inline-flex;
+		color: var(--sl-color-accent);
+	}
+	:global(:root[data-theme='dark']) .bx-section-chip {
+		color: var(--sl-color-accent-high);
+	}
+	.bx-groups {
+		display: contents;
+	}
+	/* The hidden label's group is always open (src/route-middleware.ts), so nothing becomes unreachable. */
+	@media (min-width: 50rem) {
+		.bx-groups--repeats-head :global(.top-level > li:first-child > details > summary) {
+			display: none;
+		}
+	}
+	.bx-switch {
+		display: none;
+	}
+
+	/* Below 50rem the sidebar is the phone's menu: the sections come first, the section's pages after them. */
+	@media (max-width: 50rem) {
+		.bx-section-head {
+			display: none;
+		}
+		.bx-switch {
+			display: block;
+			margin-bottom: 1rem;
+			padding-bottom: 1rem;
+			border-bottom: 1px solid var(--sl-color-hairline);
+		}
+		.bx-switch ul {
+			display: grid;
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			gap: 0.4rem;
+			margin: 0;
+			padding: 0;
+			list-style: none;
+		}
+		.bx-switch li {
+			margin: 0;
+		}
+		.bx-switch a {
+			display: flex;
+			align-items: center;
+			gap: 0.5rem;
+			padding: 0.55rem 0.7rem;
+			border: 1px solid var(--sl-color-hairline-shade);
+			border-radius: 8px;
+			font-size: 0.9rem;
+			font-weight: 500;
+			color: var(--sl-color-gray-2);
+			text-decoration: none;
+		}
+		.bx-switch a[aria-current='true'] {
+			border-color: var(--sl-color-accent);
+			background: var(--sl-color-accent-low);
+			color: var(--sl-color-accent);
+		}
+		:global(:root[data-theme='dark']) .bx-switch a[aria-current='true'] {
+			color: var(--sl-color-accent-high);
+		}
+	}
+</style>

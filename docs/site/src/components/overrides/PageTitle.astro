@@ -1,34 +1,79 @@
 ---
-// Page title plus "for agents" actions: copy the page as Markdown, or open the raw
-// Markdown. Every doc page is also served at <page>.md so an AI assistant can read it.
+// Page title with the section and group it belongs to above it and, below it, the reading time and a "Copy page" menu for AI
+// assistants: copy the page as Markdown, open the raw Markdown, or open it in Claude. Every doc page is also served
+// at <page>.md. Splash pages (the landing and the Explore showcase pages) have no .md and keep the bare title.
 import Default from '@astrojs/starlight/components/PageTitle.astro';
+import { NAV, groupOf, sectionOf } from '../../sidebar.mjs';
+import DiagramViewer from '../DiagramViewer.astro';
+import { SITE_URL } from '../../lib/markdown-export';
 
 const route = Astro.locals.starlightRoute;
 const isSplash = route.entry.data.template === 'splash';
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
-const mdHref = `${base}/${route.id.replace(/\/$/, '') || 'index'}.md`;
+const pageId = route.id.replace(/\/$/, '') || 'index';
+const mdHref = `${base}/${pageId}.md`;
+const claudeHref = `https://claude.ai/new?q=${encodeURIComponent(`Read ${SITE_URL}/${pageId}.md so I can ask you questions about it.`)}`;
+
+const sectionLabel = NAV.find((entry) => entry.id === sectionOf(route.id))?.label;
+const groupLabel = groupOf(route.id)?.label;
+const eyebrow = [sectionLabel, groupLabel && groupLabel.toLowerCase() !== sectionLabel?.toLowerCase() ? groupLabel : undefined].filter(Boolean);
+
+const hasDiagram = /^```mermaid/m.test(route.entry.body ?? '');
+const words = (route.entry.body ?? '').split(/\s+/).filter(Boolean).length;
+const minutes = Math.max(1, Math.ceil(words / 220));
 ---
 
+{
+	!isSplash && eyebrow.length > 0 && (
+		<p class="bx-eyebrow">
+			{eyebrow.map((part) => <span>{part}</span>)}
+		</p>
+	)
+}
 <Default />
 {
 	!isSplash && (
-		<div class="bx-page-actions">
-			<button type="button" data-copy-md={mdHref} title="Copy this page as Markdown, ready to paste into Claude">
-				<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg>
-				<span data-label>Copy as Markdown</span>
-			</button>
-			<a href={mdHref} title="Raw Markdown for AI assistants">
-				<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6" /></svg>
-				View .md
-			</a>
+		<div class="bx-page-meta">
+			<span class="bx-read-time">
+				<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></svg>
+				{minutes} min read
+			</span>
+			<div class="bx-copy">
+				<button type="button" class="bx-copy__main" data-copy-md={mdHref} title="Copy this page as Markdown, ready to paste into an AI assistant">
+					<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg>
+					<span data-label>Copy page</span>
+				</button>
+				<details class="bx-copy__more">
+					<summary aria-label="More ways to use this page with AI">
+						<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+					</summary>
+					<div class="bx-copy__menu">
+						<button type="button" data-copy-md={mdHref}>
+							<b>Copy as Markdown</b>
+							<span data-label>For pasting into any AI assistant</span>
+						</button>
+						<a href={mdHref}>
+							<b>View as Markdown</b>
+							<span>The page as plain text, at its URL plus .md</span>
+						</a>
+						<a href={claudeHref} target="_blank" rel="noopener">
+							<b>Open in Claude</b>
+							<span>Ask Claude questions about this page</span>
+						</a>
+					</div>
+				</details>
+			</div>
 		</div>
 	)
 }
 
+{hasDiagram && <DiagramViewer />}
+
 <script>
 	for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy-md]')) {
+		const label = button.querySelector('[data-label]');
+		const idle = label?.textContent ?? '';
 		button.addEventListener('click', async () => {
-			const label = button.querySelector('[data-label]');
 			try {
 				const response = await fetch(button.dataset.copyMd!);
 				if (!response.ok) {
@@ -37,11 +82,28 @@ const mdHref = `${base}/${route.id.replace(/\/$/, '') || 'index'}.md`;
 				await navigator.clipboard.writeText(await response.text());
 				if (label) label.textContent = 'Copied';
 			} catch {
-				if (label) label.textContent = 'Copy failed. Use View .md';
+				if (label) label.textContent = 'Copy failed. Use View as Markdown';
 			}
 			setTimeout(() => {
-				if (label) label.textContent = 'Copy as Markdown';
+				if (label) label.textContent = idle;
 			}, 2200);
 		});
 	}
+
+	// Close the menu when the reader clicks elsewhere or presses Escape.
+	const menus = [...document.querySelectorAll<HTMLDetailsElement>('.bx-copy__more')];
+	document.addEventListener('click', (event) => {
+		for (const menu of menus) {
+			if (menu.open && !menu.contains(event.target as Node)) {
+				menu.open = false;
+			}
+		}
+	});
+	document.addEventListener('keydown', (event) => {
+		if (event.key === 'Escape') {
+			for (const menu of menus) {
+				menu.open = false;
+			}
+		}
+	});
 </script>

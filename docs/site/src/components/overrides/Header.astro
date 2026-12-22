@@ -7,6 +7,7 @@ import SiteTitle from 'virtual:starlight/components/SiteTitle';
 import SocialIcons from 'virtual:starlight/components/SocialIcons';
 import ThemeSelect from 'virtual:starlight/components/ThemeSelect';
 import { AREAS } from '../explore/areas';
+import { NAV, sectionOf } from '../../sidebar.mjs';
 
 const shouldRenderSearch =
 	config.pagefind || config.components.Search !== '@astrojs/starlight/components/Search.astro';
@@ -15,21 +16,9 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const href = (path: string) => `${base}${path}`;
 const current = Astro.url.pathname.replace(base, '') || '/';
 
-interface Item {
-	label: string;
-	path: string;
-	match: (p: string) => boolean;
-}
-const ITEMS: Item[] = [
-	{ label: 'Get started', path: '/getting-started/', match: (p) => p.startsWith('/getting-started/') && !p.startsWith('/getting-started/configuration') },
-	{ label: 'Cookbooks', path: '/cookbooks/', match: (p) => p.startsWith('/cookbooks/') },
-	{ label: 'MCP', path: '/mcp/', match: (p) => p.startsWith('/mcp/') },
-	{ label: 'Integrate', path: '/integrate/', match: (p) => p.startsWith('/integrate/') },
-	{ label: 'Features', path: '/features/', match: (p) => p.startsWith('/features/') },
-	{ label: 'Security', path: '/security/', match: (p) => p.startsWith('/security/') },
-	{ label: 'Reference', path: '/getting-started/configuration/', match: (p) => p.startsWith('/reference/') || p.startsWith('/getting-started/configuration') },
-];
-const exploreActive = current.startsWith('/explore/');
+// The section of this page comes from the same lookup as the sidebar's (src/sidebar.mjs), so the two never disagree.
+const section = sectionOf(current);
+const exploreActive = section === 'explore';
 ---
 
 <div class="header">
@@ -58,9 +47,9 @@ const exploreActive = current.startsWith('/explore/');
 				</details>
 			</li>
 			{
-				ITEMS.map((item) => (
+				NAV.map((item) => (
 					<li>
-						<a class:list={['topLink', { active: item.match(current) }]} href={href(item.path)} aria-current={item.match(current) ? 'true' : undefined}>
+						<a class:list={['topLink', { active: item.id === section }]} href={href(item.path)} aria-current={item.id === section ? 'true' : undefined}>
 							{item.label}
 						</a>
 					</li>
@@ -87,7 +76,7 @@ const exploreActive = current.startsWith('/explore/');
 		</summary>
 		<div class="mobilePanel">
 			<p class="mobileHead">Sections</p>
-			{ITEMS.map((item) => <a href={href(item.path)} class:list={{ active: item.match(current) }}>{item.label}</a>)}
+			{NAV.map((item) => <a href={href(item.path)} class:list={{ active: item.id === section }}>{item.label}</a>)}
 			<p class="mobileHead">Explore</p>
 			{AREAS.map((a) => <a href={href(`/explore/${a.slug}/`)} class:list={{ active: current === `/explore/${a.slug}/` }}>{a.label}</a>)}
 		</div>
@@ -145,7 +134,19 @@ const exploreActive = current.startsWith('/explore/');
 		transition: color 0.15s, background 0.15s;
 	}
 	.topLink:hover { color: var(--sl-color-accent); background: var(--sl-color-accent-low); }
-	.topLink.active { color: var(--sl-color-accent); background: var(--sl-color-accent-low); }
+	.topLink { position: relative; }
+	/* The active section is underlined at the header's lower edge. */
+	.topLink.active { color: var(--sl-color-accent); }
+	.topLink.active::after {
+		content: '';
+		position: absolute;
+		left: 0.7rem;
+		right: 0.7rem;
+		bottom: calc((var(--sl-nav-height) - 100%) / -2 + 1px);
+		height: 2px;
+		border-radius: 2px;
+		background: currentColor;
+	}
 	:global(:root[data-theme='dark']) .topLink.active,
 	:global(:root[data-theme='dark']) .topLink:hover { color: var(--sl-color-accent-high); }
 
@@ -174,7 +175,7 @@ const exploreActive = current.startsWith('/explore/');
 
 	.searchWrap { flex-shrink: 0; }
 	.right-group, .social-icons { gap: 1rem; align-items: center; flex-shrink: 0; }
-	.social-icons::after { content: ''; height: 2rem; border-inline-end: 1px solid var(--sl-color-gray-5); }
+	.social-icons::after { content: ''; height: 1.25rem; border-inline-end: 1px solid var(--sl-color-gray-5); }
 
 	.mobileMenu { display: none; position: relative; flex-shrink: 0; }
 	.mobileMenu summary {

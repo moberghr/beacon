@@ -1,6 +1,7 @@
 ---
 title: Overview
 description: What Beacon is, who it is for, the ways to run it, and what you need before you start.
+hub: true
 ---
 
 Beacon watches your databases and tells people when something is wrong. You write SQL against the databases you care about, schedule it, and Beacon delivers the rows to email, Microsoft Teams, Slack, Jira or a webhook. The same governed access to your data is offered to AI assistants through a built-in [MCP](https://modelcontextprotocol.io) server.

@@ -1,9 +1,11 @@
 using System.Security.Cryptography;
 using Beacon.Api.Authentication;
+using Beacon.SampleProject.Warp;
 using Beacon.Tests.Common;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Warp.Worker;
 
 namespace Beacon.Tests.Integration.Api;
 
@@ -43,5 +45,6 @@ public sealed class BeaconWebApplicationFactory : WebApplicationFactory<Program>
         // Testing is not Development: Data Protection needs an application name and a key ring encrypted at rest.
         builder.UseSetting(BeaconDataProtectionExtensions.ApplicationNameKey, "beacon-integration-tests");
         builder.ConfigureTestServices(TestDataProtection.UseEncryptedInMemoryKeyRing);
+        builder.ConfigureTestServices(StopOnceHostedService.Wrap<WarpServerRegistration<WarpDbContext>>);
     }
 }
