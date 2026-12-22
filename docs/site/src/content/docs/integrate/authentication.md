@@ -125,7 +125,7 @@ builder.Services.AddBeaconOidcAuthentication(builder.Configuration);
 |---|---|---|
 | `Enabled` | `false` | Master switch. When on, startup validates the section. |
 | `Authority`, `ClientId`, `ClientSecret` | Required | Required when enabled. Code flow with PKCE; tokens are not saved in the cookie. Keep the secret in a secret store. |
-| `CallbackPath` | `/signin-oidc` | Redirect URI path to register with the identity provider. |
+| `CallbackPath` | `/beacon/signin-oidc` | Redirect URI path to register with the identity provider. Starts with `/` and is not under `/beacon/api` or `/beacon/mcp`. `/signin-oidc` keeps the earlier default. |
 | `Scopes` | `openid profile email` | Requested scopes (replaces the list). |
 | `AllowedTenants` | None | Entra `tid` values that may sign in. **Required** unless `AllowAnyTenant`. |
 | `AllowAnyTenant` | `false` | Skip the tenant check (identity providers without `tid`). Warns at startup with an Entra authority. |
@@ -134,12 +134,36 @@ builder.Services.AddBeaconOidcAuthentication(builder.Configuration);
 | `DefaultRoleName` | none | Role given to a user created at first SSO sign-in. Unset: new users get **no** role until someone grants one. Cannot be `Admin` or a functional role. |
 | `RequireMfa` | `false` | Refuse sign-ins whose ID token has no `amr` containing `mfa` and no `acr` listed in `AcceptedAcrValues`. |
 | `AcceptedAcrValues` | None | `acr` values that count as MFA. |
-| `EnableFrontChannelLogout` | `false` | Serve `/signout-oidc` for identity-provider-initiated logout. |
+| `EnableFrontChannelLogout` | `false` | Serve `FrontChannelLogoutPath` for identity-provider-initiated logout. |
+| `FrontChannelLogoutPath` | `/beacon/signout-oidc` | Front-channel logout URL path to register, served only with `EnableFrontChannelLogout`. Same rules as `CallbackPath`, and different from it. At this path the session is readable, so the provider's `sid` and `iss` must match it. |
 | `DisplayName` | `SSO` | Not used. The login page shows a fixed "Continue with single sign-on" button, and the SSO config endpoint returns only `enabled` and `localLoginEnabled`. |
 
 Admission runs **before** any user lookup: tenant → guest block → required group or role. MFA covers the interactive SSO sign-in only. It does not apply to bearer tokens, API keys, MCP callers or break-glass passwords.
 
 Entra app roles can also grant Beacon's [functional permissions](/integrate/access-control/#3-functional-permissions) at sign-in (`Beacon:Authorization:IdpRoles`).
+
+### Beside your own OpenID Connect sign-in
+
+Beacon registers its sign-in as the scheme `Beacon.Oidc` (`BeaconAuthenticationDefaults.OidcScheme`) and answers only
+paths under `/beacon`: `CallbackPath`, the signed-out callback `/beacon/signout-callback-oidc` (fixed) and, when on,
+`FrontChannelLogoutPath`. Your application can keep the framework's defaults for its own sign-in (`AddOpenIdConnect()`,
+scheme `OpenIdConnect`, `/signin-oidc`).
+
+Two OpenID Connect schemes cannot answer one path: only the first registered would receive the requests there. Startup
+fails when they do, with a message that names both schemes, the path and the setting to change:
+
+```text
+Beacon's single sign-on (Beacon.Oidc) and the authentication scheme 'OpenIdConnect' both answer /signin-oidc, and only one of them would receive the requests there. Set Beacon:Authentication:Oidc:CallbackPath to another path and register it with the identity provider, or change that path on the 'OpenIdConnect' scheme.
+```
+
+When you add your own sign-in:
+
+- Sign it in to a cookie of your own. Name your cookie scheme something other than `Cookies`, which is Beacon's session
+  cookie scheme, and set your OpenID Connect scheme's `SignInScheme` to it. With Microsoft.Identity.Web, pass that name
+  as `cookieScheme` to `AddMicrosoftIdentityWebApp`, whose default is also `Cookies`.
+- Name your scheme on your own endpoints and policies (`AuthenticationSchemes` on `[Authorize]` or on the policy).
+  Leave `DefaultChallengeScheme` and `DefaultForbidScheme` as `AddBeaconCookieAuthentication` sets them (Beacon's
+  cookie): with another default, Beacon's pages challenge that scheme instead of showing Beacon's login page.
 
 ## Bearer JWTs
 

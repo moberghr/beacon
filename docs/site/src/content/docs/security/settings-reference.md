@@ -63,7 +63,7 @@ Details: [Secrets and keys](/security/secrets-and-keys/). The integrity key is a
 | `Beacon:Authentication:Oidc:Authority` | string | unset | Issuer URL | The identity provider; required when enabled. | not judged |
 | `Beacon:Authentication:Oidc:ClientId` | string | unset | Any | The client id; required when enabled. | not judged |
 | `Beacon:Authentication:Oidc:ClientSecret` | string | unset | A secret | The client secret; required when enabled. | not judged |
-| `Beacon:Authentication:Oidc:CallbackPath` | string | `/signin-oidc` | A path | The sign-in callback path. | not judged |
+| `Beacon:Authentication:Oidc:CallbackPath` | string | `/beacon/signin-oidc` | A path starting with `/`, not under `/beacon/api` or `/beacon/mcp` | The sign-in callback path. | not judged |
 | `Beacon:Authentication:Oidc:Scopes` | list of string | `openid`, `profile`, `email` | Scope names | Scopes requested at sign-in. | not judged |
 | `Beacon:Authentication:Oidc:DefaultRoleName` | string | unset (no role) | A role name | The role given to a user provisioned at first sign-in. | not judged |
 | `Beacon:Authentication:Oidc:DisplayName` | string | `SSO` | Any | The label on the sign-in button. | not judged |
@@ -74,6 +74,7 @@ Details: [Secrets and keys](/security/secrets-and-keys/). The integrity key is a
 | `Beacon:Authentication:Oidc:RequiredGroups` | list of string | empty | Group ids | Groups a user must belong to. | not judged |
 | `Beacon:Authentication:Oidc:RequiredRoles` | list of string | empty | Role values | App roles a user must hold. | not judged |
 | `Beacon:Authentication:Oidc:EnableFrontChannelLogout` | bool | `false` | `true`, `false` | Accepts front-channel sign-out from the provider. | not judged |
+| `Beacon:Authentication:Oidc:FrontChannelLogoutPath` | string | `/beacon/signout-oidc` | A path starting with `/`, not under `/beacon/api` or `/beacon/mcp`, other than `CallbackPath` | The front-channel sign-out path, served only while `EnableFrontChannelLogout` is on. | not judged |
 | `Beacon:Authentication:Oidc:RequireMfa` | bool | `false` | `true`, `false` | Admits only sign-ins whose `amr` or `acr` claims show multi-factor authentication. | requires `true` while single sign-on is enabled |
 | `Beacon:Authentication:Oidc:AcceptedAcrValues` | list of string | empty | Exact `acr` values | `acr` values that count as multi-factor when `RequireMfa` is on. | not judged |
 

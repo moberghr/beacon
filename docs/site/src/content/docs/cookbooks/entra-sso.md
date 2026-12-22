@@ -37,7 +37,7 @@ Do not change anything in my Entra tenant: tell me what to click and wait for me
 In the Microsoft Entra admin center, open **App registrations** and choose **New registration**.
 
 1. **Name**: `Beacon`. **Supported account types**: single tenant.
-2. **Redirect URI**: platform **Web**, value `https://beacon.example.com/signin-oidc`. This is your app's public origin plus Beacon's `CallbackPath`, which defaults to `/signin-oidc`. It is **not** under `/beacon`. Register one per environment (add `https://localhost:<port>/signin-oidc` for development).
+2. **Redirect URI**: platform **Web**, value `https://beacon.example.com/beacon/signin-oidc`. This is your app's public origin plus Beacon's `CallbackPath`, which defaults to `/beacon/signin-oidc`. Register one per environment (add `https://localhost:<port>/beacon/signin-oidc` for development).
 3. Under **Certificates & secrets**, create a client secret. Copy its **value** now.
 4. From **Overview**, note the **Application (client) ID** and the **Directory (tenant) ID**.
 5. Under **Token configuration**, add the optional claim `acct` to the ID token. Beacon uses it to tell a guest from a member; without it a guest is recognised only when the token names a foreign identity provider, and Beacon logs a warning once.
@@ -84,7 +84,7 @@ What these keys do (the full table is in [Sign-in & identity](/integrate/authent
 | `RequiredGroups`, `RequiredRoles` | When either is set, the user needs at least one listed group object id or app role. Entra puts groups in the token only if you add a groups claim under **Token configuration**. |
 | `DefaultRoleName` | The role a user gets at their first sign-in. Unset: no role. Cannot be `Admin` or the role of a functional permission. |
 | `RequireMfa`, `AcceptedAcrValues` | See step 4. |
-| `CallbackPath` | Change it only if you register a different redirect URI. |
+| `CallbackPath` | Change it only if you register a different redirect URI. An app registration made for an earlier version names `/signin-oidc`: add the new URI, or set `CallbackPath` to `/signin-oidc`. |
 
 Admission runs before Beacon looks anyone up or creates a user: tenant first, then the guest block, then the group or role requirement. A person who fails any of them never gets a Beacon user.
 
@@ -162,8 +162,9 @@ With `Enabled: false` the login page shows no password form, and only the listed
 
 | Symptom | Cause and fix |
 |---|---|
-| Entra shows `AADSTS50011` (reply URL does not match) | The registered redirect URI is not exactly `<origin>/signin-oidc`, including `https` and the port. Behind a proxy, fix forwarded headers so Beacon sends `https`. |
+| Entra shows `AADSTS50011` (reply URL does not match) | The registered redirect URI is not exactly `<origin>/beacon/signin-oidc` (or `<origin>` plus your `CallbackPath`), including `https` and the port. A registration made for an earlier version names `/signin-oidc`. Behind a proxy, fix forwarded headers so Beacon sends `https`. |
 | Startup: `... admits every tenant` | List your tenant in `AllowedTenants`. |
+| Startup: `Beacon's single sign-on (Beacon.Oidc) and the authentication scheme '...' both answer ...` | Your application's own OpenID Connect sign-in uses one of Beacon's paths. Move one of them as the message says ([Beside your own OpenID Connect sign-in](/integrate/authentication/#beside-your-own-openid-connect-sign-in)). |
 | Startup: `DefaultRoleName cannot be the Admin role ...` | Pick `Viewer` or `Editor`, or leave it unset. |
 | Startup: local login is off and nobody could sign in | List a break-glass user name, or turn SSO on, or set `LocalLogin:Enabled` back to `true`. |
 | Everyone is sent back with "Your account is not permitted ..." | Tenant, guest, group or role admission failed. The host log has one Warning with the reason, the tenant and a hash of the subject, never the name. |

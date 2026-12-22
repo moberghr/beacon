@@ -159,13 +159,18 @@ public static class AuthServiceExtensions
         // Warns at startup when the tenant check is skipped for an Entra authority.
         services.TryAddEnumerable(ServiceDescriptor.Transient<IStartupFilter, OidcStartupWarnings>());
 
+        // Fails startup when another OpenID Connect scheme answers one of Beacon's paths: only one handler gets each request.
+        services.TryAddEnumerable(ServiceDescriptor.Transient<IStartupFilter, OidcPathCollisionCheck>());
+
+        // Beacon's own scheme name and paths under /beacon, so a host keeps the framework's defaults for its own sign-in.
         services.AddAuthentication()
-            .AddOpenIdConnect(OpenIdConnectDefaults.AuthenticationScheme, oidc =>
+            .AddOpenIdConnect(BeaconAuthenticationDefaults.OidcScheme, oidc =>
             {
                 oidc.Authority = options.Authority;
                 oidc.ClientId = options.ClientId;
                 oidc.ClientSecret = options.ClientSecret;
                 oidc.CallbackPath = options.CallbackPath;
+                oidc.SignedOutCallbackPath = OidcAuthenticationOptions.SignedOutCallbackPath;
                 oidc.SignInScheme = CookieAuthenticationDefaults.AuthenticationScheme;
                 oidc.SignOutScheme = CookieAuthenticationDefaults.AuthenticationScheme;
                 oidc.ResponseType = OpenIdConnectResponseType.Code;
@@ -175,10 +180,9 @@ public static class AuthServiceExtensions
                 oidc.MapInboundClaims = false;
 
                 // Front-channel sign-out is an anonymous GET that ends the Beacon session; served only on opt-in.
-                if (!options.EnableFrontChannelLogout)
-                {
-                    oidc.RemoteSignOutPath = PathString.Empty;
-                }
+                oidc.RemoteSignOutPath = options.EnableFrontChannelLogout
+                    ? options.FrontChannelLogoutPath
+                    : PathString.Empty;
 
                 oidc.Scope.Clear();
                 foreach (var scope in options.Scopes)

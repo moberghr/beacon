@@ -484,7 +484,7 @@ Bound by `builder.Services.AddBeaconOidcAuthentication(builder.Configuration)` f
 |---|---|---|---|
 | `Enabled` | bool | `false` | Turns SSO on |
 | `Authority`, `ClientId`, `ClientSecret` | string | Required | All three required when enabled. Authorization code flow with PKCE. Supply `ClientSecret` as `Beacon__Authentication__Oidc__ClientSecret` or from a secrets provider |
-| `CallbackPath` | string | `/signin-oidc` | The redirect callback |
+| `CallbackPath` | string | `/beacon/signin-oidc` | The redirect callback. Not under `/beacon/api` or `/beacon/mcp`; `/signin-oidc` keeps the earlier default |
 | `Scopes` | string[] | `openid`, `profile`, `email` | Requested scopes (replaces the list) |
 | `AllowedTenants` | string[] | empty | Entra tenant ids (`tid`) that may sign in. Startup fails when empty, unless `AllowAnyTenant` |
 | `AllowAnyTenant` | bool | `false` | Skip the tenant check (an identity provider without `tid`). A Warning at startup with an Entra authority |
@@ -492,7 +492,8 @@ Bound by `builder.Services.AddBeaconOidcAuthentication(builder.Configuration)` f
 | `RequiredRoles` / `RequiredGroups` | string[] | empty | When either is set, a user must hold one listed app role (`roles`) or group (`groups`). Prefer app roles: Entra drops `groups` when a user is in too many |
 | `DefaultRoleName` | string | unset (no role) | Role for a user provisioned at first sign-in. May not be Admin or a functional role (startup fails) |
 | `DisplayName` | string | `SSO` | The SSO button's label |
-| `EnableFrontChannelLogout` | bool | `false` | Serve `/signout-oidc`, an anonymous `GET` that ends the session |
+| `EnableFrontChannelLogout` | bool | `false` | Serve `FrontChannelLogoutPath`, an anonymous `GET` that ends the session |
+| `FrontChannelLogoutPath` | string | `/beacon/signout-oidc` | The front-channel sign-out path, used only with `EnableFrontChannelLogout`. Same rules as `CallbackPath`, and different from it |
 | `RequireMfa` | bool | `false` | Refuse an interactive SSO sign-in whose ID token shows no MFA (`amr` contains `mfa`, or `acr` in `AcceptedAcrValues`). Covers the interactive SSO sign-in only |
 | `AcceptedAcrValues` | string[] | empty | `acr` values that count as MFA |
 | `McpJwksEndpoint` | string (URL) | None | Sample host: with SSO enabled, turns on bearer JWT with issuer = `Authority`, audience = `ClientId` and this JWKS URL. Not read by the Beacon libraries |

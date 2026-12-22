@@ -20,7 +20,6 @@ using Beacon.Core.Services.Security;
 using FluentAssertions;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
-using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
@@ -426,7 +425,7 @@ public class BeaconAuthenticationPipelineTests
             if (singleSignOn)
             {
                 // Single sign-on beside the cookie: the cookie is no longer the host's only scheme, so no default remains.
-                builder.Services.AddAuthentication().AddOpenIdConnect(OpenIdConnectDefaults.AuthenticationScheme, x =>
+                builder.Services.AddAuthentication().AddOpenIdConnect(BeaconAuthenticationDefaults.OidcScheme, x =>
                 {
                     x.Authority = "https://login.example.test";
                     x.ClientId = "beacon";

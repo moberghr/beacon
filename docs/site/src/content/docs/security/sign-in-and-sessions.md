@@ -275,7 +275,7 @@ Single sign-on is off by default. Turn it on with an authority, a client and a c
 | `...:Authority` | string | none | Issuer URL of the identity provider. Required when enabled. |
 | `...:ClientId` | string | none | Required when enabled. |
 | `...:ClientSecret` | string | none | Required when enabled. Keep it in a secret store. |
-| `...:CallbackPath` | string | `/signin-oidc` | Where the provider returns the browser. |
+| `...:CallbackPath` | string | `/beacon/signin-oidc` | Where the provider returns the browser. `/signin-oidc` keeps the earlier default. |
 | `...:Scopes` | list | `openid`, `profile`, `email` | Requested scopes. |
 | `...:DefaultRoleName` | string | unset | Role for a user provisioned at first sign-in. Unset: the user signs in with no role and sees nothing until an administrator assigns one. |
 | `...:DisplayName` | string | `SSO` | Label on the login button. |
@@ -287,7 +287,8 @@ Single sign-on is off by default. Turn it on with an authority, a client and a c
 | `...:RequiredRoles` | list | empty | App roles (`roles` claim). When either list is set, the user must hold at least one entry of either. |
 | `...:RequireMfa` | bool | `false` | The ID token's `amr` must contain `mfa`, or its `acr` must be one of `AcceptedAcrValues`. |
 | `...:AcceptedAcrValues` | list | empty | Exact `acr` values that count as multi-factor. |
-| `...:EnableFrontChannelLogout` | bool | `false` | Serves `/signout-oidc`. Off, because an anonymous GET there would end a Beacon session. |
+| `...:EnableFrontChannelLogout` | bool | `false` | Serves `FrontChannelLogoutPath`. Off, because an anonymous GET there would end a Beacon session. |
+| `...:FrontChannelLogoutPath` | string | `/beacon/signout-oidc` | The front-channel sign-out path, served only while `EnableFrontChannelLogout` is on. The session is readable there, so a request whose `sid` or `iss` does not match it leaves the session alone. `/signout-oidc` keeps the earlier default. |
 
 Enabling single sign-on without a tenant rule fails startup:
 
@@ -295,6 +296,11 @@ Enabling single sign-on without a tenant rule fails startup:
 Beacon:Authentication:Oidc is Enabled but admits every tenant: set AllowedTenants to your tenant id(s), or set AllowAnyTenant to true when your identity provider issues no tenant (tid) claim.
 Beacon:Authentication:Oidc is Enabled but Authority, ClientId, or ClientSecret is missing.
 ```
+
+`CallbackPath` and, while it is served, `FrontChannelLogoutPath` must start with `/`, must not be under `/beacon/api` or
+`/beacon/mcp`, and must differ from each other and from the signed-out callback `/beacon/signout-callback-oidc`; startup
+fails otherwise, and also when another OpenID Connect scheme of the host answers one of these paths
+([Beside your own OpenID Connect sign-in](/integrate/authentication/#beside-your-own-openid-connect-sign-in)).
 
 An example for an Entra tenant that requires multi-factor sign-in and one group:
 

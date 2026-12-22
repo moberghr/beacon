@@ -955,8 +955,8 @@ public class OidcEventHandlersTests
         }
         var httpContext = new DefaultHttpContext { RequestServices = services.BuildServiceProvider() };
         var scheme = new AuthenticationScheme(
-            OpenIdConnectDefaults.AuthenticationScheme,
-            OpenIdConnectDefaults.AuthenticationScheme,
+            BeaconAuthenticationDefaults.OidcScheme,
+            BeaconAuthenticationDefaults.OidcScheme,
             typeof(DummyHandler));
 
         return new RemoteFailureContext(httpContext, scheme, new OpenIdConnectOptions(), failure);
@@ -1088,8 +1088,8 @@ public class OidcEventHandlersTests
         var principal = new ClaimsPrincipal(identity);
 
         var scheme = new AuthenticationScheme(
-            OpenIdConnectDefaults.AuthenticationScheme,
-            OpenIdConnectDefaults.AuthenticationScheme,
+            BeaconAuthenticationDefaults.OidcScheme,
+            BeaconAuthenticationDefaults.OidcScheme,
             typeof(DummyHandler));
 
         var options = new OpenIdConnectOptions();
