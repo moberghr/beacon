@@ -17,7 +17,17 @@
 :root {
   --sl-color-accent-low: #211a4d;
   --sl-color-accent: #6c48ff;
-  --sl-color-accent-high: #d3c9ff;
+  --sl-color-accent-high: #c4b8ff;
+
+  /* One canvas: header, sidebar and page share it, and hairlines do the separating. */
+  --sl-color-black: #0f1116;
+  --sl-color-gray-6: #1a1d25;
+  --sl-color-gray-5: #2a2f3a;
+  --sl-color-bg-nav: var(--sl-color-bg);
+  --sl-color-bg-sidebar: var(--sl-color-bg);
+  --sl-color-hairline-shade: #232732;
+  --sl-color-hairline: #232732;
+  --sl-color-hairline-light: #232732;
 
   /* Beacon landing tokens (dark) */
   --bx-accent: #7657ff;
@@ -27,7 +37,8 @@
   --bx-accent-gradient: linear-gradient(135deg, #6c48ff 0%, #2a068f 100%);
 
   --bx-surface: #14181f;
-  --bx-surface2: #1a1f2c;
+  --bx-surface2: #15181f;
+  --bx-table-rule: #5a5f6e;
   --bx-border: #252d3d;
   --bx-border-bright: rgba(255, 255, 255, 0.09);
   --bx-text: #edf0f7;
@@ -49,6 +60,15 @@
   --sl-color-accent: #430cda;
   --sl-color-accent-high: #24036f;
 
+  --sl-color-black: #ffffff;
+  --sl-color-gray-6: #f1f2f6;
+  --sl-color-gray-5: #c0c3cb;
+  --sl-color-bg-nav: var(--sl-color-bg);
+  --sl-color-bg-sidebar: var(--sl-color-bg);
+  --sl-color-hairline-shade: #e4e6ec;
+  --sl-color-hairline: #e4e6ec;
+  --sl-color-hairline-light: #e4e6ec;
+
   --bx-accent: #430cda;
   --bx-accent-dark: #2a068f;
   --bx-accent-light: #5a30ee;
@@ -57,6 +77,7 @@
 
   --bx-surface: #ffffff;
   --bx-surface2: #f4f6fa;
+  --bx-table-rule: var(--sl-color-white);
   --bx-border: #e1e7eb;
   --bx-border-bright: rgba(0, 0, 0, 0.13);
   --bx-text: #121212;
@@ -80,8 +101,8 @@ h1#_top {
   font-weight: 400;
 }
 
-/* Subtle blue body glow (light only), matching Warp. */
-:root[data-theme='light'] body {
+/* Subtle blue glow behind the landing page (light only), matching Warp. Doc pages stay flat. */
+:root[data-theme='light'] body:has(main.bx) {
   background-image: radial-gradient(ellipse at 12% -5%, rgba(67, 12, 218, 0.06) 0%, transparent 55%);
   background-attachment: fixed;
 }
@@ -120,21 +141,23 @@ body:has(main.bx) .sl-container { padding-bottom: 0; }
   flex-wrap: wrap;
   align-items: center;
 }
-.moberg-doc-footer a { color: var(--sl-color-accent-high); }
+.moberg-doc-footer a { color: inherit; text-underline-offset: 0.2em; text-decoration-color: var(--sl-color-hairline-shade); }
+.moberg-doc-footer a:hover { color: var(--sl-color-white); text-decoration-color: currentColor; }
 .moberg-doc-footer .sep { opacity: 0.4; }
 
-/* ── Tables: each sits in a frame that scrolls (div.bx-table, added by src/lib/rehype-tables.mjs) ──
-   The table fills the frame (narrow tables span the column) and a table too wide for the column scrolls inside
-   it, never over the table of contents. Long identifiers in cells break at <wbr> points the same step inserts. */
+/* ── Tables: ruled, not boxed. Each sits in a scroller (div.bx-table, added by src/lib/rehype-tables.mjs) ──
+   The table spans the column and lines up with the prose; one too wide for the column scrolls inside its own
+   scroller, never over the table of contents, with a shade on the side that has more. Long identifiers in cells
+   break at the <wbr> points the same step inserts. */
 .sl-markdown-content .bx-table {
   overflow-x: auto;
-  border: 1px solid var(--sl-color-hairline);
-  border-radius: 12px;
+  border-top: 1px solid var(--bx-table-rule);
+  border-bottom: 1px solid var(--sl-color-hairline);
   background:
     linear-gradient(to right, var(--sl-color-bg) 30%, transparent) left / 2.5rem 100%,
     linear-gradient(to left, var(--sl-color-bg) 30%, transparent) right / 2.5rem 100%,
-    radial-gradient(farthest-side at 0 50%, rgba(14, 10, 50, 0.14), transparent) left / 0.9rem 100%,
-    radial-gradient(farthest-side at 100% 50%, rgba(14, 10, 50, 0.14), transparent) right / 0.9rem 100%;
+    radial-gradient(farthest-side at 0 50%, rgba(14, 10, 50, 0.16), transparent) left / 0.9rem 100%,
+    radial-gradient(farthest-side at 100% 50%, rgba(14, 10, 50, 0.16), transparent) right / 0.9rem 100%;
   background-repeat: no-repeat;
   background-attachment: local, local, scroll, scroll;
 }
@@ -150,26 +173,28 @@ body:has(main.bx) .sl-container { padding-bottom: 0; }
 .sl-markdown-content .bx-table :is(th, td):not(:where(.not-content *)) {
   border: none;
   border-bottom: 1px solid var(--sl-color-hairline);
-  padding: 0.65rem 0.95rem;
+  padding: 0.75rem 1.25rem 0.75rem 0;
   vertical-align: top;
   text-align: start;
 }
-.sl-markdown-content .bx-table :is(th, td):first-child:not(:where(.not-content *)) {
-  padding-inline-start: 1rem;
-  min-width: 8.5rem;
-}
+.sl-markdown-content .bx-table :is(th, td):last-child:not(:where(.not-content *)) { padding-inline-end: 0; }
+.sl-markdown-content .bx-table :is(th, td):first-child:not(:where(.not-content *)) { min-width: 8.5rem; }
+.sl-markdown-content .bx-table--numbered :is(th, td):first-child:not(:where(.not-content *)) { min-width: 0; width: 1%; font-variant-numeric: tabular-nums; }
 .sl-markdown-content .bx-table thead th:not(:where(.not-content *)) {
-  background: color-mix(in srgb, var(--sl-color-accent) 6%, var(--sl-color-bg));
-  color: var(--sl-color-white);
+  padding-block: 0.6rem;
+  color: var(--sl-color-gray-3);
   font-size: 0.8rem;
-  font-weight: 600;
-  letter-spacing: 0;
+  font-weight: 500;
   white-space: nowrap;
 }
-.sl-markdown-content .bx-table tbody tr:last-child td:not(:where(.not-content *)) { border-bottom: none; }
-.sl-markdown-content .bx-table tbody tr:hover td:not(:where(.not-content *)) {
-  background: color-mix(in srgb, var(--sl-color-accent) 3%, transparent);
+/* The first column names the row: darker than the text about it, and a name that is all code needs no chip. */
+.sl-markdown-content .bx-table tbody td:first-child:not(:where(.not-content *)) { color: var(--sl-color-white); }
+.sl-markdown-content .bx-table tbody td:first-child > code:only-child:not(:where(.not-content *)) {
+  padding: 0;
+  background: none;
+  font-weight: 500;
 }
+.sl-markdown-content .bx-table tbody tr:last-child td:not(:where(.not-content *)) { border-bottom: none; }
 .sl-markdown-content .bx-table td code:not(:where(.not-content *)) { overflow-wrap: break-word; }
 
 /* Landing: the custom footer replaces Starlight's doc footer. */

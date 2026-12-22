@@ -1,0 +1,80 @@
+---
+// Keeps wide diagrams readable: a diagram never shrinks below MIN_SCALE of its natural size (its panel scrolls instead),
+// and one drawn below BUTTON_SCALE gets a button that opens it across the window.
+---
+
+<dialog class="bx-diagram-view" aria-label="Diagram, full size">
+	<button type="button" class="bx-diagram-view__close" aria-label="Close">
+		<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+	</button>
+	<div class="bx-diagram-view__body sl-markdown-content"></div>
+</dialog>
+
+<script>
+	const MIN_SCALE = 0.72;
+	const BUTTON_SCALE = 0.8;
+	const EXPAND_ICON =
+		'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4h5v5M20 4l-6 6M9 20H4v-5M4 20l6-6" /></svg>';
+
+	const dialog = document.querySelector<HTMLDialogElement>('.bx-diagram-view');
+	const body = dialog?.querySelector('.bx-diagram-view__body');
+
+	if (dialog && body) {
+		for (const pre of document.querySelectorAll<HTMLElement>('pre.mermaid')) {
+			const frame = document.createElement('div');
+			frame.className = 'bx-diagram';
+			pre.replaceWith(frame);
+
+			const button = document.createElement('button');
+			button.type = 'button';
+			button.className = 'bx-diagram__expand';
+			button.hidden = true;
+			button.innerHTML = `${EXPAND_ICON}<span>Expand</span>`;
+			frame.append(pre, button);
+
+			const fit = () => {
+				const svg = pre.querySelector('svg');
+				const natural = svg?.viewBox.baseVal?.width ?? 0;
+				if (!svg || natural === 0) {
+					return;
+				}
+
+				svg.style.minWidth = `${Math.round(natural * MIN_SCALE)}px`;
+				button.hidden = svg.getBoundingClientRect().width >= natural * BUTTON_SCALE;
+				if (pre.scrollWidth > pre.clientWidth) {
+					pre.tabIndex = 0;
+				} else {
+					pre.removeAttribute('tabindex');
+				}
+			};
+
+			// Mermaid draws after load and again when the theme changes.
+			new MutationObserver(fit).observe(pre, { childList: true });
+			new ResizeObserver(fit).observe(frame);
+
+			button.addEventListener('click', () => {
+				const svg = pre.querySelector('svg');
+				if (!svg) {
+					return;
+				}
+
+				const copy = document.createElement('pre');
+				copy.className = 'mermaid';
+				copy.dataset.processed = 'true';
+				const drawing = svg.cloneNode(true) as SVGSVGElement;
+				drawing.style.minWidth = `${Math.round(svg.viewBox.baseVal.width * MIN_SCALE)}px`;
+				copy.append(drawing);
+				body.replaceChildren(copy);
+				dialog.showModal();
+			});
+		}
+
+		dialog.querySelector('.bx-diagram-view__close')?.addEventListener('click', () => dialog.close());
+		dialog.addEventListener('click', (event) => {
+			if (event.target === dialog) {
+				dialog.close();
+			}
+		});
+		dialog.addEventListener('close', () => body.replaceChildren());
+	}
+</script>

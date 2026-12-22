@@ -88,6 +88,12 @@ function addBreaks(node, inCode = false) {
 	});
 }
 
+/** Whether the first column only numbers the rows, so it needs no room for a name. @param {Node} table */
+function isNumbered(table) {
+	const head = childrenNamed(table, 'thead').flatMap((group) => childrenNamed(group, 'tr'))[0];
+	return head?.children?.find((cell) => cell.tagName === 'th')?.children?.[0]?.value === '#';
+}
+
 export function rehypeTables() {
 	return (/** @type {Node} */ tree, /** @type {{ data?: { astro?: { frontmatter?: Record<string, unknown> } } }} */ file) => {
 		const hub = file.data?.astro?.frontmatter?.hub === true;
@@ -109,7 +115,7 @@ export function rehypeTables() {
 				for (const cell of [...childrenNamed(child, 'thead'), ...childrenNamed(child, 'tbody')].flatMap((group) => childrenNamed(group, 'tr'))) {
 					addBreaks(cell);
 				}
-				return el('div', { className: ['bx-table'] }, [child]);
+				return el('div', { className: isNumbered(child) ? ['bx-table', 'bx-table--numbered'] : ['bx-table'] }, [child]);
 			});
 		};
 		walk(tree);

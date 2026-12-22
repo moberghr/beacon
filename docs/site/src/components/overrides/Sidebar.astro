@@ -13,6 +13,10 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const section = sectionOf(Astro.locals.starlightRoute.id);
 const entries = [...NAV, { id: 'explore', label: 'Explore', path: `/explore/${AREAS[0].slug}/` }];
 const current = entries.find((entry) => entry.id === section);
+
+// A section whose first group carries the section's own name ("Cookbooks" in Cookbooks) would say it twice.
+const [firstGroup] = Astro.locals.starlightRoute.sidebar;
+const repeatsHead = firstGroup?.label === current?.label;
 ---
 
 {
@@ -39,32 +43,37 @@ const current = entries.find((entry) => entry.id === section);
 		}
 	</ul>
 </nav>
-<Default />
+<div class:list={['bx-groups', { 'bx-groups--repeats-head': repeatsHead }]}>
+	<Default />
+</div>
 
 <style>
 	.bx-section-head {
 		display: flex;
 		align-items: center;
-		gap: 0.6rem;
-		margin: 0 0 0.9rem;
-		padding: 0 0 0.9rem;
-		border-bottom: 1px solid var(--sl-color-hairline);
+		gap: 0.55rem;
+		margin: 0.6rem 0 0;
+		padding-inline: 0.5rem;
 		font-size: 0.95rem;
 		font-weight: 600;
 		color: var(--sl-color-white);
 		text-decoration: none;
 	}
 	.bx-section-chip {
-		display: inline-grid;
-		place-items: center;
-		width: 1.75rem;
-		height: 1.75rem;
-		border-radius: 8px;
-		background: var(--sl-color-accent-low);
+		display: inline-flex;
 		color: var(--sl-color-accent);
 	}
 	:global(:root[data-theme='dark']) .bx-section-chip {
 		color: var(--sl-color-accent-high);
+	}
+	.bx-groups {
+		display: contents;
+	}
+	/* The hidden label's group is always open (src/route-middleware.ts), so nothing becomes unreachable. */
+	@media (min-width: 50rem) {
+		.bx-groups--repeats-head :global(.top-level > li:first-child > details > summary) {
+			display: none;
+		}
 	}
 	.bx-switch {
 		display: none;
@@ -98,7 +107,7 @@ const current = entries.find((entry) => entry.id === section);
 			gap: 0.5rem;
 			padding: 0.55rem 0.7rem;
 			border: 1px solid var(--sl-color-hairline-shade);
-			border-radius: 10px;
+			border-radius: 8px;
 			font-size: 0.9rem;
 			font-weight: 500;
 			color: var(--sl-color-gray-2);
