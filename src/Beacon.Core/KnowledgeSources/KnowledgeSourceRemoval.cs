@@ -1,4 +1,5 @@
 using Beacon.Core.Data;
+using Beacon.Core.Data.Entities.Projects;
 using Microsoft.EntityFrameworkCore;
 
 namespace Beacon.Core.KnowledgeSources;
@@ -16,11 +17,25 @@ internal static class KnowledgeSourceRemoval
     /// </summary>
     public const string RemovedCredentials = "(removed)";
 
-    /// <summary>The title of a removed source's document (the column is required): the page's own title is wiped.</summary>
+    /// <summary>The title of a removed source's document, or of a deleted one (the column is required): its own title is wiped.</summary>
     public const string RemovedTitle = "(removed)";
 
     /// <summary>The start of a removed push source's document paths; the document's id follows.</summary>
     public const string RemovedPathPrefix = "(removed)/";
+
+    /// <summary>
+    /// Wipes the text of one deleted document of a source that stays: the same columns a removal of the source wipes, its
+    /// path excepted, by which a later write of the document finds its row again.
+    /// </summary>
+    public static void WipeText(ProjectImportedDocument document)
+    {
+        document.Title = RemovedTitle;
+        document.Content = string.Empty;
+        document.ContentHash = string.Empty;
+        document.ContentBytes = null;
+        document.FrontmatterJson = null;
+        document.SourceUrl = null;
+    }
 
     /// <summary>
     /// Takes the rows of the live (not archived) knowledge sources in <paramref name="knowledgeSourceIds"/> — of

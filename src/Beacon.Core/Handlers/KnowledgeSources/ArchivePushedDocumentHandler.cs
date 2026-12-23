@@ -32,6 +32,7 @@ internal sealed class ArchivePushedDocumentHandler(
         var set = new ImportedDocumentSet(KnowledgeSourceKeys.Of(KnowledgeSourceType.Push, sourceId), [], ImportedDocumentRemoval.PartialSet)
         {
             RemovePaths = [path],
+            WipeRemoved = true,
             Precondition = (context, token) => PushSourceAccess.RequireWritableAsync(context, actor, request.ProjectId, request.SourceKey, logger, token),
             SaveAsync = (context, changes, token) => securityAudit.SaveWithEventsAsync(
                 context,
@@ -66,9 +67,9 @@ internal sealed class ArchivePushedDocumentHandler(
 
 /// <summary>
 /// Archives the document at <paramref name="Path"/> of the push source <paramref name="SourceKey"/> names: agents and
-/// search no longer get it, and its chunks and vectors are deleted. Its text stays stored until the source is removed; a
-/// later push of the path brings it back. Same access as <see cref="PushDocumentCommand"/>; 404 when the source holds no
-/// live document at the path.
+/// search no longer get it, its title, content, front matter and link are wiped, and its chunks and vectors are deleted, in
+/// one save. The row and its path stay, so a later push of the path writes the same document again. Same access as
+/// <see cref="PushDocumentCommand"/>; 404 when the source holds no live document at the path.
 /// </summary>
 public record ArchivePushedDocumentCommand(int ProjectId, string SourceKey, string Path) : IRequest, IProjectAuthorizedRequest
 {

@@ -318,6 +318,7 @@ public class ImportedDocumentWriterTests
         result.Should().BeEquivalentTo(new { Added = 0, Updated = 0, Unchanged = 0, Removed = 1 });
         gone.ArchivedTime.Should().NotBeNull();
         _store.Chunks.Should().NotContain(x => x.ImportedDocumentId == gone.Id);
+        gone.Content.Should().Be("Claims live elsewhere.", "only a set that asks for it wipes what it archives");
         _store.Documents
             .Where(x => x.SourceKey == SourceKey)
             .Where(x => x.Path != "102")

@@ -63,6 +63,12 @@ public sealed record ImportedDocumentSet(
     public IReadOnlyCollection<string> RemovePaths { get; init; } = [];
 
     /// <summary>
+    /// The documents this set archives also lose their title, content, front matter and link in the same save. For a delete
+    /// someone asked for; without it an archived document keeps its text.
+    /// </summary>
+    internal bool WipeRemoved { get; init; }
+
+    /// <summary>
     /// Runs in the write's own transaction once the knowledge source's row is taken, before anything is read or written: it
     /// throws to refuse a write its caller may no longer make (a key taken off the source, a source disabled meanwhile).
     /// Only for a set that belongs to a knowledge source.
@@ -409,9 +415,19 @@ internal sealed class ImportedDocumentWriter(
                 .Any(y => y.Removal == ImportedDocumentRemoval.CompleteSet || y.Paths.Contains(x.Path)))
             .ToList();
 
+        var wipedKeys = sets
+            .Where(x => x.WipeRemoved)
+            .Select(x => x.SourceKey)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
         foreach (var document in archived)
         {
             document.Archive();
+            if (wipedKeys.Contains(document.SourceKey))
+            {
+                KnowledgeSourceRemoval.WipeText(document);
+            }
+
             dropChunksFor.Add(document.Id);
         }
 

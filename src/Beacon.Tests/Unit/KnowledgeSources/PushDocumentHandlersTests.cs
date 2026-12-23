@@ -142,7 +142,66 @@ public class PushDocumentHandlersTests
         var back = await PushAsync();
         back.DocumentId.Should().Be(pushed.DocumentId);
         _store.Documents.Single().ArchivedTime.Should().BeNull();
+        _store.Documents.Single().Content.Should().Be(Content);
         _store.Chunks.Should().NotBeEmpty();
+    }
+
+    [Test]
+    public async Task Archiving_WipesTheTextInTheSameSave_AndTheOtherDocumentsKeepTheirs()
+    {
+        var pushed = await PushAsync();
+        await PushAsync(path: "kept.md");
+        _store.Documents.Single(x => x.Id == pushed.DocumentId).FrontmatterJson = """{"owner":"sentinel"}""";
+        var chunkIds = _store.Chunks
+            .Where(x => x.ImportedDocumentId == pushed.DocumentId)
+            .Select(x => x.Id)
+            .ToList();
+        _store.Embeddings.AddRange(_store.Chunks.Select(x =>
+            new McpEmbedding
+            {
+                ProjectId = ProjectId,
+                OwnerType = McpEmbeddingOwnerType.DocChunk,
+                OwnerId = x.Id,
+                Model = "test",
+                EmbeddingBytes = []
+            }));
+        var saves = _store.SaveCount;
+
+        await ArchiveAsync();
+
+        _store.SaveCount.Should().Be(saves + 1);
+        var document = _store.Documents.Single(x => x.Id == pushed.DocumentId);
+        document.ArchivedTime.Should().NotBeNull();
+        document.Title.Should().Be(KnowledgeSourceRemoval.RemovedTitle);
+        document.Content.Should().BeEmpty();
+        document.ContentHash.Should().BeEmpty("a hash of a short text would still tell it");
+        document.ContentBytes.Should().BeNull();
+        document.FrontmatterJson.Should().BeNull();
+        document.SourceUrl.Should().BeNull();
+        chunkIds.Should().NotBeEmpty();
+        _store.Chunks.Should().NotBeEmpty().And.NotContain(x => chunkIds.Contains(x.Id));
+        _store.Embeddings.Should().NotBeEmpty().And.NotContain(x => chunkIds.Contains(x.OwnerId));
+        var kept = _store.Documents.Single(x => x.Path == "kept.md");
+        kept.Content.Should().Be(Content);
+        kept.Title.Should().Be(Title);
+    }
+
+    [Test]
+    public async Task PushingAndDeletingInALoop_DoesNotGrowTheStoredContent()
+    {
+        for (var i = 0; i < 25; i++)
+        {
+            await PushAsync(path: $"loop/{i}.md");
+            await ArchiveAsync($"loop/{i}.md");
+            await PushAsync(path: "loop/same.md");
+            await ArchiveAsync("loop/same.md");
+        }
+
+        _store.Documents.Should().HaveCount(26).And.OnlyContain(x => x.ArchivedTime != null);
+        _store.Documents.Sum(x => x.Content.Length).Should().Be(0);
+        _store.Documents.Should().OnlyContain(x => x.SourceUrl == null && x.Title == KnowledgeSourceRemoval.RemovedTitle);
+        _store.Chunks.Should().BeEmpty();
+        _store.Embeddings.Should().BeEmpty();
     }
 
     [Test]

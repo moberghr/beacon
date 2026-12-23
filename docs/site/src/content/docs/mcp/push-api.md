@@ -94,12 +94,11 @@ curl -X DELETE "https://beacon.example.com/beacon/api/projects/5/documents/crm-h
 ```
 
 The answer is `204`. Agents and search no longer get the document, and its search chunks and embeddings are deleted.
-Pushing the path again brings it back. Deleted documents do not count towards the source's limits.
+Deleted documents do not count towards the source's limits.
 
-:::note
-Deleting archives the document: its text stays in Beacon's database until the source is removed. To wipe the text of a
-deleted document, push it once with other content before you delete it, or remove the source.
-:::
+Deleting also wipes the document's title, text and link from Beacon's database in the same step. This cannot be undone:
+to bring the document back, push it again with its content. Its path and id stay stored until the source is removed, and
+the audit event keeps the id only.
 
 ## Answers
 
