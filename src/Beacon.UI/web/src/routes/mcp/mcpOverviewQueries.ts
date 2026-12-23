@@ -36,13 +36,17 @@ export function useMcpOverview() {
   });
 }
 
-/** The exposed saved queries, server-paged, by tool name (`queries*` in the URL). */
+/**
+ * The exposed saved queries, server-paged, by tool name (`queries*` in the URL). The `projectId` filter keeps the
+ * queries that project holds: every data source the active version reads is linked to it.
+ */
 export function useMcpSavedQueryTools(enabled = true) {
-  return usePagedList<McpSavedQueryTool>({
+  return usePagedList<McpSavedQueryTool, { projectId: string }>({
     enabled,
     queryKey: [...MCP_OVERVIEW_KEY, 'saved-queries'],
     path: '/beacon/api/mcp/overview/saved-queries',
     defaultSort: { column: 'toolName', direction: 'asc' },
+    filters: { projectId: '' },
     urlPrefix: 'queries',
   });
 }

@@ -9758,6 +9758,7 @@ export interface operations {
     GetMcpOverviewSavedQueries: {
         parameters: {
             query?: {
+                ProjectId?: number;
                 Page?: number;
                 PageSize?: number;
                 Sort?: string;
