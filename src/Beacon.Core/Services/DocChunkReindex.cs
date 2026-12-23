@@ -14,8 +14,28 @@ namespace Beacon.Core.Services;
 /// </summary>
 public static class DocChunkReindex
 {
-    public static async Task<bool> AfterWriteAsync(
+    public static Task<bool> AfterWriteAsync(
         IDocChunkIndexingService? indexing,
+        int projectId,
+        ILogger logger,
+        CancellationToken cancellationToken)
+    {
+        return RunAsync(indexing, x => x.ReindexProjectAsync(projectId, cancellationToken), projectId, logger, cancellationToken);
+    }
+
+    /// <summary>As <see cref="AfterWriteAsync"/>, after a write of imported documents: only their chunks are embedded.</summary>
+    public static Task<bool> AfterImportAsync(
+        IDocChunkIndexingService? indexing,
+        int projectId,
+        ILogger logger,
+        CancellationToken cancellationToken)
+    {
+        return RunAsync(indexing, x => x.ReindexImportedDocumentsAsync(projectId, cancellationToken), projectId, logger, cancellationToken);
+    }
+
+    private static async Task<bool> RunAsync(
+        IDocChunkIndexingService? indexing,
+        Func<IDocChunkIndexingService, Task> reindex,
         int projectId,
         ILogger logger,
         CancellationToken cancellationToken)
@@ -27,7 +47,7 @@ public static class DocChunkReindex
 
         try
         {
-            await indexing.ReindexProjectAsync(projectId, cancellationToken);
+            await reindex(indexing);
 
             return true;
         }

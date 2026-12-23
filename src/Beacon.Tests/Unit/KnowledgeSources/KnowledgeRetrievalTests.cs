@@ -478,6 +478,24 @@ public class KnowledgeRetrievalTests
     }
 
     [Test]
+    public async Task ChunkIndexing_AfterAnImport_EmbedsTheImportedChunksOnly()
+    {
+        AddDeletableChunk();
+        _store.ListFor<McpGlossaryTerm>().Add(new McpGlossaryTerm { Id = 70, ProjectId = ProjectId, Term = "Arrears", Definition = "Late.", IsActive = true });
+        var embeddings = new CapturingEmbeddingService();
+        var service = IndexingService(embeddings, new ListLogger<DocChunkIndexingService>());
+
+        await service.ReindexImportedDocumentsAsync(ProjectId, CancellationToken.None);
+        await service.ReindexImportedDocumentsAsync(ProjectId, CancellationToken.None);
+
+        embeddings.Texts.Should().ContainSingle("neither the glossary nor a chunk with a current vector is embedded")
+            .Which.Should().EndWith("Refunds take two days.");
+
+        await service.ReindexProjectAsync(ProjectId, CancellationToken.None);
+        embeddings.Texts.Should().HaveCount(2, "a whole project's run embeds the glossary too");
+    }
+
+    [Test]
     public async Task ChunkIndexing_AProjectWithVectorsOnly_IsVisitedByTheRecurringRun_AndLosesThem()
     {
         _store.Embeddings.Add(new McpEmbedding { Id = 90, ProjectId = ProjectId, OwnerType = McpEmbeddingOwnerType.DocChunk, OwnerId = 40, EmbeddingBytes = [1], Model = "m", Dimensions = 1 });

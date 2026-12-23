@@ -154,7 +154,7 @@ public interface IImportedDocumentWriter
     /// <summary>
     /// Upserts every set's documents, keyed by (project, source key, path) compared ignoring case as SQL Server's unique
     /// index compares them, archives what each set's removal says, re-chunks every new or rewritten document, and
-    /// re-indexes the project's embeddings when anything changed. A set touches only documents of the given project
+    /// embeds the new chunks when anything changed (the glossary and generated documentation are not re-indexed). A set touches only documents of the given project
     /// under its own source key. One unit of work: a single save for the whole call, none when nothing changed.
     /// </summary>
     Task<ImportedDocumentWriteResult> WriteAsync(int projectId, IReadOnlyList<ImportedDocumentSet> sets, CancellationToken cancellationToken);
@@ -238,7 +238,7 @@ internal sealed class ImportedDocumentWriter(
         // Embeddings are an enrichment: the chunks are already searchable by keyword, and the recurring doc-chunk re-index
         // embeds anything this call could not. Neither a failure nor a cancellation fails the write that just committed (or
         // host startup); the result says so.
-        var reindexed = await DocChunkReindex.AfterWriteAsync(docChunkIndexingService, projectId, logger, cancellationToken);
+        var reindexed = await DocChunkReindex.AfterImportAsync(docChunkIndexingService, projectId, logger, cancellationToken);
 
         return new ImportedDocumentWriteResult(written.Added, written.Updated, written.Unchanged, written.Removed, written.ChunksWritten)
         {

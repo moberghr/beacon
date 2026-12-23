@@ -47,7 +47,7 @@ internal sealed class DocChunkIndexingService(
     // Contextual blurbs are one or two sentences (~80 tokens); a small ceiling keeps the per-chunk cost low.
     private const int BlurbMaxTokens = 128;
 
-    // Per-project lock for IndexProjectAsync; one semaphore per project ever indexed by this process.
+    // Per-project lock for every indexing run; one semaphore per project ever indexed by this process.
     private static readonly ConcurrentDictionary<int, SemaphoreSlim> ProjectLocks = new();
 
     private const string BlurbSystemPrompt = """
@@ -167,7 +167,28 @@ internal sealed class DocChunkIndexingService(
         await IndexProjectAsync(projectId, settings, ct);
     }
 
-    private async Task IndexProjectAsync(int projectId, McpSettingsData settings, CancellationToken ct)
+    public async Task ReindexImportedDocumentsAsync(int projectId, CancellationToken ct)
+    {
+        if (!embeddingService.IsAvailable)
+        {
+            return;
+        }
+
+        var settings = await settingsProvider.GetEffectiveSettingsAsync(projectId, ct);
+        if (!settings.EnableSemanticRetrieval)
+        {
+            return;
+        }
+
+        await RunLockedAsync(projectId, () => IndexImportedDocumentsAsync(projectId, ct), ct);
+    }
+
+    private Task IndexProjectAsync(int projectId, McpSettingsData settings, CancellationToken ct)
+    {
+        return RunLockedAsync(projectId, () => IndexProjectUnderLockAsync(projectId, settings, ct), ct);
+    }
+
+    private static async Task RunLockedAsync(int projectId, Func<Task> run, CancellationToken ct)
     {
         // One run per project at a time in this process: a write's re-index overlapping the recurring job (or another
         // write's) would otherwise read the same rows and insert the same chunks and vectors twice. Runs in other
@@ -176,7 +197,7 @@ internal sealed class DocChunkIndexingService(
         await projectLock.WaitAsync(ct);
         try
         {
-            await IndexProjectUnderLockAsync(projectId, settings, ct);
+            await run();
         }
         finally
         {
