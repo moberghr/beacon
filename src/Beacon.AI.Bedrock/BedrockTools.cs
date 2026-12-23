@@ -1,0 +1,229 @@
+using System.Text.Json;
+using Amazon.BedrockRuntime;
+using Amazon.BedrockRuntime.Model;
+using Amazon.Runtime.Documents;
+using Beacon.Core.Exceptions;
+using Beacon.Core.Models.Ai;
+
+namespace Beacon.AI.Services.LlmProviders;
+
+/// <summary>
+/// Tool calling through Bedrock's Converse API: which models take it, as AWS documents them, and the mapping to its blocks.
+/// A model that is not listed, an application inference profile whose ARN does not name its model included, is reported as
+/// taking no tools.
+/// </summary>
+internal static class BedrockTools
+{
+    // Converse refuses a blank text.
+    private const string NoOutput = "(no output)";
+
+    private static readonly string[] Models =
+    [
+        "amazon.nova-",
+        "ai21.jamba-1-5-large",
+        "cohere.command-r",
+        "deepseek.v3",
+        "google.gemma-3-27b",
+        "minimax.minimax-m2",
+        "mistral.ministral-3",
+        "mistral.mistral-large",
+        "mistral.mistral-small",
+        "mistral.pixtral-large",
+        "moonshotai.kimi-k2",
+        "nvidia.nemotron-super-3",
+        "openai.gpt-oss",
+        "qwen.qwen3",
+        "writer.palmyra-x4",
+        "writer.palmyra-x5",
+        "zai.glm-5"
+    ];
+
+    // Bedrock refuses these with "This model doesn't support tool use in streaming mode".
+    private static readonly string[] ModelsWithoutStreamedTools =
+    [
+        "mistral.mistral-large-2402",
+        "mistral.mistral-large-2407",
+        "mistral.pixtral-large-2502",
+        "writer.palmyra-x4",
+        "writer.palmyra-x5"
+    ];
+
+    // The reasons a turn ends on its own. After any other (the token limit, a guardrail, a filter) a call may be cut off.
+    private static readonly StopReason[] FinishedReasons = [StopReason.Tool_use, StopReason.End_turn, StopReason.Stop_sequence];
+
+    public static bool AreSupportedBy(string modelId)
+    {
+        return Models.Any(x => modelId.Contains(x, StringComparison.OrdinalIgnoreCase));
+    }
+
+    public static bool AreStreamedBy(string modelId)
+    {
+        return !ModelsWithoutStreamedTools.Any(x => modelId.Contains(x, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>The request's tools, or null when it offers none.</summary>
+    public static ToolConfiguration? Configuration(LlmRequest request)
+    {
+        if (request.Tools.Count == 0)
+        {
+            return null;
+        }
+
+        return new ToolConfiguration
+        {
+            Tools = request.Tools
+                .Select(x =>
+                    new Tool
+                    {
+                        ToolSpec = new ToolSpecification
+                        {
+                            Name = x.Name,
+                            Description = x.Description,
+                            InputSchema = new ToolInputSchema { Json = ToDocument(x.ParametersSchema) }
+                        }
+                    })
+                .ToList()
+        };
+    }
+
+    public static IEnumerable<ContentBlock> Blocks(ChatMessage message, string modelId)
+    {
+        if (message.ToolCallId is { } callId)
+        {
+            yield return new ContentBlock { ToolResult = Result(callId, message, modelId) };
+            yield break;
+        }
+
+        // A turn that only calls tools has no text to send.
+        if (message.ToolCalls.Count == 0 || !string.IsNullOrWhiteSpace(message.Content))
+        {
+            yield return new ContentBlock { Text = message.Content };
+        }
+
+        foreach (var call in message.ToolCalls)
+        {
+            yield return new ContentBlock
+            {
+                ToolUse = new ToolUseBlock
+                {
+                    ToolUseId = call.Id,
+                    Name = call.Name,
+                    Input = ToDocument(LlmToolSupport.ArgumentsObject(call.ArgumentsJson))
+                }
+            };
+        }
+    }
+
+    public static LlmToolCall Call(string? id, string? name, string argumentsJson)
+    {
+        // Left out, it would read as an answer that called nothing.
+        if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(name))
+        {
+            throw new AiServiceException("AWS Bedrock returned a tool call without an id or a name.");
+        }
+
+        return new LlmToolCall(id, name, string.IsNullOrWhiteSpace(argumentsJson) ? "{}" : argumentsJson);
+    }
+
+    public static LlmResponse WithCalls(LlmResponse response, IReadOnlyList<LlmToolCall> calls, StopReason? stopReason)
+    {
+        if (calls.Count == 0)
+        {
+            return response;
+        }
+
+        return response with { ToolCalls = calls, Truncated = !FinishedReasons.Contains(stopReason) };
+    }
+
+    public static string ToJson(Document document)
+    {
+        using var buffer = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            Write(writer, document);
+        }
+
+        return System.Text.Encoding.UTF8.GetString(buffer.ToArray());
+    }
+
+    internal static Document ToDocument(JsonElement element)
+    {
+        return element.ValueKind switch
+        {
+            JsonValueKind.Object => new Document(element.EnumerateObject().ToDictionary(x => x.Name, x => ToDocument(x.Value))),
+            JsonValueKind.Array => new Document(element.EnumerateArray().Select(ToDocument).ToList()),
+            JsonValueKind.String => new Document(element.GetString()!),
+            JsonValueKind.True => new Document(true),
+            JsonValueKind.False => new Document(false),
+            JsonValueKind.Number when element.TryGetInt64(out var number) => new Document(number),
+            JsonValueKind.Number => new Document(element.GetDouble()),
+            _ => new Document()
+        };
+    }
+
+    private static ToolResultBlock Result(string callId, ChatMessage message, string modelId)
+    {
+        var result = new ToolResultBlock
+        {
+            ToolUseId = callId,
+            Content = [new ToolResultContentBlock { Text = string.IsNullOrWhiteSpace(message.Content) ? NoOutput : message.Content }]
+        };
+
+        // Of the models that go through Converse only Amazon Nova takes a status.
+        if (message.ToolCallFailed && modelId.Contains("amazon.nova-", StringComparison.OrdinalIgnoreCase))
+        {
+            result.Status = ToolResultStatus.Error;
+        }
+
+        return result;
+    }
+
+    private static void Write(Utf8JsonWriter writer, Document document)
+    {
+        if (document.IsDictionary())
+        {
+            writer.WriteStartObject();
+            foreach (var (name, value) in document.AsDictionary())
+            {
+                writer.WritePropertyName(name);
+                Write(writer, value);
+            }
+
+            writer.WriteEndObject();
+        }
+        else if (document.IsList())
+        {
+            writer.WriteStartArray();
+            foreach (var value in document.AsList())
+            {
+                Write(writer, value);
+            }
+
+            writer.WriteEndArray();
+        }
+        else if (document.IsString())
+        {
+            writer.WriteStringValue(document.AsString());
+        }
+        else if (document.IsBool())
+        {
+            writer.WriteBooleanValue(document.AsBool());
+        }
+        else if (document.IsInt())
+        {
+            writer.WriteNumberValue(document.AsInt());
+        }
+        else if (document.IsLong())
+        {
+            writer.WriteNumberValue(document.AsLong());
+        }
+        else if (document.IsDouble())
+        {
+            writer.WriteNumberValue(document.AsDouble());
+        }
+        else
+        {
+            writer.WriteNullValue();
+        }
+    }
+}

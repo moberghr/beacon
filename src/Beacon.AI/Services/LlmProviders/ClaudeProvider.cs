@@ -81,7 +81,7 @@ public class ClaudeProvider : ILlmProvider
             var content = ClaudeResponseText.Of(result.Content?.Select(x => (x.Type, x.Text)));
 
             // The cache counts are absent (or null) when the request asked for no caching.
-            return Response(
+            var answer = Response(
                 content,
                 result.Model,
                 result.StopReason,
@@ -89,11 +89,18 @@ public class ClaudeProvider : ILlmProvider
                 result.Usage.OutputTokens,
                 result.Usage.CacheReadInputTokens ?? 0,
                 result.Usage.CacheCreationInputTokens ?? 0);
+
+            return request.UsesTools ? ClaudeTools.WithCalls(answer, responseContent) : answer;
         }
         catch (Exception ex) when (Failure(ex, cancellationToken) is { } failure)
         {
             throw failure;
         }
+    }
+
+    public bool SupportsTools(LlmTier tier = LlmTier.Default)
+    {
+        return ClaudeTools.AreSupportedBy(_model);
     }
 
     public async IAsyncEnumerable<LlmStreamUpdate> StreamAsync(
@@ -121,7 +128,7 @@ public class ClaudeProvider : ILlmProvider
             throw StatusFailure(response);
         }
 
-        var answer = new ClaudeStreamAnswer("Claude API", new LlmStreamText(MaxResponseBytes, TooLarge));
+        var answer = new ClaudeStreamAnswer("Claude API", new LlmStreamText(MaxResponseBytes, TooLarge), request.UsesTools);
         await foreach (var data in LlmEventStream.ReadAsync(response.Content, MaxResponseBytes, TooLarge, call.Token))
         {
             using var document = JsonDocument.Parse(data);
@@ -131,25 +138,30 @@ public class ClaudeProvider : ILlmProvider
                 yield return new LlmStreamUpdate { Delta = delta };
             }
 
+            if (answer.CompletedCall is { } toolCall)
+            {
+                yield return new LlmStreamUpdate { ToolCall = toolCall };
+            }
+
             if (answer.IsComplete)
             {
                 var usage = LlmStreamUsage.OrEstimated(
                     request,
-                    answer.Text.Length,
+                    answer.Characters,
                     answer.InputTokens,
                     answer.OutputTokens,
                     answer.CacheReadInputTokens + answer.CacheWriteInputTokens);
 
                 yield return new LlmStreamUpdate
                 {
-                    Completion = Response(
+                    Completion = answer.WithCalls(Response(
                         answer.Text,
                         answer.Model ?? _model,
                         answer.StopReason,
                         usage.InputTokens,
                         usage.OutputTokens,
                         answer.CacheReadInputTokens,
-                        answer.CacheWriteInputTokens) with
+                        answer.CacheWriteInputTokens)) with
                     { UsageEstimated = usage.Estimated }
                 };
 
@@ -190,6 +202,8 @@ public class ClaudeProvider : ILlmProvider
 
     private HttpRequestMessage CreateRequest(LlmRequest request, bool stream)
     {
+        LlmToolSupport.Require(this, request);
+
         var messages = request.Messages
             .Select(m => new
             {
@@ -201,7 +215,7 @@ public class ClaudeProvider : ILlmProvider
         var requestBody = new Dictionary<string, object?>
         {
             ["model"] = _model,
-            ["messages"] = messages,
+            ["messages"] = request.UsesTools ? ClaudeTools.Messages(request, cacheBreakpoints: true) : messages,
             ["max_tokens"] = request.MaxTokens
         };
 
@@ -215,6 +229,11 @@ public class ClaudeProvider : ILlmProvider
         if (ClaudeSampling.AcceptsTemperature(_model))
         {
             requestBody["temperature"] = request.Temperature;
+        }
+
+        if (request.Tools.Count > 0)
+        {
+            requestBody["tools"] = ClaudeTools.Definitions(request);
         }
 
         if (stream)

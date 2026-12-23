@@ -201,7 +201,7 @@ public class BedrockStreamTests
         await FluentActions.Awaiting(() => LlmProviderStreamTests.ReadAsync(provider)).Should().ThrowExactlyAsync<LlmProviderRetiredException>();
     }
 
-    private static (BedrockProvider Provider, Mock<IAmazonBedrockRuntime> Client) Invoke(string model, params string[] chunks)
+    internal static (BedrockProvider Provider, Mock<IAmazonBedrockRuntime> Client) Invoke(string model, params string[] chunks)
     {
         var frames = chunks
             .Select(x => ("chunk", JsonSerializer.Serialize(new { bytes = Convert.ToBase64String(Encoding.UTF8.GetBytes(x)) })))
@@ -214,7 +214,7 @@ public class BedrockStreamTests
         return (new BedrockProvider(client.Object, model), client);
     }
 
-    private static BedrockProvider Converse(Stream body, Action<ConverseStreamRequest>? capture = null, TimeProvider? time = null)
+    internal static BedrockProvider Converse(Stream body, Action<ConverseStreamRequest>? capture = null, TimeProvider? time = null)
     {
         var client = new Mock<IAmazonBedrockRuntime>();
         client
@@ -226,7 +226,7 @@ public class BedrockStreamTests
     }
 
     // AWS's event stream encoding, one message per event; a type that starts with '!' is an exception.
-    private static MemoryStream Frames(params (string Type, string Json)[] events)
+    internal static MemoryStream Frames(params (string Type, string Json)[] events)
     {
         return new MemoryStream(events.SelectMany(x => Frame(x.Type, x.Json)).ToArray());
     }

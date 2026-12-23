@@ -189,6 +189,17 @@ public class LlmStreamQueueTests
     }
 
     [Test]
+    public async Task AToolRequest_IsRetriedToo_WhenItsStreamThrowsWhileOpening()
+    {
+        var provider = new ThrowingOnOpenProvider(new LlmTransientException("busy"), failures: 1);
+
+        var updates = await ReadAsync(CreateQueue(TokensPerMinute(1000)).EnqueueStreamAsync(provider, LlmToolCallingTests.ToolRequest()));
+
+        updates[^1].Completion!.Content.Should().Be("whole");
+        provider.Calls.Should().Be(2);
+    }
+
+    [Test]
     public async Task ARetiredProviderThatThrowsWhileOpeningItsStream_GivesItsRequestBack()
     {
         var queue = CreateQueue(new ProviderLimits { RateLimitsEnabled = true, RequestsPerMinute = 1, TokensPerMinute = 0 });
@@ -273,6 +284,61 @@ public class LlmStreamQueueTests
         updates[0].Should().Be(new LlmStreamUpdate { Delta = "SELECT 1" });
         updates[1].Completion.Should().BeSameAs(provider.Response);
         await AssertTokensLeftAsync(queue, 900);
+    }
+
+    [Test]
+    public async Task ARequestWithTools_IsRefusedBeforeItWaits_WhenTheProviderTakesNone()
+    {
+        var queue = CreateQueue(TokensPerMinute(100_000));
+        var provider = new ToolProvider(supportsTools: false);
+
+        await FluentActions.Awaiting(() => queue.EnqueueRequestAsync(provider, LlmToolCallingTests.ToolRequest()))
+            .Should().ThrowExactlyAsync<LlmToolsNotSupportedException>();
+        await FluentActions.Awaiting(() => ReadAsync(queue.EnqueueStreamAsync(provider, LlmToolCallingTests.ToolRequest())))
+            .Should().ThrowExactlyAsync<LlmToolsNotSupportedException>();
+
+        provider.Calls.Should().Be(0);
+
+        // A full bucket admits any request, so one ordinary request makes what is left measurable.
+        await queue.EnqueueRequestAsync(Streaming(), Estimated(100));
+        await AssertTokensLeftAsync(queue, 99_900);
+    }
+
+    [Test]
+    public async Task AProviderThatCannotStream_StillStreamsItsToolCalls()
+    {
+        var updates = await ReadAsync(CreateQueue(new ProviderLimits())
+            .EnqueueStreamAsync(new ToolProvider(supportsTools: true), LlmToolCallingTests.ToolRequest()));
+
+        updates.Select(x => x.ToolCall).Should().Equal(LlmToolCallingTests.Calls[0], LlmToolCallingTests.Calls[1], null);
+        updates[^1].Completion!.ToolCalls.Should().Equal(LlmToolCallingTests.Calls);
+    }
+
+    // The bucket holds what the prompt, the tools and the calls received come to at four characters a token.
+    [Test]
+    public async Task AStreamLeftAfterAToolCall_IsChargedForTheToolsAndTheCall()
+    {
+        var queue = CreateQueue(TokensPerMinute(10_000));
+        var request = LlmToolCallingTests.ToolRequest();
+        var tool = request.Tools[0];
+        var prompt = request.SystemPrompt!.Length + request.Messages.Sum(x => x.Content.Length)
+            + tool.Name.Length + tool.Description.Length + tool.ParametersSchema.GetRawText().Length;
+        var received = LlmToolCallingTests.Calls[0].Name.Length + LlmToolCallingTests.Calls[0].ArgumentsJson.Length;
+
+        await ReadFirstAsync(queue.EnqueueStreamAsync(new ToolProvider(supportsTools: true), request));
+
+        await AssertTokensLeftAsync(queue, 10_000 - ((prompt + 3) / 4) - ((received + 3) / 4));
+    }
+
+    [Test]
+    public void TheEstimate_CountsAToolRoundTrip()
+    {
+        var turn = new LlmResponse { Content = string.Empty, ToolCalls = [new LlmToolCall("a", "now", new string('x', 397))] };
+        var without = LlmToolCallingTests.RoundTrip(new LlmResponse { Content = string.Empty });
+
+        var added = LlmRequestQueue.EstimateTokens(LlmToolCallingTests.RoundTrip(turn)) - LlmRequestQueue.EstimateTokens(without);
+
+        added.Should().Be(100);
     }
 
     // Exactly the given tokens are left in the bucket: a request for one more waits, one for that many runs at once.
@@ -404,6 +470,11 @@ public class LlmStreamQueueTests
             throw new InvalidOperationException("A streamed request must not be completed whole.");
         }
 
+        public bool SupportsTools(LlmTier tier = LlmTier.Default)
+        {
+            return true;
+        }
+
         public IAsyncEnumerable<LlmStreamUpdate> StreamAsync(LlmRequest request, CancellationToken cancellationToken = default)
         {
             Calls++;
@@ -415,6 +486,28 @@ public class LlmStreamQueueTests
             ILlmProvider answering = new WholeAnswerProvider(new LlmResponse { Content = "whole", InputTokens = 1, OutputTokens = 1 });
 
             return answering.StreamAsync(request, cancellationToken);
+        }
+
+        public Task<TokenCount> CountTokensAsync(string text, CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(new TokenCount(0));
+        }
+    }
+
+    private sealed class ToolProvider(bool supportsTools) : ILlmProvider
+    {
+        public int Calls { get; private set; }
+
+        public bool SupportsTools(LlmTier tier = LlmTier.Default)
+        {
+            return supportsTools;
+        }
+
+        public Task<LlmResponse> CompleteAsync(LlmRequest request, CancellationToken cancellationToken = default)
+        {
+            Calls++;
+
+            return Task.FromResult(new LlmResponse { Content = string.Empty, ToolCalls = LlmToolCallingTests.Calls });
         }
 
         public Task<TokenCount> CountTokensAsync(string text, CancellationToken cancellationToken = default)

@@ -15,13 +15,18 @@ public sealed class LlmStreamText(long maxBytes, Func<Exception> tooLarge)
 
     public void Append(string delta)
     {
-        _bytes += Encoding.UTF8.GetByteCount(delta);
+        Count(delta);
+        _text.Append(delta);
+    }
+
+    /// <summary>Counts what the answer sends beside its text (a tool call's arguments) against the same bound.</summary>
+    public void Count(string part)
+    {
+        _bytes += Encoding.UTF8.GetByteCount(part);
         if (_bytes > maxBytes)
         {
             throw tooLarge();
         }
-
-        _text.Append(delta);
     }
 
     public override string ToString()

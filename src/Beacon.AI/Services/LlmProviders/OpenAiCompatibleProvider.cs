@@ -8,6 +8,7 @@ using System.Text.RegularExpressions;
 using Beacon.Core.Configuration;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Exceptions;
+using Beacon.Core.Models.Ai;
 
 namespace Beacon.AI.Services.LlmProviders;
 
@@ -40,6 +41,9 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
 
     private const string StreamEnd = "[DONE]";
 
+    // The reasons a turn ends on its own. After any other (the token limit, a content filter) a tool call may be cut off.
+    private static readonly string[] FinishedReasons = ["tool_calls", "stop", "function_call"];
+
     private static readonly TimeSpan ErrorBodyTimeout = TimeSpan.FromSeconds(10);
 
     private const decimal DefaultInputCostPerMillionTokens = 5.00m;
@@ -71,6 +75,7 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
     private readonly TimeProvider _timeProvider;
     private readonly TimeSpan _attemptTimeout;
+    private readonly OpenAiToolMode _toolMode;
 
     private OpenAiCompatibleProvider(
         HttpClient httpClient,
@@ -91,6 +96,7 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
         _requestUri = requestUri;
         _apiKey = apiKey;
         _model = model;
+        _toolMode = OpenAiTools.ModeOf(model, isAzure);
         _timeProvider = timeProvider ?? TimeProvider.System;
         _attemptTimeout = attemptTimeout ?? LlmHttpClients.Timeout;
         _delay = delay ?? ((wait, cancellationToken) => Task.Delay(wait, _timeProvider, cancellationToken));
@@ -164,6 +170,11 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
             yield return updates.Current;
         }
         while (await ContinueAsync(updates, cancellationToken));
+    }
+
+    public bool SupportsTools(LlmTier tier = LlmTier.Default)
+    {
+        return _toolMode != OpenAiToolMode.None;
     }
 
     private async Task<T> SendWithRetriesAsync<T>(Func<Task<Attempt<T>>> sendOnce, CancellationToken cancellationToken)
@@ -276,12 +287,33 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
         return requested <= MaxRetryAfter ? requested : null;
     }
 
-    private static bool IsTruncated(JsonElement choice)
+    private static string? StringOf(JsonElement parent, string name)
     {
-        return choice.ValueKind == JsonValueKind.Object
-            && choice.TryGetProperty("finish_reason", out var finishReason)
-            && finishReason.ValueKind == JsonValueKind.String
-            && finishReason.GetString() == "length";
+        return parent.ValueKind == JsonValueKind.Object
+            && parent.TryGetProperty(name, out var value)
+            && value.ValueKind == JsonValueKind.String
+                ? value.GetString()
+                : null;
+    }
+
+    // The choice's tool calls: whole under "message", in parts under "delta".
+    private static IEnumerable<JsonElement> ToolCallsOf(JsonElement choice, string property)
+    {
+        if (choice.ValueKind != JsonValueKind.Object
+            || !choice.TryGetProperty(property, out var message)
+            || message.ValueKind != JsonValueKind.Object
+            || !message.TryGetProperty("tool_calls", out var calls)
+            || calls.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+
+        return calls.EnumerateArray();
+    }
+
+    private static JsonElement FunctionOf(JsonElement call)
+    {
+        return call.ValueKind == JsonValueKind.Object && call.TryGetProperty("function", out var function) ? function : default;
     }
 
     // The choice's text: under "message" in a whole completion, under "delta" in a streamed chunk.
@@ -397,7 +429,8 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
 
         var text = new LlmStreamText(MaxResponseBytes, TooLarge);
         var answered = false;
-        var truncated = false;
+        string? finishReason = null;
+        var calls = new SortedDictionary<int, ToolCallParts>();
         int? inputTokens = null;
         int? outputTokens = null;
         await using var events = LlmEventStream
@@ -413,11 +446,19 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
                 }
 
                 // Usage is asked for (stream_options); without it the counts are estimated, rather than failing a whole answer.
-                var counted = LlmStreamUsage.OrEstimated(completionRequest, text.Length, inputTokens, outputTokens);
+                var toolCalls = calls.Values
+                    .Select(x => ToolCall(x.Id, x.Name, x.Arguments.ToString()))
+                    .ToList();
+                var characters = text.Length + LlmStreamUsage.CharactersOf(toolCalls);
+                var counted = LlmStreamUsage.OrEstimated(completionRequest, characters, inputTokens, outputTokens);
+                foreach (var call in toolCalls)
+                {
+                    yield return new LlmStreamUpdate { ToolCall = call };
+                }
 
                 yield return new LlmStreamUpdate
                 {
-                    Completion = Response(text.ToString(), counted.InputTokens, counted.OutputTokens, truncated) with { UsageEstimated = counted.Estimated }
+                    Completion = Response(text.ToString(), counted.InputTokens, counted.OutputTokens, finishReason, toolCalls) with { UsageEstimated = counted.Estimated }
                 };
                 yield break;
             }
@@ -451,7 +492,12 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
             }
 
             answered = true;
-            truncated |= IsTruncated(choices[0]);
+            finishReason = StringOf(choices[0], "finish_reason") ?? finishReason;
+            foreach (var part in ToolCallsOf(choices[0], "delta"))
+            {
+                AddPart(calls, part, text);
+            }
+
             var delta = ContentOf(choices[0], "delta");
             if (delta.Length > 0)
             {
@@ -533,6 +579,8 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
 
     private byte[] RequestBody(LlmRequest request, bool stream)
     {
+        LlmToolSupport.Require(this, request);
+
         using var buffer = new MemoryStream();
         using var writer = new Utf8JsonWriter(buffer);
 
@@ -546,7 +594,7 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
 
         foreach (var message in request.Messages)
         {
-            WriteMessage(writer, message.Role == ConversationRole.Assistant ? "assistant" : "user", message.Content);
+            WriteMessage(writer, message);
         }
 
         writer.WriteEndArray();
@@ -559,6 +607,17 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
         if (_isAzure ? !reasoningDeployment : OpenAiSampling.AcceptsTemperature(_model))
         {
             writer.WriteNumber("temperature", request.Temperature);
+        }
+
+        if (request.Tools.Count > 0)
+        {
+            WriteTools(writer, request.Tools);
+        }
+
+        // Left out, the model reasons, and refuses the tools (OpenAiTools).
+        if (request.UsesTools && _toolMode == OpenAiToolMode.WithoutReasoning)
+        {
+            writer.WriteString("reasoning_effort", "none");
         }
 
         // Without include_usage a stream reports no token counts.
@@ -574,6 +633,65 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
         writer.Flush();
 
         return buffer.ToArray();
+    }
+
+    private static void WriteTools(Utf8JsonWriter writer, IReadOnlyList<LlmToolDefinition> tools)
+    {
+        writer.WriteStartArray("tools");
+        foreach (var tool in tools)
+        {
+            writer.WriteStartObject();
+            writer.WriteString("type", "function");
+            writer.WriteStartObject("function");
+            writer.WriteString("name", tool.Name);
+            writer.WriteString("description", tool.Description);
+            writer.WritePropertyName("parameters");
+            tool.ParametersSchema.WriteTo(writer);
+            writer.WriteEndObject();
+            writer.WriteEndObject();
+        }
+
+        writer.WriteEndArray();
+    }
+
+    private static void WriteMessage(Utf8JsonWriter writer, ChatMessage message)
+    {
+        if (message.ToolCallId is { } callId)
+        {
+            writer.WriteStartObject();
+            writer.WriteString("role", "tool");
+            writer.WriteString("tool_call_id", callId);
+            writer.WriteString("content", message.Content);
+            writer.WriteEndObject();
+
+            return;
+        }
+
+        if (message.ToolCalls.Count == 0)
+        {
+            WriteMessage(writer, message.Role == ConversationRole.Assistant ? "assistant" : "user", message.Content);
+
+            return;
+        }
+
+        writer.WriteStartObject();
+        writer.WriteString("role", "assistant");
+        writer.WriteString("content", string.IsNullOrEmpty(message.Content) ? null : message.Content);
+        writer.WriteStartArray("tool_calls");
+        foreach (var call in message.ToolCalls)
+        {
+            writer.WriteStartObject();
+            writer.WriteString("id", call.Id);
+            writer.WriteString("type", "function");
+            writer.WriteStartObject("function");
+            writer.WriteString("name", call.Name);
+            writer.WriteString("arguments", call.ArgumentsJson);
+            writer.WriteEndObject();
+            writer.WriteEndObject();
+        }
+
+        writer.WriteEndArray();
+        writer.WriteEndObject();
     }
 
     private static void WriteMessage(Utf8JsonWriter writer, string role, string content)
@@ -606,10 +724,62 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
         var inputTokens = TokenCountOf(usage, "prompt_tokens");
         var outputTokens = TokenCountOf(usage, "completion_tokens");
 
-        return Response(ContentOf(choice, "message"), inputTokens, outputTokens, IsTruncated(choice));
+        var calls = ToolCallsOf(choice, "message")
+            .Select(x => ToolCall(StringOf(x, "id"), StringOf(FunctionOf(x), "name"), StringOf(FunctionOf(x), "arguments")))
+            .ToList();
+
+        return Response(ContentOf(choice, "message"), inputTokens, outputTokens, StringOf(choice, "finish_reason"), calls);
     }
 
-    private Beacon.Core.Models.Ai.LlmResponse Response(string content, int inputTokens, int outputTokens, bool truncated)
+    // A streamed call: the first part carries its id and name, every part a piece of its arguments.
+    private void AddPart(SortedDictionary<int, ToolCallParts> calls, JsonElement part, LlmStreamText text)
+    {
+        if (part.ValueKind != JsonValueKind.Object
+            || !part.TryGetProperty("index", out var position)
+            || position.ValueKind != JsonValueKind.Number
+            || !position.TryGetInt32(out var index))
+        {
+            throw UnreadableCall();
+        }
+
+        if (!calls.TryGetValue(index, out var call))
+        {
+            call = new ToolCallParts();
+            calls.Add(index, call);
+        }
+
+        // Counted whole, so neither a call's name nor many small calls get past the cap.
+        text.Count(part.GetRawText());
+        call.Id ??= StringOf(part, "id");
+        call.Name ??= StringOf(FunctionOf(part), "name");
+        if (StringOf(FunctionOf(part), "arguments") is { } arguments)
+        {
+            call.Arguments.Append(arguments);
+        }
+    }
+
+    private LlmToolCall ToolCall(string? id, string? name, string? arguments)
+    {
+        // Left out, it would read as an answer that called nothing.
+        if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(name))
+        {
+            throw UnreadableCall();
+        }
+
+        return new LlmToolCall(id, name, string.IsNullOrWhiteSpace(arguments) ? "{}" : arguments);
+    }
+
+    private AiServiceException UnreadableCall()
+    {
+        return new AiServiceException($"{DisplayName} returned a tool call that could not be read.");
+    }
+
+    private Beacon.Core.Models.Ai.LlmResponse Response(
+        string content,
+        int inputTokens,
+        int outputTokens,
+        string? finishReason,
+        List<LlmToolCall> calls)
     {
         var (inputCostPerMillion, outputCostPerMillion) = Pricing();
 
@@ -621,7 +791,8 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
             Cost = (inputTokens / 1_000_000m * inputCostPerMillion) + (outputTokens / 1_000_000m * outputCostPerMillion),
             Model = _model,
             PromptCacheHit = false,
-            Truncated = truncated
+            Truncated = calls.Count > 0 ? !FinishedReasons.Contains(finishReason) : finishReason == "length",
+            ToolCalls = calls.Count > 0 ? calls : Array.Empty<LlmToolCall>()
         };
     }
 
@@ -738,6 +909,15 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
     {
         [System.Diagnostics.CodeAnalysis.MemberNotNullWhen(true, nameof(Result))]
         public bool Succeeded => Result is not null;
+    }
+
+    private sealed class ToolCallParts
+    {
+        public string? Id { get; set; }
+
+        public string? Name { get; set; }
+
+        public StringBuilder Arguments { get; } = new();
     }
 
     // Carries a failure status out of the stream's iterator, which can only yield updates.

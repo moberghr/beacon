@@ -184,6 +184,11 @@ internal sealed class LlmRowDataEgress(IBeaconActorAccessor actorAccessor, ILogg
             }
         }
 
+        public bool SupportsTools(LlmTier tier = LlmTier.Default)
+        {
+            return inner.SupportsTools(tier);
+        }
+
         public Task<TokenCount> CountTokensAsync(string text, CancellationToken cancellationToken = default)
         {
             return inner.CountTokensAsync(text, cancellationToken);

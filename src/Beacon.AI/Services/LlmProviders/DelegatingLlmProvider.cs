@@ -76,6 +76,18 @@ public class DelegatingLlmProvider : ILlmProvider
         while (await updates.MoveNextAsync());
     }
 
+    /// <summary>
+    /// Whether a request of this tier can use tools now: a fast-tier one also when only the main model takes them, which
+    /// then serves it. False while no provider is configured.
+    /// </summary>
+    public bool SupportsTools(LlmTier tier = LlmTier.Default)
+    {
+        var (main, fast, _) = _manager.ActiveSnapshot();
+
+        return main?.SupportsTools() == true
+            || (main is not null && tier == LlmTier.Fast && fast?.SupportsTools(LlmTier.Fast) == true);
+    }
+
     public Task<TokenCount> CountTokensAsync(string text, CancellationToken cancellationToken = default)
     {
         var provider = RequireProvider();
@@ -93,13 +105,15 @@ public class DelegatingLlmProvider : ILlmProvider
         var (main, fast, configuration) = _manager.ActiveSnapshot();
         main ??= RequireProvider();
 
-        if (request.Tier == LlmTier.Fast && fast is not null)
+        // A fast model that takes no tools is passed over for a request that uses them.
+        if (request.Tier == LlmTier.Fast && fast is not null && Takes(fast, request))
         {
             try
             {
                 return await SendAsync(fast, configuration, configuration.FastModel, send);
             }
-            catch (Exception ex) when (!(ex is OperationCanceledException && cancellationToken.IsCancellationRequested))
+            catch (Exception ex) when (!(ex is OperationCanceledException && cancellationToken.IsCancellationRequested)
+                && MainTakes(request))
             {
                 // The failure's types and codes only: an SDK message can carry credential or model details.
                 _logger?.LogWarning(
@@ -116,6 +130,17 @@ public class DelegatingLlmProvider : ILlmProvider
         }
 
         return await SendToMainAsync(main, configuration, send);
+    }
+
+    private static bool Takes(ILlmProvider provider, LlmRequest request)
+    {
+        return !request.UsesTools || provider.SupportsTools(request.Tier);
+    }
+
+    // Without tools on the main model the fast model's own failure reaches the caller, not a refusal of the fallback.
+    private bool MainTakes(LlmRequest request)
+    {
+        return _manager.ActiveSnapshot().Main is not { } main || Takes(main, request);
     }
 
     // A main provider replaced while the request waited for a slot or a retry refuses it unsent: the request goes once to

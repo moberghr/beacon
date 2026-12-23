@@ -132,6 +132,21 @@ public class LlmRowDataEgressTests
         log.Contains("Horvat").Should().BeFalse("the provider's message is never logged");
     }
 
+    [TestCase(true)]
+    [TestCase(false)]
+    public void TheTrackedProvider_ReportsTheToolSupportOfTheOneItWraps(bool supported)
+    {
+        var inner = new Mock<ILlmProvider>();
+        inner
+            .Setup(x => x.SupportsTools(LlmTier.Fast))
+            .Returns(supported);
+        var egress = new LlmRowDataEgress(Mock.Of<IBeaconActorAccessor>(), new LogRecorder().For<LlmRowDataEgress>());
+
+        var tracked = egress.Track(inner.Object, new LlmRowDataScope(3, [5], [LlmRowDataCategories.ResultRows]) { CallerId = "job" });
+
+        tracked.SupportsTools(LlmTier.Fast).Should().Be(supported);
+    }
+
     private sealed class FailingStream : ILlmProvider
     {
         public Task<LlmResponse> CompleteAsync(LlmRequest request, CancellationToken cancellationToken = default)

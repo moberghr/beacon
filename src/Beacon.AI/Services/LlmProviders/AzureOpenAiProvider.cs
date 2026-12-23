@@ -29,6 +29,11 @@ public class AzureOpenAiProvider : ILlmProvider
         return _provider.StreamAsync(request, cancellationToken);
     }
 
+    public bool SupportsTools(LlmTier tier = LlmTier.Default)
+    {
+        return _provider.SupportsTools(tier);
+    }
+
     public Task<TokenCount> CountTokensAsync(string text, CancellationToken cancellationToken = default)
     {
         return _provider.CountTokensAsync(text, cancellationToken);

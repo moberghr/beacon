@@ -400,6 +400,52 @@ public class FastModelTierTests
         registration.Main.Requests.Should().BeEmpty();
     }
 
+    [TestCase(true, true, true, true, "fast")]
+    [TestCase(true, false, true, true, "main")]
+    [TestCase(false, true, false, true, "fast")]
+    [TestCase(false, false, false, false, null)]
+    public async Task ToolSupport_IsReportedPerTier_AndAFastRequestWithToolsGoesToAModelThatTakesThem(
+        bool main,
+        bool fast,
+        bool expectedDefault,
+        bool expectedFast,
+        string? servedBy)
+    {
+        var registration = new FakeRegistration { MainSetup = x => x.TakesTools = main, FastSetup = x => x.TakesTools = fast };
+        var delegating = NewDelegating(registration, Config("small"));
+        var request = LlmProviders.LlmToolCallingTests.ToolRequest() with { Tier = LlmTier.Fast };
+
+        delegating.SupportsTools().Should().Be(expectedDefault);
+        delegating.SupportsTools(LlmTier.Fast).Should().Be(expectedFast);
+        if (servedBy is null)
+        {
+            await FluentActions.Awaiting(() => delegating.CompleteAsync(request)).Should().ThrowExactlyAsync<LlmToolsNotSupportedException>();
+
+            return;
+        }
+
+        (await delegating.CompleteAsync(request)).Content.Should().Be(servedBy);
+    }
+
+    [Test]
+    public async Task AFastCallWithToolsThatFails_ReportsItsOwnFailure_WhenTheMainModelTakesNoTools()
+    {
+        var registration = new FakeRegistration
+        {
+            FastSetup = x =>
+            {
+                x.TakesTools = true;
+                x.Failure = new AiServiceException("down");
+            }
+        };
+        var request = LlmProviders.LlmToolCallingTests.ToolRequest() with { Tier = LlmTier.Fast };
+
+        await FluentActions.Awaiting(() => NewDelegating(registration, Config("small")).CompleteAsync(request))
+            .Should().ThrowExactlyAsync<AiServiceException>().WithMessage("down");
+
+        registration.Main.Requests.Should().BeEmpty();
+    }
+
     private static Task<List<LlmStreamUpdate>> ReadFastStreamAsync(ILlmProvider provider, List<LlmStreamUpdate>? into = null)
     {
         return LlmProviders.LlmProviderStreamTests.ReadAsync(provider, into, new LlmRequest { Tier = LlmTier.Fast });
@@ -408,6 +454,13 @@ public class FastModelTierTests
     private sealed class RecordingProvider(string name) : ILlmProvider
     {
         public bool FailsAfterText { get; set; }
+
+        public bool TakesTools { get; set; }
+
+        public bool SupportsTools(LlmTier tier = LlmTier.Default)
+        {
+            return TakesTools;
+        }
 
         public async IAsyncEnumerable<LlmStreamUpdate> StreamAsync(
             LlmRequest request,

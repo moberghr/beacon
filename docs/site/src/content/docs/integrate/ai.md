@@ -92,9 +92,47 @@ A stream goes through the same queue under the same limits, with these differenc
 - A failure is retried, and the fast model or a replaced provider falls back, only before the first update. After that the failure reaches the caller, because a new attempt would repeat text.
 - A stream that is cancelled, left early or fails gives back the reserved tokens it did not use: it is charged its prompt estimate plus the text received (characters / 4). The request itself still counts.
 - When a completed stream reports no usage, the answer is still delivered and a warning is logged. Its tokens are estimated the same way, its cost follows from them, and `UsageEstimated` is set on the response. For a provider of your own, Beacon estimates only the tokens and leaves the cost as your provider returned it.
-- The 8 MiB response limit applies to the answer's text and to each event Beacon reads itself. On Bedrock the AWS SDK reads each event into memory first: Beacon checks a Claude or Llama event before copying it, and for the other models only the answer's text.
+- The 8 MiB response limit applies to the answer's text with its tool calls and to each event Beacon reads itself. On Bedrock the AWS SDK reads each event into memory first: Beacon checks a Claude or Llama event before copying it, and for the other models only the answer's text and tool calls.
 
 On Bedrock, streaming needs the IAM action `bedrock:InvokeModelWithResponseStream` in addition to `bedrock:InvokeModel`.
+
+### Letting the model call tools
+
+`LlmRequest.Tools` offers the model tools: a name, a description and the JSON schema of the arguments each. A model that wants one answers with `ToolCalls`. Your code runs the tool and sends the result back; Beacon only carries the calls and results, it runs nothing.
+
+```csharp
+if (!llmProvider.SupportsTools())
+{
+    // The active provider or model takes no tools: answer another way.
+}
+
+var response = await llmProvider.CompleteAsync(request, cancellationToken);
+if (response.ToolCalls.Count > 0 && !response.Truncated)
+{
+    request.Messages.Add(ChatMessage.FromResponse(response));
+    foreach (var call in response.ToolCalls)
+    {
+        var result = await RunToolAsync(call.Name, call.ArgumentsJson, cancellationToken);
+        request.Messages.Add(ChatMessage.ForToolResult(call.Id, result));
+    }
+
+    // Send the request again, with the same tools.
+}
+```
+
+- `SupportsTools` answers for the provider and model that are active now, so ask it rather than checking which provider is configured. A request that uses tools anyway fails with `LlmToolsNotSupportedException` and is not sent.
+- A call's arguments are the model's own output. Check them, and the user's access, before you run anything. Never run a call from a `Truncated` response: it may be cut off.
+- Answer every call of a turn, in the messages right after it, and keep `Tools` on every later request of the conversation.
+- A tool's result reaches the model as a tool result, never as system text. Treat it as data all the same: put what a user, a database or a document can write in a `PromptData.Fence` block.
+- `ForToolResult(..., failed: true)` marks a failure for Claude and Amazon Nova. Other models have no field for it, so say it in the text too.
+- While streaming, an update carries each call (`ToolCall`) once its arguments are complete. Run tools only from the `Completion`.
+
+| Provider | Tools |
+|---|---|
+| Claude, also on Bedrock | Claude 3 and later |
+| OpenAI | GPT-3.5 to GPT-5.6, o1, o3 and o4 models, `gpt-6-sol`, `gpt-6-luna`, `gpt-6.1-terra`. From GPT-5.4 on, Beacon turns the model's reasoning off (`reasoning_effort: none`) for a request with tools, as the Chat Completions API requires. Not `gpt-6-astra`, `gpt-6.1-sol`, GPT-6.2 or GPT-6.3: they take tools only on OpenAI's Responses API, which Beacon does not use |
+| Azure OpenAI | The same models, told by the deployment's name; reasoning is turned off only for GPT-6. A name that does not say its model counts as supported, so name a GPT-6 deployment after its model |
+| Bedrock, other models | The models AWS documents: Amazon Nova, DeepSeek V3, Mistral Large and Small, Qwen3, gpt-oss and others. Not Llama, and not an application inference profile whose ARN does not name its model |
 
 ## Local embeddings (optional)
 

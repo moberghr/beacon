@@ -34,10 +34,29 @@ public readonly record struct LlmStreamUsage(int InputTokens, int OutputTokens, 
         long characters = request.SystemPrompt?.Length ?? 0;
         foreach (var message in request.Messages ?? [])
         {
-            characters += message?.Content?.Length ?? 0;
+            characters += message is null ? 0 : CharactersOf(message);
+        }
+
+        foreach (var tool in request.Tools)
+        {
+            characters += tool.Name.Length + tool.Description.Length + tool.ParametersSchema.GetRawText().Length;
         }
 
         return TextTokens(characters);
+    }
+
+    /// <summary>The characters of tool calls that count as text sent or received.</summary>
+    public static long CharactersOf(IEnumerable<LlmToolCall> calls)
+    {
+        return calls.Sum(x => (long)x.Name.Length + x.ArgumentsJson.Length);
+    }
+
+    // A turn that goes back as its provider wrote it is counted as that: it holds the text and the calls too.
+    private static long CharactersOf(ChatMessage message)
+    {
+        var characters = (message.Content?.Length ?? 0) + CharactersOf(message.ToolCalls);
+
+        return Math.Max(characters, message.ProviderContent?.Json.Length ?? 0);
     }
 
     internal static long TextTokens(long characters)

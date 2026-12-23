@@ -27,6 +27,7 @@ namespace Beacon.AI.Services.LlmProviders;
 /// reports the input tokens; otherwise the estimate stands.
 /// A streamed completion (<see cref="EnqueueStreamAsync"/>) follows the same rules, with its slot held until the stream
 /// ends or its reader leaves.
+/// A request that uses tools is refused before it waits when the provider takes none (<see cref="LlmToolsNotSupportedException"/>).
 /// </summary>
 public class LlmRequestQueue
 {
@@ -131,7 +132,7 @@ public class LlmRequestQueue
     }
 
     /// <summary>
-    /// The tokens an attempt reserves while rate limits are on: the prompt's characters (system prompt and messages) over
+    /// The tokens an attempt reserves while rate limits are on: the prompt's characters (system prompt, messages and tools) over
     /// four, rounded up, plus the most the answer may use.
     /// </summary>
     internal static int EstimateTokens(LlmRequest request)
@@ -146,6 +147,8 @@ public class LlmRequestQueue
         LlmRequest request,
         CancellationToken cancellationToken = default)
     {
+        LlmToolSupport.Require(provider, request);
+
         var background = request.Priority == LlmRequestPriority.Background;
         var estimatedTokens = EstimateTokens(request);
         Exception? retrying = null;
@@ -194,6 +197,8 @@ public class LlmRequestQueue
         LlmRequest request,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
+        LlmToolSupport.Require(provider, request);
+
         var background = request.Priority == LlmRequestPriority.Background;
         var estimatedTokens = EstimateTokens(request);
         Exception? retrying = null;
@@ -237,6 +242,11 @@ public class LlmRequestQueue
 
                     started = true;
                     receivedCharacters += updates.Current.Delta.Length;
+                    if (updates.Current.ToolCall is { } call)
+                    {
+                        receivedCharacters += LlmStreamUsage.CharactersOf([call]);
+                    }
+
                     completion = WithUsage(updates.Current.Completion, request, receivedCharacters);
 
                     yield return updates.Current with { Completion = completion };
