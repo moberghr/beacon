@@ -66,6 +66,18 @@ public class HostDocsTranslationTests : QueryTranslationTestBase
     }
 
     [Test]
+    public void OrphanedVectorsQuery_Translates_OnBothProviders()
+    {
+        using var sqlServer = SqlServerTestContext.Create();
+
+        var postgres = DocChunkIndexingService.BuildOrphanedVectorsQuery(Context, 1).ToQueryString();
+        var tsql = DocChunkIndexingService.BuildOrphanedVectorsQuery(sqlServer, 1).ToQueryString();
+
+        postgres.Should().Contain("NOT EXISTS").And.Contain("project_id").And.Contain("owner_type").And.Contain("mcp_doc_chunks");
+        tsql.Should().Contain("NOT EXISTS").And.Contain("[ProjectId]").And.Contain("[OwnerType]").And.Contain("[McpDocChunks]");
+    }
+
+    [Test]
     public void ImportedChunkRemovalLoad_Translates()
     {
         // Mirrors HostDocsSynchronizer.RemoveChunksAsync (chunks of changed/archived documents + their vectors).

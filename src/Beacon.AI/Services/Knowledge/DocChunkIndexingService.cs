@@ -89,9 +89,18 @@ internal sealed class DocChunkIndexingService(
                 .Distinct()
                 .ToListAsync(ct);
 
+            // A project whose last chunks are gone may still hold vectors a delete could not see; its pass removes them.
+            var embeddedProjectIds = await context.McpEmbeddings
+                .Where(x => x.OwnerType == McpEmbeddingOwnerType.DocChunk)
+                .Where(x => x.ProjectId != null)
+                .Select(x => x.ProjectId!.Value)
+                .Distinct()
+                .ToListAsync(ct);
+
             projectIds = docProjectIds
                 .Union(glossaryProjectIds)
                 .Union(importedProjectIds)
+                .Union(embeddedProjectIds)
                 .ToList();
         }
 
@@ -183,7 +192,7 @@ internal sealed class DocChunkIndexingService(
 
         // Imported-document chunks are owned by the host docs sync (it writes and prunes them); this pass only
         // embeds the ones without a current vector. Own unit of work, independent of generated documentation.
-        await IndexImportedDocChunksAsync(projectId, ct);
+        await IndexImportedDocumentsAsync(projectId, ct);
 
         await using var context = await contextFactory.CreateDbContextAsync(ct);
 
@@ -596,6 +605,39 @@ internal sealed class DocChunkIndexingService(
         logger.LogInformation(
             "Glossary re-index for project {ProjectId}: {Terms} active term(s) embedded ({New} new), {Pruned} stale vector(s) pruned.",
             projectId, terms.Count, newEmbeddings.Count, staleEmbeddings.Count);
+    }
+
+    // A document deleted while this pass embeds its chunks takes the chunks and the vectors it can see; the vectors this
+    // pass then saves would stay behind. They are removed right after the save, and what an overlap still leaves (or a pass
+    // that failed) at the start of the next pass. Until then they are never served: search reads vectors of served chunks only.
+    private async Task IndexImportedDocumentsAsync(int projectId, CancellationToken ct)
+    {
+        await RemoveOrphanedVectorsAsync(projectId, ct);
+        await IndexImportedDocChunksAsync(projectId, ct);
+        await RemoveOrphanedVectorsAsync(projectId, ct);
+    }
+
+    private async Task RemoveOrphanedVectorsAsync(int projectId, CancellationToken ct)
+    {
+        await using var context = await contextFactory.CreateDbContextAsync(ct);
+
+        var removed = await BuildOrphanedVectorsQuery(context, projectId)
+            .ExecuteDeleteAsync(ct);
+        if (removed > 0)
+        {
+            logger.LogInformation(
+                "Doc-chunk re-index for project {ProjectId} removed {Removed} vector(s) whose chunk no longer exists.",
+                projectId, removed);
+        }
+    }
+
+    // Internal for translation tests. The project's document-chunk vectors whose chunk row is gone.
+    internal static IQueryable<McpEmbedding> BuildOrphanedVectorsQuery(BeaconContext context, int projectId)
+    {
+        return context.McpEmbeddings
+            .Where(x => x.ProjectId == projectId)
+            .Where(x => x.OwnerType == McpEmbeddingOwnerType.DocChunk)
+            .Where(x => !context.McpDocChunks.Any(y => y.Id == x.OwnerId));
     }
 
     // Imported-document pass: embed "{title}\n\n{chunk}" (a knowledge source's chunk with its space and breadcrumb before

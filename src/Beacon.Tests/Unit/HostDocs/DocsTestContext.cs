@@ -58,7 +58,7 @@ internal sealed class DocsStore
 
 /// <summary>
 /// BeaconContext over list-backed async doubles (no database, no UseInMemoryDatabase — §4.7). Add/AddRange append,
-/// Remove/RemoveRange delete, and SaveChanges assigns ids and fixes up the chunk → document foreign key the way EF
+/// Remove/RemoveRange and a bulk delete delete, and SaveChanges assigns ids and fixes up the chunk → document foreign key the way EF
 /// would. The global soft-delete filter is NOT applied in memory; tests filter archived rows explicitly.
 /// </summary>
 internal sealed class DocsTestContext(DocsStore store) : BeaconContext(Options, "beacon"), IObservableSaves
@@ -142,7 +142,15 @@ internal sealed class DocsTestContext(DocsStore store) : BeaconContext(Options, 
             .Returns(() => new TestAsyncEnumerator<T>(data.ToList().GetEnumerator()));
         set.As<IQueryable<T>>()
             .Setup(x => x.Provider)
-            .Returns(new TestAsyncQueryProvider<T>(queryable.Provider));
+            .Returns(new TestAsyncQueryProvider<T>(queryable.Provider, x =>
+            {
+                foreach (var item in x)
+                {
+                    data.Remove(item);
+                }
+
+                return x.Count;
+            }));
         set.As<IQueryable<T>>()
             .Setup(x => x.Expression)
             .Returns(queryable.Expression);
