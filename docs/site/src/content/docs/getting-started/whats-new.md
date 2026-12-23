@@ -349,6 +349,23 @@ When you upgrade:
       `BeaconAuthenticationDefaults.OidcScheme` instead.
 - [ ] A sign-in started before the upgrade and finished after it fails once; the user signs in again.
 
+### Document retrieval states an audience
+
+Imported documents now have an audience: `Project` (the default), `SignedIn` or `Public`. A knowledge source has one for
+all its documents, a host document has its own. Everything stored keeps `Project`, and Beacon's own tools and API serve
+what they served before. There is no setting for it yet. The migration `AddDocumentAudience` adds three columns, in both
+providers, and rewrites no row.
+
+When you upgrade:
+
+- [ ] **Code that calls or implements Beacon's retrieval:** these members take a `DocumentAudienceScope`
+      (`Beacon.Core.HostDocs`), which is part of the search itself. Pass `DocumentAudienceScope.Project` to keep today's
+      results.
+  - `IKnowledgeGraphService.SearchProjectAsync(query, projectId, audience, maxResults, ct)`
+  - `IKnowledgeGraphService.GetRelevantDocChunksAsync(projectId, question, audience, topK, ct)`
+  - `ImportedDocumentServing.WhereServed(audience)`, for documents and for chunks
+  - `ImportedDocumentQueries.ListForProject`, `ById` and `ByPathOrTitle`, as the last argument
+
 ## Release notes
 
 The full list of changes is on the [5.0.0.0 release](https://github.com/moberghr/beacon/releases/tag/5.0.0.0).
