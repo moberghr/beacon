@@ -133,16 +133,24 @@ public class ClaudeProvider : ILlmProvider
 
             if (answer.IsComplete)
             {
+                var usage = LlmStreamUsage.OrEstimated(
+                    request,
+                    answer.Text.Length,
+                    answer.InputTokens,
+                    answer.OutputTokens,
+                    answer.CacheReadInputTokens + answer.CacheWriteInputTokens);
+
                 yield return new LlmStreamUpdate
                 {
                     Completion = Response(
                         answer.Text,
                         answer.Model ?? _model,
                         answer.StopReason,
-                        answer.InputTokens,
-                        answer.OutputTokens,
+                        usage.InputTokens,
+                        usage.OutputTokens,
                         answer.CacheReadInputTokens,
-                        answer.CacheWriteInputTokens)
+                        answer.CacheWriteInputTokens) with
+                    { UsageEstimated = usage.Estimated }
                 };
 
                 yield break;

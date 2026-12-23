@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Beacon.AI.Services.LlmProviders;
 using Beacon.Core.Exceptions;
+using Beacon.Core.Models.Ai;
 using Beacon.Tests.Common;
 using FluentAssertions;
 using Microsoft.Extensions.Time.Testing;
@@ -130,14 +131,19 @@ public class LlmProviderStreamTests
     }
 
     [Test]
-    public async Task OpenAi_WithoutUsage_DeliversTheAnswer_WithZeroCounts()
+    public async Task OpenAi_WithoutUsage_DeliversTheAnswer_WithEstimatedTokensAndTheirCost()
     {
         var handler = new OpenAiCompatibleProviderTests.StubHandler(_ => Sse(OpenAiChunks[2], "[DONE]"));
 
         var updates = await ReadAsync(OpenAi(handler, azure: false));
 
-        updates[^1].Completion!.Content.Should().Be("SELECT");
-        updates[^1].Completion!.InputTokens.Should().Be(0);
+        // 33 prompt characters and 6 of the answer, over four and rounded up.
+        var reporting = new OpenAiCompatibleProviderTests.StubHandler(
+            _ => Sse(OpenAiChunks[2], """{"choices":[],"usage":{"prompt_tokens":9,"completion_tokens":2}}""", "[DONE]"));
+        var reported = (await ReadAsync(OpenAi(reporting, azure: false)))[^1].Completion!;
+        reported.UsageEstimated.Should().BeFalse();
+        reported.Cost.Should().BePositive();
+        updates[^1].Completion.Should().Be(reported with { UsageEstimated = true });
     }
 
     [Test]
@@ -148,6 +154,24 @@ public class LlmProviderStreamTests
 
         await FluentActions.Awaiting(() => ReadAsync(provider))
             .Should().ThrowExactlyAsync<AiServiceException>().WithMessage("OpenAI did not answer within 0.1 seconds.");
+    }
+
+    [Test]
+    public async Task Claude_WithoutUsage_DeliversTheAnswer_WithEstimatedTokensAndTheirCost()
+    {
+        var handler = new OpenAiCompatibleProviderTests.StubHandler(_ => Sse(ClaudeEvents[4], ClaudeEvents[5], ClaudeEvents[7]));
+
+        AssertEstimated((await ReadAsync(Claude(handler)))[^1].Completion!);
+    }
+
+    // The golden request's 33 prompt characters and "SELECT 1", over four and rounded up.
+    internal static void AssertEstimated(LlmResponse completion)
+    {
+        completion.Content.Should().Be("SELECT 1");
+        completion.InputTokens.Should().Be(9);
+        completion.OutputTokens.Should().Be(2);
+        completion.Cost.Should().BePositive();
+        completion.UsageEstimated.Should().BeTrue();
     }
 
     [Test]

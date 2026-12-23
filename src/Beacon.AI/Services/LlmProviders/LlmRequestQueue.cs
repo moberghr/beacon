@@ -136,13 +136,7 @@ public class LlmRequestQueue
     /// </summary>
     internal static int EstimateTokens(LlmRequest request)
     {
-        long characters = request.SystemPrompt?.Length ?? 0;
-        foreach (var message in request.Messages ?? [])
-        {
-            characters += message?.Content?.Length ?? 0;
-        }
-
-        var estimate = ((characters + 3) / 4) + Math.Max(request.MaxTokens, 0);
+        var estimate = LlmStreamUsage.PromptTokens(request) + Math.Max(request.MaxTokens, 0);
 
         return (int)Math.Min(estimate, int.MaxValue);
     }
@@ -191,9 +185,9 @@ public class LlmRequestQueue
     /// A streamed completion under the rules of <see cref="EnqueueRequestAsync"/>. The attempt's slot is held until the
     /// stream ends or the reader disposes it. A failure is retried only while the reader has received nothing: after that
     /// a new attempt would repeat text, so the failure reaches the reader. A stream that ends without its completion
-    /// fails. A completed stream settles its tokens with the usage it reports; one that was cancelled, abandoned or failed
-    /// is settled with the prompt's estimate plus the text it sent, and the rest of its reservation goes back. An attempt
-    /// a retired provider refused was never sent and gives everything back.
+    /// fails. A completed stream settles its tokens with the usage it reports; one that reports none, or was cancelled,
+    /// abandoned or failed, is settled with the prompt's estimate plus the text it sent, and the rest of its reservation
+    /// goes back. An attempt a retired provider refused was never sent and gives everything back.
     /// </summary>
     public async IAsyncEnumerable<LlmStreamUpdate> EnqueueStreamAsync(
         ILlmProvider provider,
@@ -243,13 +237,9 @@ public class LlmRequestQueue
 
                     started = true;
                     receivedCharacters += updates.Current.Delta.Length;
-                    completion = updates.Current.Completion;
-                    if (completion is { InputTokens: <= 0 })
-                    {
-                        _logger.LogWarning("An LLM stream completed without reporting its usage: its cost is not known and its token estimate stands.");
-                    }
+                    completion = WithUsage(updates.Current.Completion, request, receivedCharacters);
 
-                    yield return updates.Current;
+                    yield return updates.Current with { Completion = completion };
                 }
 
                 if (completion is not null)
@@ -377,11 +367,39 @@ public class LlmRequestQueue
         return (int)Math.Clamp(used, 0, int.MaxValue);
     }
 
-    // What a stream that reported no usage has used: its prompt and the text it sent, estimated as the reservation was. At
+    // Beacon's providers estimate a missing count themselves, with the cost at their prices. For any other provider the
+    // tokens are estimated here; its cost stays as reported, because its prices are not known.
+    private LlmResponse? WithUsage(LlmResponse? completion, LlmRequest request, long receivedCharacters)
+    {
+        if (completion is null)
+        {
+            return null;
+        }
+
+        var usage = LlmStreamUsage.OrEstimated(
+            request,
+            receivedCharacters,
+            completion.InputTokens,
+            completion.OutputTokens,
+            completion.CacheReadInputTokens + completion.CacheWriteInputTokens);
+        if (usage.Estimated)
+        {
+            completion = completion with { InputTokens = usage.InputTokens, OutputTokens = usage.OutputTokens, UsageEstimated = true };
+        }
+
+        if (completion.UsageEstimated)
+        {
+            _logger.LogWarning("An LLM stream completed without reporting its usage: its tokens are estimated.");
+        }
+
+        return completion;
+    }
+
+    // What an unfinished stream has used: its prompt and the text it sent, estimated as the reservation was. At
     // least one, because zero would keep the whole reservation.
     private static int UnfinishedTokens(LlmRequest request, long receivedCharacters)
     {
-        var used = EstimateTokens(request with { MaxTokens = 0 }) + ((receivedCharacters + 3) / 4);
+        var used = LlmStreamUsage.PromptTokens(request) + LlmStreamUsage.TextTokens(receivedCharacters);
 
         return (int)Math.Clamp(used, 1, int.MaxValue);
     }

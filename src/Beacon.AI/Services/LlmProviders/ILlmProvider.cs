@@ -38,7 +38,8 @@ public record LlmStreamUpdate
 
     /// <summary>
     /// Set on the last update only: the whole answer with its usage, cost and truncation, as
-    /// <see cref="ILlmProvider.CompleteAsync"/> returns it. The token counts are zero when the provider reported none.
+    /// <see cref="ILlmProvider.CompleteAsync"/> returns it. Counts the provider did not report are
+    /// estimated (<see cref="LlmResponse.UsageEstimated"/>).
     /// </summary>
     public LlmResponse? Completion { get; init; }
 }

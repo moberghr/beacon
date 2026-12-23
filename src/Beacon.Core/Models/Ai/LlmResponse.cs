@@ -22,5 +22,11 @@ public record LlmResponse
     /// <summary>Prompt tokens written to the provider's prompt cache, when the provider reports them (not in <see cref="InputTokens"/>).</summary>
     public int CacheWriteInputTokens { get; init; }
 
+    /// <summary>
+    /// True when the provider did not report all of its token counts, so the missing ones, and the <see cref="Cost"/> that
+    /// follows from them, are Beacon's estimate.
+    /// </summary>
+    public bool UsageEstimated { get; init; }
+
     public int TotalTokens => InputTokens + OutputTokens;
 }

@@ -158,7 +158,7 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
     {
         var body = RequestBody(request, stream: true);
 
-        await using var updates = await SendWithRetriesAsync(() => OpenStreamOnceAsync(body, cancellationToken), cancellationToken);
+        await using var updates = await SendWithRetriesAsync(() => OpenStreamOnceAsync(request, body, cancellationToken), cancellationToken);
         do
         {
             yield return updates.Current;
@@ -330,10 +330,13 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
     }
 
     // One attempt at a stream, up to its first update: until then a failure is an attempt's failure and may be retried.
-    private async Task<Attempt<IAsyncEnumerator<LlmStreamUpdate>>> OpenStreamOnceAsync(byte[] body, CancellationToken cancellationToken)
+    private async Task<Attempt<IAsyncEnumerator<LlmStreamUpdate>>> OpenStreamOnceAsync(
+        LlmRequest request,
+        byte[] body,
+        CancellationToken cancellationToken)
     {
         var refusal = new StreamRefusal();
-        var updates = ReadStreamAsync(body, refusal, cancellationToken).GetAsyncEnumerator(cancellationToken);
+        var updates = ReadStreamAsync(request, body, refusal, cancellationToken).GetAsyncEnumerator(cancellationToken);
         var opened = false;
         try
         {
@@ -365,6 +368,7 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
 
     // Ends without an update, with the refusal set, when the service answers with a failure status.
     private async IAsyncEnumerable<LlmStreamUpdate> ReadStreamAsync(
+        LlmRequest completionRequest,
         byte[] body,
         StreamRefusal refusal,
         [EnumeratorCancellation] CancellationToken cancellationToken)
@@ -403,8 +407,13 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
                     throw new AiServiceException($"{DisplayName} response did not contain a completion.");
                 }
 
-                // Usage is asked for (stream_options); without it the counts are zero, rather than failing a whole answer.
-                yield return new LlmStreamUpdate { Completion = Response(text.ToString(), inputTokens, outputTokens, truncated) };
+                // Usage is asked for (stream_options); without it the counts are estimated, rather than failing a whole answer.
+                var counted = LlmStreamUsage.OrEstimated(completionRequest, text.Length, inputTokens, outputTokens);
+
+                yield return new LlmStreamUpdate
+                {
+                    Completion = Response(text.ToString(), counted.InputTokens, counted.OutputTokens, truncated) with { UsageEstimated = counted.Estimated }
+                };
                 yield break;
             }
 

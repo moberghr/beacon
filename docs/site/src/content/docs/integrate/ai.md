@@ -90,7 +90,8 @@ A stream goes through the same queue under the same limits, with these differenc
 
 - Its slot is held until the stream ends or you leave the loop. Read it promptly; the whole stream must finish within the provider's timeout (5 minutes).
 - A failure is retried, and the fast model or a replaced provider falls back, only before the first update. After that the failure reaches the caller, because a new attempt would repeat text.
-- A stream that is cancelled, left early or fails gives back the reserved tokens it did not use: it is charged its prompt estimate plus the text received (characters / 4). The request itself still counts, and so does the whole estimate when a completed stream reports no usage.
+- A stream that is cancelled, left early or fails gives back the reserved tokens it did not use: it is charged its prompt estimate plus the text received (characters / 4). The request itself still counts.
+- When a completed stream reports no usage, the answer is still delivered and a warning is logged. Its tokens are estimated the same way, its cost follows from them, and `UsageEstimated` is set on the response. For a provider of your own, Beacon estimates only the tokens and leaves the cost as your provider returned it.
 - The 8 MiB response limit applies to the answer's text and to each single event.
 
 On Bedrock, streaming needs the IAM action `bedrock:InvokeModelWithResponseStream` in addition to `bedrock:InvokeModel`.

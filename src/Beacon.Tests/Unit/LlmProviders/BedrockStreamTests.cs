@@ -81,6 +81,28 @@ public class BedrockStreamTests
     }
 
     [Test]
+    public async Task WithoutUsage_EveryModelFamilyDeliversTheAnswer_WithEstimatedTokensAndTheirCost()
+    {
+        BedrockProvider[] providers =
+        [
+            Invoke(
+                "anthropic.claude-3-haiku",
+                LlmProviderStreamTests.ClaudeEvents[4],
+                LlmProviderStreamTests.ClaudeEvents[5],
+                LlmProviderStreamTests.ClaudeEvents[7]).Provider,
+            Invoke("meta.llama3-1-8b", """{"generation":"SELECT 1","stop_reason":"stop"}""").Provider,
+            Converse(Frames(
+                ("contentBlockDelta", """{"contentBlockIndex":0,"delta":{"text":"SELECT 1"}}"""),
+                ("messageStop", """{"stopReason":"end_turn"}""")))
+        ];
+
+        foreach (var provider in providers)
+        {
+            LlmProviderStreamTests.AssertEstimated((await LlmProviderStreamTests.ReadAsync(provider))[^1].Completion!);
+        }
+    }
+
+    [Test]
     public async Task AStreamCutShort_IsTransient_ForEveryModelFamily()
     {
         BedrockProvider[] providers =

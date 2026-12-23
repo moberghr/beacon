@@ -4,7 +4,9 @@ using Beacon.AI.Services.LlmProviders;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Exceptions;
 using Beacon.Core.Models.Ai;
+using Beacon.Tests.Common;
 using FluentAssertions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 using NUnit.Framework;
 
@@ -83,13 +85,34 @@ public class LlmStreamQueueTests
     }
 
     [Test]
-    public async Task ACompletedStreamWithoutUsage_KeepsItsEstimate()
+    public async Task ACompletedStreamWithoutUsage_IsChargedItsPromptAndText_AndMarkedEstimated()
     {
-        var queue = CreateQueue(TokensPerMinute(1000));
+        var log = new LogRecorder();
+        var queue = CreateQueue(TokensPerMinute(1000), log);
 
-        await ReadAsync(queue.EnqueueStreamAsync(Streaming("a"), Estimated(600)));
+        var updates = await ReadAsync(queue.EnqueueStreamAsync(Streaming(new string('x', 400)), Prompted(400, maxTokens: 800)));
 
-        await AssertTokensLeftAsync(queue, 400);
+        var completion = updates[^1].Completion!;
+        completion.Content.Should().HaveLength(400);
+        completion.InputTokens.Should().Be(100);
+        completion.OutputTokens.Should().Be(100);
+        completion.UsageEstimated.Should().BeTrue();
+        log.Entries.Should().ContainSingle(x => x.Level == LogLevel.Warning)
+            .Which.Message.Should().Be("An LLM stream completed without reporting its usage: its tokens are estimated.");
+        await AssertTokensLeftAsync(queue, 800);
+    }
+
+    [Test]
+    public async Task ACompletedStreamThatReportsItsUsage_IsPassedOnUnchanged()
+    {
+        var log = new LogRecorder();
+        var provider = Streaming("a");
+        provider.Usage = (50, 60);
+
+        var updates = await ReadAsync(CreateQueue(TokensPerMinute(1000), log).EnqueueStreamAsync(provider, Estimated(600)));
+
+        updates[^1].Completion.Should().Be(new LlmResponse { Content = "a", InputTokens = 50, OutputTokens = 60 });
+        log.Entries.Should().NotContain(x => x.Level == LogLevel.Warning);
     }
 
     [Test]
@@ -239,9 +262,9 @@ public class LlmStreamQueueTests
         await within;
     }
 
-    private static LlmRequestQueue CreateQueue(ProviderLimits limits)
+    private static LlmRequestQueue CreateQueue(ProviderLimits limits, LogRecorder? log = null)
     {
-        return new LlmRequestQueue(limits, new FakeTimeProvider(), () => 0);
+        return new LlmRequestQueue(limits, new FakeTimeProvider(), () => 0, log?.For<LlmRequestQueue>());
     }
 
     private static ProviderLimits TokensPerMinute(int tokens)

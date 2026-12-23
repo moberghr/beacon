@@ -355,15 +355,23 @@ public class BedrockProvider : ILlmProvider, IDisposable
 
             if (answer.IsComplete)
             {
+                var usage = LlmStreamUsage.OrEstimated(
+                    request,
+                    answer.Text.Length,
+                    answer.InputTokens,
+                    answer.OutputTokens,
+                    answer.CacheReadInputTokens + answer.CacheWriteInputTokens);
+
                 yield return new LlmStreamUpdate
                 {
                     Completion = ClaudeResponse(
                         answer.Text,
                         answer.StopReason,
-                        answer.InputTokens,
-                        answer.OutputTokens,
+                        usage.InputTokens,
+                        usage.OutputTokens,
                         answer.CacheReadInputTokens,
-                        answer.CacheWriteInputTokens)
+                        answer.CacheWriteInputTokens) with
+                    { UsageEstimated = usage.Estimated }
                 };
 
                 yield break;
@@ -377,12 +385,11 @@ public class BedrockProvider : ILlmProvider, IDisposable
         LlmRequest request,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var prompt = LlamaPrompt(request);
         var text = new LlmStreamText(MaxResponseBytes, TooLarge);
-        int? inputTokens = null;
-        int? outputTokens = null;
+        var inputTokens = 0;
+        var outputTokens = 0;
         string? stopReason = null;
-        await foreach (var chunk in InvokeStreamAsync(LlamaRequestJson(request, prompt), cancellationToken))
+        await foreach (var chunk in InvokeStreamAsync(LlamaRequestJson(request, LlamaPrompt(request)), cancellationToken))
         {
             var part = JsonSerializer.Deserialize<LlamaBedrockResponse>(chunk, ResponseJson)
                 ?? throw new AiServiceException("Failed to parse Bedrock Llama API response");
@@ -406,7 +413,7 @@ public class BedrockProvider : ILlmProvider, IDisposable
 
         yield return new LlmStreamUpdate
         {
-            Completion = Response(text.ToString(), inputTokens ?? prompt.Length / 4, outputTokens ?? text.Length / 4, stopReason == "length")
+            Completion = StreamedResponse(request, text, inputTokens, outputTokens, stopReason == "length")
         };
     }
 
@@ -458,7 +465,7 @@ public class BedrockProvider : ILlmProvider, IDisposable
 
         yield return new LlmStreamUpdate
         {
-            Completion = Response(text.ToString(), usage?.InputTokens ?? 0, usage?.OutputTokens ?? 0, stopReason == StopReason.Max_tokens)
+            Completion = StreamedResponse(request, text, usage?.InputTokens ?? 0, usage?.OutputTokens ?? 0, stopReason == StopReason.Max_tokens)
         };
     }
 
@@ -483,6 +490,13 @@ public class BedrockProvider : ILlmProvider, IDisposable
                 yield return bytes.ToArray();
             }
         }
+    }
+
+    private Beacon.Core.Models.Ai.LlmResponse StreamedResponse(LlmRequest request, LlmStreamText text, int inputTokens, int outputTokens, bool truncated)
+    {
+        var usage = LlmStreamUsage.OrEstimated(request, text.Length, inputTokens, outputTokens);
+
+        return Response(text.ToString(), usage.InputTokens, usage.OutputTokens, truncated) with { UsageEstimated = usage.Estimated };
     }
 
     private static LlmTransientException CutShort()
@@ -630,7 +644,10 @@ public class BedrockProvider : ILlmProvider, IDisposable
         var inputTokens = result.PromptTokenCount ?? prompt.Length / 4;
         var outputTokens = result.GenerationTokenCount ?? result.Generation.Length / 4;
 
-        return Response(result.Generation, inputTokens, outputTokens, result.StopReason == "length");
+        return Response(result.Generation, inputTokens, outputTokens, result.StopReason == "length") with
+        {
+            UsageEstimated = result.PromptTokenCount is null || result.GenerationTokenCount is null
+        };
     }
 
     private Beacon.Core.Models.Ai.LlmResponse Response(string content, int inputTokens, int outputTokens, bool truncated)
