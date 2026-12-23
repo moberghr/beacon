@@ -1,4 +1,5 @@
 using Beacon.Core.Data.Entities.Base;
+using Beacon.Core.Data.Enums;
 
 namespace Beacon.Core.Data.Entities;
 
@@ -11,6 +12,9 @@ public class ApiKeyCredential : BaseEntity
 
     public string? Scopes { get; set; }
     public string? AllowedProjectIds { get; set; }
+
+    /// <summary>The widest document audience a call with this key may serve. Not enforced yet: every key serves the project.</summary>
+    public DocumentAudience MaxDocumentAudience { get; set; }
 
     public DateTime? ExpiresAt { get; set; }
     public DateTime? LastUsedAt { get; set; }

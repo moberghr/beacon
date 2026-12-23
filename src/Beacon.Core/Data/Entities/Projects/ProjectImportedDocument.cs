@@ -1,4 +1,5 @@
 using Beacon.Core.Data.Entities.Base;
+using Beacon.Core.Data.Enums;
 
 namespace Beacon.Core.Data.Entities.Projects;
 
@@ -54,6 +55,12 @@ public class ProjectImportedDocument : ArchivableBaseEntity
 
     /// <summary>When the page was last modified in the external system.</summary>
     public DateTime? SourceModifiedTime { get; set; }
+
+    /// <summary>
+    /// Who a host-shipped document is for. Read only while <see cref="KnowledgeSourceId"/> is null: a knowledge source's
+    /// document follows <see cref="ProjectKnowledgeSource.Audience"/>.
+    /// </summary>
+    public DocumentAudience HostAudience { get; set; }
 
     public ProjectKnowledgeSource? KnowledgeSource { get; set; }
 

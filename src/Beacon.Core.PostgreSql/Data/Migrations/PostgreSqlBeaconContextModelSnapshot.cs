@@ -625,6 +625,10 @@ namespace Beacon.Core.PostgreSql.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_used_at");
 
+                    b.Property<int>("MaxDocumentAudience")
+                        .HasColumnType("integer")
+                        .HasColumnName("max_document_audience");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -4542,6 +4546,10 @@ namespace Beacon.Core.PostgreSql.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("frontmatter_json");
 
+                    b.Property<int>("HostAudience")
+                        .HasColumnType("integer")
+                        .HasColumnName("host_audience");
+
                     b.Property<DateTime>("ImportedTime")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("imported_time");
@@ -4611,6 +4619,10 @@ namespace Beacon.Core.PostgreSql.Data.Migrations
                     b.Property<DateTime?>("ArchivedTime")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("archived_time");
+
+                    b.Property<int>("Audience")
+                        .HasColumnType("integer")
+                        .HasColumnName("audience");
 
                     b.Property<string>("BaseUrl")
                         .HasMaxLength(500)

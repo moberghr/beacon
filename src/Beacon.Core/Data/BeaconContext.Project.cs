@@ -166,6 +166,7 @@ public abstract partial class BeaconContext
 
             entity.Property(e => e.SourceUrl).HasMaxLength(ProjectImportedDocument.MaxSourceUrlLength);
             entity.Property(e => e.SourceVersion).HasMaxLength(ProjectImportedDocument.MaxSourceVersionLength);
+            entity.Property(e => e.HostAudience).HasConversion<int>();
 
             entity.HasIndex(e => new { e.ProjectId, e.SourceKey, e.Path }).IsUnique();
             entity.HasIndex(e => e.KnowledgeSourceId);
@@ -192,6 +193,7 @@ public abstract partial class BeaconContext
             entity.Property(e => e.LabelFilter).HasMaxLength(ProjectKnowledgeSource.MaxLabelFilterLength);
             entity.Property(e => e.RootPageId).HasMaxLength(ProjectKnowledgeSource.MaxRootPageIdLength);
             entity.Property(e => e.PushKey).HasMaxLength(ProjectKnowledgeSource.MaxPushKeyLength);
+            entity.Property(e => e.Audience).HasConversion<int>();
             entity.Property(e => e.CreatedByUserId).HasMaxLength(256);
 
             entity.HasIndex(e => e.ProjectId);
