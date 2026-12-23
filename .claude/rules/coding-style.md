@@ -1,6 +1,11 @@
+---
+paths:
+  - "src/**/*.cs"
+---
+
 # Coding Style
 
-> §3.x — Project-load-bearing deltas from the Moberg coding guidelines. Full guide at `.claude/references/dotnet/coding-guidelines.md`.
+> §3.x — Project-load-bearing deltas from the Moberg coding guidelines. Loads when you open C# code under `src/`. Full guide at `.claude/references/dotnet/coding-guidelines.md`.
 
 These are the rules most often violated in this repo. They are NOT the full guide — read the full guide for naming, layout, and other conventions.
 
