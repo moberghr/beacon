@@ -129,6 +129,26 @@ public class DocChunkRetrievalTests
     }
 
     [Test]
+    public async Task GetRelevantDocChunks_AZeroStoredVectorHasNoScore_AnOrthogonalOneScoresZero()
+    {
+        var service = BuildService(new FixedEmbeddingService(Axis(0)), TwoChunks(), [NewDocChunkEmbedding(1, Axis(1)), NewDocChunkEmbedding(2, new float[384])]);
+
+        var hits = await service.GetRelevantDocChunksAsync(ProjectId, Question, topK: 5, CancellationToken.None);
+
+        hits.Select(x => (x.ChunkId, x.Score)).Should().Equal((1, 0d), (2, null));
+    }
+
+    [Test]
+    public async Task GetRelevantDocChunks_AZeroQueryVector_GivesNoHitAScore()
+    {
+        var service = BuildService(new FixedEmbeddingService(new float[384]), TwoChunks(), [NewDocChunkEmbedding(1, Axis(1)), NewDocChunkEmbedding(2, Axis(2))]);
+
+        var hits = await service.GetRelevantDocChunksAsync(ProjectId, Question, topK: 5, CancellationToken.None);
+
+        hits.Should().HaveCount(2).And.OnlyContain(x => x.Score == null);
+    }
+
+    [Test]
     public async Task GetRelevantDocChunks_WhenEmbedderUnavailable_ReturnsEmpty()
     {
         var chunks = new List<McpDocChunk>
@@ -142,6 +162,20 @@ public class DocChunkRetrievalTests
         var hits = await service.GetRelevantDocChunksAsync(ProjectId, Question, topK: 5, CancellationToken.None);
 
         hits.Should().BeEmpty("no embedder => the caller falls back to char-truncated documentation");
+    }
+
+    private static List<McpDocChunk> TwoChunks() =>
+        [
+            new() { Id = 1, ProjectId = ProjectId, SourceSectionId = 10, ChunkText = "First." },
+            new() { Id = 2, ProjectId = ProjectId, SourceSectionId = 10, ChunkText = "Second." }
+        ];
+
+    private static float[] Axis(int index)
+    {
+        var vector = new float[384];
+        vector[index] = 1;
+
+        return vector;
     }
 
     private static ProjectImportedDocument Document(int id, string title, string path, string sourceKey, string sourceUrl) =>
@@ -283,6 +317,18 @@ public class DocChunkRetrievalTests
         public NonNpgsqlDatabaseFacade(DbContext context) : base(context) { }
 
         public override string? ProviderName => "Microsoft.EntityFrameworkCore.SqlServer";
+    }
+
+    private sealed class FixedEmbeddingService(float[] vector) : IBeaconEmbeddingService
+    {
+        public int Dimensions => vector.Length;
+
+        public bool IsAvailable => true;
+
+        public Task<float[]> EmbedAsync(string text, CancellationToken ct) => Task.FromResult(vector);
+
+        public Task<IReadOnlyList<float[]>> EmbedBatchAsync(IReadOnlyList<string> texts, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<float[]>>(texts.Select(_ => vector).ToArray());
     }
 
     private sealed class UnavailableEmbeddingService : IBeaconEmbeddingService

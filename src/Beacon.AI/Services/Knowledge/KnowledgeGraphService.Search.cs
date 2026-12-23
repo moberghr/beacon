@@ -454,7 +454,8 @@ internal sealed partial class KnowledgeGraphService
     }
 
     // The cosine similarity of a hit's stored vector to the query's, computed the same way on every provider; it only
-    // describes the hit, the search has already ranked it. Null when the stored bytes cannot be compared.
+    // describes the hit, the search has already ranked it. Null when it is undefined: the stored
+    // bytes have another length, or either vector is all zeros, for which Cosine answers 0 like for an orthogonal one.
     private static double? SimilarityOf(float[] queryVector, byte[] storedVector)
     {
         if (storedVector.Length != queryVector.Length * sizeof(float))
@@ -464,7 +465,15 @@ internal sealed partial class KnowledgeGraphService
 
         var similarity = EmbeddingCodec.Cosine(queryVector, storedVector);
 
-        return double.IsNaN(similarity) ? null : similarity;
+        if (double.IsNaN(similarity))
+        {
+            return null;
+        }
+
+        var undefined = similarity == 0
+            && (queryVector.All(x => x == 0) || EmbeddingCodec.FromBytes(storedVector).All(x => x == 0));
+
+        return undefined ? null : similarity;
     }
 
     private readonly record struct EmbeddingHit(McpEmbeddingOwnerType OwnerType, int OwnerId, double? Similarity);
