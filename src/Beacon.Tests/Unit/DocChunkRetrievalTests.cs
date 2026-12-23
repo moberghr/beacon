@@ -124,6 +124,8 @@ public class DocChunkRetrievalTests
 
         hits[3].SectionTitle.Should().BeNull("a section is read only inside the caller's project");
         hits[3].FromSection.Should().BeTrue();
+        hits[3].MayListValues.Should().BeTrue("the type of a section outside the project cannot be told");
+        hits[1].MayListValues.Should().BeFalse("an imported document's chunk names no section");
     }
 
     [Test]

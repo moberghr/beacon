@@ -535,7 +535,7 @@ internal sealed partial class KnowledgeGraphService
     // The documentation block of the ask context (EnableDocChunksInAsk): the project's chunks nearest to the question,
     // project-scoped in the search itself, at most DocChunksInAsk, fenced as data after the glossary. None, and no chunk
     // read, unless the setting, semantic retrieval and the embedder are all on. While row data may not reach the LLM
-    // provider (Beacon:Mcp:ForbidRowDataToLlm), a chunk that may list values (MayListValues) is left out.
+    // provider (Beacon:Mcp:ForbidRowDataToLlm), a chunk that may list values (DocChunkHit.MayListValues) is left out.
     private async Task<DocumentationBlock> DocumentationBlockAsync(int projectId, string question, McpSettingsData settings, CancellationToken ct)
     {
         if (!settings.EnableDocChunksInAsk || !settings.EnableSemanticRetrieval || !embeddingService.IsAvailable)
@@ -546,7 +546,7 @@ internal sealed partial class KnowledgeGraphService
         var forbidRowData = deploymentOptions?.Value.ForbidRowDataToLlm == true;
         var hits = await GetRelevantDocChunksAsync(projectId, question, DocChunksInAsk, ct);
         var chunks = hits
-            .Where(x => !forbidRowData || !MayListValues(x))
+            .Where(x => !forbidRowData || !x.MayListValues)
             .Take(DocChunksInAsk)
             .ToList();
         if (chunks.Count == 0)
@@ -575,14 +575,7 @@ internal sealed partial class KnowledgeGraphService
 
         var text = $"\n## Project Documentation\n\n{PromptData.Fence("documentation", body.ToString())}\n";
 
-        return new DocumentationBlock(new KnowledgeBlock(text, items), chunks.Any(MayListValues));
-    }
-
-    // Whether a documentation chunk may list values found in the data: cut from a section that can list them, or naming a
-    // section that was not found, whose type cannot be told. An imported document's chunk names no section.
-    private static bool MayListValues(DocChunkHit chunk)
-    {
-        return chunk.SectionType?.ListsValues() == true || (chunk.FromSection && chunk.SectionType == null);
+        return new DocumentationBlock(new KnowledgeBlock(text, items), chunks.Any(x => x.MayListValues));
     }
 
     // The documentation part, only when there is a block: without one the context, its budget and what it leaves out stay as
