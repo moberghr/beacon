@@ -6,7 +6,8 @@ namespace Beacon.AI.Services.LlmProviders;
 /// <summary>
 /// A streamed Claude answer, put together from its events; the Anthropic API and Bedrock send the same ones. Only text
 /// deltas are the answer: thinking and any other block type are left out, as <see cref="ClaudeResponseText"/> does. The
-/// usage figures are cumulative, so the last ones reported stand. <paramref name="source"/> names the service in a failure.
+/// usage figures are cumulative, so the last ones reported stand; one that was never reported is null.
+/// <paramref name="source"/> names the service in a failure.
 /// </summary>
 public sealed class ClaudeStreamAnswer(string source, LlmStreamText text)
 {
@@ -22,9 +23,10 @@ public sealed class ClaudeStreamAnswer(string source, LlmStreamText text)
 
     public string? StopReason { get; private set; }
 
-    public int InputTokens { get; private set; }
+    public int? InputTokens { get; private set; }
 
-    public int OutputTokens { get; private set; }
+    /// <summary>The final count, from <c>message_delta</c>: the one in <c>message_start</c> is only where counting began.</summary>
+    public int? OutputTokens { get; private set; }
 
     public int CacheReadInputTokens { get; private set; }
 
@@ -59,6 +61,7 @@ public sealed class ClaudeStreamAnswer(string source, LlmStreamText text)
             case "message_delta":
                 StopReason = StringOf(ObjectOf(data, "delta"), "stop_reason") ?? StopReason;
                 ReadUsage(data);
+                OutputTokens = CountOf(ObjectOf(data, "usage"), "output_tokens") ?? OutputTokens;
 
                 return string.Empty;
 
@@ -93,7 +96,6 @@ public sealed class ClaudeStreamAnswer(string source, LlmStreamText text)
     {
         var usage = ObjectOf(parent, "usage");
         InputTokens = CountOf(usage, "input_tokens") ?? InputTokens;
-        OutputTokens = CountOf(usage, "output_tokens") ?? OutputTokens;
         CacheReadInputTokens = CountOf(usage, "cache_read_input_tokens") ?? CacheReadInputTokens;
         CacheWriteInputTokens = CountOf(usage, "cache_creation_input_tokens") ?? CacheWriteInputTokens;
     }

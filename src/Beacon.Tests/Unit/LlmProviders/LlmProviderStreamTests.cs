@@ -164,6 +164,40 @@ public class LlmProviderStreamTests
         AssertEstimated((await ReadAsync(Claude(handler)))[^1].Completion!);
     }
 
+    // message_start's output count (1) is where counting began, never the answer's.
+    [Test]
+    public async Task Claude_WithoutItsFinalUsage_EstimatesTheOutput_AndKeepsTheReportedInput()
+    {
+        var handler = new OpenAiCompatibleProviderTests.StubHandler(_ => Sse(ClaudeEvents[0], ClaudeEvents[4], ClaudeEvents[5], ClaudeEvents[7]));
+
+        var completion = (await ReadAsync(Claude(handler)))[^1].Completion!;
+
+        completion.InputTokens.Should().Be(11);
+        completion.OutputTokens.Should().Be(2);
+        completion.UsageEstimated.Should().BeTrue();
+    }
+
+    // The golden request's prompt is estimated at 9 tokens; what was cached of it is not counted twice.
+    [TestCase(null, 20, 5, 100, 4, 20, true)]
+    [TestCase(0, 20, 5, 100, 0, 20, false)]
+    [TestCase(0, 20, 0, 100, 9, 20, true)]
+    [TestCase(11, null, 0, 0, 11, 0, true)]
+    [TestCase(11, 0, 0, 0, 11, 0, false)]
+    [TestCase(11, 0, 0, 100, 11, 25, true)]
+    [TestCase(11, 20, 5, 100, 11, 20, false)]
+    public void AMissingCount_IsEstimated_AndAReportedOneStands(
+        int? input,
+        int? output,
+        int cached,
+        int answerCharacters,
+        int expectedInput,
+        int expectedOutput,
+        bool estimated)
+    {
+        LlmStreamUsage.OrEstimated(OpenAiCompatibleProviderTests.GoldenRequest(), answerCharacters, input, output, cached)
+            .Should().Be(new LlmStreamUsage(expectedInput, expectedOutput, estimated));
+    }
+
     // The golden request's 33 prompt characters and "SELECT 1", over four and rounded up.
     internal static void AssertEstimated(LlmResponse completion)
     {

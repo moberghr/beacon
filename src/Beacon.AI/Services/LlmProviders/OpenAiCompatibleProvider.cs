@@ -315,9 +315,14 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
 
     private static int TokenCountOf(JsonElement usage, string name)
     {
+        return ReportedCountOf(usage, name) ?? 0;
+    }
+
+    private static int? ReportedCountOf(JsonElement usage, string name)
+    {
         return usage.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var count)
             ? count
-            : 0;
+            : null;
     }
 
     // One attempt under its own deadline: HttpClient's timeout stops at the response headers, so the body read needs one too.
@@ -393,8 +398,8 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
         var text = new LlmStreamText(MaxResponseBytes, TooLarge);
         var answered = false;
         var truncated = false;
-        var inputTokens = 0;
-        var outputTokens = 0;
+        int? inputTokens = null;
+        int? outputTokens = null;
         await using var events = LlmEventStream
             .ReadAsync(response.Content, MaxResponseBytes, TooLarge, attempt.Token)
             .GetAsyncEnumerator(attempt.Token);
@@ -433,8 +438,8 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
 
             if (root.TryGetProperty("usage", out var usage) && usage.ValueKind == JsonValueKind.Object)
             {
-                inputTokens = TokenCountOf(usage, "prompt_tokens");
-                outputTokens = TokenCountOf(usage, "completion_tokens");
+                inputTokens = ReportedCountOf(usage, "prompt_tokens") ?? inputTokens;
+                outputTokens = ReportedCountOf(usage, "completion_tokens") ?? outputTokens;
             }
 
             // The usage chunk, and Azure's prompt filter results, carry no choice.

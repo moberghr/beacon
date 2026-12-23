@@ -9,24 +9,24 @@ namespace Beacon.AI.Services.LlmProviders;
 public readonly record struct LlmStreamUsage(int InputTokens, int OutputTokens, bool Estimated)
 {
     /// <summary>
-    /// The reported counts, with a missing one (zero or less) estimated from <paramref name="request"/>'s prompt or from
-    /// the answer's length. A prompt read wholly from the provider's cache is reported in <paramref name="cachedTokens"/>
-    /// and is not missing.
+    /// The reported counts, with a missing one estimated from <paramref name="request"/>'s prompt (less
+    /// <paramref name="cachedTokens"/>) or from the answer's length. A count is missing when it is null, and also when it
+    /// is a zero that cannot be true: no input tokens and none cached, or no output tokens for an answer with text.
     /// </summary>
     public static LlmStreamUsage OrEstimated(
         LlmRequest request,
         long answerCharacters,
-        int inputTokens,
-        int outputTokens,
+        int? inputTokens,
+        int? outputTokens,
         int cachedTokens = 0)
     {
-        var inputMissing = inputTokens <= 0 && cachedTokens <= 0;
-        var outputMissing = outputTokens <= 0 && answerCharacters > 0;
+        var reportedInput = inputTokens > 0 || cachedTokens > 0 ? inputTokens : null;
+        var reportedOutput = outputTokens > 0 || answerCharacters == 0 ? outputTokens : null;
 
         return new LlmStreamUsage(
-            inputMissing ? Math.Max(1, Clamp(PromptTokens(request))) : inputTokens,
-            outputMissing ? Clamp(TextTokens(answerCharacters)) : outputTokens,
-            inputMissing || outputMissing);
+            reportedInput ?? Math.Max(1, Clamp(PromptTokens(request) - cachedTokens)),
+            reportedOutput ?? Clamp(TextTokens(answerCharacters)),
+            reportedInput is null || reportedOutput is null);
     }
 
     internal static long PromptTokens(LlmRequest request)

@@ -386,8 +386,8 @@ public class BedrockProvider : ILlmProvider, IDisposable
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         var text = new LlmStreamText(MaxResponseBytes, TooLarge);
-        var inputTokens = 0;
-        var outputTokens = 0;
+        int? inputTokens = null;
+        int? outputTokens = null;
         string? stopReason = null;
         await foreach (var chunk in InvokeStreamAsync(LlamaRequestJson(request, LlamaPrompt(request)), cancellationToken))
         {
@@ -465,7 +465,7 @@ public class BedrockProvider : ILlmProvider, IDisposable
 
         yield return new LlmStreamUpdate
         {
-            Completion = StreamedResponse(request, text, usage?.InputTokens ?? 0, usage?.OutputTokens ?? 0, stopReason == StopReason.Max_tokens)
+            Completion = StreamedResponse(request, text, usage?.InputTokens, usage?.OutputTokens, stopReason == StopReason.Max_tokens)
         };
     }
 
@@ -492,7 +492,7 @@ public class BedrockProvider : ILlmProvider, IDisposable
         }
     }
 
-    private Beacon.Core.Models.Ai.LlmResponse StreamedResponse(LlmRequest request, LlmStreamText text, int inputTokens, int outputTokens, bool truncated)
+    private Beacon.Core.Models.Ai.LlmResponse StreamedResponse(LlmRequest request, LlmStreamText text, int? inputTokens, int? outputTokens, bool truncated)
     {
         var usage = LlmStreamUsage.OrEstimated(request, text.Length, inputTokens, outputTokens);
 
