@@ -1,7 +1,7 @@
 ---
 paths:
   - "src/Beacon.Core/Services/{Validation,Providers}/**"
-  - "src/Beacon.Core/Services/{GatedSqlRunner,SqlIdentifierGuard,StepSqlSaveCheck,SqlPageExecutor,InMemoryDatabaseManager}.cs"
+  - "src/Beacon.Core/Services/{GatedSqlRunner,SqlIdentifierGuard,StepSqlSaveCheck,SqlPageExecutor,InMemoryDatabaseManager,VirtualTableManager}.cs"
   - "src/Beacon.Core/Services/{QueryService,QueryExecutionPreviewService}*.cs"
   - "src/Beacon.Core/Services/Metadata/ColumnValueSampler.cs"
   - "src/Beacon.Core/{RowSecurity,SavedQueries}/**"

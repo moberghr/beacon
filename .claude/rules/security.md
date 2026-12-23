@@ -30,7 +30,7 @@
 - §1.5 **Every SQL execution path is read-only enforced, defense-in-depth, through one gate.** Do not add a code path that bypasses these checks, even for "trusted" sessions.
   - The order is `ISqlExecutionGate`, then the provider's read-only execution of the gate's own `FinalSql`; Beacon's own features go through `GatedSqlRunner`. A new gate user or provider execute call is listed with its reason in `SqlExecutionPathCoverageTests`.
 - §1.15 **Every gate request carries a row-level security context.** It comes from `IRowSecurityResolver` right before the gate; a path that reads a source's rows never states one itself.
-- §1.6 **PII detection and row limits stay on.** Both are configurable per project; do not disable them in code or default config without explicit approval.
+- §1.6 **PII detection and row limits stay on.** Both are configurable per project; do not disable them in code or default config without explicit approval. A new surface that returns source rows (recipients, previews, embeds, MCP and AI tools) masks PII with `PiiRowMasker`, on the columns of the SQL that really ran; the exceptions are in `security-sql-gate.md`.
 - §1.10 **Parameterize every Dapper / raw SQL query.** Never interpolate user input into SQL strings — even for column or table names, use a whitelist + parameter pattern.
 
 ## Audit, logging and prompts
