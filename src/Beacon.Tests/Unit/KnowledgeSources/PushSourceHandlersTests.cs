@@ -330,7 +330,7 @@ public class PushSourceHandlersTests
         foreach (var document in documents.Take(2))
         {
             document.ArchivedTime.Should().NotBeNull();
-            document.Path.Should().Be($"(removed)/{document.Id}", "a pushed path is text the pushing system chose");
+            document.Path.Should().Be($"/removed/{document.Id}", "a pushed path is text the pushing system chose");
             document.Title.Should().NotContain("sentinel");
             document.Content.Should().BeEmpty();
             document.SourceUrl.Should().BeNull();
@@ -342,6 +342,14 @@ public class PushSourceHandlersTests
         embeddings.Select(x => x.Id).Should().Equal(1201);
         _world.Audit.Single("sentinel").DetailsJson.Should().Contain("\"documents\":2")
             .And.Contain("\"apiKeysRemoved\":[40]");
+    }
+
+    [Test]
+    public void ARemovedDocumentsPath_IsNoPathAPushMayUse()
+    {
+        var push = () => PushSourceInput.Path(KnowledgeSourceRemoval.RemovedPathPrefix + "1");
+
+        push.Should().Throw<BeaconValidationException>("a pushed document at that path would make the removal's update fail on the unique index");
     }
 
     [Test]

@@ -20,8 +20,12 @@ internal static class KnowledgeSourceRemoval
     /// <summary>The title of a removed source's document, or of a deleted one (the column is required): its own title is wiped.</summary>
     public const string RemovedTitle = "(removed)";
 
-    /// <summary>The start of a removed push source's document paths; the document's id follows.</summary>
-    public const string RemovedPathPrefix = "(removed)/";
+    /// <summary>
+    /// The start of a removed source's document paths; the document's id follows. It starts with a slash, which no pushed
+    /// path may (<c>PushSourceInput.Path</c>): the removal rewrites every path in one statement, and PostgreSQL would refuse
+    /// it when a path not rewritten yet already is another document's new one.
+    /// </summary>
+    public const string RemovedPathPrefix = "/removed/";
 
     /// <summary>
     /// Wipes the text of one deleted document of a source that stays: the same columns a removal of the source wipes, its
