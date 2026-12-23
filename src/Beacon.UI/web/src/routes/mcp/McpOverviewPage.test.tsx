@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import { renderWithProviders } from '@/test/render';
@@ -82,5 +82,59 @@ describe('McpOverviewPage', () => {
     expect(await screen.findByRole('region', { name: /Host endpoint tools/ })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: /Saved queries exposed as tools/ })).not.toBeInTheDocument();
     expect(savedQueryRequests).toEqual([]);
+  });
+
+  it('narrows the exposed queries to the project picked, states the named-tool rule, and clears back to all projects', async () => {
+    const savedQueryRequests: URL[] = [];
+    serve({ canRead: true });
+    mswServer.use(
+      http.get('*/beacon/api/mcp/overview/saved-queries', ({ request }) => {
+        const url = new URL(request.url);
+        savedQueryRequests.push(url);
+        return url.searchParams.get('projectId') === '1'
+          ? HttpResponse.json({ items: [QUERIES[0]], totalCount: 1, pageCount: 1 })
+          : HttpResponse.json({ items: QUERIES, totalCount: 2, pageCount: 1 });
+      }),
+    );
+
+    renderWithProviders(<McpOverviewPage />);
+    const queries = within(await screen.findByRole('region', { name: /Saved queries exposed as tools/ }));
+    expect(await queries.findByText('q_open_invoices')).toBeInTheDocument();
+
+    fireEvent.click(queries.getByRole('button', { name: 'Project of the saved-query tools' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Acme Analytics' }));
+
+    await waitFor(() => expect(queries.queryByText('q_open_invoices')).not.toBeInTheDocument());
+    expect(queries.getByText('q_daily_orders')).toBeInTheDocument();
+    expect(savedQueryRequests.at(-1)?.searchParams.get('projectId')).toBe('1');
+    // One project's count does not decide it: the server counts an agent's tools across all its projects.
+    expect(queries.getByText(/until its projects together reach more than 1 saved-query tools/)).toBeInTheDocument();
+    expect(queries.queryByText(/More than 1 are exposed/)).not.toBeInTheDocument();
+
+    fireEvent.click(queries.getByRole('button', { name: 'Project of the saved-query tools' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'All projects' }));
+
+    expect(await queries.findByText('q_open_invoices')).toBeInTheDocument();
+    expect(savedQueryRequests.at(-1)?.searchParams.has('projectId')).toBe(false);
+  });
+
+  it('names the project a shared link chose, and says why no tool reaches it', async () => {
+    const projectLookups: string[] = [];
+    serve({ canRead: true });
+    mswServer.use(
+      http.get('*/beacon/api/mcp/overview/saved-queries', () => HttpResponse.json({ items: [], totalCount: 0, pageCount: 0 })),
+      http.get('*/beacon/api/projects/:id', ({ params }) => {
+        projectLookups.push(String(params.id));
+        return HttpResponse.json({ project: { id: 7, name: 'Finance', description: null } });
+      }),
+    );
+
+    renderWithProviders(<McpOverviewPage />, { initialEntries: ['/mcp-overview?queriesProjectId=7'] });
+
+    const queries = within(await screen.findByRole('region', { name: /Saved queries exposed as tools/ }));
+    expect(await queries.findByText('No saved-query tool reaches this project')).toBeInTheDocument();
+    expect(queries.getByText(/linked to the project, enabled and not a migration write target/)).toBeInTheDocument();
+    await waitFor(() => expect(queries.getByRole('button', { name: 'Project of the saved-query tools' })).toHaveTextContent('Finance'));
+    expect(projectLookups).toEqual(['7']);
   });
 });
