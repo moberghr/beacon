@@ -13,5 +13,10 @@ public enum KnowledgeSourceType
     /// <summary>
     /// Documents an external system writes through the push API with an API key the source names
     /// </summary>
-    Push = 2
+    Push = 2,
+
+    /// <summary>
+    /// Question-and-answer pairs the project's curators write in the app: one live source per project
+    /// </summary>
+    QuestionAnswers = 3
 }

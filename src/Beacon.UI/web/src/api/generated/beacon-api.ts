@@ -2306,6 +2306,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/beacon/api/projects/{projectId}/question-answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetQuestionAnswers"];
+        put?: never;
+        post: operations["CreateQuestionAnswer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/beacon/api/projects/{projectId}/question-answers/{documentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["UpdateQuestionAnswer"];
+        post?: never;
+        delete: operations["DeleteQuestionAnswer"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/beacon/api/recipients": {
         parameters: {
             query?: never;
@@ -4109,6 +4141,8 @@ export interface components {
             build?: null | components["schemas"]["BuildInfoResponse"];
             /** @default false */
             pushSourcesEnabled?: boolean;
+            /** @default false */
+            questionAnswersEnabled?: boolean;
         };
         CurrentUserResponse: {
             userId: null | string;
@@ -5832,6 +5866,13 @@ export interface components {
             /** Format: int32 */
             pageCount: number;
         };
+        PagedListOfQuestionAnswerItem: {
+            items: components["schemas"]["QuestionAnswerItem"][];
+            /** Format: int32 */
+            totalCount: number;
+            /** Format: int32 */
+            pageCount: number;
+        };
         PagedListOfRecipientEntry: {
             items: components["schemas"]["RecipientEntry"][];
             /** Format: int32 */
@@ -6416,6 +6457,25 @@ export interface components {
             changeReason?: null | string;
             /** Format: int32 */
             stepCount?: number;
+        };
+        QuestionAnswerBody: {
+            question: string;
+            answer: string;
+            link?: null | string;
+        };
+        QuestionAnswerItem: {
+            /** Format: int32 */
+            id: number;
+            question: string;
+            answer: string;
+            link: null | string;
+            /** Format: date-time */
+            updatedTime: string;
+        };
+        QuestionAnswerSaved: {
+            /** Format: int32 */
+            documentId: number;
+            reindexFailed: boolean;
         };
         RecheckGroundingResult: {
             /** Format: int32 */
@@ -7459,6 +7519,7 @@ export type PagedListOfQueryFeedbackItem = components['schemas']['PagedListOfQue
 export type PagedListOfQueryFolderData = components['schemas']['PagedListOfQueryFolderData'];
 export type PagedListOfQueryListItem = components['schemas']['PagedListOfQueryListItem'];
 export type PagedListOfQueryVersionSummary = components['schemas']['PagedListOfQueryVersionSummary'];
+export type PagedListOfQuestionAnswerItem = components['schemas']['PagedListOfQuestionAnswerItem'];
 export type PagedListOfRecipientEntry = components['schemas']['PagedListOfRecipientEntry'];
 export type PagedListOfSchemaRelationshipItem = components['schemas']['PagedListOfSchemaRelationshipItem'];
 export type PagedListOfSecurityAuditEventItem = components['schemas']['PagedListOfSecurityAuditEventItem'];
@@ -7502,6 +7563,9 @@ export type QueryStepSnapshot = components['schemas']['QueryStepSnapshot'];
 export type QueryVersionDetail = components['schemas']['QueryVersionDetail'];
 export type QueryVersionDiff = components['schemas']['QueryVersionDiff'];
 export type QueryVersionSummary = components['schemas']['QueryVersionSummary'];
+export type QuestionAnswerBody = components['schemas']['QuestionAnswerBody'];
+export type QuestionAnswerItem = components['schemas']['QuestionAnswerItem'];
+export type QuestionAnswerSaved = components['schemas']['QuestionAnswerSaved'];
 export type RecheckGroundingResult = components['schemas']['RecheckGroundingResult'];
 export type RecipientDestinationView = components['schemas']['RecipientDestinationView'];
 export type RecipientEntry = components['schemas']['RecipientEntry'];
@@ -11483,6 +11547,104 @@ export interface operations {
             };
         };
     };
+    GetQuestionAnswers: {
+        parameters: {
+            query?: {
+                Search?: string;
+            };
+            header?: never;
+            path: {
+                projectId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagedListOfQuestionAnswerItem"];
+                };
+            };
+        };
+    };
+    CreateQuestionAnswer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuestionAnswerBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionAnswerSaved"];
+                };
+            };
+        };
+    };
+    UpdateQuestionAnswer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: number;
+                documentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuestionAnswerBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionAnswerSaved"];
+                };
+            };
+        };
+    };
+    DeleteQuestionAnswer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: number;
+                documentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     GetRecipients: {
         parameters: {
             query?: {
@@ -13245,7 +13407,8 @@ export enum HealthStatus {
 }
 export enum KnowledgeSourceType {
     Confluence = 1,
-    Push = 2
+    Push = 2,
+    QuestionAnswers = 3
 }
 export enum McpDescriptionSource {
     Curated = 1,

@@ -3689,6 +3689,11 @@ namespace Beacon.Core.SqlServer.Data.Migrations
                         .IsUnique()
                         .HasFilter("[ArchivedTime] IS NULL AND [PushKey] IS NOT NULL");
 
+                    b.HasIndex(new[] { "ProjectId" }, "QuestionAnswers")
+                        .IsUnique()
+                        .HasDatabaseName("IX_ProjectKnowledgeSources_QuestionAnswers")
+                        .HasFilter("[ArchivedTime] IS NULL AND [Type] = 3");
+
                     b.ToTable("ProjectKnowledgeSources", "beacon");
                 });
 

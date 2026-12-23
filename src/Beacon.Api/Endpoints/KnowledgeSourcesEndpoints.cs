@@ -12,7 +12,8 @@ namespace Beacon.Api.Endpoints;
 /// <summary>
 /// The knowledge-source routes: Confluence sites a project imports pages from, mapped only while
 /// <c>Beacon:KnowledgeSources:Enabled</c> is on, push sources external systems write documents to, mapped only while
-/// <c>Beacon:KnowledgeSources:Push:Enabled</c> is, and the list, disable and remove routes they share. Readers of a
+/// <c>Beacon:KnowledgeSources:Push:Enabled</c> is, question-and-answer pairs a project's curators write, mapped only
+/// while <c>Beacon:KnowledgeSources:QuestionAnswers:Enabled</c> is, and the list, disable and remove routes they share. Readers of a
 /// project list its sources and read a sync's state; managing a source needs the DataSourceAdmin permission here and
 /// Curate in the project in the handler; documents are written only with an API key their push source names. The stored
 /// credentials are never returned.
@@ -56,6 +57,11 @@ internal static class KnowledgeSourcesEndpoints
         if (options.Push.Enabled)
         {
             MapPush(group);
+        }
+
+        if (options.QuestionAnswers.Enabled)
+        {
+            MapQuestionAnswers(group);
         }
 
         return group;
@@ -147,6 +153,43 @@ internal static class KnowledgeSourcesEndpoints
                 return TypedResults.NoContent();
             })
             .WithName("ArchivePushedDocument");
+    }
+
+    // Curate in the project (its handlers' project check) is the whole access rule: a curator needs no DataSourceAdmin.
+    private static void MapQuestionAnswers(RouteGroupBuilder group)
+    {
+        var pairs = group.MapGroup("/projects/{projectId:int}/question-answers").WithTags("KnowledgeSources");
+
+        pairs.MapGet("/", ([AsParameters] GetQuestionAnswersQuery query, IMediator m, CancellationToken ct) => m.Send(query, ct))
+            .WithName("GetQuestionAnswers");
+
+        pairs.MapPost("/", (int projectId, QuestionAnswerBody body, IMediator m, CancellationToken ct) =>
+                m.Send(new CreateQuestionAnswerCommand(projectId, body.Question, body.Answer, body.Link), ct))
+            .WithName("CreateQuestionAnswer");
+
+        pairs.MapPut("/{documentId:int}", (int projectId, int documentId, QuestionAnswerBody body, IMediator m, CancellationToken ct) =>
+                m.Send(new UpdateQuestionAnswerCommand(projectId, documentId, body.Question, body.Answer, body.Link), ct))
+            .WithName("UpdateQuestionAnswer");
+
+        // 204; the pair is archived: agents no longer get it.
+        pairs.MapDelete("/{documentId:int}", async (int projectId, int documentId, IMediator m, CancellationToken ct) =>
+            {
+                await m.Send(new DeleteQuestionAnswerCommand(projectId, documentId), ct);
+                return TypedResults.NoContent();
+            })
+            .WithName("DeleteQuestionAnswer");
+    }
+}
+
+/// <summary>A question on one line, its answer (Markdown) and an optional https link to where the answer comes from.</summary>
+internal sealed record QuestionAnswerBody(string Question, string Answer, string? Link = null)
+{
+    // The compiler-generated ToString prints every member; what the curator wrote is printed redacted.
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append($"Question = {RedactedPrint.Of(Question)}, Answer = {RedactedPrint.Of(Answer)}, Link = {RedactedPrint.Of(Link)}");
+
+        return true;
     }
 }
 

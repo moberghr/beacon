@@ -175,7 +175,7 @@ internal static partial class PushSourceInput
     }
 
     // A lone surrogate cannot be stored as UTF-8.
-    private static bool IsWellFormed(string text)
+    internal static bool IsWellFormed(string text)
     {
         for (var i = 0; i < text.Length; i++)
         {

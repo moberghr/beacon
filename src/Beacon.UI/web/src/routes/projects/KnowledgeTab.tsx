@@ -13,6 +13,7 @@ import { formatDateTime, formatNumber, formatRelativeTime } from '@/lib/format';
 import { isBackgroundTaskFinished } from '@/lib/useBackgroundTask';
 import { describeTestStatus, KnowledgeSourceDialog } from './KnowledgeSourceDialog';
 import { PushSourceDialog } from './PushSourceDialog';
+import { QuestionAnswers } from './QuestionAnswers';
 import {
   useKnowledgeSources,
   useKnowledgeSourceSyncStatus,
@@ -37,6 +38,11 @@ export const SYNC_PROGRESS_UNKNOWN =
 
 function isPush(source: KnowledgeSourceEntry): boolean {
   return source.type === KnowledgeSourceType.Push;
+}
+
+/** The source that holds the project's question-and-answer pairs: nothing to edit, test or sync. */
+function isQuestionAnswers(source: KnowledgeSourceEntry): boolean {
+  return source.type === KnowledgeSourceType.QuestionAnswers;
 }
 
 /** The host of a site URL, for the list; the URL as given when it does not parse. */
@@ -110,6 +116,9 @@ function LastSync({ source, liveState }: { source: KnowledgeSourceEntry; liveSta
   if (isPush(source)) {
     return <span className="text-text-muted">Pushed by an API key</span>;
   }
+  if (isQuestionAnswers(source)) {
+    return <span className="text-text-muted">Written in Beacon</span>;
+  }
   const state = liveState ?? source.lastSyncState;
   if (state == null) {
     return <Pill title="This source has not been synced yet.">Never synced</Pill>;
@@ -166,19 +175,24 @@ function LastSync({ source, liveState }: { source: KnowledgeSourceEntry; liveSta
 
 /**
  * The project's knowledge sources (Confluence sites whose pages it imports, push sources other systems write documents
- * to), a page of 20 at a time. Everyone who reads the project sees them; `canManage` (DataSourceAdmin and a project admin
- * of the project, or an Admin) manages the ones whose type the deployment has on. The stored credentials are never shown.
+ * to, the one that holds its questions and answers), a page of 20 at a time, below the pairs themselves. Everyone who reads the project sees them; `canManage` (DataSourceAdmin and a project admin
+ * of the project, or an Admin) manages the ones whose type the deployment has on, and `canCurate` (a project admin, or an
+ * Admin) writes the pairs. The stored credentials are never shown.
  */
 export function KnowledgeTab({
   projectId,
   canManage,
   confluenceEnabled = true,
   pushEnabled = false,
+  questionAnswersEnabled = false,
+  canCurate = false,
 }: {
   projectId: number;
   canManage: boolean;
   confluenceEnabled?: boolean;
   pushEnabled?: boolean;
+  questionAnswersEnabled?: boolean;
+  canCurate?: boolean;
 }) {
   const sources = useKnowledgeSources(projectId);
   const setEnabled = useSetKnowledgeSourceEnabled(projectId);
@@ -264,7 +278,9 @@ export function KnowledgeTab({
       key: 'site',
       header: 'Site or key',
       render: (r) =>
-        isPush(r) ? (
+        isQuestionAnswers(r) ? (
+          <span className="text-text-muted">–</span>
+        ) : isPush(r) ? (
           <span className="mono text-text-muted truncate" title="The key that names this source in the push API">
             {r.pushKey}
           </span>
@@ -278,6 +294,9 @@ export function KnowledgeTab({
       key: 'spaces',
       header: 'Spaces or API keys',
       render: (r) => {
+        if (isQuestionAnswers(r)) {
+          return <span className="text-text-muted">–</span>;
+        }
         if (!isPush(r)) {
           return <span className="mono">{r.spaceKeys.join(', ')}</span>;
         }
@@ -296,7 +315,7 @@ export function KnowledgeTab({
       key: 'labels',
       header: 'Labels',
       render: (r) => {
-        if (isPush(r)) {
+        if (isPush(r) || isQuestionAnswers(r)) {
           return <span className="text-text-muted">–</span>;
         }
         return r.labelFilter.length > 0 ? (
@@ -337,20 +356,24 @@ export function KnowledgeTab({
             render: (r: KnowledgeSourceEntry) => {
               const disabled = r.disabledTime != null;
               const push = isPush(r);
-              if (push ? !pushEnabled : !confluenceEnabled) {
+              const pairs = isQuestionAnswers(r);
+              const typeEnabled = pairs ? questionAnswersEnabled : push ? pushEnabled : confluenceEnabled;
+              if (!typeEnabled) {
                 return <span className="text-xs text-text-muted">Turned off on this server</span>;
               }
               return (
                 <div className="flex items-center justify-end gap-1">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    icon={<Pencil />}
-                    title="Edit"
-                    aria-label={`Edit ${r.name}`}
-                    onClick={() => (push ? setEditingPush(r) : setEditing(r))}
-                  />
-                  {!push && (
+                  {!pairs && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      icon={<Pencil />}
+                      title="Edit"
+                      aria-label={`Edit ${r.name}`}
+                      onClick={() => (push ? setEditingPush(r) : setEditing(r))}
+                    />
+                  )}
+                  {!push && !pairs && (
                     <>
                       <Button
                         variant="ghost"
@@ -401,6 +424,8 @@ export function KnowledgeTab({
 
   return (
     <>
+      {questionAnswersEnabled && <QuestionAnswers projectId={projectId} canCurate={canCurate} />}
+
       <CardBody className="flex flex-col gap-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -408,6 +433,7 @@ export function KnowledgeTab({
             <p className="m-0 mt-1 text-xs text-text-muted">
               {confluenceEnabled && 'Confluence spaces whose pages Beacon imports into this project. '}
               {pushEnabled && 'Push sources other systems write documents to through the API. '}
+              {questionAnswersEnabled && 'The source that holds the questions and answers, once there is one. '}
               Agents read the documents through the <span className="mono">get_documentation</span> tool.
             </p>
           </div>
@@ -453,7 +479,9 @@ export function KnowledgeTab({
                 icon={<Library />}
                 title="No knowledge sources yet"
                 description={
-                  !confluenceEnabled
+                  !confluenceEnabled && !pushEnabled
+                    ? 'The first question added to this project creates one.'
+                    : !confluenceEnabled
                     ? canManage
                       ? 'Add a push source to let another system write documents into this project.'
                       : 'Nobody has added a push source to this project yet.'
@@ -472,7 +500,12 @@ export function KnowledgeTab({
           open={removing != null}
           title="Remove knowledge source"
           message={
-            removing && isPush(removing) ? (
+            removing && isQuestionAnswers(removing) ? (
+              <>
+                Remove <strong>{removing.name}</strong>? Every question and answer of this project is removed (its text is
+                wiped, and agents no longer get it). This cannot be undone.
+              </>
+            ) : removing && isPush(removing) ? (
               <>
                 Remove <strong>{removing.name}</strong>? Its documents are removed from Beacon (their text is wiped, and
                 agents no longer get them) and its API keys can no longer write here. This cannot be undone. The keys

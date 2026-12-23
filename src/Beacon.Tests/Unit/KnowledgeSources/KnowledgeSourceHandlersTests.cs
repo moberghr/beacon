@@ -758,6 +758,27 @@ public class KnowledgeSourceHandlersTests
     }
 
     [Test]
+    public async Task WhileOnlyQuestionAnswersAreOn_TheSharedAndPairRoutesAreMapped_AndACuratorNeedsNoDataSourceAdmin()
+    {
+        var routes = (await ReadRoutesAsync(knowledgeSourcesEnabled: false, questionAnswersEnabled: true))
+            .Where(x => x.Name?.Contains("Push", StringComparison.Ordinal) == true
+                || x.Pattern.Contains("question-answers", StringComparison.Ordinal)
+                || x.Pattern.Contains("knowledge-sources", StringComparison.Ordinal))
+            .ToDictionary(x => x.Key, x => (x.Name, DataSourceAdmin: x.PermissionRequired));
+
+        routes.Should().BeEquivalentTo(new Dictionary<string, (string? Name, bool DataSourceAdmin)>
+        {
+            ["GET /beacon/api/projects/{projectId:int}/knowledge-sources/"] = ("GetKnowledgeSources", false),
+            ["PUT /beacon/api/knowledge-sources/{id:int}/enabled"] = ("SetKnowledgeSourceState", true),
+            ["DELETE /beacon/api/knowledge-sources/{id:int}"] = ("RemoveKnowledgeSource", true),
+            ["GET /beacon/api/projects/{projectId:int}/question-answers/"] = ("GetQuestionAnswers", false),
+            ["POST /beacon/api/projects/{projectId:int}/question-answers/"] = ("CreateQuestionAnswer", false),
+            ["PUT /beacon/api/projects/{projectId:int}/question-answers/{documentId:int}"] = ("UpdateQuestionAnswer", false),
+            ["DELETE /beacon/api/projects/{projectId:int}/question-answers/{documentId:int}"] = ("DeleteQuestionAnswer", false)
+        });
+    }
+
+    [Test]
     public async Task WhilePushSourcesAreOff_NoPushRouteIsMapped()
     {
         var routes = await ReadRoutesAsync(knowledgeSourcesEnabled: true);
@@ -879,7 +900,10 @@ public class KnowledgeSourceHandlersTests
 
     // Every /beacon/api route MapBeaconApi maps, read from the endpoint data sources without starting a server (building
     // them also binds each handler's parameters, so a route that cannot bind its request fails here).
-    private static async Task<List<Route>> ReadRoutesAsync(bool knowledgeSourcesEnabled, bool pushEnabled = false)
+    private static async Task<List<Route>> ReadRoutesAsync(
+        bool knowledgeSourcesEnabled,
+        bool pushEnabled = false,
+        bool questionAnswersEnabled = false)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
         builder.WebHost.UseTestServer();
@@ -895,7 +919,12 @@ public class KnowledgeSourceHandlersTests
         builder.Services.AddSingleton(Mock.Of<IUserManagementService>());
         builder.Services.AddSingleton(Mock.Of<IDbContextFactory<BeaconContext>>());
         builder.Services.AddSingleton(new BeaconApiOptions { Realtime = false });
-        builder.Services.AddSingleton(Options.Create(new KnowledgeSourceOptions { Enabled = knowledgeSourcesEnabled, Push = { Enabled = pushEnabled } }));
+        builder.Services.AddSingleton(Options.Create(new KnowledgeSourceOptions
+        {
+            Enabled = knowledgeSourcesEnabled,
+            Push = { Enabled = pushEnabled },
+            QuestionAnswers = { Enabled = questionAnswersEnabled }
+        }));
         builder.Services.AddAntiforgery();
         builder.Services.AddRouting();
         builder.Services.AddBeaconApiAuthorization();

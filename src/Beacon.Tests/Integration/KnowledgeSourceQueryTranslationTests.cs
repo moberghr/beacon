@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using NUnit.Framework;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Enums;
+using Beacon.Core.Handlers.KnowledgeSources;
 using Beacon.Tests.Common;
 
 namespace Beacon.Tests.Integration;
@@ -147,6 +148,53 @@ public class KnowledgeSourceQueryTranslationTests : QueryTranslationTestBase
         rows.Should().Contain(sqlServer ? "[ContentBytes]" : "content_bytes");
         rows.Should().NotContain(sqlServer ? "[Content]" : "p.content,").And.NotContain("IS NULL");
         named.Should().Contain(sqlServer ? "LOWER([p].[SourceKey])" : "lower(p.source_key)");
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void QuestionAnswerList_Translates_AndServesOnlyALiveEnabledSourcesPairs(bool sqlServer)
+    {
+        using BeaconContext context = sqlServer ? SqlServerTestContext.Create() : NpgsqlTestContext.Create();
+
+        var sql = GetQuestionAnswersHandler.ListQuery(context, 1, "Arrears")
+            .OrderBy(x => x.Question)
+            .Take(20)
+            .ToQueryString();
+
+        sql.Should().Contain(sqlServer ? "[Type] = 3" : "type = 3");
+        sql.Should().Contain(sqlServer ? "[DisabledTime] IS NULL" : "disabled_time IS NULL");
+        sql.Should().Contain(sqlServer ? "[ArchivedTime] IS NULL" : "archived_time IS NULL");
+        sql.Should().Contain("arrears", "the search ignores case").And.NotContain("WHERE FALSE");
+    }
+
+    // Mirrors QuestionAnswerSource.RequirePairAsync and the names EnsureAsync reads.
+    [TestCase(false)]
+    [TestCase(true)]
+    public void QuestionAnswerPairAndSourceNames_Translate(bool sqlServer)
+    {
+        using BeaconContext context = sqlServer ? SqlServerTestContext.Create() : NpgsqlTestContext.Create();
+
+        var pair = context.ProjectImportedDocuments
+            .Where(x => x.ProjectId == 1)
+            .Where(x => x.Id == 2)
+            .Where(x => x.KnowledgeSource!.Type == KnowledgeSourceType.QuestionAnswers)
+            .Select(x =>
+                new
+                {
+                    x.Path,
+                    KnowledgeSourceId = x.KnowledgeSource!.Id,
+                    x.KnowledgeSource.DisabledTime
+                })
+            .ToQueryString();
+        var names = context.ProjectKnowledgeSources
+            .Where(x => x.ProjectId == 1)
+            .Where(x => x.Name.StartsWith(QuestionAnswerSource.Name))
+            .Select(x => x.Name)
+            .ToQueryString();
+
+        pair.Should().Contain(sqlServer ? "[Type] = 3" : "type = 3");
+        pair.Should().Contain(sqlServer ? "[ArchivedTime] IS NULL" : "archived_time IS NULL");
+        names.Should().Contain("LIKE");
     }
 
     [Test]

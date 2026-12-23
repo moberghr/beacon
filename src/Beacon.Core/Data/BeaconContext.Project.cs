@@ -214,6 +214,17 @@ public abstract partial class BeaconContext
                 .IsUnique()
                 .HasFilter(pushKeyFilter);
 
+            // One live source per project holds its question-and-answer pairs. Named, since the project already has an index.
+            var questionAnswersFilter = Database.ProviderName == HostModelReader.SqlServerProviderName
+                ? $"[ArchivedTime] IS NULL AND [Type] = {(int)KnowledgeSourceType.QuestionAnswers}"
+                : $"archived_time IS NULL AND type = {(int)KnowledgeSourceType.QuestionAnswers}";
+            entity.HasIndex(e => e.ProjectId, "QuestionAnswers")
+                .IsUnique()
+                .HasDatabaseName(Database.ProviderName == HostModelReader.SqlServerProviderName
+                    ? "IX_ProjectKnowledgeSources_QuestionAnswers"
+                    : "ix_project_knowledge_sources_question_answers")
+                .HasFilter(questionAnswersFilter);
+
             entity.HasOne(e => e.Project)
                 .WithMany()
                 .HasForeignKey(e => e.ProjectId)

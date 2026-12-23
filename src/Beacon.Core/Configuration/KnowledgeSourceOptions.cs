@@ -41,8 +41,11 @@ public sealed class KnowledgeSourceOptions
     /// <summary>Documents external systems push into a project (<c>Beacon:KnowledgeSources:Push</c>).</summary>
     public KnowledgeSourcePushOptions Push { get; set; } = new();
 
+    /// <summary>Question-and-answer pairs curators write for a project (<c>Beacon:KnowledgeSources:QuestionAnswers</c>).</summary>
+    public KnowledgeSourceQuestionAnswerOptions QuestionAnswers { get; set; } = new();
+
     /// <summary>Whether any type of knowledge source is on, so the routes they share are mapped.</summary>
-    internal bool AnyEnabled => Enabled || Push.Enabled;
+    internal bool AnyEnabled => Enabled || Push.Enabled || QuestionAnswers.Enabled;
 
     /// <summary>Whether the deployment lock of <paramref name="type"/> is on; an unknown type never is.</summary>
     internal bool IsEnabled(KnowledgeSourceType type)
@@ -51,6 +54,7 @@ public sealed class KnowledgeSourceOptions
         {
             KnowledgeSourceType.Confluence => Enabled,
             KnowledgeSourceType.Push => Push.Enabled,
+            KnowledgeSourceType.QuestionAnswers => QuestionAnswers.Enabled,
             _ => false
         };
     }
@@ -103,8 +107,32 @@ public sealed class KnowledgeSourcePushOptions
 }
 
 /// <summary>
+/// Question-and-answer pairs: a project's curators write them in the app. The switch is a deployment lock no Admin setting
+/// lifts: while it is off their routes are not mapped, and no pair is added, changed or deleted, whoever asks.
+/// </summary>
+public sealed class KnowledgeSourceQuestionAnswerOptions
+{
+    public const int DefaultMaxAnswerLength = 8_000;
+
+    public const int MaxAllowedAnswerLength = 100_000;
+
+    public const int DefaultMaxPairsPerProject = 1_000;
+
+    public const int MaxAllowedPairsPerProject = 10_000;
+
+    /// <summary>Maps the routes and allows pairs. Default false.</summary>
+    public bool Enabled { get; set; }
+
+    /// <summary>The longest answer, in characters. Default 8,000; between 1 and <see cref="MaxAllowedAnswerLength"/>.</summary>
+    public int MaxAnswerLength { get; set; } = DefaultMaxAnswerLength;
+
+    /// <summary>The most live pairs one project holds. Default 1,000; between 1 and <see cref="MaxAllowedPairsPerProject"/>.</summary>
+    public int MaxPairsPerProject { get; set; } = DefaultMaxPairsPerProject;
+}
+
+/// <summary>
 /// Refuses at startup an <see cref="KnowledgeSourceOptions.AllowedHosts"/> entry that is not a site host name (named by
-/// its position, never its value) and a <see cref="KnowledgeSourceOptions.MaxPagesPerSync"/> or push limit out of range.
+/// its position, never its value) and a <see cref="KnowledgeSourceOptions.MaxPagesPerSync"/> or a push or question-and-answer limit out of range.
 /// </summary>
 internal sealed class KnowledgeSourceOptionsValidator : IValidateOptions<KnowledgeSourceOptions>
 {
@@ -129,20 +157,32 @@ internal sealed class KnowledgeSourceOptionsValidator : IValidateOptions<Knowled
                 $"{KnowledgeSourceOptions.SectionName}:{nameof(KnowledgeSourceOptions.MaxPagesPerSync)} must be between 1 and {KnowledgeSourceOptions.MaxAllowedPagesPerSync}.");
         }
 
-        RequireRange(failures, nameof(KnowledgeSourcePushOptions.MaxDocumentBytes), options.Push.MaxDocumentBytes, KnowledgeSourcePushOptions.MaxAllowedDocumentBytes);
-        RequireRange(failures, nameof(KnowledgeSourcePushOptions.MaxDocumentsPerSource), options.Push.MaxDocumentsPerSource, KnowledgeSourcePushOptions.MaxAllowedDocumentsPerSource);
-        RequireRange(failures, nameof(KnowledgeSourcePushOptions.MaxSourceBytes), options.Push.MaxSourceBytes, KnowledgeSourcePushOptions.MaxAllowedSourceBytes);
+        RequireRange(failures, nameof(KnowledgeSourceOptions.Push), nameof(KnowledgeSourcePushOptions.MaxDocumentBytes), options.Push.MaxDocumentBytes, KnowledgeSourcePushOptions.MaxAllowedDocumentBytes);
+        RequireRange(failures, nameof(KnowledgeSourceOptions.Push), nameof(KnowledgeSourcePushOptions.MaxDocumentsPerSource), options.Push.MaxDocumentsPerSource, KnowledgeSourcePushOptions.MaxAllowedDocumentsPerSource);
+        RequireRange(failures, nameof(KnowledgeSourceOptions.Push), nameof(KnowledgeSourcePushOptions.MaxSourceBytes), options.Push.MaxSourceBytes, KnowledgeSourcePushOptions.MaxAllowedSourceBytes);
+        RequireRange(
+            failures,
+            nameof(KnowledgeSourceOptions.QuestionAnswers),
+            nameof(KnowledgeSourceQuestionAnswerOptions.MaxAnswerLength),
+            options.QuestionAnswers.MaxAnswerLength,
+            KnowledgeSourceQuestionAnswerOptions.MaxAllowedAnswerLength);
+        RequireRange(
+            failures,
+            nameof(KnowledgeSourceOptions.QuestionAnswers),
+            nameof(KnowledgeSourceQuestionAnswerOptions.MaxPairsPerProject),
+            options.QuestionAnswers.MaxPairsPerProject,
+            KnowledgeSourceQuestionAnswerOptions.MaxAllowedPairsPerProject);
 
         return failures.Count == 0
             ? ValidateOptionsResult.Success
             : ValidateOptionsResult.Fail(failures);
     }
 
-    private static void RequireRange(List<string> failures, string setting, long value, long max)
+    private static void RequireRange(List<string> failures, string section, string setting, long value, long max)
     {
         if (value < 1 || value > max)
         {
-            failures.Add($"{KnowledgeSourceOptions.SectionName}:{nameof(KnowledgeSourceOptions.Push)}:{setting} must be between 1 and {max}.");
+            failures.Add($"{KnowledgeSourceOptions.SectionName}:{section}:{setting} must be between 1 and {max}.");
         }
     }
 

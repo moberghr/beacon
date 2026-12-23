@@ -96,6 +96,23 @@ public sealed partial class SecretRecordPrintTests
     }
 
     [Test]
+    public void QuestionAnswerRequests_PrintWhatTheCuratorWroteRedacted()
+    {
+        object[] requests =
+        [
+            new Beacon.Core.Handlers.KnowledgeSources.CreateQuestionAnswerCommand(5, Sentinel, Sentinel, Sentinel),
+            new Beacon.Core.Handlers.KnowledgeSources.UpdateQuestionAnswerCommand(5, 6, Sentinel, Sentinel, Sentinel),
+            new Beacon.Api.Endpoints.QuestionAnswerBody(Sentinel, Sentinel, Sentinel),
+            new Beacon.Core.Handlers.KnowledgeSources.QuestionAnswerText(Sentinel, Sentinel, Sentinel)
+        ];
+
+        foreach (var request in requests)
+        {
+            request.ToString().Should().NotContain(Sentinel, request.GetType().Name).And.Contain("***");
+        }
+    }
+
+    [Test]
     public void PushRequests_PrintWhatThePushingSystemWroteRedacted()
     {
         object[] requests =

@@ -158,4 +158,5 @@ Removing one also records `apiKeysRemoved`.
 
 - [Host Docs](/mcp/host-docs/): documents a host application ships with its code.
 - [Confluence Knowledge Sources](/mcp/confluence/): pages Beacon reads from Confluence Cloud.
+- [Questions and Answers](/mcp/questions-and-answers/): short answers curators write in Beacon.
 - [Deployment locks](/security/deployment-locks/) and [Settings reference](/security/settings-reference/#knowledge-sources).

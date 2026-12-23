@@ -215,6 +215,21 @@ public class KnowledgeSourceHostPolicyTests
     }
 
     [Test]
+    public void QuestionAnswers_AreOffByDefault_AndTheirLimitsAreRefusedOutOfRange()
+    {
+        new KnowledgeSourceOptions().QuestionAnswers.Enabled.Should().BeFalse();
+
+        var result = new KnowledgeSourceOptionsValidator().Validate(null, new KnowledgeSourceOptions
+        {
+            QuestionAnswers = { MaxAnswerLength = 0, MaxPairsPerProject = 10_001 }
+        });
+
+        result.Failed.Should().BeTrue();
+        result.FailureMessage.Should().Contain("Beacon:KnowledgeSources:QuestionAnswers:MaxAnswerLength")
+            .And.Contain("Beacon:KnowledgeSources:QuestionAnswers:MaxPairsPerProject");
+    }
+
+    [Test]
     public void ThePushApi_IsOffByDefault_AndItsLimitsAreRefusedOutOfRange()
     {
         var defaults = new KnowledgeSourceOptions();

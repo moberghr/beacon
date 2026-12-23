@@ -256,8 +256,11 @@ Off by default. `Beacon:KnowledgeSources:Enabled` is a deployment lock: while of
 | `Beacon:KnowledgeSources:Push:MaxDocumentBytes` | int | `524288` | 1 to 1048576 | The largest content of one pushed document, in UTF-8 bytes. | not judged |
 | `Beacon:KnowledgeSources:Push:MaxDocumentsPerSource` | int | `2000` | 1 to 100000 | The most live documents one push source holds. | not judged |
 | `Beacon:KnowledgeSources:Push:MaxSourceBytes` | long | `52428800` | 1 to 1073741824 | The most live content one push source holds, in UTF-8 bytes. | not judged |
+| `Beacon:KnowledgeSources:QuestionAnswers:Enabled` | bool | `false` | `true`, `false` | Deployment lock of its own: maps the question-and-answer routes. Independent of the two locks above. | not judged |
+| `Beacon:KnowledgeSources:QuestionAnswers:MaxAnswerLength` | int | `8000` | 1 to 100000 | The longest answer, in characters. | not judged |
+| `Beacon:KnowledgeSources:QuestionAnswers:MaxPairsPerProject` | int | `1000` | 1 to 10000 | The most live pairs one project holds. | not judged |
 
-Details: [Confluence knowledge sources](/mcp/confluence/), [Document push API](/mcp/push-api/) and [Deployment locks](/security/deployment-locks/).
+Details: [Confluence knowledge sources](/mcp/confluence/), [Document push API](/mcp/push-api/), [Questions and Answers](/mcp/questions-and-answers/) and [Deployment locks](/security/deployment-locks/).
 
 ## Audit
 

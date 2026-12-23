@@ -253,5 +253,6 @@ callers of the project the source belongs to.
 
 - [Host Docs](/mcp/host-docs/): documents a host application ships with its code.
 - [Document push API](/mcp/push-api/): documents another system writes into a project.
+- [Questions and Answers](/mcp/questions-and-answers/): short answers curators write in Beacon.
 - [Deployment locks](/security/deployment-locks/) and [Settings reference](/security/settings-reference/).
 - [Data-source connections](/security/data-source-connections/): the outbound address rules.

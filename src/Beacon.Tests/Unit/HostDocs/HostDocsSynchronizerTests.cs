@@ -272,6 +272,7 @@ public class HostDocsSynchronizerTests
     [TestCase("CONFLUENCE:docs")]
     [TestCase("push:4")]
     [TestCase("Push:docs")]
+    [TestCase("QA:docs")]
     public void Registration_RefusesASourceKeyReservedForKnowledgeSources_WhateverItsCase(string key)
     {
         var options = new HostDocsOptions { ProjectName = ProjectName }.FromDirectory("docs/wiki");

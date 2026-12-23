@@ -349,7 +349,9 @@ public class PushSourceHandlersTests
     {
         KnowledgeSourceKeys.Of(KnowledgeSourceType.Push, 12).Should().Be("push:12");
         KnowledgeSourceKeys.Of(KnowledgeSourceType.Confluence, 12).Should().Be("confluence:12");
+        KnowledgeSourceKeys.Of(KnowledgeSourceType.QuestionAnswers, 12).Should().Be("qa:12");
         KnowledgeSourceKeys.KnowledgeSourceIdOf("push:12").Should().Be(12);
+        KnowledgeSourceKeys.KnowledgeSourceIdOf("qa:12").Should().Be(12);
         KnowledgeSourceKeys.KnowledgeSourceIdOf("docs:dir:push:12").Should().BeNull();
         KnowledgeSourceKeys.ReservedPrefixOf("PUSH:x").Should().Be(KnowledgeSourceKeys.PushPrefix);
         KnowledgeSourceKeys.ReservedPrefixOf("docs:dir:wiki").Should().BeNull();

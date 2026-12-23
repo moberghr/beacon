@@ -144,6 +144,26 @@ public class KnowledgeSourcesMigrationTests
 
     [TestCase(false)]
     [TestCase(true)]
+    public void TheQuestionAnswerMigration_AddsOneIndex_AllowingOneLiveSourceOfTheTypePerProject(bool sqlServer)
+    {
+        using var provider = BuildProvider(sqlServer);
+        using var context = provider.GetRequiredService<IDbContextFactory<BeaconContext>>().CreateDbContext();
+        var migrations = context.GetService<IMigrationsAssembly>();
+
+        var migration = MigrationNamed(context, migrations, "_AddQuestionAnswerSource");
+
+        var index = migration.UpOperations.Should().ContainSingle().Which.Should().BeOfType<CreateIndexOperation>().Subject;
+        index.Table.Should().Be(Named(sqlServer, "project_knowledge_sources"));
+        index.Columns.Should().Equal(Named(sqlServer, "project_id"));
+        index.IsUnique.Should().BeTrue();
+        index.Filter.Should().Be(sqlServer ? "[ArchivedTime] IS NULL AND [Type] = 3" : "archived_time IS NULL AND type = 3");
+        migration.DownOperations.Should().ContainSingle().Which.Should().BeOfType<DropIndexOperation>().Which.Name.Should().Be(index.Name);
+        context.Model.FindEntityType(typeof(ProjectKnowledgeSource))!.GetIndexes()
+            .Should().Contain(x => x.Properties.Count == 1 && !x.IsUnique, "the plain project index stays");
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
     public void TheModel_ReadsTheSourceColumnsAsOptional(bool sqlServer)
     {
         using var provider = BuildProvider(sqlServer);
@@ -158,7 +178,7 @@ public class KnowledgeSourcesMigrationTests
             .Where(x => x.Properties.Count == 2)
             .Where(x => x.Properties[1].Name == nameof(ProjectKnowledgeSource.Name))
             .Should().ContainSingle().Subject;
-        source.GetIndexes().Should().Contain(x => x.IsUnique && x.Properties[1].Name == nameof(ProjectKnowledgeSource.PushKey), "a push key is unique among a project's live sources");
+        source.GetIndexes().Should().Contain(x => x.IsUnique && x.Properties.Count == 2 && x.Properties[1].Name == nameof(ProjectKnowledgeSource.PushKey), "a push key is unique among a project's live sources");
         uniqueName.Properties.Select(x => x.Name).Should().Equal(nameof(ProjectKnowledgeSource.ProjectId), nameof(ProjectKnowledgeSource.Name));
         uniqueName.IsUnique.Should().BeTrue();
         uniqueName.GetFilter().Should().Be(sqlServer ? "[ArchivedTime] IS NULL" : "archived_time IS NULL");

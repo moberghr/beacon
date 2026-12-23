@@ -64,9 +64,12 @@ internal static class KnowledgeSourceInput
     {
         if (!options.IsEnabled(type))
         {
-            throw new KnowledgeSourceRefusedException(type == KnowledgeSourceType.Push
-                ? KnowledgeSourceHostPolicy.PushDisabledMessage
-                : KnowledgeSourceHostPolicy.DisabledMessage);
+            throw new KnowledgeSourceRefusedException(type switch
+            {
+                KnowledgeSourceType.Push => KnowledgeSourceHostPolicy.PushDisabledMessage,
+                KnowledgeSourceType.QuestionAnswers => KnowledgeSourceHostPolicy.QuestionAnswersDisabledMessage,
+                _ => KnowledgeSourceHostPolicy.DisabledMessage
+            });
         }
     }
 

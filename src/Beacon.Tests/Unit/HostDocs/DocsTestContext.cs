@@ -21,6 +21,9 @@ internal sealed class DocsStore
     /// <summary>When set, the next SaveChanges throws this (e.g. a unique violation from a lost race) and clears it.</summary>
     public Exception? FailNextSave { get; set; }
 
+    /// <summary>What another caller stored just before that failed save.</summary>
+    public Action? OnFailedSave { get; set; }
+
     public List<Project> Projects => ListFor<Project>();
 
     public List<ProjectImportedDocument> Documents => ListFor<ProjectImportedDocument>();
@@ -84,6 +87,8 @@ internal sealed class DocsTestContext(DocsStore store) : BeaconContext(Options, 
         {
             var failure = store.FailNextSave;
             store.FailNextSave = null;
+            store.ListFor<ProjectKnowledgeSource>().RemoveAll(x => x.Id == 0);
+            store.OnFailedSave?.Invoke();
             throw failure;
         }
 
@@ -92,9 +97,20 @@ internal sealed class DocsTestContext(DocsStore store) : BeaconContext(Options, 
             project.Id = store.NextId();
         }
 
+        var knowledgeSources = store.ListFor<ProjectKnowledgeSource>();
+        foreach (var source in knowledgeSources.Where(x => x.Id == 0))
+        {
+            source.Id = store.NextId();
+        }
+
         foreach (var document in store.Documents.Where(x => x.Id == 0))
         {
             document.Id = store.NextId();
+        }
+
+        foreach (var document in store.Documents.Where(x => x.KnowledgeSourceId != null))
+        {
+            document.KnowledgeSource ??= knowledgeSources.Find(x => x.Id == document.KnowledgeSourceId);
         }
 
         foreach (var chunk in store.Chunks)

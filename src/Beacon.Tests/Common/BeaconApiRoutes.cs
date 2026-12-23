@@ -73,7 +73,7 @@ internal static class BeaconApiRoutes
         // turned it on).
         builder.Services.AddSingleton(Options.Create(new MigrationOptions { Enabled = true }));
         builder.Services.AddSingleton(Options.Create(new EmbedOptions { Enabled = true }));
-        builder.Services.AddSingleton(Options.Create(new KnowledgeSourceOptions { Enabled = true, Push = { Enabled = true } }));
+        builder.Services.AddSingleton(Options.Create(new KnowledgeSourceOptions { Enabled = true, Push = { Enabled = true }, QuestionAnswers = { Enabled = true } }));
         builder.Services.AddAntiforgery();
         builder.Services.AddRouting();
         builder.Services.AddBeaconApiAuthorization();

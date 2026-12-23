@@ -4692,6 +4692,11 @@ namespace Beacon.Core.PostgreSql.Data.Migrations
                         .HasDatabaseName("ix_project_knowledge_sources_project_id_push_key")
                         .HasFilter("archived_time IS NULL AND push_key IS NOT NULL");
 
+                    b.HasIndex(new[] { "ProjectId" }, "QuestionAnswers")
+                        .IsUnique()
+                        .HasDatabaseName("ix_project_knowledge_sources_question_answers")
+                        .HasFilter("archived_time IS NULL AND type = 3");
+
                     b.ToTable("project_knowledge_sources", "beacon");
                 });
 

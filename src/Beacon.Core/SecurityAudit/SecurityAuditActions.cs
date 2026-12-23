@@ -180,6 +180,11 @@ public static class SecurityAuditActions
     public const string DocumentPushed = "knowledge_sources.document_pushed";
     public const string DocumentArchived = "knowledge_sources.document_archived";
 
+    // Question-and-answer pairs a project's curators write
+    public const string QuestionAnswerCreated = "knowledge_sources.pair_created";
+    public const string QuestionAnswerUpdated = "knowledge_sources.pair_updated";
+    public const string QuestionAnswerDeleted = "knowledge_sources.pair_deleted";
+
     // Delivery
     public const string RecipientCreated = "delivery.recipient_created";
     public const string RecipientUpdated = "delivery.recipient_updated";
