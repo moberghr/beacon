@@ -175,6 +175,33 @@ public class LlmStreamQueueTests
         await AssertTokensLeftAsync(queue, 700);
     }
 
+    // A provider that is no async iterator throws from StreamAsync itself, before there is anything to read.
+    [Test]
+    public async Task AProviderThatThrowsWhileOpeningItsStream_IsRetried()
+    {
+        var queue = CreateQueue(TokensPerMinute(1000));
+        var provider = new ThrowingOnOpenProvider(new LlmTransientException("busy"), failures: 1);
+
+        var updates = await ReadAsync(queue.EnqueueStreamAsync(provider, Estimated(600)));
+
+        updates[^1].Completion!.Content.Should().Be("whole");
+        provider.Calls.Should().Be(2);
+    }
+
+    [Test]
+    public async Task ARetiredProviderThatThrowsWhileOpeningItsStream_GivesItsRequestBack()
+    {
+        var queue = CreateQueue(new ProviderLimits { RateLimitsEnabled = true, RequestsPerMinute = 1, TokensPerMinute = 0 });
+        var provider = new ThrowingOnOpenProvider(new LlmProviderRetiredException("retired"), failures: 1);
+
+        await FluentActions.Awaiting(() => ReadAsync(queue.EnqueueStreamAsync(provider, Estimated(1))))
+            .Should().ThrowExactlyAsync<LlmProviderRetiredException>();
+
+        var next = queue.EnqueueRequestAsync(Streaming(), Estimated(1));
+        next.IsCompleted.Should().BeTrue("the refused request was never sent, so the minute's one request is still there");
+        await next;
+    }
+
     [Test]
     public async Task AStreamThatKeepsFailing_StopsAfterThreeAttempts_AndFreesItsSlot()
     {
@@ -360,6 +387,34 @@ public class LlmStreamQueueTests
             {
                 Ended++;
             }
+        }
+
+        public Task<TokenCount> CountTokensAsync(string text, CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(new TokenCount(0));
+        }
+    }
+
+    private sealed class ThrowingOnOpenProvider(Exception failure, int failures) : ILlmProvider
+    {
+        public int Calls { get; private set; }
+
+        public Task<LlmResponse> CompleteAsync(LlmRequest request, CancellationToken cancellationToken = default)
+        {
+            throw new InvalidOperationException("A streamed request must not be completed whole.");
+        }
+
+        public IAsyncEnumerable<LlmStreamUpdate> StreamAsync(LlmRequest request, CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            if (Calls <= failures)
+            {
+                throw failure;
+            }
+
+            ILlmProvider answering = new WholeAnswerProvider(new LlmResponse { Content = "whole", InputTokens = 1, OutputTokens = 1 });
+
+            return answering.StreamAsync(request, cancellationToken);
         }
 
         public Task<TokenCount> CountTokensAsync(string text, CancellationToken cancellationToken = default)

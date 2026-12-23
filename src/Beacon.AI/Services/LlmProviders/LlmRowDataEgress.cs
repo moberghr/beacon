@@ -164,7 +164,7 @@ internal sealed class LlmRowDataEgress(IBeaconActorAccessor actorAccessor, ILogg
             [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             var callerId = await egress.LogAsync(scope, cancellationToken);
-            await using var updates = inner.StreamAsync(request, cancellationToken).GetAsyncEnumerator(cancellationToken);
+            await using var updates = LlmStreams.OpenOnFirstReadAsync(inner, request, cancellationToken).GetAsyncEnumerator(cancellationToken);
             while (true)
             {
                 try

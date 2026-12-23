@@ -24,6 +24,7 @@ public class LlmRowDataEgressTests
     private static readonly Dictionary<string, string> RowFree = new(StringComparer.Ordinal)
     {
         ["src/Beacon.AI/Services/LlmProviders/LlmRequestQueue.cs"] = "the queue every request goes through (§6.1)",
+        ["src/Beacon.AI/Services/LlmProviders/LlmStreams.cs"] = "opens the stream for the queue and for the egress log itself",
         ["src/Beacon.AI/Services/LlmProviders/OpenAiProvider.cs"] = "an obsolete provider wrapper: forwards its caller's request unchanged",
         ["src/Beacon.AI/Services/LlmProviders/AzureOpenAiProvider.cs"] = "an obsolete provider wrapper: forwards its caller's request unchanged",
         ["src/Beacon.AI/Services/Mcp/SqlGenerationService.cs"] = "sends through the provider its caller hands in, which the ask pipeline and cross-source query track",
@@ -105,6 +106,25 @@ public class LlmRowDataEgressTests
         (await updates.MoveNextAsync()).Should().BeTrue();
         updates.Current.Delta.Should().Be("part");
         log.Entries.Should().ContainSingle().Which.Message.Should().EndWith("was handed to the provider for caller job");
+        await FluentActions.Awaiting(async () => await updates.MoveNextAsync()).Should().ThrowAsync<HttpRequestException>();
+
+        log.Entries.Should().HaveCount(2);
+        log.Entries[1].Level.Should().Be(LogLevel.Warning);
+        log.Contains("Horvat").Should().BeFalse("the provider's message is never logged");
+    }
+
+    [Test]
+    public async Task AProviderThatThrowsWhileOpeningItsStream_IsRecordedAsFailed()
+    {
+        var log = new LogRecorder();
+        var inner = new Mock<ILlmProvider>();
+        inner
+            .Setup(x => x.StreamAsync(It.IsAny<LlmRequest>(), It.IsAny<CancellationToken>()))
+            .Throws(new HttpRequestException("upstream echoed Ivan Horvat"));
+        var egress = new LlmRowDataEgress(Mock.Of<IBeaconActorAccessor>(MockBehavior.Strict), log.For<LlmRowDataEgress>());
+        var tracked = egress.Track(inner.Object, new LlmRowDataScope(3, [5], [LlmRowDataCategories.ResultRows]) { CallerId = "job" });
+        await using var updates = tracked.StreamAsync(new LlmRequest()).GetAsyncEnumerator();
+
         await FluentActions.Awaiting(async () => await updates.MoveNextAsync()).Should().ThrowAsync<HttpRequestException>();
 
         log.Entries.Should().HaveCount(2);

@@ -208,7 +208,7 @@ public class LlmRequestQueue
             var reservation = await AcquireAsync(background, estimatedTokens, retrying, cancellationToken);
             try
             {
-                await using var updates = provider.StreamAsync(request, cancellationToken).GetAsyncEnumerator(cancellationToken);
+                await using var updates = LlmStreams.OpenOnFirstReadAsync(provider, request, cancellationToken).GetAsyncEnumerator(cancellationToken);
                 while (completion is null)
                 {
                     try
