@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Microsoft.Extensions.Logging;
 using Beacon.Core.Authorization;
 using Beacon.Core.Authorization.ProjectAccess;
@@ -155,6 +156,31 @@ internal sealed class LlmRowDataEgress(IBeaconActorAccessor actorAccessor, ILogg
             {
                 egress.LogFailure(scope, callerId, ex);
                 throw;
+            }
+        }
+
+        public async IAsyncEnumerable<LlmStreamUpdate> StreamAsync(
+            LlmRequest request,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            var callerId = await egress.LogAsync(scope, cancellationToken);
+            await using var updates = inner.StreamAsync(request, cancellationToken).GetAsyncEnumerator(cancellationToken);
+            while (true)
+            {
+                try
+                {
+                    if (!await updates.MoveNextAsync())
+                    {
+                        yield break;
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    egress.LogFailure(scope, callerId, ex);
+                    throw;
+                }
+
+                yield return updates.Current;
             }
         }
 

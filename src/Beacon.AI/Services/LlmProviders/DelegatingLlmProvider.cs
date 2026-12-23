@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Beacon.AI.Models.Configuration;
 using Beacon.Core.Exceptions;
 using Beacon.Core.Helpers;
@@ -35,6 +36,58 @@ public class DelegatingLlmProvider : ILlmProvider
     {
         ArgumentNullException.ThrowIfNull(request);
 
+        // One span per completion, around the queue so it covers the wait for a slot and the retries too.
+        return await RouteAsync(
+            request,
+            (provider, configuration, model) => LlmCompletionTelemetry.TraceAsync(
+                ProviderKind(configuration),
+                model,
+                request,
+                () => _queue.EnqueueRequestAsync(provider, request, cancellationToken)),
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// Streams from the provider that is active now. The fallbacks of <see cref="CompleteAsync"/> (fast tier to the main
+    /// model, a replaced provider to the new one) apply until the first update arrives; from then on the stream stays with
+    /// the provider that sent it, and its failure reaches the caller.
+    /// </summary>
+    public async IAsyncEnumerable<LlmStreamUpdate> StreamAsync(
+        LlmRequest request,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        await using var updates = await RouteAsync(
+            request,
+            (provider, configuration, model) => OpenAsync(
+                LlmCompletionTelemetry.TraceStreamAsync(
+                    ProviderKind(configuration),
+                    model,
+                    request,
+                    _queue.EnqueueStreamAsync(provider, request, cancellationToken),
+                    cancellationToken),
+                cancellationToken),
+            cancellationToken);
+        do
+        {
+            yield return updates.Current;
+        }
+        while (await updates.MoveNextAsync());
+    }
+
+    public Task<TokenCount> CountTokensAsync(string text, CancellationToken cancellationToken = default)
+    {
+        var provider = RequireProvider();
+        return provider.CountTokensAsync(text, cancellationToken);
+    }
+
+    // Sends the request to the provider that serves it: send takes the provider, its configuration and the model's name.
+    private async Task<T> RouteAsync<T>(
+        LlmRequest request,
+        Func<ILlmProvider, LlmConfiguration, string?, Task<T>> send,
+        CancellationToken cancellationToken)
+    {
         // One snapshot per call: a fast provider is never paired with a main provider or configuration from another one,
         // so a concurrent hot-swap never tags a call with another provider's kind or model.
         var (main, fast, configuration) = _manager.ActiveSnapshot();
@@ -44,7 +97,7 @@ public class DelegatingLlmProvider : ILlmProvider
         {
             try
             {
-                return await Enqueue(fast, configuration, configuration.FastModel, request, cancellationToken);
+                return await SendAsync(fast, configuration, configuration.FastModel, send);
             }
             catch (Exception ex) when (!(ex is OperationCanceledException && cancellationToken.IsCancellationRequested))
             {
@@ -59,29 +112,22 @@ public class DelegatingLlmProvider : ILlmProvider
             var current = _manager.ActiveSnapshot();
             var currentMain = current.Main ?? throw NotConfigured();
 
-            return await EnqueueMainAsync(currentMain, current.Configuration, request, cancellationToken);
+            return await SendToMainAsync(currentMain, current.Configuration, send);
         }
 
-        return await EnqueueMainAsync(main, configuration, request, cancellationToken);
-    }
-
-    public Task<TokenCount> CountTokensAsync(string text, CancellationToken cancellationToken = default)
-    {
-        var provider = RequireProvider();
-        return provider.CountTokensAsync(text, cancellationToken);
+        return await SendToMainAsync(main, configuration, send);
     }
 
     // A main provider replaced while the request waited for a slot or a retry refuses it unsent: the request goes once to
     // the provider that is active now. A fast provider's refusal already falls back to the active main provider.
-    private async Task<LlmResponse> EnqueueMainAsync(
+    private async Task<T> SendToMainAsync<T>(
         ILlmProvider main,
         LlmConfiguration configuration,
-        LlmRequest request,
-        CancellationToken cancellationToken)
+        Func<ILlmProvider, LlmConfiguration, string?, Task<T>> send)
     {
         try
         {
-            return await Enqueue(main, configuration, configuration.Model, request, cancellationToken);
+            return await SendAsync(main, configuration, configuration.Model, send);
         }
         catch (LlmProviderRetiredException)
         {
@@ -94,16 +140,15 @@ public class DelegatingLlmProvider : ILlmProvider
 
             _logger?.LogInformation("The LLM provider was replaced while a request waited; the request goes to the new one.");
 
-            return await Enqueue(currentMain, current.Configuration, current.Configuration.Model, request, cancellationToken);
+            return await SendAsync(currentMain, current.Configuration, current.Configuration.Model, send);
         }
     }
 
-    private Task<LlmResponse> Enqueue(
+    private Task<T> SendAsync<T>(
         ILlmProvider provider,
         LlmConfiguration configuration,
-        string model,
-        LlmRequest request,
-        CancellationToken cancellationToken)
+        string? model,
+        Func<ILlmProvider, LlmConfiguration, string?, Task<T>> send)
     {
         // Recursion guard: pass the INNER provider to the queue, never `this`. If `this` were
         // passed, the queue would call back into DelegatingLlmProvider.CompleteAsync, which
@@ -114,12 +159,34 @@ public class DelegatingLlmProvider : ILlmProvider
                 "LlmProviderManager.CurrentProvider must not be the DelegatingLlmProvider itself.");
         }
 
-        // One span per completion, around the queue so it covers the wait for a slot and the retries too.
-        return LlmCompletionTelemetry.TraceAsync(
-            configuration.Provider.ToString().ToLowerInvariant(),
-            model,
-            request,
-            () => _queue.EnqueueRequestAsync(provider, request, cancellationToken));
+        return send(provider, configuration, model);
+    }
+
+    // Reads the stream's first update, so that a failure before any text can still fall back to another provider.
+    private static async Task<IAsyncEnumerator<LlmStreamUpdate>> OpenAsync(
+        IAsyncEnumerable<LlmStreamUpdate> stream,
+        CancellationToken cancellationToken)
+    {
+        var updates = stream.GetAsyncEnumerator(cancellationToken);
+        try
+        {
+            if (!await updates.MoveNextAsync())
+            {
+                throw new InvalidOperationException("The request queue ended a stream without an update.");
+            }
+
+            return updates;
+        }
+        catch
+        {
+            await updates.DisposeAsync();
+            throw;
+        }
+    }
+
+    private static string ProviderKind(LlmConfiguration configuration)
+    {
+        return configuration.Provider.ToString().ToLowerInvariant();
     }
 
     // When the configured provider is not installed, the manager's install message says what to do; otherwise the

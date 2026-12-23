@@ -24,6 +24,11 @@ public class AzureOpenAiProvider : ILlmProvider
         return _provider.CompleteAsync(request, cancellationToken);
     }
 
+    public IAsyncEnumerable<LlmStreamUpdate> StreamAsync(LlmRequest request, CancellationToken cancellationToken = default)
+    {
+        return _provider.StreamAsync(request, cancellationToken);
+    }
+
     public Task<TokenCount> CountTokensAsync(string text, CancellationToken cancellationToken = default)
     {
         return _provider.CountTokensAsync(text, cancellationToken);

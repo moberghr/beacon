@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Runtime.CompilerServices;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Beacon.Core.Configuration;
@@ -19,7 +21,8 @@ namespace Beacon.AI.Services.LlmProviders;
 /// layer: a status it stopped retrying surfaces as an <see cref="HttpRequestException"/> carrying the status, and a
 /// connection failure still failing after its retries, or a timeout, as a plain <see cref="AiServiceException"/> (the
 /// failure kept as its inner exception) that the request queue does not retry again and that is never mistaken for the
-/// caller's cancellation. A failure names the provider and the HTTP status only: never the response body, the request or
+/// caller's cancellation. A streamed completion follows the same rules until its first update: an attempt then covers the
+/// whole stream, and nothing is retried once text has been handed over. A failure names the provider and the HTTP status only: never the response body, the request or
 /// the key.
 /// </summary>
 internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
@@ -34,6 +37,8 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
     internal static readonly TimeSpan MaxRetryAfter = TimeSpan.FromSeconds(60);
 
     private const long MaxErrorBytes = 64 * 1024;
+
+    private const string StreamEnd = "[DONE]";
 
     private static readonly TimeSpan ErrorBodyTimeout = TimeSpan.FromSeconds(10);
 
@@ -142,16 +147,36 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
 
     public async Task<Beacon.Core.Models.Ai.LlmResponse> CompleteAsync(LlmRequest request, CancellationToken cancellationToken = default)
     {
-        var body = RequestBody(request);
+        var body = RequestBody(request, stream: false);
 
+        return Completion(await SendWithRetriesAsync(() => SendOnceAsync(body, cancellationToken), cancellationToken));
+    }
+
+    public async IAsyncEnumerable<LlmStreamUpdate> StreamAsync(
+        LlmRequest request,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        var body = RequestBody(request, stream: true);
+
+        await using var updates = await SendWithRetriesAsync(() => OpenStreamOnceAsync(body, cancellationToken), cancellationToken);
+        do
+        {
+            yield return updates.Current;
+        }
+        while (await ContinueAsync(updates, cancellationToken));
+    }
+
+    private async Task<T> SendWithRetriesAsync<T>(Func<Task<Attempt<T>>> sendOnce, CancellationToken cancellationToken)
+        where T : class
+    {
         for (var attempt = 0; ; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            Attempt result;
+            Attempt<T> result;
             try
             {
-                result = await SendOnceAsync(body, cancellationToken);
+                result = await sendOnce();
             }
             catch (Exception ex) when (IsTransportFailure(ex) && !cancellationToken.IsCancellationRequested)
             {
@@ -171,7 +196,7 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
 
             if (result.Succeeded)
             {
-                return Completion(result.Body);
+                return result.Result;
             }
 
             if (attempt < MaxRetries && IsRetryableStatus(result.Status) && RetryDelay(result.RequestedDelay, attempt) is { } delay)
@@ -251,10 +276,19 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
         return requested <= MaxRetryAfter ? requested : null;
     }
 
-    private static string ContentOf(JsonElement choice)
+    private static bool IsTruncated(JsonElement choice)
+    {
+        return choice.ValueKind == JsonValueKind.Object
+            && choice.TryGetProperty("finish_reason", out var finishReason)
+            && finishReason.ValueKind == JsonValueKind.String
+            && finishReason.GetString() == "length";
+    }
+
+    // The choice's text: under "message" in a whole completion, under "delta" in a streamed chunk.
+    private static string ContentOf(JsonElement choice, string property)
     {
         if (choice.ValueKind != JsonValueKind.Object
-            || !choice.TryGetProperty("message", out var message)
+            || !choice.TryGetProperty(property, out var message)
             || message.ValueKind != JsonValueKind.Object
             || !message.TryGetProperty("content", out var content))
         {
@@ -287,13 +321,140 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
     }
 
     // One attempt under its own deadline: HttpClient's timeout stops at the response headers, so the body read needs one too.
-    private async Task<Attempt> SendOnceAsync(byte[] body, CancellationToken cancellationToken)
+    private async Task<Attempt<byte[]>> SendOnceAsync(byte[] body, CancellationToken cancellationToken)
     {
         using var timeout = new CancellationTokenSource(_attemptTimeout, _timeProvider);
         using var attempt = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
+
+        return await WithinAttemptAsync(() => SendAndReadAsync(body, attempt.Token, cancellationToken), timeout, cancellationToken);
+    }
+
+    // One attempt at a stream, up to its first update: until then a failure is an attempt's failure and may be retried.
+    private async Task<Attempt<IAsyncEnumerator<LlmStreamUpdate>>> OpenStreamOnceAsync(byte[] body, CancellationToken cancellationToken)
+    {
+        var refusal = new StreamRefusal();
+        var updates = ReadStreamAsync(body, refusal, cancellationToken).GetAsyncEnumerator(cancellationToken);
+        var opened = false;
         try
         {
-            return await SendAndReadAsync(body, attempt.Token, cancellationToken);
+            opened = await updates.MoveNextAsync();
+
+            return opened ? new Attempt<IAsyncEnumerator<LlmStreamUpdate>>(HttpStatusCode.OK, updates, null, null) : refusal.Attempt;
+        }
+        finally
+        {
+            if (!opened)
+            {
+                await updates.DisposeAsync();
+            }
+        }
+    }
+
+    // Text was already handed over, so a failure is final.
+    private async Task<bool> ContinueAsync(IAsyncEnumerator<LlmStreamUpdate> updates, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await updates.MoveNextAsync();
+        }
+        catch (Exception ex) when (IsTransportFailure(ex) && !cancellationToken.IsCancellationRequested)
+        {
+            throw new AiServiceException($"{DisplayName} ended the answer before it was complete.", ex);
+        }
+    }
+
+    // Ends without an update, with the refusal set, when the service answers with a failure status.
+    private async IAsyncEnumerable<LlmStreamUpdate> ReadStreamAsync(
+        byte[] body,
+        StreamRefusal refusal,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        using var timeout = new CancellationTokenSource(_attemptTimeout, _timeProvider);
+        using var attempt = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
+        using var request = CreateRequest(body, "text/event-stream");
+        using var response = await WithinAttemptAsync(
+            () => _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, attempt.Token),
+            timeout,
+            cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            refusal.Attempt = await WithinAttemptAsync(
+                () => RefusedAsync<IAsyncEnumerator<LlmStreamUpdate>>(response, attempt.Token, cancellationToken),
+                timeout,
+                cancellationToken);
+
+            yield break;
+        }
+
+        var text = new LlmStreamText(MaxResponseBytes, TooLarge);
+        var answered = false;
+        var truncated = false;
+        var inputTokens = 0;
+        var outputTokens = 0;
+        await using var events = LlmEventStream
+            .ReadAsync(response.Content, MaxResponseBytes, TooLarge, attempt.Token)
+            .GetAsyncEnumerator(attempt.Token);
+        while (await WithinAttemptAsync(() => events.MoveNextAsync().AsTask(), timeout, cancellationToken))
+        {
+            if (events.Current == StreamEnd)
+            {
+                if (!answered)
+                {
+                    throw new AiServiceException($"{DisplayName} response did not contain a completion.");
+                }
+
+                // Usage is asked for (stream_options); without it the counts are zero, rather than failing a whole answer.
+                yield return new LlmStreamUpdate { Completion = Response(text.ToString(), inputTokens, outputTokens, truncated) };
+                yield break;
+            }
+
+            using var document = Parse(Encoding.UTF8.GetBytes(events.Current));
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            if (root.TryGetProperty("error", out var error) && error.ValueKind != JsonValueKind.Null)
+            {
+                throw new AiServiceException(ErrorCodeOf(root) is { } code
+                    ? $"{DisplayName} failed while answering ({code})."
+                    : $"{DisplayName} failed while answering.");
+            }
+
+            if (root.TryGetProperty("usage", out var usage) && usage.ValueKind == JsonValueKind.Object)
+            {
+                inputTokens = TokenCountOf(usage, "prompt_tokens");
+                outputTokens = TokenCountOf(usage, "completion_tokens");
+            }
+
+            // The usage chunk, and Azure's prompt filter results, carry no choice.
+            if (!root.TryGetProperty("choices", out var choices)
+                || choices.ValueKind != JsonValueKind.Array
+                || choices.GetArrayLength() == 0)
+            {
+                continue;
+            }
+
+            answered = true;
+            truncated |= IsTruncated(choices[0]);
+            var delta = ContentOf(choices[0], "delta");
+            if (delta.Length > 0)
+            {
+                text.Append(delta);
+
+                yield return new LlmStreamUpdate { Delta = delta };
+            }
+        }
+
+        throw new HttpIOException(HttpRequestError.ResponseEnded);
+    }
+
+    private async Task<T> WithinAttemptAsync<T>(Func<Task<T>> work, CancellationTokenSource timeout, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await work();
         }
         catch (Exception ex) when ((ex is OperationCanceledException or IOException or HttpRequestException)
             && timeout.IsCancellationRequested
@@ -305,23 +466,34 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
         }
     }
 
-    private async Task<Attempt> SendAndReadAsync(byte[] body, CancellationToken cancellationToken, CancellationToken callerToken)
+    private async Task<Attempt<byte[]>> SendAndReadAsync(byte[] body, CancellationToken cancellationToken, CancellationToken callerToken)
     {
-        using var request = CreateRequest(body);
+        using var request = CreateRequest(body, "application/json");
         using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
 
         if (response.IsSuccessStatusCode)
         {
             var completion = await LlmHttpClients.ReadCappedAsync(response.Content, MaxResponseBytes, cancellationToken)
-                ?? throw new AiServiceException($"{DisplayName} returned a response larger than {MaxResponseBytes} bytes.");
+                ?? throw TooLarge();
 
-            return new Attempt(response.StatusCode, completion, null, null);
+            return new Attempt<byte[]>(response.StatusCode, completion, null, null);
         }
 
-        return new Attempt(response.StatusCode, null, RequestedDelay(response), await ErrorCodeAsync(response.Content, cancellationToken, callerToken));
+        return await RefusedAsync<byte[]>(response, cancellationToken, callerToken);
     }
 
-    private HttpRequestMessage CreateRequest(byte[] body)
+    private async Task<Attempt<T>> RefusedAsync<T>(HttpResponseMessage response, CancellationToken cancellationToken, CancellationToken callerToken)
+        where T : class
+    {
+        return new Attempt<T>(response.StatusCode, null, RequestedDelay(response), await ErrorCodeAsync(response.Content, cancellationToken, callerToken));
+    }
+
+    private AiServiceException TooLarge()
+    {
+        return new AiServiceException($"{DisplayName} returned a response larger than {MaxResponseBytes} bytes.");
+    }
+
+    private HttpRequestMessage CreateRequest(byte[] body, string accept)
     {
         var request = new HttpRequestMessage(HttpMethod.Post, _requestUri)
         {
@@ -332,7 +504,7 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
         };
 
         // Set per request, never on the client: the client may be shared.
-        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(accept));
         if (_isAzure)
         {
             request.Headers.TryAddWithoutValidation("api-key", _apiKey);
@@ -345,10 +517,10 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
         return request;
     }
 
-    private byte[] RequestBody(LlmRequest request)
+    private byte[] RequestBody(LlmRequest request, bool stream)
     {
-        using var stream = new MemoryStream();
-        using var writer = new Utf8JsonWriter(stream);
+        using var buffer = new MemoryStream();
+        using var writer = new Utf8JsonWriter(buffer);
 
         writer.WriteStartObject();
         writer.WriteString("model", _model);
@@ -375,10 +547,19 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
             writer.WriteNumber("temperature", request.Temperature);
         }
 
+        // Without include_usage a stream reports no token counts.
+        if (stream)
+        {
+            writer.WriteBoolean("stream", true);
+            writer.WriteStartObject("stream_options");
+            writer.WriteBoolean("include_usage", true);
+            writer.WriteEndObject();
+        }
+
         writer.WriteEndObject();
         writer.Flush();
 
-        return stream.ToArray();
+        return buffer.ToArray();
     }
 
     private static void WriteMessage(Utf8JsonWriter writer, string role, string content)
@@ -410,15 +591,17 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
         var choice = choices[0];
         var inputTokens = TokenCountOf(usage, "prompt_tokens");
         var outputTokens = TokenCountOf(usage, "completion_tokens");
+
+        return Response(ContentOf(choice, "message"), inputTokens, outputTokens, IsTruncated(choice));
+    }
+
+    private Beacon.Core.Models.Ai.LlmResponse Response(string content, int inputTokens, int outputTokens, bool truncated)
+    {
         var (inputCostPerMillion, outputCostPerMillion) = Pricing();
-        var truncated = choice.ValueKind == JsonValueKind.Object
-            && choice.TryGetProperty("finish_reason", out var finishReason)
-            && finishReason.ValueKind == JsonValueKind.String
-            && finishReason.GetString() == "length";
 
         return new Beacon.Core.Models.Ai.LlmResponse
         {
-            Content = ContentOf(choice),
+            Content = content,
             InputTokens = inputTokens,
             OutputTokens = outputTokens,
             Cost = (inputTokens / 1_000_000m * inputCostPerMillion) + (outputTokens / 1_000_000m * outputCostPerMillion),
@@ -500,25 +683,30 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
             }
 
             using var document = JsonDocument.Parse(body);
-            var root = document.RootElement;
-            if (root.ValueKind == JsonValueKind.Object
-                && root.TryGetProperty("error", out var error)
-                && error.ValueKind == JsonValueKind.Object
-                && error.TryGetProperty("code", out var code)
-                && code.ValueKind == JsonValueKind.String
-                && code.GetString() is { } token
-                && ErrorCodeToken().IsMatch(token))
-            {
-                return token;
-            }
 
-            return null;
+            return ErrorCodeOf(document.RootElement);
         }
         catch (Exception ex) when ((ex is JsonException or OperationCanceledException or IOException or HttpRequestException)
             && !callerToken.IsCancellationRequested)
         {
             return null;
         }
+    }
+
+    private static string? ErrorCodeOf(JsonElement root)
+    {
+        if (root.ValueKind == JsonValueKind.Object
+            && root.TryGetProperty("error", out var error)
+            && error.ValueKind == JsonValueKind.Object
+            && error.TryGetProperty("code", out var code)
+            && code.ValueKind == JsonValueKind.String
+            && code.GetString() is { } token
+            && ErrorCodeToken().IsMatch(token))
+        {
+            return token;
+        }
+
+        return null;
     }
 
     private string FailureMessage(HttpStatusCode status, string? errorCode)
@@ -531,9 +719,16 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
     [GeneratedRegex("^[a-z0-9_.\\-]{1,64}$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
     private static partial Regex ErrorCodeToken();
 
-    private readonly record struct Attempt(HttpStatusCode Status, byte[]? Body, TimeSpan? RequestedDelay, string? ErrorCode)
+    private readonly record struct Attempt<T>(HttpStatusCode Status, T? Result, TimeSpan? RequestedDelay, string? ErrorCode)
+        where T : class
     {
-        [System.Diagnostics.CodeAnalysis.MemberNotNullWhen(true, nameof(Body))]
-        public bool Succeeded => Body is not null;
+        [System.Diagnostics.CodeAnalysis.MemberNotNullWhen(true, nameof(Result))]
+        public bool Succeeded => Result is not null;
+    }
+
+    // Carries a failure status out of the stream's iterator, which can only yield updates.
+    private sealed class StreamRefusal
+    {
+        public Attempt<IAsyncEnumerator<LlmStreamUpdate>> Attempt { get; set; }
     }
 }

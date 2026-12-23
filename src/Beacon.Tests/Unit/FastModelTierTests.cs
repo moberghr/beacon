@@ -1,7 +1,9 @@
+using System.Runtime.CompilerServices;
 using Beacon.AI.Models.Configuration;
 using Beacon.AI.Services.LlmProviders;
 using Beacon.AI.Services.Mcp;
 using Beacon.Core.Data.Enums;
+using Beacon.Core.Exceptions;
 using Beacon.Core.Models.Ai;
 using Beacon.Core.Models.Settings;
 using Beacon.Tests.Common;
@@ -373,8 +375,56 @@ public class FastModelTierTests
         return new DelegatingLlmProvider(NewManager(registration, config), new LlmRequestQueue(1, 1), logger);
     }
 
+    [Test]
+    public async Task AFastStreamThatFailsBeforeAnyText_IsServedByTheMainModel()
+    {
+        var registration = new FakeRegistration { FastSetup = x => x.Failure = new AiServiceException("down") };
+
+        var updates = await ReadFastStreamAsync(NewDelegating(registration, Config("small")));
+
+        updates.Select(x => x.Delta).Should().Equal("main", string.Empty);
+        registration.Fast.Requests.Should().ContainSingle();
+        registration.Main.Requests.Should().ContainSingle();
+    }
+
+    [Test]
+    public async Task AFastStreamThatFailsAfterText_IsNotStartedAgainOnTheMainModel()
+    {
+        var registration = new FakeRegistration { FastSetup = x => x.FailsAfterText = true };
+        var received = new List<LlmStreamUpdate>();
+
+        await FluentActions.Awaiting(() => ReadFastStreamAsync(NewDelegating(registration, Config("small")), received))
+            .Should().ThrowExactlyAsync<AiServiceException>();
+
+        received.Select(x => x.Delta).Should().Equal("fast");
+        registration.Main.Requests.Should().BeEmpty();
+    }
+
+    private static Task<List<LlmStreamUpdate>> ReadFastStreamAsync(ILlmProvider provider, List<LlmStreamUpdate>? into = null)
+    {
+        return LlmProviders.LlmProviderStreamTests.ReadAsync(provider, into, new LlmRequest { Tier = LlmTier.Fast });
+    }
+
     private sealed class RecordingProvider(string name) : ILlmProvider
     {
+        public bool FailsAfterText { get; set; }
+
+        public async IAsyncEnumerable<LlmStreamUpdate> StreamAsync(
+            LlmRequest request,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            var response = await CompleteAsync(request, cancellationToken);
+
+            yield return new LlmStreamUpdate { Delta = response.Content };
+
+            if (FailsAfterText)
+            {
+                throw new AiServiceException("cut");
+            }
+
+            yield return new LlmStreamUpdate { Completion = response };
+        }
+
         public List<LlmRequest> Requests { get; } = [];
 
         public Exception? Failure { get; set; }

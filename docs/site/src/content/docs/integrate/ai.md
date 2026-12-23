@@ -70,6 +70,31 @@ Each attempt holds a slot only while it runs. For Claude and Bedrock the queue i
 
 `TokensPerMinute` and `RequestsPerMinute` apply only while `Limits:RateLimitsEnabled` (Admin Settings: **Enforce requests/tokens per minute**) is on; it is off by default. Each is then a token bucket holding a minute's allowance and refilling evenly over the minute: every attempt reserves one request and an estimate of its tokens (prompt characters / 4 plus `MaxTokens`) before it is sent, waits for them within its queue wait (or fails with `LlmQueueSaturatedException` when they cannot come in time), holds them while it waits for a slot (an attempt that is never sent gives them back), and settles the tokens with the usage the response reports when it reports the input tokens (otherwise the estimate stands). Calls wait for the buckets in arrival order, so a large call is never overtaken by smaller ones; an interactive call may pass waiting background work, and background work leaves a quarter of each bucket for interactive calls. `0` or less is unlimited. `MonthlyBudget` is recorded, not enforced; use your provider's own spend limits for a hard cap.
 
+### Streaming an answer
+
+`ILlmProvider.StreamAsync` returns the answer as it is written: updates carrying text (`Delta`), then one last update carrying the `Completion`, the same `LlmResponse` that `CompleteAsync` returns (whole text, token counts, cost, truncation). OpenAI, Azure OpenAI, Claude and Bedrock stream; a provider that does not implement `StreamAsync` delivers its whole answer as one text update, so a caller never checks which provider is active.
+
+```csharp
+await foreach (var update in llmProvider.StreamAsync(request, cancellationToken))
+{
+    await output.WriteAsync(update.Delta);
+
+    if (update.Completion is { } completion)
+    {
+        // Usage, cost and truncation. A stream that throws or ends without this was cut short.
+    }
+}
+```
+
+A stream goes through the same queue under the same limits, with these differences:
+
+- Its slot is held until the stream ends or you leave the loop. Read it promptly; the whole stream must finish within the provider's timeout (5 minutes).
+- A failure is retried, and the fast model or a replaced provider falls back, only before the first update. After that the failure reaches the caller, because a new attempt would repeat text.
+- A stream that is cancelled, left early or fails gives back the reserved tokens it did not use: it is charged its prompt estimate plus the text received (characters / 4). The request itself still counts, and so does the whole estimate when a completed stream reports no usage.
+- The 8 MiB response limit applies to the answer's text and to each single event.
+
+On Bedrock, streaming needs the IAM action `bedrock:InvokeModelWithResponseStream` in addition to `bedrock:InvokeModel`.
+
 ## Local embeddings (optional)
 
 Semantic retrieval (finding the right tables, examples and documentation chunks for a question) can use a local ONNX embedding model. Nothing leaves your process. The model support is a separate package: `dotnet add package Moberg.Beacon.AI.Embeddings.Onnx`, then call `services.AddBeaconOnnxEmbeddings()` before or after `AddBeaconAI`. Without it, `AddBeaconAI` registers a disabled service; if `Enabled` is `true` it logs one warning the first time the embedding service is used (not at startup).
