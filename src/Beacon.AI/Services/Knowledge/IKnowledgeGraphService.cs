@@ -75,7 +75,10 @@ public interface IKnowledgeGraphService
 
     /// <summary>
     /// Embeds the RAW question (doc chunks are embedded RAW at index time — no masking) and returns the
-    /// top-K project documentation chunks nearest to it (Tier-3 ⑨), in similarity order. Empty when the
+    /// top-K project documentation chunks nearest to it (Tier-3 ⑨), in similarity order, each with where it came from and
+    /// how well it matched (<see cref="DocChunkHit"/>). Only the project's chunks are searched, and of a knowledge source's
+    /// documents only those of a live, enabled source. The nearest chunks are returned however weak they are: a caller that
+    /// wants relevant ones only applies a threshold to <see cref="DocChunkHit.Score"/>. Empty when the
     /// embedder is unavailable, semantic retrieval is disabled, nothing is indexed for the project, or a
     /// transient retrieval error occurs — the caller then falls back to char-truncated documentation.
     /// </summary>
@@ -85,6 +88,10 @@ public interface IKnowledgeGraphService
 /// <summary>
 /// A documentation chunk retrieved for the knowledge-answer path. <see cref="ContextualBlurb"/> is the
 /// LLM-generated situating sentence (Tier-3 ⑩) when contextual retrieval indexed it, otherwise null.
+/// <para>
+/// The chunk's text, titles, path and source key are data, a knowledge source's written outside Beacon: before a title, path
+/// or source key enters a prompt or a tool result, render it through <see cref="PromptData.OneLine"/>.
+/// </para>
 /// </summary>
 public record DocChunkHit(string ChunkText, string? ContextualBlurb)
 {
@@ -99,4 +106,49 @@ public record DocChunkHit(string ChunkText, string? ContextualBlurb)
 
     /// <summary>Whether the chunk names the documentation section it was cut from; false for a chunk of an imported document.</summary>
     public bool FromSection { get; init; }
+
+    /// <summary>The title of that documentation section; null for a chunk of an imported document, and when the section was not found.</summary>
+    public string? SectionTitle { get; init; }
+
+    /// <summary>The title of the imported document the chunk was cut from; null for a chunk of generated documentation.</summary>
+    public string? DocumentTitle { get; init; }
+
+    /// <summary>The imported document's path (a knowledge source's page id); null for a chunk of generated documentation.</summary>
+    public string? DocumentPath { get; init; }
+
+    /// <summary>The key of the registration or knowledge source the document came from; null for a chunk of generated documentation.</summary>
+    public string? SourceKey { get; init; }
+
+    /// <summary>The https link to the document's page; null when it has none that may be rendered (<c>ImportedDocumentSource.LinkOf</c>).</summary>
+    public string? SourceLink { get; init; }
+
+    /// <summary>
+    /// The cosine similarity of the chunk to the question, at most 1 (the same meaning on every database); null when it
+    /// could not be computed. What counts as a strong match depends on the embedding model.
+    /// </summary>
+    public double? Score { get; init; }
+
+    /// <summary>
+    /// Which searches find the chunk. Chunks are retrieved by the vector search alone, so a hit is
+    /// <see cref="DocChunkMatch.Vector"/>, or <see cref="DocChunkMatch.Both"/> when its text, or its document's title or
+    /// path, also contains one of the question's search terms.
+    /// </summary>
+    public DocChunkMatch MatchedBy { get; init; }
+}
+
+/// <summary>The searches that find a <see cref="DocChunkHit"/>.</summary>
+[Flags]
+public enum DocChunkMatch
+{
+    /// <summary>Not stated: a hit Beacon's search did not build.</summary>
+    None = 0,
+
+    /// <summary>A search term of the question occurs in it.</summary>
+    Keyword = 1,
+
+    /// <summary>Its embedding is among the nearest to the question's.</summary>
+    Vector = 2,
+
+    /// <summary>Both.</summary>
+    Both = Keyword | Vector
 }

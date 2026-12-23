@@ -491,8 +491,8 @@ public class KnowledgeDocumentationContextTests
 
         world.Sections.AddRange(
         [
-            new ProjectDocumentationSection { Id = 501, SectionType = ProjectDocSectionType.DataModel, Title = "Data model", Content = "" },
-            new ProjectDocumentationSection { Id = 502, SectionType = ProjectDocSectionType.ProjectOverview, Title = "Overview", Content = "" }
+            new ProjectDocumentationSection { Id = 501, SectionType = ProjectDocSectionType.DataModel, Title = "Data model", Content = "", Documentation = new ProjectDocumentation { ProjectId = ProjectId } },
+            new ProjectDocumentationSection { Id = 502, SectionType = ProjectDocSectionType.ProjectOverview, Title = "Overview", Content = "", Documentation = new ProjectDocumentation { ProjectId = ProjectId } }
         ]);
         if (!indexChunks)
         {
