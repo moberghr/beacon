@@ -25,7 +25,7 @@ public class GetKnowledgeSourcesHandlerTests
         var capture = (sqlServer ? SqlCapture.OnSqlServer() : new SqlCapture()).AnsweringCountsWithOne();
 
         var page = await new GetKnowledgeSourcesHandler(capture.Factory())
-            .Handle(new GetKnowledgeSourcesQuery(4), CancellationToken.None);
+            .Handle(new GetKnowledgeSourcesQuery { ProjectId = 4 }, CancellationToken.None);
 
         capture.Commands.Should().HaveCount(2, "the count, then the page");
         capture.Commands.Should().OnlyContain(x => x.Contains(project));
@@ -43,7 +43,7 @@ public class GetKnowledgeSourcesHandlerTests
         var capture = new SqlCapture().AnsweringCountsWithOne();
 
         await new GetKnowledgeSourcesHandler(capture.Factory())
-            .Handle(new GetKnowledgeSourcesQuery(4) { Page = 2 }, CancellationToken.None);
+            .Handle(new GetKnowledgeSourcesQuery { ProjectId = 4, Page = 2 }, CancellationToken.None);
 
         capture.CommandParameters[1].Values.Should().Contain(20, "page 2 starts after the first 20");
     }
@@ -58,7 +58,7 @@ public class GetKnowledgeSourcesHandlerTests
                 [8, (int)KnowledgeSourceType.Confluence, "Support wiki", "https://acme.atlassian.net/wiki", "SUP", DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, Created, 0, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value]);
 
         var page = await new GetKnowledgeSourcesHandler(capture.Factory())
-            .Handle(new GetKnowledgeSourcesQuery(4), CancellationToken.None);
+            .Handle(new GetKnowledgeSourcesQuery { ProjectId = 4 }, CancellationToken.None);
 
         page.TotalCount.Should().Be(2);
         var first = page.Items[0];
@@ -97,7 +97,7 @@ public class GetKnowledgeSourcesHandlerTests
             .ThenRows(PushRow(40), PushRow(41));
 
         var page = await new GetKnowledgeSourcesHandler(capture.Factory())
-            .Handle(new GetKnowledgeSourcesQuery(4), CancellationToken.None);
+            .Handle(new GetKnowledgeSourcesQuery { ProjectId = 4 }, CancellationToken.None);
 
         var source = page.Items.Should().ContainSingle("two keys are two rows of one source").Subject;
         source.Type.Should().Be(KnowledgeSourceType.Push);
@@ -128,7 +128,7 @@ public class GetKnowledgeSourcesHandlerTests
                 Row(9, 43, BackgroundTaskState.Skipped, "forbidden", DBNull.Value));
 
         var page = await new GetKnowledgeSourcesHandler(capture.Factory())
-            .Handle(new GetKnowledgeSourcesQuery(4), CancellationToken.None);
+            .Handle(new GetKnowledgeSourcesQuery { ProjectId = 4 }, CancellationToken.None);
 
         var failed = page.Items[1];
         failed.LastSyncTaskId.Should().Be(41);
@@ -162,7 +162,7 @@ public class GetKnowledgeSourcesHandlerTests
         var capture = new SqlCapture().AnsweringCountsWithOne();
 
         await new GetKnowledgeSourcesHandler(capture.Factory())
-            .Handle(new GetKnowledgeSourcesQuery(4), CancellationToken.None);
+            .Handle(new GetKnowledgeSourcesQuery { ProjectId = 4 }, CancellationToken.None);
 
         capture.Commands[1].Should().Contain("project_imported_documents").And.Contain("knowledge_source_id")
             .And.Contain("archived_time IS NULL", "an archived document is not counted, nor an archived source listed");
@@ -175,7 +175,7 @@ public class GetKnowledgeSourcesHandlerTests
         var capture = (sqlServer ? SqlCapture.OnSqlServer() : new SqlCapture()).AnsweringCountsWithOne();
 
         await new GetKnowledgeSourcesHandler(capture.Factory())
-            .Handle(new GetKnowledgeSourcesQuery(4), CancellationToken.None);
+            .Handle(new GetKnowledgeSourcesQuery { ProjectId = 4 }, CancellationToken.None);
 
         capture.Commands.Should().HaveCount(2, "the count, then one page query that carries the last sync: no statement per row");
         capture.Commands[1].Should().Contain(table).And.Contain(newest).And.Contain(kind).And.Contain(join);

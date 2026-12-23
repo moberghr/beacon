@@ -53,9 +53,12 @@ internal sealed class GetQuestionAnswersHandler(IDbContextFactory<BeaconContext>
 /// A project's question-and-answer pairs, a page at a time (20 by default), sorted by question unless the request names a
 /// sort. Empty while their knowledge source is disabled: its pairs are stored and not served. Needs Read on the project.
 /// </summary>
-public record GetQuestionAnswersQuery(int ProjectId, string? Search = null)
-    : ListRequest, IRequest<PagedList<QuestionAnswerItem>>, IProjectAuthorizedRequest
+public record GetQuestionAnswersQuery : ListRequest, IRequest<PagedList<QuestionAnswerItem>>, IProjectAuthorizedRequest
 {
+    public int ProjectId { get; init; }
+
+    public string? Search { get; init; }
+
     IEnumerable<ProjectCheck> IProjectAuthorizedRequest.ProjectChecks =>
     [
         new(ProjectResource.Project(ProjectId), ProjectAction.Read)

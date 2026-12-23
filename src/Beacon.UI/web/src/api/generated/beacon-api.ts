@@ -11301,7 +11301,11 @@ export interface operations {
     };
     GetKnowledgeSources: {
         parameters: {
-            query?: never;
+            query?: {
+                Page?: number;
+                PageSize?: number;
+                Sort?: string;
+            };
             header?: never;
             path: {
                 projectId: number;
@@ -11551,6 +11555,9 @@ export interface operations {
         parameters: {
             query?: {
                 Search?: string;
+                Page?: number;
+                PageSize?: number;
+                Sort?: string;
             };
             header?: never;
             path: {

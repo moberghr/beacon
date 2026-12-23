@@ -890,7 +890,7 @@ public class KnowledgeSourceHandlersTests
         using var context = sqlServer ? (BeaconContext)SqlServerTestContext.Create() : NpgsqlTestContext.Create();
 
         var sql = GetKnowledgeSourcesHandler.ListQuery(context, ProjectId)
-            .ApplyListRequest(new GetKnowledgeSourcesQuery(ProjectId), defaultSort: "name")
+            .ApplyListRequest(new GetKnowledgeSourcesQuery { ProjectId = ProjectId }, defaultSort: "name")
             .ToQueryString();
 
         sql.Should().NotContainEquivalentOf("encrypted");
