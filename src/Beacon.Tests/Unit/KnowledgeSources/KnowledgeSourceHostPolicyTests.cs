@@ -239,11 +239,12 @@ public class KnowledgeSourceHostPolicyTests
 
         var result = new KnowledgeSourceOptionsValidator().Validate(null, new KnowledgeSourceOptions
         {
-            Push = { MaxDocumentBytes = 0, MaxDocumentsPerSource = 100_001, MaxSourceBytes = long.MaxValue }
+            Push = { MaxDocumentBytes = 0, MaxChunksPerDocument = 50_001, MaxDocumentsPerSource = 100_001, MaxSourceBytes = long.MaxValue }
         });
 
         result.Failed.Should().BeTrue();
         result.FailureMessage.Should().Contain("Beacon:KnowledgeSources:Push:MaxDocumentBytes")
+            .And.Contain("Beacon:KnowledgeSources:Push:MaxChunksPerDocument")
             .And.Contain("Beacon:KnowledgeSources:Push:MaxDocumentsPerSource")
             .And.Contain("Beacon:KnowledgeSources:Push:MaxSourceBytes");
     }

@@ -88,8 +88,10 @@ public sealed record ImportedDocumentSet(
 /// <summary>
 /// The most live documents and UTF-8 content bytes a source key may hold. A write that grows either past its limit is
 /// refused; one that does not grow it is accepted, so a source over a limit that was lowered can still shrink.
+/// <paramref name="MaxChunksPerDocument"/> bounds each document the write adds or rewrites, whose chunks are embedded one by
+/// one: a small body of very short sentences makes many. Null sets no such limit.
 /// </summary>
-internal sealed record ImportedDocumentLimits(int MaxDocuments, long MaxBytes);
+internal sealed record ImportedDocumentLimits(int MaxDocuments, long MaxBytes, int? MaxChunksPerDocument = null);
 
 internal enum ImportedDocumentOutcome
 {
@@ -441,12 +443,11 @@ internal sealed class ImportedDocumentWriter(
             RequireWithinLimits(set, rows, added, rechunk, archived);
         }
 
-        await RemoveChunksAsync(context, projectId, dropChunksFor, cancellationToken);
-
         var chunks = new List<McpDocChunk>();
         foreach (var document in rechunk)
         {
             var texts = DocumentChunker.Chunk(document.Content, windowSentences, overlapSentences);
+            RequireWithinChunkLimit(sets, document, texts.Count);
             for (var i = 0; i < texts.Count; i++)
             {
                 chunks.Add(new McpDocChunk
@@ -459,6 +460,8 @@ internal sealed class ImportedDocumentWriter(
                 });
             }
         }
+
+        await RemoveChunksAsync(context, projectId, dropChunksFor, cancellationToken);
 
         context.ProjectImportedDocuments.AddRange(added);
         context.McpDocChunks.AddRange(chunks);
@@ -524,6 +527,18 @@ internal sealed class ImportedDocumentWriter(
         if (bytes > set.Limits.MaxBytes && bytes > bytesBefore)
         {
             throw new BeaconValidationException($"This source would hold more than its {set.Limits.MaxBytes} bytes of content: delete a document first, or ask the operator to raise the limit.");
+        }
+    }
+
+    private static void RequireWithinChunkLimit(IReadOnlyList<ImportedDocumentSet> sets, ProjectImportedDocument document, int chunks)
+    {
+        var limit = sets
+            .Where(x => StringComparer.OrdinalIgnoreCase.Equals(x.SourceKey, document.SourceKey))
+            .Select(x => x.Limits?.MaxChunksPerDocument)
+            .Min();
+        if (chunks > limit)
+        {
+            throw new BeaconValidationException($"The content makes more than the {limit} search chunks a document may have: split it into several documents, or ask the operator to raise the limit.");
         }
     }
 

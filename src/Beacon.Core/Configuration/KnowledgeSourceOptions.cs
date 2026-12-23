@@ -89,6 +89,10 @@ public sealed class KnowledgeSourcePushOptions
 
     public const int MaxAllowedDocumentsPerSource = 100_000;
 
+    public const int DefaultMaxChunksPerDocument = 2_000;
+
+    public const int MaxAllowedChunksPerDocument = 50_000;
+
     public const long DefaultMaxSourceBytes = 50L * 1024 * 1024;
 
     public const long MaxAllowedSourceBytes = 1024L * 1024 * 1024;
@@ -98,6 +102,12 @@ public sealed class KnowledgeSourcePushOptions
 
     /// <summary>The largest document, in UTF-8 bytes of its content. Default 512 KiB; between 1 and <see cref="MaxAllowedDocumentBytes"/>.</summary>
     public int MaxDocumentBytes { get; set; } = DefaultMaxDocumentBytes;
+
+    /// <summary>
+    /// The most search chunks one document may make: groups of its sentences, each embedded on its own while the push waits.
+    /// Default 2,000; between 1 and <see cref="MaxAllowedChunksPerDocument"/>.
+    /// </summary>
+    public int MaxChunksPerDocument { get; set; } = DefaultMaxChunksPerDocument;
 
     /// <summary>The most live documents one push source holds. Default 2,000; between 1 and <see cref="MaxAllowedDocumentsPerSource"/>.</summary>
     public int MaxDocumentsPerSource { get; set; } = DefaultMaxDocumentsPerSource;
@@ -158,6 +168,7 @@ internal sealed class KnowledgeSourceOptionsValidator : IValidateOptions<Knowled
         }
 
         RequireRange(failures, nameof(KnowledgeSourceOptions.Push), nameof(KnowledgeSourcePushOptions.MaxDocumentBytes), options.Push.MaxDocumentBytes, KnowledgeSourcePushOptions.MaxAllowedDocumentBytes);
+        RequireRange(failures, nameof(KnowledgeSourceOptions.Push), nameof(KnowledgeSourcePushOptions.MaxChunksPerDocument), options.Push.MaxChunksPerDocument, KnowledgeSourcePushOptions.MaxAllowedChunksPerDocument);
         RequireRange(failures, nameof(KnowledgeSourceOptions.Push), nameof(KnowledgeSourcePushOptions.MaxDocumentsPerSource), options.Push.MaxDocumentsPerSource, KnowledgeSourcePushOptions.MaxAllowedDocumentsPerSource);
         RequireRange(failures, nameof(KnowledgeSourceOptions.Push), nameof(KnowledgeSourcePushOptions.MaxSourceBytes), options.Push.MaxSourceBytes, KnowledgeSourcePushOptions.MaxAllowedSourceBytes);
         RequireRange(

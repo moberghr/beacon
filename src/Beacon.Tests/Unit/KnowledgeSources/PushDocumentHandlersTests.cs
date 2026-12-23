@@ -435,6 +435,34 @@ public class PushDocumentHandlersTests
         (await PushAsync(content: "čč")).Outcome.Should().Be(PushDocumentOutcomes.Added);
     }
 
+    [Test]
+    public async Task ADocumentThatMakesTooManyChunks_IsRefused_AndTheStoredOneKeepsItsChunks()
+    {
+        // Five sentences a chunk, one of them shared with the next: 9 sentences make 2 chunks, 10 make 3.
+        _options.Push.MaxChunksPerDocument = 2;
+        await PushAsync(content: string.Concat(Enumerable.Repeat("a. ", 9)));
+        var stored = _store.Chunks.ToList();
+        stored.Should().HaveCount(2);
+
+        var push = () => PushAsync(content: string.Concat(Enumerable.Repeat("a. ", 10)));
+
+        await push.Should().ThrowAsync<BeaconValidationException>().WithMessage("*more than the 2 search chunks*");
+        _store.Chunks.Should().Equal(stored);
+        _store.SaveCount.Should().Be(1);
+        _audit.Events.Should().ContainSingle();
+    }
+
+    [Test]
+    public async Task TheDefaultChunkLimit_RefusesALargeBodyOfVeryShortSentences_AndTakesALargeOrdinaryOne()
+    {
+        var shortSentences = () => PushAsync(content: string.Concat(Enumerable.Repeat("a. ", 170_000)));
+        await shortSentences.Should().ThrowAsync<BeaconValidationException>();
+        AssertNothingWritten();
+
+        var ordinary = string.Concat(Enumerable.Repeat("A loan is in arrears once a payment is thirty days late, whatever the amount is. ", 6_000));
+        (await PushAsync(content: ordinary)).Outcome.Should().Be(PushDocumentOutcomes.Added);
+    }
+
     // ---- input ----
 
     [TestCase("")]

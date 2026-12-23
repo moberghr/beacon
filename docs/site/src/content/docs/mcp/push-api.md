@@ -32,6 +32,7 @@ It is separate from the lock for Confluence sources: each works without the othe
 |---|---|---|
 | `Beacon:KnowledgeSources:Push:Enabled` | `false` | Maps the push routes. While off, nobody can create a push source or push a document, an Admin included. |
 | `Beacon:KnowledgeSources:Push:MaxDocumentBytes` | `524288` (512 KiB) | The largest content of one document, in UTF-8 bytes. At most 1 MiB. |
+| `Beacon:KnowledgeSources:Push:MaxChunksPerDocument` | `2000` | The most search chunks one document may make. Beacon indexes a document in groups of sentences (5 by default, each overlapping the last by one), so the default allows about 8,000 sentences. At most 50000. |
 | `Beacon:KnowledgeSources:Push:MaxDocumentsPerSource` | `2000` | The most documents one source holds. At most 100000. |
 | `Beacon:KnowledgeSources:Push:MaxSourceBytes` | `52428800` (50 MiB) | The most content one source holds, in UTF-8 bytes. At most 1 GiB. |
 
@@ -71,7 +72,7 @@ curl -X PUT "https://beacon.example.com/beacon/api/projects/5/documents/crm-hand
 |---|---|
 | Path (after the source key) | The document's identity in the source. 1 to 400 characters, in segments separated by single slashes. No `.` or `..` segment, no space at a segment's start or end, no backslash, no encoded slash (`%2F`). Upper and lower case count as the same path. |
 | `title` | 1 to 500 characters on one line. |
-| `content` | Markdown. Required, up to `MaxDocumentBytes`. |
+| `content` | Markdown. Required, up to `MaxDocumentBytes` and `MaxChunksPerDocument`. |
 | `link` | Optional. An `https` URL, shown to agents as the document's source. |
 
 The answer:
@@ -104,7 +105,7 @@ the audit event keeps the id only.
 
 | Status | Meaning |
 |---|---|
-| `400` | The path, title, content or link breaks a rule, or the source would grow past its limit. The message names the rule. |
+| `400` | The path, title, content or link breaks a rule, the document makes too many search chunks, or the source would grow past its limit. The message names the rule. |
 | `401` | The API key is missing, revoked or expired. |
 | `403` | The key may not write to this source, lacks the Execute scope, or its owner may not write in the project. |
 | `404` | The project or source does not exist, the key cannot reach the project, or (on delete) there is no such document. |
