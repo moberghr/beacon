@@ -81,7 +81,7 @@ These choices shape the wiring. An agent should ask, not guess.
 
 12. **Optional, MCP (needs step 11):** expose `/beacon/mcp`, set `Beacon:PublicBaseUrl`, issue API keys or map Entra callers, connect Claude, Cursor or VS Code. → [Connect AI clients](/mcp/connect/) (in the [MCP](/mcp/) section)
 
-13. **Optional, extend:** expose your own EF Core `DbContext`, your Markdown docs, or your own HTTP endpoints as MCP tools. → [Extending Beacon](/integrate/extending/)
+13. **Optional, extend:** expose your own EF Core `DbContext`, your Markdown docs, or your own HTTP endpoints as MCP tools. → [Extending Beacon](/integrate/extending/). To call Beacon from your own code: [Use Beacon's services from your host](/integrate/host-services/)
 
 14. **Harden for production:** Data Protection keys encrypted at rest, forwarded headers behind a proxy, deployment locks, audit retention, setup token, session affinity for MCP. → [Production checklist](/integrate/production/)
 
