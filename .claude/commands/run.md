@@ -8,7 +8,7 @@ When invoked, do the following in this exact order.
 
 ## 1. Locate the repo root
 
-Run from the repo root (the directory containing `Beacon.sln`). If invoked from a worktree under `.claude/worktrees/`, run from that worktree — do **not** cross over to the main checkout. Determine the root with:
+Run from the repo root (the directory containing `Beacon.slnx`). If invoked from a worktree under `.claude/worktrees/`, run from that worktree — do **not** cross over to the main checkout. Determine the root with:
 
 ```bash
 git rev-parse --show-toplevel
@@ -20,7 +20,7 @@ Use that path as the working directory for every subsequent command.
 
 Beacon's port footprint:
 
-- **API (Kestrel)** — 5296 (http), 7187 (https), 19921 (http profile)
+- **API (Kestrel)** — 5296 (http), 7187 (https), 19921 (IIS Express profile)
 - **Vite dev server** — 5173 (and incrementing: 5174, 5175 if taken)
 
 Kill anything listening on those ports. Then also kill any `Beacon.SampleProject` binary and any `vite` process by name, in case they leaked from a previous session without holding a port at this instant.
@@ -52,10 +52,10 @@ If anything is still listening, surface it to the user and stop — do not start
 From the repo root:
 
 ```bash
-dotnet run --project Beacon.SampleProject --no-launch-profile
+dotnet run --project src/Beacon.SampleProject --framework net10.0 --launch-profile https
 ```
 
-Run this **with `run_in_background: true`**. Do not wait for it to finish — it's a server. Capture the bash id so you can monitor logs if startup fails.
+Run this **with `run_in_background: true`**. Do not wait for it to finish — it's a server. The `https` profile gives the ports above and the Development environment (which loads user secrets); the project targets two frameworks, so `--framework` is required. Keep the task id so you can monitor logs if startup fails.
 
 After kicking it off, poll briefly until the API is accepting connections:
 
@@ -69,7 +69,7 @@ for i in 1 2 3 4 5 6 7 8 9 10; do
 done
 ```
 
-If after ~20s the API hasn't responded, read the background bash's stdout/stderr and report what failed.
+If after ~20s the API hasn't responded, read the background task's output and report what failed.
 
 ## 4. Start Vite in the background
 
@@ -77,20 +77,20 @@ If after ~20s the API hasn't responded, read the background bash's stdout/stderr
 npm run dev --prefix src/Beacon.UI/web
 ```
 
-Run this **with `run_in_background: true`**. Use `--prefix` (don't `cd`) so the parent working directory stays at the repo root.
+Run this **with `run_in_background: true`**. Use `--prefix` (don't `cd`) so the parent working directory stays at the repo root. Vite proxies API calls to `https://localhost:7187`; set `BEACON_BACKEND_URL` for another backend. For UI work without a backend, `npm run dev:mock --prefix src/Beacon.UI/web` serves the mock API and step 3 is not needed.
 
-Vite prints its URL to stdout. Wait a few seconds, then read the background bash output and grep for `Local:` so you can quote the actual URL back to the user — Vite picks 5173 by default but increments if taken.
+Vite prints its URL to stdout. Wait a few seconds, then read the background task's output and grep for `Local:` so you can quote the actual URL back to the user — Vite picks 5173 by default but increments if taken.
 
 ## 5. Report what's running
 
 End with a tight summary:
 
 ```
-API:      http://localhost:5296/beacon/api  (bash id <id>)
-Frontend: http://localhost:<vite-port>      (bash id <id>)
+API:      http://localhost:5296/beacon/api      (task id <id>)
+Frontend: http://localhost:<vite-port>/beacon/  (task id <id>)
 ```
 
-Tell the user which `bash id` to pass to `BashKill` if they want to stop either one.
+Tell the user which task id is which, so either one can be stopped.
 
 ## Notes
 
