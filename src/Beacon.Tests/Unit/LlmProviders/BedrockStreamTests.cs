@@ -102,6 +102,22 @@ public class BedrockStreamTests
         }
     }
 
+    // Not the answer's text, so the text's own bound never sees it.
+    [Test]
+    public async Task APayloadOverTheBound_IsRefused_EvenWhenItCarriesNoText()
+    {
+        var thinking = $$$"""{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"{{{new string('x', (int)BedrockProvider.MaxResponseBytes)}}}"}}""";
+        var provider = Invoke(
+            "anthropic.claude-3-haiku",
+            [LlmProviderStreamTests.ClaudeEvents[4], thinking, LlmProviderStreamTests.ClaudeEvents[7]]).Provider;
+        var received = new List<LlmStreamUpdate>();
+
+        await FluentActions.Awaiting(() => LlmProviderStreamTests.ReadAsync(provider, received))
+            .Should().ThrowExactlyAsync<AiServiceException>().WithMessage("AWS Bedrock returned a response larger than *");
+
+        received.Select(x => x.Delta).Should().Equal("SELECT");
+    }
+
     [Test]
     public async Task AStreamCutShort_IsTransient_ForEveryModelFamily()
     {

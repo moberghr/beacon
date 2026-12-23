@@ -487,6 +487,12 @@ public class BedrockProvider : ILlmProvider, IDisposable
         {
             if (streamEvent is PayloadPart { Bytes: { } bytes })
             {
+                // The SDK already holds the payload; the cap bounds what Beacon copies and parses.
+                if (bytes.Length > MaxResponseBytes)
+                {
+                    throw TooLarge();
+                }
+
                 yield return bytes.ToArray();
             }
         }
