@@ -242,6 +242,21 @@ public class PushSourceHandlersTests
     }
 
     [Test]
+    public async Task Update_WithoutAKeyList_IsRefused_AndAnEmptyListTakesEveryKeyOff()
+    {
+        Stored(10, apiKeyIds: [40]);
+
+        var nameOnly = () => UpdateHandler().Handle(new UpdatePushSourceCommand(10, "Renamed", null), CancellationToken.None);
+
+        await nameOnly.Should().ThrowAsync<BeaconValidationException>().WithMessage(PushSourceInput.ApiKeysMissingMessage);
+        AssertNothingWritten();
+        _links.Should().ContainSingle();
+
+        (await UpdateAsync(10, "Source 10")).Changed.Should().BeTrue();
+        _links.Should().BeEmpty();
+    }
+
+    [Test]
     public async Task Update_OfARemovedAConfluenceOrAMissingSource_IsNotFound()
     {
         Stored(10).ArchivedTime = Now;
@@ -419,7 +434,12 @@ public class PushSourceHandlersTests
 
     private Task<UpdatePushSourceResult> UpdateAsync(int id, string name, params int[] apiKeyIds)
     {
-        var handler = new UpdatePushSourceHandler(
+        return UpdateHandler().Handle(new UpdatePushSourceCommand(id, name, apiKeyIds.ToList()), CancellationToken.None);
+    }
+
+    private UpdatePushSourceHandler UpdateHandler()
+    {
+        return new UpdatePushSourceHandler(
             _world.Factory(),
             Actors(),
             Permissions(),
@@ -427,8 +447,6 @@ public class PushSourceHandlersTests
             _world.Audit,
             Clock(),
             NullLogger<UpdatePushSourceHandler>.Instance);
-
-        return handler.Handle(new UpdatePushSourceCommand(id, name, apiKeyIds.ToList()), CancellationToken.None);
     }
 
     private CreatePushSourceHandler CreateHandler()

@@ -30,6 +30,8 @@ internal static partial class PushSourceInput
 
     internal const string ContentMessage = "The content is required, and may not hold a null character.";
 
+    internal const string ApiKeysMissingMessage = "The list of API keys is required: send the whole list, or an empty one to let no key write.";
+
     internal static readonly string TooManyApiKeysMessage = $"A push source may name at most {MaxApiKeys} API keys.";
 
     internal static readonly string PathMessage =

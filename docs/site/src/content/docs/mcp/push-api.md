@@ -129,7 +129,7 @@ to agents otherwise.
 |---|---|
 | `GET /beacon/api/projects/{projectId}/knowledge-sources` | List a project's sources, push sources included. |
 | `POST /beacon/api/projects/{projectId}/push-sources` | Create a push source. |
-| `PUT /beacon/api/push-sources/{id}` | Change its name and the whole list of API keys. |
+| `PUT /beacon/api/push-sources/{id}` | Change its name and the whole list of API keys (`apiKeyIds`). A missing list is refused with `400`; an empty one lets no key write. |
 | `PUT /beacon/api/knowledge-sources/{id}/enabled` | Disable or enable it. |
 | `DELETE /beacon/api/knowledge-sources/{id}` | Remove it and its documents. |
 | `PUT /beacon/api/projects/{projectId}/documents/{key}/{path}` | Push a document. |

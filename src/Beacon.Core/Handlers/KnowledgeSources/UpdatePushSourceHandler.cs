@@ -29,7 +29,8 @@ internal sealed class UpdatePushSourceHandler(
         await KnowledgeSourceInput.RequireDataSourceAdminAsync(actorAccessor, permissionAccessor, request.KnowledgeSourceId, logger, cancellationToken);
 
         var name = KnowledgeSourceInput.Name(request.Name);
-        var apiKeyIds = PushSourceInput.ApiKeyIds(request.ApiKeyIds);
+        // A request without the list may only mean to change the name; it never takes every key off the source.
+        var apiKeyIds = PushSourceInput.ApiKeyIds(request.ApiKeyIds ?? throw new BeaconValidationException(PushSourceInput.ApiKeysMissingMessage));
 
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 
@@ -120,7 +121,7 @@ internal sealed class UpdatePushSourceHandler(
 
 /// <summary>
 /// Changes a push source's name and the API keys that may write to it: <paramref name="ApiKeyIds"/> is the whole list, and
-/// a key left out is refused from its next push on. Same access as creating one: Curate in its project and the
+/// a key left out is refused from its next push on, an empty list takes them all off, and a missing one is refused (400). Same access as creating one: Curate in its project and the
 /// DataSourceAdmin permission, and refused while <c>Beacon:KnowledgeSources:Push:Enabled</c> is off. The source's own key
 /// never changes. <c>Changed</c> is false when the request changed nothing (nothing saved or recorded).
 /// </summary>
