@@ -4,6 +4,7 @@ using NUnit.Framework;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Handlers.KnowledgeSources;
+using Beacon.Core.HostDocs;
 using Beacon.Tests.Common;
 
 namespace Beacon.Tests.Integration;
@@ -156,7 +157,7 @@ public class KnowledgeSourceQueryTranslationTests : QueryTranslationTestBase
     {
         using BeaconContext context = sqlServer ? SqlServerTestContext.Create() : NpgsqlTestContext.Create();
 
-        var sql = GetQuestionAnswersHandler.ListQuery(context, 1, "Arrears")
+        var sql = GetQuestionAnswersHandler.ListQuery(context, 1, "Arrears", DocumentAudienceScope.Project)
             .OrderBy(x => x.Question)
             .Take(20)
             .ToQueryString();

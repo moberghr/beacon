@@ -9,6 +9,7 @@ using NUnit.Framework;
 using Beacon.AI.Services.Knowledge;
 using Beacon.Core.Configuration;
 using Beacon.Core.Data;
+using Beacon.Core.HostDocs;
 using Beacon.MCP.Services;
 using Beacon.MCP.Tools;
 using Beacon.Tests.Common;
@@ -101,7 +102,7 @@ public class ProjectSearchToolPagingTests
 
         text.Should().Contain("**2 results found**");
         text.Should().Contain("table-1");
-        _knowledgeGraph.Verify(x => x.SearchProjectAsync(Query, ProjectId, 3, It.IsAny<CancellationToken>()), Times.Once);
+        _knowledgeGraph.Verify(x => x.SearchProjectAsync(Query, ProjectId, DocumentAudienceScope.Project, 3, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Test]
@@ -111,7 +112,7 @@ public class ProjectSearchToolPagingTests
 
         (result.IsError ?? false).Should().BeTrue();
         result.Content.OfType<TextContentBlock>().Single().Text.Should().Be("offset must be between 0 and 200.");
-        _knowledgeGraph.Verify(x => x.SearchProjectAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
+        _knowledgeGraph.Verify(x => x.SearchProjectAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<DocumentAudienceScope>(), It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Test]
@@ -149,7 +150,7 @@ public class ProjectSearchToolPagingTests
     private void SetupSearch(int expectedFetchCount, int returnedCount)
     {
         _knowledgeGraph
-            .Setup(x => x.SearchProjectAsync(Query, ProjectId, expectedFetchCount, It.IsAny<CancellationToken>()))
+            .Setup(x => x.SearchProjectAsync(Query, ProjectId, DocumentAudienceScope.Project, expectedFetchCount, It.IsAny<CancellationToken>()))
             .ReturnsAsync(MakeResults(returnedCount));
     }
 

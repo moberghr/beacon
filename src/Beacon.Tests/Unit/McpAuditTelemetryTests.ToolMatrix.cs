@@ -312,7 +312,7 @@ public partial class McpAuditTelemetryTests
             var smartContext = knowledgeGraph
                 .Setup(x => x.GetSmartContextForAskAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()));
             var search = knowledgeGraph
-                .Setup(x => x.SearchProjectAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()));
+                .Setup(x => x.SearchProjectAsync(It.IsAny<string>(), It.IsAny<int>(), DocumentAudienceScope.Project, It.IsAny<int>(), It.IsAny<CancellationToken>()));
             if (throws)
             {
                 smartContext.ThrowsAsync(failure);

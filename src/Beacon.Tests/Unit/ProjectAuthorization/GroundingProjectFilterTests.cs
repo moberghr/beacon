@@ -13,6 +13,7 @@ using Beacon.Core.Data.Entities.Metadata;
 using Beacon.Core.Data.Entities.Projects;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Helpers;
+using Beacon.Core.HostDocs;
 using Beacon.Core.Models;
 using Beacon.Core.Services;
 using Beacon.Core.Services.Metadata;
@@ -48,8 +49,8 @@ public class GroundingProjectFilterTests
     {
         var service = Service(new UnavailableEmbeddingService());
 
-        var caller = await service.SearchProjectAsync("payroll", CallerProjectId);
-        var other = await service.SearchProjectAsync("payroll", OtherProjectId);
+        var caller = await service.SearchProjectAsync("payroll", CallerProjectId, DocumentAudienceScope.Project);
+        var other = await service.SearchProjectAsync("payroll", OtherProjectId, DocumentAudienceScope.Project);
 
         caller.Should().BeEmpty("the payroll table belongs to a data source only the other project links");
         other.Select(x => x.TableName).Should().Contain("payroll");
@@ -60,7 +61,7 @@ public class GroundingProjectFilterTests
     {
         var service = Service(new UnavailableEmbeddingService());
 
-        var results = await service.SearchProjectAsync("notes", CallerProjectId);
+        var results = await service.SearchProjectAsync("notes", CallerProjectId, DocumentAudienceScope.Project);
 
         var documentation = results
             .Where(x => x.Type == "documentation")
@@ -74,7 +75,7 @@ public class GroundingProjectFilterTests
     {
         var service = Service(new FakeEmbeddingService());
 
-        var results = await service.SearchProjectAsync(ChunkQuestion, CallerProjectId);
+        var results = await service.SearchProjectAsync(ChunkQuestion, CallerProjectId, DocumentAudienceScope.Project);
 
         results.Select(x => x.Description).Should().Contain(x => x!.Contains("caller chunk"));
         results.Select(x => x.Description).Should().NotContain(x => x != null && x.Contains("other chunk"));
@@ -130,7 +131,7 @@ public class GroundingProjectFilterTests
     {
         var service = Service(new FakeEmbeddingService());
 
-        var hits = await service.GetRelevantDocChunksAsync(CallerProjectId, ChunkQuestion, topK: 5);
+        var hits = await service.GetRelevantDocChunksAsync(CallerProjectId, ChunkQuestion, DocumentAudienceScope.Project, topK: 5);
 
         hits.Select(x => x.ChunkText).Should().Equal("caller chunk: quarterly close");
     }
@@ -164,7 +165,7 @@ public class GroundingProjectFilterTests
         var capture = new SqlCapture();
         var service = Service(new FakeEmbeddingService(), capture.Factory());
 
-        await service.GetRelevantDocChunksAsync(CallerProjectId, ChunkQuestion, topK: 3);
+        await service.GetRelevantDocChunksAsync(CallerProjectId, ChunkQuestion, DocumentAudienceScope.Project, topK: 3);
 
         capture.Commands.Should().ContainSingle();
         AssertProjectScopedVectorQuery(capture, 0);
@@ -179,7 +180,7 @@ public class GroundingProjectFilterTests
         var capture = new SqlCapture();
         var service = Service(new FakeEmbeddingService(), capture.Factory());
 
-        await service.GetRelevantDocChunksAsync(CallerProjectId, ChunkQuestion, topK: 3);
+        await service.GetRelevantDocChunksAsync(CallerProjectId, ChunkQuestion, DocumentAudienceScope.Project, topK: 3);
 
         var sql = capture.Commands.Should().ContainSingle().Subject;
         var served = sql.IndexOf("EXISTS (", StringComparison.Ordinal);
@@ -208,7 +209,7 @@ public class GroundingProjectFilterTests
         var capture = SqlCapture.OnSqlServer();
         var service = Service(new FakeEmbeddingService(), capture.Factory());
 
-        await service.GetRelevantDocChunksAsync(CallerProjectId, ChunkQuestion, topK: 3);
+        await service.GetRelevantDocChunksAsync(CallerProjectId, ChunkQuestion, DocumentAudienceScope.Project, topK: 3);
 
         var sql = capture.Commands.Should().ContainSingle().Subject;
         sql.Should().Contain("FROM [beacon].[McpEmbeddings]")

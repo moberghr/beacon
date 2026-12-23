@@ -17,6 +17,7 @@ using Beacon.Core.Data.Entities;
 using Beacon.Core.Data.Entities.Projects;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Handlers.McpEval;
+using Beacon.Core.HostDocs;
 using Beacon.Core.Models;
 using Beacon.Core.Services;
 using Beacon.Core.Services.Retention;
@@ -119,7 +120,7 @@ public class McpPlaygroundServiceTests
     public async Task SearchArm_ForwardsOffset()
     {
         _knowledgeGraph
-            .Setup(x => x.SearchProjectAsync("customer", ProjectId, It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .Setup(x => x.SearchProjectAsync("customer", ProjectId, DocumentAudienceScope.Project, It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(MakeSearchResults(10));
         var service = new McpPlaygroundService(BuildServiceProvider(), new BeaconMcpOptions());
 
@@ -132,7 +133,7 @@ public class McpPlaygroundServiceTests
         result.IsError.Should().BeFalse(result.Text);
         result.Text.Should().Contain("(offset 3)", "the offset must reach the tool and shape the page");
         _knowledgeGraph.Verify(
-            x => x.SearchProjectAsync("customer", ProjectId, 3 + 2 + 1, It.IsAny<CancellationToken>()), Times.Once,
+            x => x.SearchProjectAsync("customer", ProjectId, DocumentAudienceScope.Project, 3 + 2 + 1, It.IsAny<CancellationToken>()), Times.Once,
             "the tool over-fetches offset + max_results + 1, which pins both values arriving intact");
     }
 

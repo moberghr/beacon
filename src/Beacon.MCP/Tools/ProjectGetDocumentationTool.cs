@@ -206,7 +206,7 @@ internal sealed class ProjectGetDocumentationTool(
         var markdown = await documentationService.ExportLatestToMarkdownAsync(projectId, ct);
 
         await using var context = await contextFactory.CreateDbContextAsync(ct);
-        var imported = await ImportedDocumentQueries.ListForProject(context, projectId)
+        var imported = await ImportedDocumentQueries.ListForProject(context, projectId, DocumentAudienceScope.Project)
             .Take(MaxListedImportedDocuments + 1)
             .ToListAsync(ct);
 
@@ -270,7 +270,7 @@ internal sealed class ProjectGetDocumentationTool(
     private async Task<(string? Text, string? Error)> GetImportedDocumentAsync(int projectId, string pathOrTitle, bool concise, int maxResultBytes, CancellationToken ct)
     {
         await using var context = await contextFactory.CreateDbContextAsync(ct);
-        var matches = await ImportedDocumentQueries.ByPathOrTitle(context, projectId, pathOrTitle)
+        var matches = await ImportedDocumentQueries.ByPathOrTitle(context, projectId, pathOrTitle, DocumentAudienceScope.Project)
             .Take(10)
             .ToListAsync(ct);
 

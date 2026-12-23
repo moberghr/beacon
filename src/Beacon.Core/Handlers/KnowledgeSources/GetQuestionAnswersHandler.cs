@@ -15,19 +15,19 @@ internal sealed class GetQuestionAnswersHandler(IDbContextFactory<BeaconContext>
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 
-        var page = await ListQuery(context, request.ProjectId, request.Search)
+        var page = await ListQuery(context, request.ProjectId, request.Search, DocumentAudienceScope.Project)
             .ToPagedListAsync(request, cancellationToken, defaultSort: "question");
 
         return page.Map(x => x.ToItem());
     }
 
-    /// <summary>The pairs agents are served now; <paramref name="search"/> matches question or answer, ignoring case.</summary>
-    internal static IQueryable<QuestionAnswerRow> ListQuery(BeaconContext context, int projectId, string? search)
+    /// <summary>The pairs a call serving <paramref name="audience"/> is served now; <paramref name="search"/> matches question or answer, ignoring case.</summary>
+    internal static IQueryable<QuestionAnswerRow> ListQuery(BeaconContext context, int projectId, string? search, DocumentAudienceScope audience)
     {
         var pairs = context.ProjectImportedDocuments
             .Where(x => x.ProjectId == projectId)
             .Where(x => x.KnowledgeSource!.Type == KnowledgeSourceType.QuestionAnswers)
-            .WhereServed();
+            .WhereServed(audience);
 
         var term = ListRequest.ClampSearch(search)?.ToLowerInvariant();
         if (term != null)

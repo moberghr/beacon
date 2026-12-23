@@ -160,7 +160,7 @@ public class ImportedDocumentToolTests
     {
         var knowledgeGraph = new Mock<IKnowledgeGraphService>();
         knowledgeGraph
-            .Setup(x => x.SearchProjectAsync("loan", ProjectId, It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .Setup(x => x.SearchProjectAsync("loan", ProjectId, DocumentAudienceScope.Project, It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(
             [
                 new SearchResult
@@ -200,7 +200,7 @@ public class ImportedDocumentToolTests
         _store.Chunks.Add(new() { Id = 22, ProjectId = OtherProjectId, ImportedDocumentId = 9, ChunkText = "Loans elsewhere.", SortOrder = 0 });
 
         await using var context = new DocsTestContext(_store);
-        var rows = await KnowledgeGraphService.BuildImportedDocsQuery(context, ProjectId, ["loans"], 10)
+        var rows = await KnowledgeGraphService.BuildImportedDocsQuery(context, ProjectId, ["loans"], DocumentAudienceScope.Project, 10)
             .ToListAsync();
 
         rows.Should().ContainSingle();
@@ -224,7 +224,7 @@ public class ImportedDocumentToolTests
 
         await using var context = new DocsTestContext(_store);
         var terms = KnowledgeGraphService.SearchTermsOf("How do I request annual leave?");
-        var rows = await KnowledgeGraphService.BuildImportedDocsQuery(context, ProjectId, terms, 10)
+        var rows = await KnowledgeGraphService.BuildImportedDocsQuery(context, ProjectId, terms, DocumentAudienceScope.Project, 10)
             .ToListAsync();
 
         rows.Select(x => x.Path).Should().Equal("60-hr/leave.md", "60-hr/sick.md");

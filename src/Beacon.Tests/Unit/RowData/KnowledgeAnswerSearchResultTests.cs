@@ -9,6 +9,7 @@ using Beacon.Core.Data.Entities;
 using Beacon.Core.Data.Entities.Projects;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Helpers;
+using Beacon.Core.HostDocs;
 using Beacon.Core.Models;
 using Beacon.Core.Models.Ai;
 using Beacon.Core.Services.Metadata;
@@ -78,7 +79,7 @@ public class KnowledgeAnswerSearchResultTests
     [TestCase(true)]
     public async Task ProjectSearch_NamesTheSectionOfEachDocumentationResult(bool semantic)
     {
-        var results = await KnowledgeGraph(semantic).SearchProjectAsync(Question(semantic), ProjectId);
+        var results = await KnowledgeGraph(semantic).SearchProjectAsync(Question(semantic), ProjectId, DocumentAudienceScope.Project);
 
         results.Should().OnlyContain(x => x.Type == "documentation");
         results.Select(x => (x.DocIdentity, x.SectionType)).Should().BeEquivalentTo(
@@ -100,10 +101,10 @@ public class KnowledgeAnswerSearchResultTests
         var search = KnowledgeGraph(semantic);
         var knowledgeGraph = new Mock<IKnowledgeGraphService>();
         knowledgeGraph
-            .Setup(x => x.SearchProjectAsync(It.IsAny<string>(), ProjectId, It.IsAny<int>(), It.IsAny<CancellationToken>()))
-            .Returns((string query, int projectId, int maxResults, CancellationToken ct) => search.SearchProjectAsync(query, projectId, maxResults, ct));
+            .Setup(x => x.SearchProjectAsync(It.IsAny<string>(), ProjectId, DocumentAudienceScope.Project, It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .Returns((string query, int projectId, DocumentAudienceScope audience, int maxResults, CancellationToken ct) => search.SearchProjectAsync(query, projectId, audience, maxResults, ct));
         knowledgeGraph
-            .Setup(x => x.GetRelevantDocChunksAsync(ProjectId, It.IsAny<string>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .Setup(x => x.GetRelevantDocChunksAsync(ProjectId, It.IsAny<string>(), DocumentAudienceScope.Project, It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([]);
         knowledgeGraph
             .Setup(x => x.GetProjectContextForLlmAsync(ProjectId, It.IsAny<CancellationToken>()))

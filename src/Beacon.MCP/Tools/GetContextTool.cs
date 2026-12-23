@@ -92,7 +92,7 @@ internal sealed class GetContextTool(
         var repoCount = await context.GitHubRepositories
             .CountAsync(r => r.ProjectId == projectId, cancellationToken);
 
-        var documents = await ImportedDocumentQueries.ListForProject(context, projectId)
+        var documents = await ImportedDocumentQueries.ListForProject(context, projectId, DocumentAudienceScope.Project)
             .Take(MaxDocuments)
             .ToListAsync(cancellationToken);
 
@@ -100,7 +100,7 @@ internal sealed class GetContextTool(
             ? documents.Count
             : await context.ProjectImportedDocuments
                 .Where(x => x.ProjectId == projectId)
-                .WhereServed()
+                .WhereServed(DocumentAudienceScope.Project)
                 .CountAsync(cancellationToken);
 
         // The tools this caller's tools/list offers: none for a credential that cannot call them, no write tool for a

@@ -13,7 +13,7 @@ internal sealed class GetImportedDocumentsHandler(IDbContextFactory<BeaconContex
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 
-        var documents = await ImportedDocumentQueries.ListForProject(context, request.ProjectId)
+        var documents = await ImportedDocumentQueries.ListForProject(context, request.ProjectId, DocumentAudienceScope.Project)
             .ToListAsync(cancellationToken);
 
         return new GetImportedDocumentsResult(documents);

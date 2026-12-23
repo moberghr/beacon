@@ -59,7 +59,7 @@ internal sealed class ProjectSearchTool(
 
         // Over-fetch by one past the requested window so "more available" is detected
         // without a second round-trip; the window is cut in memory below.
-        var results = await knowledgeGraph.SearchProjectAsync(query, projectId, offsetValue + maxResults + 1, cancellationToken);
+        var results = await knowledgeGraph.SearchProjectAsync(query, projectId, DocumentAudienceScope.Project, offsetValue + maxResults + 1, cancellationToken);
 
         if (results.Count == 0)
         {

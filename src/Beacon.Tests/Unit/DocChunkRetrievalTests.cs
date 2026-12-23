@@ -13,6 +13,7 @@ using Beacon.Core.Data.Entities;
 using Beacon.Core.Data.Entities.Projects;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Helpers;
+using Beacon.Core.HostDocs;
 using Beacon.Core.Models;
 using Beacon.Core.Services;
 using Beacon.Core.Services.Security;
@@ -61,7 +62,7 @@ public class DocChunkRetrievalTests
 
         var service = BuildService(embedder, chunks, embeddings);
 
-        var hits = await service.GetRelevantDocChunksAsync(ProjectId, Question, topK: 1, CancellationToken.None);
+        var hits = await service.GetRelevantDocChunksAsync(ProjectId, Question, DocumentAudienceScope.Project, topK: 1, CancellationToken.None);
 
         hits.Should().ContainSingle();
         hits[0].ChunkText.Should().Be(RawMatchText,
@@ -80,7 +81,7 @@ public class DocChunkRetrievalTests
 
         var service = BuildService(new UnavailableEmbeddingService(), chunks, embeddings);
 
-        var hits = await service.GetRelevantDocChunksAsync(ProjectId, Question, topK: 5, CancellationToken.None);
+        var hits = await service.GetRelevantDocChunksAsync(ProjectId, Question, DocumentAudienceScope.Project, topK: 5, CancellationToken.None);
 
         hits.Should().BeEmpty("no embedder => the caller falls back to char-truncated documentation");
     }

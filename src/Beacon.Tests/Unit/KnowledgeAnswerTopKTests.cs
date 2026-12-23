@@ -8,6 +8,7 @@ using Beacon.AI.Services.LlmProviders;
 using Beacon.AI.Services.Mcp;
 using Beacon.Core.Configuration;
 using Beacon.Core.Data.Enums;
+using Beacon.Core.HostDocs;
 using Beacon.Core.Models;
 using Beacon.Core.Models.Ai;
 using Beacon.Tests.Common;
@@ -89,13 +90,13 @@ public class KnowledgeAnswerTopKTests
 
         var knowledgeGraph = new Mock<IKnowledgeGraphService>();
         knowledgeGraph
-            .Setup(x => x.GetRelevantDocChunksAsync(ProjectId, Question, It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .Setup(x => x.GetRelevantDocChunksAsync(ProjectId, Question, DocumentAudienceScope.Project, It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([]);
         knowledgeGraph
             .Setup(x => x.GetProjectContextForLlmAsync(ProjectId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(string.Empty);
         knowledgeGraph
-            .Setup(x => x.SearchProjectAsync(Question, ProjectId, It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .Setup(x => x.SearchProjectAsync(Question, ProjectId, DocumentAudienceScope.Project, It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([]);
 
         var documentationService = new Mock<IProjectDocumentationService>();
@@ -119,7 +120,7 @@ public class KnowledgeAnswerTopKTests
 
         // The EXACT topK from settings must reach retrieval (asserted precisely, not It.IsAny).
         knowledgeGraph.Verify(
-            x => x.GetRelevantDocChunksAsync(ProjectId, Question, distinctiveTopK, It.IsAny<CancellationToken>()),
+            x => x.GetRelevantDocChunksAsync(ProjectId, Question, DocumentAudienceScope.Project, distinctiveTopK, It.IsAny<CancellationToken>()),
             Times.Once);
     }
 
@@ -189,13 +190,13 @@ public class KnowledgeAnswerTopKTests
     {
         var knowledgeGraph = new Mock<IKnowledgeGraphService>();
         knowledgeGraph
-            .Setup(x => x.GetRelevantDocChunksAsync(ProjectId, Question, It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .Setup(x => x.GetRelevantDocChunksAsync(ProjectId, Question, DocumentAudienceScope.Project, It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(chunks);
         knowledgeGraph
             .Setup(x => x.GetProjectContextForLlmAsync(ProjectId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(string.Empty);
         knowledgeGraph
-            .Setup(x => x.SearchProjectAsync(Question, ProjectId, It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .Setup(x => x.SearchProjectAsync(Question, ProjectId, DocumentAudienceScope.Project, It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([]);
 
         var documentationService = documentation ?? new Mock<IProjectDocumentationService>();
