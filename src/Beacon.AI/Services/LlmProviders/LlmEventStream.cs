@@ -21,16 +21,17 @@ internal static class LlmEventStream
         await using var bounded = new BoundedStream(body, maxEventBytes, tooLarge);
         await foreach (var item in SseParser.Create(bounded).EnumerateAsync(cancellationToken))
         {
-            bounded.StartEvent();
-
             yield return item.Data;
         }
     }
 
-    // Fails a read once more than maxBytes were read since the last event.
+    // Fails a read once one event is longer than maxBytes. An event ends at a blank line, and is measured where its bytes
+    // are: the parser reads ahead, so what it has delivered says nothing about whose bytes were read.
     private sealed class BoundedStream(Stream inner, long maxBytes, Func<Exception> tooLarge) : Stream
     {
-        private long _read;
+        private long _eventBytes;
+        private bool _lineIsEmpty = true;
+        private bool _afterCarriageReturn;
 
         public override bool CanRead => true;
 
@@ -46,19 +47,10 @@ internal static class LlmEventStream
             set => throw new NotSupportedException();
         }
 
-        public void StartEvent()
-        {
-            _read = 0;
-        }
-
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
             var read = await inner.ReadAsync(buffer, cancellationToken);
-            _read += read;
-            if (_read > maxBytes)
-            {
-                throw tooLarge();
-            }
+            Measure(buffer.Span[..read]);
 
             return read;
         }
@@ -79,5 +71,38 @@ internal static class LlmEventStream
         public override void SetLength(long value) => throw new NotSupportedException();
 
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        // A line ends with CR LF, LF or CR.
+        private void Measure(ReadOnlySpan<byte> bytes)
+        {
+            foreach (var value in bytes)
+            {
+                var endsCrLf = value == '\n' && _afterCarriageReturn;
+                _afterCarriageReturn = value == '\r';
+                if (endsCrLf)
+                {
+                    continue;
+                }
+
+                _eventBytes++;
+                if (_eventBytes > maxBytes)
+                {
+                    throw tooLarge();
+                }
+
+                if (value is not ((byte)'\n' or (byte)'\r'))
+                {
+                    _lineIsEmpty = false;
+                    continue;
+                }
+
+                if (_lineIsEmpty)
+                {
+                    _eventBytes = 0;
+                }
+
+                _lineIsEmpty = true;
+            }
+        }
     }
 }
