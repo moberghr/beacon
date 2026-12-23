@@ -95,6 +95,22 @@ public sealed partial class SecretRecordPrintTests
         requests[0].ToString().Should().Contain("Name = Runbooks");
     }
 
+    [Test]
+    public void PushRequests_PrintWhatThePushingSystemWroteRedacted()
+    {
+        object[] requests =
+        [
+            new Beacon.Core.Handlers.KnowledgeSources.PushDocumentCommand(5, Sentinel, Sentinel, Sentinel, Sentinel, Sentinel),
+            new Beacon.Core.Handlers.KnowledgeSources.ArchivePushedDocumentCommand(5, Sentinel, Sentinel),
+            new Beacon.Api.Endpoints.PushDocumentBody(Sentinel, Sentinel, Sentinel)
+        ];
+
+        foreach (var request in requests)
+        {
+            request.ToString().Should().NotContain(Sentinel, request.GetType().Name).And.Contain("***");
+        }
+    }
+
     [GeneratedRegex(
         "password|secret|apikey|api_key|apitoken|accesstoken|sessiontoken|refreshtoken|^token$|plaintextkey|connectionstring|connectiondata|privatekey|headersjson|credential|^destination$|^storeddestination$|^storedheadersjson$|endpoint$|accesskeyid|^headers$|^formfields$|^jsonbody$|^querystring$|bearer|jwt|^otp$|passcode|^pat$|^authorization$",
         RegexOptions.IgnoreCase)]

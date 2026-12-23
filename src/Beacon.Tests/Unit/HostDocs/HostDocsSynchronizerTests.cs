@@ -270,6 +270,8 @@ public class HostDocsSynchronizerTests
     [TestCase("confluence:4")]
     [TestCase("Confluence:4")]
     [TestCase("CONFLUENCE:docs")]
+    [TestCase("push:4")]
+    [TestCase("Push:docs")]
     public void Registration_RefusesASourceKeyReservedForKnowledgeSources_WhateverItsCase(string key)
     {
         var options = new HostDocsOptions { ProjectName = ProjectName }.FromDirectory("docs/wiki");
@@ -281,7 +283,7 @@ public class HostDocsSynchronizerTests
         var act = () => new HostDocsRegistration(options);
 
         act.Should().Throw<InvalidOperationException>().WithMessage($"*'{key}'*reserved for knowledge sources*");
-        KnowledgeSourceSyncService.SourceKeyOf(4).Should().StartWith(KnowledgeSourceSyncService.SourceKeyPrefix);
+        KnowledgeSourceSyncService.SourceKeyOf(4).Should().StartWith(KnowledgeSourceKeys.ConfluencePrefix);
     }
 
     private Task<HostDocsSyncOutcome> SyncAsync()

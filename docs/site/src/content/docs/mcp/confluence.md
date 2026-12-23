@@ -252,5 +252,6 @@ callers of the project the source belongs to.
 ## Related pages
 
 - [Host Docs](/mcp/host-docs/): documents a host application ships with its code.
+- [Document push API](/mcp/push-api/): documents another system writes into a project.
 - [Deployment locks](/security/deployment-locks/) and [Settings reference](/security/settings-reference/).
 - [Data-source connections](/security/data-source-connections/): the outbound address rules.

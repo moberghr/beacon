@@ -124,6 +124,20 @@ describe('ProjectDetailPage Knowledge tab', () => {
     expect(screen.queryByRole('tab', { name: /knowledge/i })).not.toBeInTheDocument();
   });
 
+  it('shows the tab while only push sources are on, and offers only those', async () => {
+    mswServer.use(
+      permissionsHandler({ isAdmin: true, knowledgeSourcesEnabled: false, pushSourcesEnabled: true }),
+      http.get('*/beacon/api/projects/5', () => HttpResponse.json(project(ProjectRole.ProjectAdmin))),
+      http.get(LIST, () => HttpResponse.json(page([]))),
+    );
+
+    renderPage();
+    fireEvent.click(await screen.findByRole('tab', { name: /knowledge/i }));
+
+    expect(await screen.findByRole('button', { name: 'Add push source' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add knowledge source' })).not.toBeInTheDocument();
+  });
+
   it('shows the tab to a reader, without the actions that change a source', async () => {
     mswServer.use(
       permissionsHandler({ knowledgeSourcesEnabled: true }),
@@ -161,6 +175,101 @@ describe('ProjectDetailPage Knowledge tab', () => {
     fireEvent.click(await screen.findByRole('tab', { name: /knowledge/i }));
     expect(await screen.findByRole('button', { name: /add knowledge source/i })).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: /sync engineering wiki now/i })).toBeEnabled();
+  });
+});
+
+describe('push sources', () => {
+  const push = (overrides: Record<string, unknown> = {}) =>
+    source({
+      id: 40,
+      type: 2,
+      name: 'CRM handbook',
+      baseUrl: null,
+      spaceKeys: [],
+      pushKey: 'crm-handbook',
+      apiKeyIds: [7, 9],
+      ...overrides,
+    });
+
+  function renderPush(confluenceEnabled = false, pushEnabled = true) {
+    return renderWithProviders(
+      <KnowledgeTab projectId={5} canManage confluenceEnabled={confluenceEnabled} pushEnabled={pushEnabled} />,
+    );
+  }
+
+  it('lists a push source with its key and API key ids, and offers no test or sync', async () => {
+    mswServer.use(http.get(LIST, () => HttpResponse.json(page([push(), push({ id: 41, name: 'Empty', apiKeyIds: [] })]))));
+
+    renderPush();
+
+    expect(await screen.findByText('CRM handbook')).toBeInTheDocument();
+    expect(screen.getAllByText('crm-handbook').length).toBeGreaterThan(0);
+    expect(screen.getByText('7, 9')).toBeInTheDocument();
+    expect(screen.getByText('No API key')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /sync crm handbook now/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /test connection/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add knowledge source' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Disable CRM handbook' })).toBeEnabled();
+  });
+
+  it('offers no actions on a source whose type is turned off', async () => {
+    mswServer.use(http.get(LIST, () => HttpResponse.json(page([source(), push()]))));
+
+    renderPush(true, false);
+
+    expect(await screen.findByText('Turned off on this server')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit CRM handbook' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit Engineering wiki' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add push source' })).not.toBeInTheDocument();
+  });
+
+  it('adds a push source with its key and API key ids, after checking them', async () => {
+    let sent: unknown = null;
+    mswServer.use(
+      http.get(LIST, () => HttpResponse.json(page([]))),
+      http.post('*/beacon/api/projects/5/push-sources', async ({ request }) => {
+        sent = await request.json();
+        return HttpResponse.json({ knowledgeSourceId: 40 });
+      }),
+    );
+
+    renderPush();
+    fireEvent.click(await screen.findByRole('button', { name: 'Add push source' }));
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: ' CRM handbook ' } });
+    fireEvent.change(screen.getByLabelText(/^Key/), { target: { value: 'CRM Handbook' } });
+    fireEvent.change(screen.getByLabelText(/^API key ids/), { target: { value: 'crm' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add source' }));
+
+    expect(await screen.findByText(/Use lower-case letters/)).toBeInTheDocument();
+    expect(screen.getByText(/Enter the ids of the API keys as numbers/)).toBeInTheDocument();
+    expect(sent).toBeNull();
+
+    fireEvent.change(screen.getByLabelText(/^Key/), { target: { value: 'crm-handbook' } });
+    fireEvent.change(screen.getByLabelText(/^API key ids/), { target: { value: '7, 9 7' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add source' }));
+
+    await waitFor(() => expect(sent).toEqual({ name: 'CRM handbook', key: 'crm-handbook', apiKeyIds: [7, 9] }));
+  });
+
+  it('sends the whole key list on an edit, keeps the key, and shows a refusal in the form', async () => {
+    let sent: unknown = null;
+    mswServer.use(
+      http.get(LIST, () => HttpResponse.json(page([push()]))),
+      http.put('*/beacon/api/push-sources/40', async ({ request }) => {
+        sent = await request.json();
+        return HttpResponse.json({ title: 'Every API key must be active.' }, { status: 400 });
+      }),
+    );
+
+    renderPush();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit CRM handbook' }));
+    expect(screen.getByLabelText(/^Key/)).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/^API key ids/), { target: { value: '9' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(sent).toEqual({ name: 'CRM handbook', apiKeyIds: [9] }));
+    expect(await screen.findByText('The push source was not saved')).toBeInTheDocument();
+    expect(screen.getByText('Every API key must be active.')).toBeInTheDocument();
   });
 });
 

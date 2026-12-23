@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 using Beacon.Core.Configuration;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Entities.Projects;
+using Beacon.Core.Data.Enums;
 using Beacon.Core.Helpers;
 using Beacon.Core.HostDocs;
 using Beacon.Core.Services;
@@ -311,35 +312,9 @@ internal sealed class KnowledgeSourceSyncService(
     /// </summary>
     internal const int SuspectListingFloor = 10;
 
-    /// <summary>
-    /// The start of every knowledge source's source key, reserved for them: a host documentation source may not use it
-    /// (<see cref="HostDocs.HostDocsRegistration"/>, compared ignoring case).
-    /// </summary>
-    internal const string SourceKeyPrefix = "confluence:";
-
-    /// <summary>The source key of a knowledge source's imported documents.</summary>
+    /// <summary>The source key of a Confluence source's imported documents.</summary>
     internal static string SourceKeyOf(int knowledgeSourceId) =>
-        string.Create(CultureInfo.InvariantCulture, $"{SourceKeyPrefix}{knowledgeSourceId}");
-
-    /// <summary>
-    /// The knowledge source a source key belongs to, or null for a key without <see cref="SourceKeyPrefix"/> (compared
-    /// ignoring case, as host registration refuses it). A reserved key that names no source id is refused, never read as a
-    /// host key.
-    /// </summary>
-    internal static int? KnowledgeSourceIdOf(string sourceKey)
-    {
-        if (!sourceKey.StartsWith(SourceKeyPrefix, StringComparison.OrdinalIgnoreCase))
-        {
-            return null;
-        }
-
-        if (int.TryParse(sourceKey.AsSpan(SourceKeyPrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var id))
-        {
-            return id;
-        }
-
-        throw new ArgumentException("A source key reserved for knowledge sources names no knowledge source.", nameof(sourceKey));
-    }
+        KnowledgeSourceKeys.Of(KnowledgeSourceType.Confluence, knowledgeSourceId);
 
     public async Task<KnowledgeSourceSyncResult> SyncAsync(int knowledgeSourceId, CancellationToken cancellationToken)
     {
@@ -354,15 +329,16 @@ internal sealed class KnowledgeSourceSyncService(
             source = await context.ProjectKnowledgeSources
                 .IgnoreQueryFilters()
                 .Where(x => x.Id == knowledgeSourceId)
+                .Where(x => x.Type == KnowledgeSourceType.Confluence)
                 .Select(x =>
                     new SourceState(
                         x.Id,
                         x.ProjectId,
-                        x.BaseUrl,
-                        x.SpaceKeys,
+                        x.BaseUrl!,
+                        x.SpaceKeys!,
                         x.LabelFilter,
                         x.RootPageId,
-                        x.EncryptedCredentials,
+                        x.EncryptedCredentials!,
                         x.LastSyncedTime,
                         x.LastFullPassTime,
                         x.DisabledTime,

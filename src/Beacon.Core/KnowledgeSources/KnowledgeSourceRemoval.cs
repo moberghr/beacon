@@ -11,13 +11,16 @@ namespace Beacon.Core.KnowledgeSources;
 internal static class KnowledgeSourceRemoval
 {
     /// <summary>
-    /// The credentials column of a removed source (the column is required). Not base64, so it never decrypts to
+    /// The credentials column of a removed source that had credentials. Not base64, so it never decrypts to
     /// credentials; the re-encryption run skips it.
     /// </summary>
     public const string RemovedCredentials = "(removed)";
 
     /// <summary>The title of a removed source's document (the column is required): the page's own title is wiped.</summary>
     public const string RemovedTitle = "(removed)";
+
+    /// <summary>The start of a removed push source's document paths; the document's id follows.</summary>
+    public const string RemovedPathPrefix = "(removed)/";
 
     /// <summary>
     /// Takes the rows of the live (not archived) knowledge sources in <paramref name="knowledgeSourceIds"/> — of

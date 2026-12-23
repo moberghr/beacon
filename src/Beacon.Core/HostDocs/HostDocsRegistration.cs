@@ -36,13 +36,13 @@ internal sealed class HostDocsRegistration
         // A knowledge source's documents are written under its own source keys; a host source under one of them would
         // replace and archive them, and they would be taken for the host's.
         var reserved = options.Sources
-            .Where(x => x.Key.StartsWith(KnowledgeSourceSyncService.SourceKeyPrefix, StringComparison.OrdinalIgnoreCase))
+            .Where(x => KnowledgeSourceKeys.ReservedPrefixOf(x.Key) != null)
             .Select(x => x.Key)
             .FirstOrDefault();
 
         if (reserved != null)
         {
-            throw new InvalidOperationException($"ExposeDocs: source key '{reserved}' starts with '{KnowledgeSourceSyncService.SourceKeyPrefix}', which is reserved for knowledge sources.");
+            throw new InvalidOperationException($"ExposeDocs: source key '{reserved}' starts with '{KnowledgeSourceKeys.ReservedPrefixOf(reserved)}', which is reserved for knowledge sources.");
         }
 
         var duplicate = options.Sources

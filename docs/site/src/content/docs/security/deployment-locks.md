@@ -26,6 +26,7 @@ There are two kinds of protection:
 | `Beacon:Migrations:Enabled` | bool | `false` | The only write path | Feature hidden, routes unmapped | `data_sources.migration_writes_changed` when a target is marked |
 | `Beacon:Embed:Enabled` | bool | `false` | The anonymous embed surface | Routes unmapped | Embed audit actions |
 | `Beacon:KnowledgeSources:Enabled` | bool | `false` | Confluence knowledge sources | Routes unmapped; writes refused | Knowledge source audit actions |
+| `Beacon:KnowledgeSources:Push:Enabled` | bool | `false` | The document push API | Routes unmapped; writes refused | Knowledge source audit actions |
 | `Beacon:RowSecurity:Enabled` | bool | `false` | Row-level security | Cannot be turned on | Startup failure |
 | `Beacon:UserManagement:LocalLogin:Enabled` | bool | `true` | Password sign-in on the login form | No password form | `auth.break_glass_signed_in` for a break-glass sign-in; `auth.password_sign_in_refused` (reason `local_login_off`) for any other account |
 | `Beacon:Retention:Locked` | bool | `false` | No retention window may keep data forever | Windows not editable at runtime | Startup failure |
@@ -219,6 +220,10 @@ Off, no embed route is mapped. On, `Beacon:Embed:SigningKey` is required and che
 
 Off, no knowledge-source route is mapped and nobody can create, change, disable, test or sync a source, an Admin included. The nightly job starts nothing, and a sync that is already queued ends without reading the site. On, the settings `Beacon:KnowledgeSources:AllowedHosts` and `MaxPagesPerSync` apply, and the regulated profile requires a non-empty `AllowedHosts`. With `Enabled` on and `AllowedHosts` empty, startup logs one Warning (event 9125). See [Confluence knowledge sources](/mcp/confluence/) and [Settings reference](/security/settings-reference/#knowledge-sources).
 
+### Document push API: `Beacon:KnowledgeSources:Push:Enabled` (default `false`)
+
+Off, no push route is mapped and nobody can create a push source or push a document, an Admin included. Documents pushed earlier stay stored and are still served to agents: disable or remove their source to stop that, before you turn the lock off. The lock is independent of `Beacon:KnowledgeSources:Enabled`. On, only an API key a push source names can write to it. See [Document push API](/mcp/push-api/).
+
 ### Row-level security: `Beacon:RowSecurity:Enabled` (default `false`)
 
 The lock cannot be turned on in this release. Turning it on fails startup, so no deployment believes its rows are filtered when they are not:
@@ -284,6 +289,7 @@ To read the history, use `GET /beacon/api/admin-settings`, which returns the lat
 | `Beacon:Migrations:Enabled` | `true` when testing | `false` unless used | by decision (reported as event 9132) |
 | `Beacon:Embed:Enabled` | `false` | `false` unless used | by decision (reported as event 9132) |
 | `Beacon:KnowledgeSources:Enabled` | `false` | `false` unless used | by decision, with `AllowedHosts` set while on (required) |
+| `Beacon:KnowledgeSources:Push:Enabled` | `false` | `false` unless used | by decision |
 | `Beacon:UserManagement:LocalLogin:Enabled` | `true` | `false` with SSO | `false` (required) |
 | `Beacon:Retention:Locked` | `false` | by decision | `true` (filled when unset) |
 | `Beacon:Authorization:RequireProjectMembership` | `false` | `true` | `true` (required) |

@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using Beacon.Api.Endpoints;
 using Beacon.Core.Authorization;
 using Beacon.Core.Authorization.ProjectAccess;
+using Beacon.Core.Configuration;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Entities;
 using Beacon.Core.Data.Entities.Projects;
@@ -118,7 +119,9 @@ public class ByIdRouteDenialTests
             "SetKnowledgeSourceState",
             "RemoveKnowledgeSource",
             "TestKnowledgeSource",
-            "StartKnowledgeSourceSync");
+            "StartKnowledgeSourceSync",
+            "CreatePushSource",
+            "UpdatePushSource");
 
         await using var asEditor = await StartAsync(ResolvedProjectResource.InProject(ReadOnlyProject), Editor);
         var failures = new List<string>();
@@ -174,7 +177,7 @@ public class ByIdRouteDenialTests
             }
         }
 
-        curationRoutes.Should().HaveCount(14);
+        curationRoutes.Should().HaveCount(16);
         failures.Should().BeEmpty();
     }
 
@@ -244,6 +247,9 @@ public class ByIdRouteDenialTests
             "RequestPlanRevision" => """{"feedback":"f"}""",
             "CreateSchemaRelationship" => """{"sourceSchema":"s","sourceTable":"t","sourceColumn":"c","targetSchema":"s","targetTable":"u","targetColumn":"d","cardinality":1}""",
             "CreateKnowledgeSource" or "UpdateKnowledgeSource" => """{"name":"n","baseUrl":"https://example.atlassian.net","spaceKeys":["K"]}""",
+            "CreatePushSource" => """{"name":"n","key":"k"}""",
+            "UpdatePushSource" => """{"name":"n","apiKeyIds":[]}""",
+            "PushDocument" => """{"title":"t","content":"c"}""",
             "SetKnowledgeSourceState" => """{"enabled":false}""",
             _ => "{}"
         };
@@ -294,7 +300,7 @@ public class ByIdRouteDenialTests
         api.MapSchemaRelationshipsEndpoints();
         api.MapTasksEndpoints();
         api.MapEvalEndpoints();
-        api.MapKnowledgeSourcesEndpoints();
+        api.MapKnowledgeSourcesEndpoints(new KnowledgeSourceOptions { Enabled = true, Push = { Enabled = true } });
         await app.StartAsync();
 
         return app;

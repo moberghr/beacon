@@ -117,13 +117,14 @@ internal sealed class KnowledgeSourceScheduledSync(
     }
 
     // Live sources in id order: not archived (the global filter; restating it here makes EF read the whole query as FALSE),
-    // not disabled, in a project that is not archived (the Projects filter).
+    // of the one type that syncs, not disabled, in a project that is not archived (the Projects filter).
     private async Task<List<ScheduledSource>> LiveSourcesAsync(CancellationToken cancellationToken)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 
         return await context.ProjectKnowledgeSources
             .Where(x => x.DisabledTime == null)
+            .Where(x => x.Type == KnowledgeSourceType.Confluence)
             .Where(x => context.Projects.Any(y => y.Id == x.ProjectId))
             .OrderBy(x => x.Id)
             .Select(x =>

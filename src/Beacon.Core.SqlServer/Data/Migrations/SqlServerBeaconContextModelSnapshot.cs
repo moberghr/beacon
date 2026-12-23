@@ -3557,6 +3557,9 @@ namespace Beacon.Core.SqlServer.Data.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<int?>("ContentBytes")
+                        .HasColumnType("int");
+
                     b.Property<string>("ContentHash")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -3625,7 +3628,6 @@ namespace Beacon.Core.SqlServer.Data.Migrations
                         .HasColumnType("datetime2");
 
                     b.Property<string>("BaseUrl")
-                        .IsRequired()
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
@@ -3640,7 +3642,6 @@ namespace Beacon.Core.SqlServer.Data.Migrations
                         .HasColumnType("datetime2");
 
                     b.Property<string>("EncryptedCredentials")
-                        .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("LabelFilter")
@@ -3661,12 +3662,15 @@ namespace Beacon.Core.SqlServer.Data.Migrations
                     b.Property<int>("ProjectId")
                         .HasColumnType("int");
 
+                    b.Property<string>("PushKey")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
                     b.Property<string>("RootPageId")
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
                     b.Property<string>("SpaceKeys")
-                        .IsRequired()
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
@@ -3681,7 +3685,38 @@ namespace Beacon.Core.SqlServer.Data.Migrations
                         .IsUnique()
                         .HasFilter("[ArchivedTime] IS NULL");
 
+                    b.HasIndex("ProjectId", "PushKey")
+                        .IsUnique()
+                        .HasFilter("[ArchivedTime] IS NULL AND [PushKey] IS NOT NULL");
+
                     b.ToTable("ProjectKnowledgeSources", "beacon");
+                });
+
+            modelBuilder.Entity("Beacon.Core.Data.Entities.Projects.ProjectKnowledgeSourceApiKey", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ApiKeyId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedTime")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("KnowledgeSourceId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApiKeyId");
+
+                    b.HasIndex("KnowledgeSourceId", "ApiKeyId")
+                        .IsUnique();
+
+                    b.ToTable("ProjectKnowledgeSourceApiKeys", "beacon");
                 });
 
             modelBuilder.Entity("Beacon.Core.Data.Entities.Projects.ProjectMember", b =>
@@ -5358,6 +5393,25 @@ namespace Beacon.Core.SqlServer.Data.Migrations
                     b.Navigation("Project");
                 });
 
+            modelBuilder.Entity("Beacon.Core.Data.Entities.Projects.ProjectKnowledgeSourceApiKey", b =>
+                {
+                    b.HasOne("Beacon.Core.Data.Entities.ApiKeyCredential", "ApiKey")
+                        .WithMany()
+                        .HasForeignKey("ApiKeyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Beacon.Core.Data.Entities.Projects.ProjectKnowledgeSource", "KnowledgeSource")
+                        .WithMany("ApiKeys")
+                        .HasForeignKey("KnowledgeSourceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ApiKey");
+
+                    b.Navigation("KnowledgeSource");
+                });
+
             modelBuilder.Entity("Beacon.Core.Data.Entities.Projects.ProjectMember", b =>
                 {
                     b.HasOne("Beacon.Core.Data.Entities.Projects.Project", "Project")
@@ -5757,6 +5811,11 @@ namespace Beacon.Core.SqlServer.Data.Migrations
             modelBuilder.Entity("Beacon.Core.Data.Entities.Projects.ProjectDocumentation", b =>
                 {
                     b.Navigation("Sections");
+                });
+
+            modelBuilder.Entity("Beacon.Core.Data.Entities.Projects.ProjectKnowledgeSource", b =>
+                {
+                    b.Navigation("ApiKeys");
                 });
 
             modelBuilder.Entity("Beacon.Core.Data.Entities.Query", b =>

@@ -123,9 +123,9 @@ export default function ProjectDetailPage() {
     !access.gatewayMode &&
     (project.canManageMembers ||
       (access.hasPermission('UserAdmin') && project.membershipManagement === ProjectMembershipManagement.Beacon));
-  // Knowledge sources exist only where the deployment imports them (and never on the gateway). Every reader of the project
+  // Knowledge sources exist only where the deployment turned a type of them on (and never on the gateway). Every reader of the project
   // sees them; changing one needs the DataSourceAdmin permission and Curate here (its project admin role; an Admin has both).
-  const showKnowledge = access.knowledgeSourcesEnabled && !access.gatewayMode;
+  const showKnowledge = (access.knowledgeSourcesEnabled || access.pushSourcesEnabled) && !access.gatewayMode;
   const canManageKnowledge = project.myRole === ProjectRole.ProjectAdmin && access.hasPermission('DataSourceAdmin');
 
   const tabs: TabDef<TabKey>[] = [
@@ -211,7 +211,14 @@ export default function ProjectDetailPage() {
             <DocumentationTab projectId={project.id} canCurateHere={!access.gatewayMode} />
           </Suspense>
         )}
-        {tab === 'knowledge' && showKnowledge && <KnowledgeTab projectId={project.id} canManage={canManageKnowledge} />}
+        {tab === 'knowledge' && showKnowledge && (
+          <KnowledgeTab
+            projectId={project.id}
+            canManage={canManageKnowledge}
+            confluenceEnabled={access.knowledgeSourcesEnabled}
+            pushEnabled={access.pushSourcesEnabled}
+          />
+        )}
         {tab === 'aiActors' && !access.gatewayMode && <AiActorsTab projectId={project.id} dataSources={project.dataSources} />}
       </Card>
 

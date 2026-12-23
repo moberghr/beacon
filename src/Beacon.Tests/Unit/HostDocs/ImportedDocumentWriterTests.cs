@@ -184,7 +184,7 @@ public class ImportedDocumentWriterTests
 
         var result = await WriteAsync(Complete(Page("101", "Loans are paid monthly."), Page("102", "Claims live elsewhere.")));
 
-        result.Should().Be(new ImportedDocumentWriteResult(0, 0, 2, 0, 0));
+        result.Should().BeEquivalentTo(new ImportedDocumentWriteResult(0, 0, 2, 0, 0));
         _store.SaveCount.Should().Be(1, "an unchanged write must not save");
         _store.Chunks.Select(x => x.Id).Should().Equal(chunkIds);
         _store.Documents.Select(x => x.ImportedTime).Should().Equal(importedTimes);

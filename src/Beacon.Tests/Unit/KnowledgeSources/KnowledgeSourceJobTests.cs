@@ -124,6 +124,26 @@ public class KnowledgeSourceJobTests
         _starts.Calls.Select(x => x.SubjectId).Should().Equal(1, 3);
     }
 
+    [Test]
+    public async Task PushSources_AreNeverSynced()
+    {
+        _sources.Add(Source(1, ProjectId, "ext-curator"));
+        _sources.Add(new ProjectKnowledgeSource
+        {
+            Id = 2,
+            ProjectId = ProjectId,
+            Type = KnowledgeSourceType.Push,
+            Name = "CRM",
+            PushKey = "crm",
+            CreatedByUserId = "ext-curator"
+        });
+
+        var result = await Service().RunAsync(CancellationToken.None);
+
+        result.Should().Be(new KnowledgeSourceScheduledSyncResult(1, 0, 0, 0));
+        _starts.Calls.Select(x => x.SubjectId).Should().Equal(1);
+    }
+
     // The world's sets apply no global query filter, so the archived rules (the source's and its project's, both global
     // filters) are checked on the SQL each provider sends.
     [TestCase(false)]

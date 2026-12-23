@@ -54,8 +54,8 @@ public class GetKnowledgeSourcesHandlerTests
         var capture = new SqlCapture()
             .ThenScalar(2)
             .ThenRows(
-                [7, (int)KnowledgeSourceType.Confluence, "Engineering wiki", "https://acme.atlassian.net/wiki", "ENG,OPS", "runbook,loans", "12345", Synced, Synced.AddHours(-1), Disabled, Created, 14, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value],
-                [8, (int)KnowledgeSourceType.Confluence, "Support wiki", "https://acme.atlassian.net/wiki", "SUP", DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, Created, 0, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value]);
+                [7, (int)KnowledgeSourceType.Confluence, "Engineering wiki", "https://acme.atlassian.net/wiki", "ENG,OPS", "runbook,loans", "12345", DBNull.Value, DBNull.Value, DBNull.Value, Synced, Synced.AddHours(-1), Disabled, Created, 14, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value],
+                [8, (int)KnowledgeSourceType.Confluence, "Support wiki", "https://acme.atlassian.net/wiki", "SUP", DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, Created, 0, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value]);
 
         var page = await new GetKnowledgeSourcesHandler(capture.Factory())
             .Handle(new GetKnowledgeSourcesQuery(4), CancellationToken.None);
@@ -87,6 +87,34 @@ public class GetKnowledgeSourcesHandlerTests
         first.LastSyncFinishedTime.Should().BeNull();
         first.LastSyncFailureCode.Should().BeNull();
         first.LastSyncWarningCount.Should().BeNull();
+    }
+
+    [Test]
+    public async Task APushSource_IsMapped_WithItsKeyAndTheApiKeysThatMayWrite_AndWithoutASite()
+    {
+        var capture = new SqlCapture()
+            .ThenScalar(1)
+            .ThenRows(PushRow(40), PushRow(41));
+
+        var page = await new GetKnowledgeSourcesHandler(capture.Factory())
+            .Handle(new GetKnowledgeSourcesQuery(4), CancellationToken.None);
+
+        var source = page.Items.Should().ContainSingle("two keys are two rows of one source").Subject;
+        source.Type.Should().Be(KnowledgeSourceType.Push);
+        source.PushKey.Should().Be("crm");
+        source.ApiKeyIds.Should().Equal(40, 41);
+        source.BaseUrl.Should().BeNull();
+        source.SpaceKeys.Should().BeEmpty();
+        source.DocumentCount.Should().Be(3);
+    }
+
+    private static object[] PushRow(int apiKeyId)
+    {
+        return
+        [
+            9, (int)KnowledgeSourceType.Push, "CRM", DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, "crm", apiKeyId, 100 + apiKeyId, DBNull.Value, DBNull.Value, DBNull.Value, Created, 3,
+            DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value
+        ];
     }
 
     [Test]
@@ -123,7 +151,7 @@ public class GetKnowledgeSourcesHandlerTests
     {
         return
         [
-            id, (int)KnowledgeSourceType.Confluence, "Wiki " + id, "https://acme.atlassian.net/wiki", "ENG", DBNull.Value, DBNull.Value, Synced, DBNull.Value, DBNull.Value, Created, 1,
+            id, (int)KnowledgeSourceType.Confluence, "Wiki " + id, "https://acme.atlassian.net/wiki", "ENG", DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, Synced, DBNull.Value, DBNull.Value, Created, 1,
             taskId, (int)state, Synced.AddMinutes(-2), Synced.AddMinutes(-1), Synced, failureCode, warningCount, 1
         ];
     }

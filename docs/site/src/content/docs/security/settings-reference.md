@@ -252,8 +252,12 @@ Off by default. `Beacon:KnowledgeSources:Enabled` is a deployment lock: while of
 | `Beacon:KnowledgeSources:Enabled` | bool | `false` | `true`, `false` | Maps the knowledge-source routes and allows sources to connect and sync. | not judged on its own |
 | `Beacon:KnowledgeSources:AllowedHosts` | list of string | empty (unrestricted) | Host names or `*.example.com` (at least two labels after `*.`), ASCII only, without scheme, port, path or IP address; an invalid entry fails startup | The hosts a source's site URL may name. While `Enabled` is `true` and the list is empty, startup logs one Warning (event 9125). | requires at least one entry while `Enabled` is `true` |
 | `Beacon:KnowledgeSources:MaxPagesPerSync` | int | `5000` | 1 to 100000 | The most pages one sync reads, pages re-imported by the full pass included. A larger scope is read over several syncs. | not judged |
+| `Beacon:KnowledgeSources:Push:Enabled` | bool | `false` | `true`, `false` | Deployment lock of its own: maps the document push routes. Independent of `Beacon:KnowledgeSources:Enabled`. | not judged |
+| `Beacon:KnowledgeSources:Push:MaxDocumentBytes` | int | `524288` | 1 to 1048576 | The largest content of one pushed document, in UTF-8 bytes. | not judged |
+| `Beacon:KnowledgeSources:Push:MaxDocumentsPerSource` | int | `2000` | 1 to 100000 | The most live documents one push source holds. | not judged |
+| `Beacon:KnowledgeSources:Push:MaxSourceBytes` | long | `52428800` | 1 to 1073741824 | The most live content one push source holds, in UTF-8 bytes. | not judged |
 
-Details: [Confluence knowledge sources](/mcp/confluence/) and [Deployment locks](/security/deployment-locks/).
+Details: [Confluence knowledge sources](/mcp/confluence/), [Document push API](/mcp/push-api/) and [Deployment locks](/security/deployment-locks/).
 
 ## Audit
 
