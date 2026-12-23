@@ -1,6 +1,13 @@
+---
+paths:
+  - "src/Beacon.Tests/**"
+  - "src/Beacon.UI/web/e2e/**"
+  - "src/Beacon.UI/web/src/**/*.test.{ts,tsx}"
+---
+
 # Testing
 
-> §4.x — Frameworks, naming, query translation. Loaded automatically by Claude Code.
+> §4.x — Frameworks, naming, query translation. Loads when you open a test.
 
 ## Stack
 
