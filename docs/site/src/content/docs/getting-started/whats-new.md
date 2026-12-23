@@ -319,6 +319,36 @@ When you upgrade:
       `true` for those sources.
 - [ ] **Regulated deployments:** run once without the profile, read the 9130 and 9133 report and set each key it names.
 
+### Single sign-on has its own scheme and paths
+
+Beacon's single sign-on no longer takes the framework's OpenID Connect defaults, so your application can run its own
+sign-in on them beside Beacon ([Beside your own OpenID Connect sign-in](/integrate/authentication/#beside-your-own-openid-connect-sign-in)).
+A host that moved its own sign-in off the defaults to make room for Beacon can move it back. The scheme is now
+`Beacon.Oidc` (`BeaconAuthenticationDefaults.OidcScheme`), not `OpenIdConnect`, and its paths are under `/beacon`:
+
+| Path | Before | Now |
+|---|---|---|
+| Sign-in callback (`CallbackPath`) | `/signin-oidc` | `/beacon/signin-oidc` |
+| Signed-out callback (fixed) | `/signout-callback-oidc` | `/beacon/signout-callback-oidc` |
+| Front-channel sign-out (`FrontChannelLogoutPath`, new) | `/signout-oidc` | `/beacon/signout-oidc` |
+
+Startup now fails when another OpenID Connect scheme answers one of these paths, and when `CallbackPath` or
+`FrontChannelLogoutPath` is not a path or is under `/beacon/api` or `/beacon/mcp`.
+
+When you upgrade:
+
+- [ ] **`CallbackPath` never set:** add `<origin>/beacon/signin-oidc` as a redirect URI of the app registration before
+      you upgrade (Entra accepts several), or keep the old path by setting `Beacon:Authentication:Oidc:CallbackPath`
+      to `/signin-oidc`. Without either, single sign-on fails with `AADSTS50011`; password and break-glass sign-in are
+      unaffected.
+- [ ] **Front-channel sign-out on:** register `<origin>/beacon/signout-oidc` as the front-channel logout URL, or set
+      `FrontChannelLogoutPath` to `/signout-oidc`. At the new path the session is readable, so a request whose `sid`
+      or `iss` does not match the session no longer ends it.
+- [ ] **Code that names Beacon's scheme:** anything that configured, challenged or authenticated `OpenIdConnect` to
+      reach Beacon's sign-in (`Configure<OpenIdConnectOptions>("OpenIdConnect", …)`, `AuthenticationSchemes`) names
+      `BeaconAuthenticationDefaults.OidcScheme` instead.
+- [ ] A sign-in started before the upgrade and finished after it fails once; the user signs in again.
+
 ## Release notes
 
 The full list of changes is on the [5.0.0.0 release](https://github.com/moberghr/beacon/releases/tag/5.0.0.0).

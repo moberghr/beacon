@@ -17,7 +17,6 @@ using Beacon.Tests.Common;
 using FluentAssertions;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
-using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
@@ -156,7 +155,7 @@ public class RealtimeConnectionExpiryTests
         builder.Services.PostConfigure<CookieAuthenticationOptions>(CookieAuthenticationDefaults.AuthenticationScheme, x => x.TimeProvider = cookieClock);
 
         // Single sign-on registered next to the cookie: no default authentication scheme remains.
-        builder.Services.AddAuthentication().AddOpenIdConnect(OpenIdConnectDefaults.AuthenticationScheme, x =>
+        builder.Services.AddAuthentication().AddOpenIdConnect(BeaconAuthenticationDefaults.OidcScheme, x =>
         {
             x.Authority = "https://login.example.test";
             x.ClientId = "beacon";

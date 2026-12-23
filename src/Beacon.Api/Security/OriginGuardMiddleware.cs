@@ -115,15 +115,9 @@ internal sealed class OriginGuardMiddleware
         }
 
         var path = context.Request.Path;
-        foreach (var scheme in await schemes.GetRequestHandlerSchemesAsync())
+        foreach (var scheme in await OidcRemotePaths.SchemesAsync(schemes))
         {
-            if (!typeof(OpenIdConnectHandler).IsAssignableFrom(scheme.HandlerType))
-            {
-                continue;
-            }
-
-            var options = oidc.Get(scheme.Name);
-            if (options.CallbackPath == path || options.SignedOutCallbackPath == path || options.RemoteSignOutPath == path)
+            if (OidcRemotePaths.Of(oidc.Get(scheme)).Contains(path))
             {
                 return true;
             }

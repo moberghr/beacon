@@ -1,8 +1,14 @@
 using System.Net;
 using System.Security.Claims;
 using Beacon.Api.Authentication;
+using Beacon.Api.Endpoints;
+using Beacon.Core;
 using Beacon.Core.Authentication;
+using Beacon.Core.SecurityAudit;
+using Beacon.Tests.Common;
 using FluentAssertions;
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Builder;
@@ -13,6 +19,8 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.Protocols.OpenIdConnect;
+using Moq;
 using NUnit.Framework;
 
 namespace Beacon.Tests.Unit;
@@ -344,13 +352,121 @@ public class OidcAdmissionTests
 
         var oidc = provider
             .GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>()
-            .Get(OpenIdConnectDefaults.AuthenticationScheme);
+            .Get(BeaconAuthenticationDefaults.OidcScheme);
 
         oidc.RemoteSignOutPath.HasValue.Should().Be(enabled);
         if (enabled)
         {
-            oidc.RemoteSignOutPath.Value.Should().Be("/signout-oidc");
+            oidc.RemoteSignOutPath.Value.Should().Be("/beacon/signout-oidc");
         }
+    }
+
+    [Test]
+    public void BeaconSso_IsRegisteredUnderItsOwnSchemeAndPaths()
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddDataProtection();
+        services.AddAuthentication().AddCookie(CookieAuthenticationDefaults.AuthenticationScheme);
+        services.AddBeaconOidcAuthentication(OidcConfiguration(TenantId));
+        using var provider = services.BuildServiceProvider();
+
+        var schemes = provider.GetRequiredService<IAuthenticationSchemeProvider>().GetAllSchemesAsync().GetAwaiter().GetResult();
+        var oidc = provider
+            .GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>()
+            .Get(BeaconAuthenticationDefaults.OidcScheme);
+
+        schemes.Select(x => x.Name).Should().Contain(BeaconAuthenticationDefaults.OidcScheme)
+            .And.NotContain(OpenIdConnectDefaults.AuthenticationScheme);
+        oidc.CallbackPath.Value.Should().Be("/beacon/signin-oidc");
+        oidc.SignedOutCallbackPath.Value.Should().Be("/beacon/signout-callback-oidc");
+    }
+
+    [Test]
+    public void FrontChannelSignOut_IsServedAtTheConfiguredPath()
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddDataProtection();
+        services.AddAuthentication().AddCookie(CookieAuthenticationDefaults.AuthenticationScheme);
+        services.AddBeaconOidcAuthentication(OidcConfiguration(TenantId, frontChannelLogout: true, frontChannelLogoutPath: "/signout-oidc"));
+        using var provider = services.BuildServiceProvider();
+
+        var oidc = provider
+            .GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>()
+            .Get(BeaconAuthenticationDefaults.OidcScheme);
+
+        oidc.RemoteSignOutPath.Value.Should().Be("/signout-oidc");
+    }
+
+    [Test]
+    public async Task BeaconSso_BesideAHostSignInOnTheFrameworkDefaults_StartsAndChallengesItsOwnProvider()
+    {
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
+        builder.WebHost.UseTestServer();
+        builder.Services.AddDataProtection();
+        builder.Services.AddSingleton<ISecurityAuditRecorder>(new RecordingSecurityAudit());
+        builder.Services.AddSingleton(new Mock<IBeaconAuthenticationProvider>().Object);
+        builder.Services.AddSingleton(new Mock<IAntiforgery>().Object);
+        builder.Services.AddSingleton(new LoginRateLimiter());
+        builder.Services.AddAuthentication()
+            .AddCookie(CookieAuthenticationDefaults.AuthenticationScheme, x => x.Cookie.Name = "Beacon.Auth")
+            .AddCookie("HostCookies")
+            .AddOpenIdConnect(x =>
+            {
+                x.Authority = "https://host-idp.example.test/";
+                x.ClientId = "host-client";
+                x.SignInScheme = "HostCookies";
+                x.Configuration = new OpenIdConnectConfiguration { AuthorizationEndpoint = "https://host-idp.example.test/authorize" };
+            });
+        builder.Services.AddBeaconOidcAuthentication(OidcConfiguration(TenantId));
+        builder.Services.Configure<OpenIdConnectOptions>(
+            BeaconAuthenticationDefaults.OidcScheme,
+            x => x.Configuration = new OpenIdConnectConfiguration { AuthorizationEndpoint = "https://login.example.test/authorize" });
+        await using var app = builder.Build();
+        app.UseAuthentication();
+        app.MapLoginEndpoints("/beacon", new BeaconConfiguration());
+        await app.StartAsync();
+
+        var response = await app.GetTestClient().GetAsync("/beacon/api/auth/sso/challenge");
+
+        response.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        var location = response.Headers.Location!.ToString();
+        location.Should().StartWith("https://login.example.test/authorize");
+        location.Should().Contain(Uri.EscapeDataString("/beacon/signin-oidc"));
+    }
+
+    [TestCase("session-1", true)]
+    [TestCase("session-2", false)]
+    [TestCase(null, false)]
+    public async Task FrontChannelSignOut_ForASignedInSession_EndsOnlyTheSessionItNames(string? sid, bool ends)
+    {
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
+        builder.WebHost.UseTestServer();
+        builder.Services.AddDataProtection();
+        builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+            .AddCookie(CookieAuthenticationDefaults.AuthenticationScheme, x => x.Cookie.Name = "Beacon.Auth");
+        builder.Services.AddBeaconOidcAuthentication(OidcConfiguration(TenantId, frontChannelLogout: true));
+        await using var app = builder.Build();
+        app.UseAuthentication();
+        await app.StartAsync();
+        var session = new ClaimsPrincipal(new ClaimsIdentity(
+            [new Claim("sub", "subject-1"), new Claim("sid", "session-1"), new Claim("iss", TenantIssuer)],
+            "oidc"));
+        var cookie = app.Services
+            .GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>()
+            .Get(CookieAuthenticationDefaults.AuthenticationScheme)
+            .TicketDataFormat
+            .Protect(new AuthenticationTicket(session, CookieAuthenticationDefaults.AuthenticationScheme));
+        var query = $"?iss={Uri.EscapeDataString(TenantIssuer)}" + (sid == null ? string.Empty : $"&sid={sid}");
+        var request = new HttpRequestMessage(HttpMethod.Get, "/beacon/signout-oidc" + query);
+        request.Headers.Add("Cookie", $"Beacon.Auth={cookie}");
+
+        var response = await app.GetTestClient().SendAsync(request);
+
+        var cleared = response.Headers.TryGetValues("Set-Cookie", out var setCookies)
+            && setCookies.Any(x => x.StartsWith("Beacon.Auth=;", StringComparison.Ordinal));
+        cleared.Should().Be(ends);
     }
 
     [Test]
@@ -366,7 +482,7 @@ public class OidcAdmissionTests
         app.UseAuthentication();
         await app.StartAsync();
 
-        var request = new HttpRequestMessage(HttpMethod.Get, "/signout-oidc");
+        var request = new HttpRequestMessage(HttpMethod.Get, "/beacon/signout-oidc");
         request.Headers.Add("Cookie", "Beacon.Auth=session-cookie-value");
         var response = await app.GetTestClient().SendAsync(request);
 
@@ -409,6 +525,7 @@ public class OidcAdmissionTests
     private static IConfiguration OidcConfiguration(
         string? allowedTenant,
         bool frontChannelLogout = false,
+        string? frontChannelLogoutPath = null,
         string? defaultRoleName = null,
         string? auditorRoleName = null)
     {
@@ -425,6 +542,12 @@ public class OidcAdmissionTests
         if (allowedTenant != null)
         {
             values["Beacon:Authentication:Oidc:AllowedTenants:0"] = allowedTenant;
+        }
+
+        // A key with a null value would replace the default path with null.
+        if (frontChannelLogoutPath != null)
+        {
+            values["Beacon:Authentication:Oidc:FrontChannelLogoutPath"] = frontChannelLogoutPath;
         }
 
         return new ConfigurationBuilder()

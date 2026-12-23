@@ -27,7 +27,17 @@ public static class BeaconAuthenticationDefaults
     /// <summary>JWT bearer tokens, when <c>AddBeaconJwtAuthentication</c> enables them.</summary>
     public const string BearerScheme = "Beacon.Bearer";
 
-    /// <summary>The schemes Beacon registers besides the cookie; none of them is ever a host's default.</summary>
+    /// <summary>
+    /// Beacon's single sign-on (OpenID Connect), when <c>AddBeaconOidcAuthentication</c> enables it. Not the framework's
+    /// <c>OpenIdConnect</c>, so a host keeps that name for its own sign-in.
+    /// </summary>
+    public const string OidcScheme = "Beacon.Oidc";
+
+    /// <summary>
+    /// The schemes Beacon registers that never count as the host's when ASP.NET Core picks a default scheme. The cookie and
+    /// <see cref="OidcScheme"/> are left out on purpose: they count as the host's, as they did before the SSO scheme had its
+    /// own name, so turning single sign-on on does not change which scheme a host ends up with as its default.
+    /// </summary>
     public static IReadOnlyList<string> RegisteredSchemes { get; } = [AuthenticationScheme, ApiKeyScheme, BearerScheme];
 
     /// <summary>The scheme the request's credential belongs to.</summary>

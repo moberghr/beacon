@@ -1,9 +1,9 @@
 using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Options;
+using Beacon.Api.Authentication;
 using Beacon.Core;
 using Beacon.Core.Authentication;
 
@@ -39,7 +39,7 @@ public static partial class LoginEndpoints
             // (OidcEventHandlers, Beacon:Authentication:Session:PersistSsoCookie).
             var properties = new AuthenticationProperties { RedirectUri = safeReturnUrl };
 
-            return Results.Challenge(properties, new[] { OpenIdConnectDefaults.AuthenticationScheme });
+            return Results.Challenge(properties, new[] { BeaconAuthenticationDefaults.OidcScheme });
         }).AllowAnonymous();
     }
 

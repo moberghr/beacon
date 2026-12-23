@@ -67,8 +67,9 @@ These answer without a session. Everything else requires one, an API key or a be
 | `GET /beacon/api/setup/roles` | Roles, for the setup page | Anonymous only while setup is open. |
 | `GET /.well-known/oauth-protected-resource` | MCP protected-resource metadata (RFC 9728) | Also at `/.well-known/oauth-protected-resource/beacon/mcp`. |
 | `GET /.well-known/mcp/server-card.json` | MCP server card | |
-| `/signin-oidc` | OIDC callback | When OIDC is enabled. Path set by `CallbackPath`. |
-| `GET /signout-oidc` | Front-channel sign-out | Only with `EnableFrontChannelLogout`. |
+| `/beacon/signin-oidc` | OIDC callback | When OIDC is enabled. Path set by `CallbackPath`. |
+| `/beacon/signout-callback-oidc` | OIDC signed-out callback | When OIDC is enabled. Fixed. Beacon never starts a sign-out at the provider, so nothing is registered for it. |
+| `GET /beacon/signout-oidc` | Front-channel sign-out | Only with `EnableFrontChannelLogout`. Path set by `FrontChannelLogoutPath`. |
 
 Until the first admin exists, the anonymous API routes above answer with a redirect to `/beacon/setup`. Only the setup routes, the health check and the MCP discovery documents answer normally.
 
