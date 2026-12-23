@@ -47,7 +47,7 @@ letters, digits, dots, hyphens and underscores, and cannot be changed later.
 Only the API keys the source names may write to it. No other key can, whatever its scope or projects, and no signed-in
 person can, an Admin included. A key that is revoked, expired, without the Execute scope, or not limited to exactly this
 project cannot be named. To stop a key from writing, take it off the source or revoke it. A key can also do no more than its owner:
-when the owner may only read, the push is refused with `403`. A source may name up to 20 keys,
+when the owner may only read, in Beacon or in this project (a Viewer member), pushing and deleting are refused with `403`. A source may name up to 20 keys,
 or none, and then nothing can write to it.
 
 Creating and changing a source needs the **DataSourceAdmin** permission and **Curate** in the project (a ProjectAdmin of
@@ -106,7 +106,7 @@ the audit event keeps the id only.
 |---|---|
 | `400` | The path, title, content or link breaks a rule, or the source would grow past its limit. The message names the rule. |
 | `401` | The API key is missing, revoked or expired. |
-| `403` | The key may not write to this source, or lacks the Execute scope. |
+| `403` | The key may not write to this source, lacks the Execute scope, or its owner may not write in the project. |
 | `404` | The project or source does not exist, the key cannot reach the project, or (on delete) there is no such document. |
 | `409` | The source is disabled. |
 | `429` | Too many requests. Wait as long as `Retry-After` says. |

@@ -91,17 +91,17 @@ internal sealed class PushDocumentHandler(
 /// <summary>
 /// Writes one document (Markdown) into the push source <paramref name="SourceKey"/> names: added, or replaced when the
 /// source already holds <paramref name="Path"/> (compared ignoring case); a document archived earlier is live again. Only
-/// an API key the source names, limited to this project, may write; anyone else is refused (403), a disabled source
-/// answers 409, and the whole surface is refused while <c>Beacon:KnowledgeSources:Push:Enabled</c> is off. The document is
+/// an API key the source names, limited to this project, whose owner may write in the project, may write; anyone else is
+/// refused (403), a disabled source answers 409, and the whole surface is refused while <c>Beacon:KnowledgeSources:Push:Enabled</c> is off. The document is
 /// served to agents as external text. An identical document changes and records nothing.
 /// </summary>
 public record PushDocumentCommand(int ProjectId, string SourceKey, string Path, string Title, string Content, string? Link)
     : IRequest<PushDocumentResult>, IProjectAuthorizedRequest
 {
-    // Read hides the project from a key whose owner lost it; the write itself is allowed by the source's own key list.
+    // A key never does more in the project than its owner may; which keys may write to the source is its own list.
     IEnumerable<ProjectCheck> IProjectAuthorizedRequest.ProjectChecks =>
     [
-        new(ProjectResource.Project(ProjectId), ProjectAction.Read)
+        new(ProjectResource.Project(ProjectId), ProjectAction.Write)
     ];
 
     // The compiler-generated ToString prints every member; what the caller wrote is printed redacted (§1.11).

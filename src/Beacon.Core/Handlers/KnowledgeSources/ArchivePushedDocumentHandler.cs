@@ -75,7 +75,7 @@ public record ArchivePushedDocumentCommand(int ProjectId, string SourceKey, stri
 {
     IEnumerable<ProjectCheck> IProjectAuthorizedRequest.ProjectChecks =>
     [
-        new(ProjectResource.Project(ProjectId), ProjectAction.Read)
+        new(ProjectResource.Project(ProjectId), ProjectAction.Write)
     ];
 
     // The compiler-generated ToString prints every member; what the caller wrote is printed redacted (§1.11).
