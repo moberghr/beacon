@@ -1,11 +1,14 @@
 using System.Text;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
 
 namespace Beacon.Api.Middleware;
 
 /// <summary>
 /// The request's method and path as they are written to a log: one line, no control characters, bounded length.
-/// The path arrives decoded, so it can carry line breaks the caller chose.
+/// A request that matched a route is written as the route's pattern, never with its values: a segment can be text the
+/// caller wrote (a pushed document's path, §1.11). Only a request that matched none is written as it arrived, decoded, so
+/// it can carry line breaks the caller chose.
 /// </summary>
 internal static class RequestLogText
 {
@@ -18,7 +21,9 @@ internal static class RequestLogText
 
     public static string Path(HttpRequest request)
     {
-        return OneLine(request.Path.Value);
+        var pattern = (request.HttpContext.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText;
+
+        return OneLine(pattern == null ? request.Path.Value : "/" + pattern.TrimStart('/'));
     }
 
     internal static string OneLine(string? text)

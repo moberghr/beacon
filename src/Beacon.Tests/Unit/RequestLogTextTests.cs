@@ -1,6 +1,8 @@
 using Beacon.Api.Middleware;
 using FluentAssertions;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Routing.Patterns;
 using NUnit.Framework;
 
 namespace Beacon.Tests.Unit;
@@ -19,6 +21,21 @@ public class RequestLogTextTests
         context.Request.Path = new PathString(path);
 
         RequestLogText.Path(context.Request).Should().Be(expected);
+    }
+
+    [Test]
+    public void Path_OfAMatchedRoute_IsItsPattern_WithoutTheValues()
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Path = new PathString("/beacon/api/projects/5/documents/sentinel-key/sentinel/path.md");
+        context.SetEndpoint(new RouteEndpoint(
+            x => Task.CompletedTask,
+            RoutePatternFactory.Parse("beacon/api/projects/{projectId:int}/documents/{sourceKey}/{**path}"),
+            0,
+            EndpointMetadataCollection.Empty,
+            null));
+
+        RequestLogText.Path(context.Request).Should().Be("/beacon/api/projects/{projectId:int}/documents/{sourceKey}/{**path}");
     }
 
     [Test]
