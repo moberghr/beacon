@@ -155,6 +155,27 @@ describe('upload sources', () => {
     expect(sent).toEqual([{ file: 'terms.docx', replace: 'false', expectedAudience: '0' }]);
   });
 
+  it('stays open while a file is read, so its refusal is seen', async () => {
+    acceptUploads();
+    let state = task(0);
+    mswServer.use(http.get(`${UPLOADS}/77`, () => HttpResponse.json(state)));
+    renderTab();
+    const dialog = await openFiles();
+    choose(dialog);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Upload' }));
+
+    expect(await within(dialog).findByText('Keep this window open until the file has been read.')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Close' })).toBeDisabled();
+    expect(within(dialog).getByRole('button', { name: 'Close dialog' })).toBeDisabled();
+    fireEvent.keyDown(within(dialog).getByLabelText(/^File(?!s)/), { key: 'Escape' });
+    expect(dialog).toBeInTheDocument();
+
+    state = task(FAILED, { failureCode: 'no_text' });
+    expect(await within(dialog).findByText(/The file holds no text to read/, {}, { timeout: 5000 })).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    expect(dialog).not.toBeInTheDocument();
+  });
+
   it('replaces a document only after a second press', async () => {
     const sent = acceptUploads(true);
     mswServer.use(http.get(`${UPLOADS}/77`, () => HttpResponse.json(task(SUCCEEDED))));

@@ -162,7 +162,8 @@ interface UploadedFilesDialogProps {
  * The files of an upload source, for whoever manages it: uploads one and follows it until its text is stored or refused,
  * lists the documents, and deletes one. A file name the source already holds is replaced only after a second press that
  * says so. A file goes only to the readers the dialog named when it was chosen: when the source is open to others by then,
- * it asks again.
+ * it asks again. It stays open while a file is read: only it knows of the upload, and would say why a file was refused or
+ * what was left out of it.
  */
 export function UploadedFilesDialog({ projectId, source, onClose }: UploadedFilesDialogProps) {
   const disabled = source.disabledTime != null;
@@ -303,13 +304,21 @@ export function UploadedFilesDialog({ projectId, source, onClose }: UploadedFile
       <Dialog
         open
         onClose={onClose}
+        closable={!busy}
         size="lg"
         title={`Files of ${source.name}`}
         sub="Beacon keeps the text of a file, not the file."
         footer={
-          <Button type="button" onClick={onClose}>
-            Close
-          </Button>
+          <>
+            {busy && (
+              <span role="status" className="mr-auto text-xs text-text-muted">
+                Keep this window open until the file has been read.
+              </span>
+            )}
+            <Button type="button" onClick={onClose} disabled={busy}>
+              Close
+            </Button>
+          </>
         }
       >
         <form
