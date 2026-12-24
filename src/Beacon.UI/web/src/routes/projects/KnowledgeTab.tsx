@@ -621,7 +621,12 @@ export function KnowledgeTab({
         <>
           <AddUploadSourceDialog open={addingUpload} projectId={projectId} onClose={() => setAddingUpload(false)} />
           {filesOf != null && (
-            <UploadedFilesDialog key={filesOf.id} projectId={projectId} source={filesOf} onClose={() => setFilesOf(null)} />
+            <UploadedFilesDialog
+              key={filesOf.id}
+              projectId={projectId}
+              source={sources.data?.items.find((x) => x.id === filesOf.id) ?? filesOf}
+              onClose={() => setFilesOf(null)}
+            />
           )}
         </>
       )}

@@ -195,6 +195,20 @@ describe('upload sources', () => {
     expect(within(await openFiles()).getByText(/This source is public: anyone/)).toBeInTheDocument();
   });
 
+  it('says who will read the file as the list says it now, not as it was when the dialog opened', async () => {
+    acceptUploads();
+    mswServer.use(http.get(`${UPLOADS}/77`, () => HttpResponse.json(task(SUCCEEDED))));
+    renderTab();
+    const dialog = await openFiles();
+    expect(within(dialog).getByText(/People and agents who can read this project/)).toBeInTheDocument();
+
+    mswServer.use(http.get(LIST, () => HttpResponse.json(page([source({ audience: 2 })]))));
+    choose(dialog);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Upload' }));
+
+    expect(await within(dialog).findByText(/This source is public: anyone/)).toBeInTheDocument();
+  });
+
   it('takes no file while the source is disabled', async () => {
     mswServer.use(
       http.get(LIST, () => HttpResponse.json(page([source({ disabledTime: '2026-12-22T10:00:00Z' })]))),
