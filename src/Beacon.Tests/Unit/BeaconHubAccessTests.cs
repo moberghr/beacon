@@ -175,6 +175,18 @@ public class BeaconHubAccessTests
         audit.Single().Action.Should().Be(SecurityAuditActions.DocumentAudienceRefused);
     }
 
+    [Test]
+    public async Task TheHubsRefusal_RecordsTheCredentialsAudience_WhenTheResolverIsWider()
+    {
+        var audit = new RecordingSecurityAudit();
+        var limited = Context(canRead: true, [], enforced: true, audiences: TestAudiences.Project, audit: audit);
+        ((ClaimsIdentity)limited.User.Identity!).AddClaim(new Claim(Beacon.Core.Mcp.McpCallerClaimTypes.MaxDocumentAudience, "Public"));
+
+        (await IsAdmittedAsync(limited)).Should().BeFalse();
+
+        audit.Single().DetailsJson.Should().Contain("\"maxDocumentAudience\":\"Public\"");
+    }
+
     // The policy the hub's route requires, evaluated as at its negotiate request.
     private static async Task<bool> IsAdmittedAsync(HttpContext httpContext)
     {

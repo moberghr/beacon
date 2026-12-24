@@ -32,7 +32,7 @@ internal static class BeaconHubAccess
         {
             await httpContext.RequestServices
                 .GetRequiredService<DocumentAudienceRefusals>()
-                .RefuseAsync("hub", httpContext.RequestAborted);
+                .RefuseAsync("hub", httpContext.User, httpContext.RequestAborted);
 
             return false;
         }

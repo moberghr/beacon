@@ -71,7 +71,7 @@ internal static class McpScopeMessageFilter
             // No tool call, so the MCP audit has no row for it: the security audit records it, as it does over REST.
             if (isRefusedByAudience && context.Services?.GetService<DocumentAudienceRefusals>() is { } refusals)
             {
-                await refusals.RefuseAsync("mcp_request", cancellationToken);
+                await refusals.RefuseAsync("mcp_request", context.User, cancellationToken);
             }
 
             throw new McpProtocolException(refusal, McpErrorCode.InvalidRequest);

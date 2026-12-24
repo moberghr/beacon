@@ -70,13 +70,22 @@ internal sealed class DocumentAudienceResolver(IBeaconRequestPrincipal requestPr
     }
 
     /// <summary>
-    /// Whether the request is served imported documents only: by its credential, <paramref name="principal"/>, or by what
+    /// The highest audience the request is served: that of its credential, <paramref name="principal"/>, or what
     /// <paramref name="audience"/> answers. They differ only on a host that registers its own
     /// <see cref="IBeaconRequestPrincipal"/> or <see cref="IDocumentAudienceResolver"/>; then the narrower one decides.
     /// </summary>
+    internal static DocumentAudienceScope NarrowerOf(IDocumentAudienceResolver? audience, ClaimsPrincipal? principal)
+    {
+        var credential = HighestOf(principal);
+        var resolved = audience?.Highest ?? credential;
+
+        return credential.Allows(resolved.Audience) ? resolved : credential;
+    }
+
+    /// <summary>Whether the request is served imported documents only, by <see cref="NarrowerOf"/>.</summary>
     internal static bool IsDocumentsOnly(IDocumentAudienceResolver? audience, ClaimsPrincipal? principal)
     {
-        return HighestOf(principal).DocumentsOnly || audience?.Highest.DocumentsOnly == true;
+        return NarrowerOf(audience, principal).DocumentsOnly;
     }
 
     /// <summary>
