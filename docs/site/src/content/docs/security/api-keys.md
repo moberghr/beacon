@@ -74,7 +74,7 @@ A key narrower than `Project` gets those documents and **nothing else**, whateve
 The limit covers Beacon's own routes. A route of your application that you let Beacon keys reach through `Beacon:Authentication:AdditionalPaths` checks for itself: the principal carries the claim `max_document_audience`.
 
 :::note
-Every document has the audience `Project` until its source or registration says otherwise, and Beacon has no setting for that yet. Until it has, a key narrower than `Project` finds no documents.
+Every document has the audience `Project` until its source or registration says otherwise, so a key narrower than `Project` finds nothing until you open some: a knowledge source on the project's **Knowledge** tab ([who may read a source's documents](/mcp/confluence/#audience)), documents your application ships with [`ExposeDocs`](/mcp/host-docs/#audience).
 :::
 
 Entra callers get the same limit from configuration: see [Entra callers](/mcp/entra-callers/#callers-that-are-served-documents-only).

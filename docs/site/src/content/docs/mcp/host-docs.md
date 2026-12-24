@@ -101,6 +101,7 @@ The part of the resource name after the prefix is the document path (backslashes
 | `FromDirectory(path, params globs)` | Files under `path` (relative to the content root, or absolute) matching the globs. Default glob `**/*.md`. |
 | `FromEmbeddedResources(assembly, prefix)` | Manifest resources whose name starts with `prefix`. |
 | `Exclude(params globs)` | Skips documents whose relative path matches (applies to every source of this call). |
+| `Audience` | Who the documents of this call are for: `DocumentAudience.Project` (default), `SignedIn` or `Public`. See [Audience](#audience). |
 | `MaxDocumentBytes` | Per-document cap, default 512 KB. Larger files are skipped with a warning that names only the path. |
 
 `ExposeDocs` may be called more than once, for several folders or for several projects. Only `.md`,
@@ -108,6 +109,31 @@ The part of the resource name after the prefix is the document path (backslashes
 `..`; a file that resolves outside the configured directory, and any symbolic link inside it (file or folder), is
 rejected. A configured directory that does not exist fails startup, so a broken deployment cannot silently archive
 every imported document.
+
+## Audience
+
+By default the documents are for callers who can read the project. To hand some to an assistant on your website, whose
+[API key](/security/api-keys/#keys-that-are-served-documents-only) is limited to public documents, register them in a call
+of their own:
+
+```csharp
+beacon.ExposeDocs(o =>
+{
+    o.ProjectName = "HostContext";
+    o.Audience = DocumentAudience.Public;      // Beacon.Core.Data.Enums
+    o.FromDirectory("docs/help");
+});
+
+beacon.ExposeDocs(o =>
+{
+    o.ProjectName = "HostContext";
+    o.FromDirectory("docs/wiki");              // stays Project
+});
+```
+
+The audience is one per call and takes effect with the next `SyncBeaconHostAsync`, also for documents whose text did not
+change. A folder inside another is imported once for each call that matches it, so exclude it from the outer one
+(`FromDirectory("docs").Exclude("help/**")`).
 
 ## What the sync does
 
@@ -130,7 +156,8 @@ Each document is stored as a `ProjectImportedDocument`, keyed by project, source
   new chunks through the doc-chunk re-index, and the recurring `mcp-docchunk-reindex` job keeps them current. An
   embedding failure is logged and does not fail startup.
 
-The documents belong to one project and are only ever visible to callers authorized for that project.
+The documents belong to one project and are only ever visible to callers authorized for that project, whatever their
+audience.
 
 ## On the MCP surface
 

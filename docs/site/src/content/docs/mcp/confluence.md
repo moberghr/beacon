@@ -76,6 +76,7 @@ The API:
 | `POST /beacon/api/projects/{projectId}/knowledge-sources` | Create one. |
 | `PUT /beacon/api/knowledge-sources/{id}` | Change name, site, scope or credentials. |
 | `PUT /beacon/api/knowledge-sources/{id}/enabled` | Disable or enable a source. |
+| `PUT /beacon/api/knowledge-sources/{id}/audience` | Change who may read a source's documents (see [Audience](#audience)). |
 | `DELETE /beacon/api/knowledge-sources/{id}` | Remove a source and its documents. |
 | `POST /beacon/api/knowledge-sources/{id}/test` | One authenticated call to the site. Saves nothing and answers a status code. |
 | `POST /beacon/api/knowledge-sources/{id}/syncs` | Start a sync. Answers `202` with the task. |
@@ -108,6 +109,31 @@ again and sync to import them anew. Confluence itself is not changed. The name o
 
 Removing is refused with `409` while a sync of the source is queued or running; try again when it has finished. A sync
 that ends after the removal writes nothing.
+
+## Audience
+
+A source's documents are for callers who can read the project. You can open them to readers outside it, one audience per
+source, for sources of every kind (Confluence, [push](/mcp/push-api/), [questions and answers](/mcp/questions-and-answers/)):
+
+| Audience | Who reads the documents |
+|---|---|
+| `Project` (default) | Callers who can read the project |
+| `SignedIn` | Also callers whose credential is limited to signed-in users' documents |
+| `Public` | Also callers whose credential is limited to public documents, such as an assistant on your website |
+
+Such a credential is an [API key](/security/api-keys/#keys-that-are-served-documents-only) or an
+[Entra caller](/mcp/entra-callers/#callers-that-are-served-documents-only). It is still limited to its projects.
+
+Change it with **Change audience** on the project's **Knowledge** tab. It needs the same rights as adding a source: the
+`DataSourceAdmin` permission and project admin of the project. Opening a source asks for a confirmation that says who will be
+able to read it. Over the API it is `PUT /beacon/api/knowledge-sources/{id}/audience` with `{"audience": 0}` (`0` `Project`,
+`1` `SignedIn`, `2` `Public`), which asks nothing.
+
+- The change covers **every** document of the source, also those added later, and holds from the next search or read on.
+- Beacon imports the pages everyone in the Confluence site can read. That includes internal pages: before you make a source
+  public, check its spaces and labels, or make a separate source for the public ones.
+- An audience stays in force when the kind of source is turned off on the server, and cannot be changed until it is on again.
+  Take a source back to `Project` first.
 
 ## What is synced
 
@@ -231,6 +257,7 @@ callers of the project the source belongs to.
 | `knowledge_sources.source_updated` | A source is changed. Records which parts changed, not their values. |
 | `knowledge_sources.source_disabled` | A source is disabled. |
 | `knowledge_sources.source_enabled` | A source is enabled again. |
+| `knowledge_sources.audience_changed` | A source's audience is changed. Details: `previousAudience`, `audience`. |
 | `knowledge_sources.source_removed` | A source is removed. Details: `knowledgeSourceId`, `projectId`, `documents` (how many pages were wiped). |
 | `knowledge_sources.connection_tested` | A connection test ran, with a status code. |
 | `knowledge_sources.sync_requested` | A sync was started by a person or by the nightly job. |

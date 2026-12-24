@@ -112,6 +112,11 @@ the audit event keeps the id only.
 | `409` | The source is disabled. |
 | `429` | Too many requests. Wait as long as `Retry-After` says. |
 
+## Audience
+
+Pushed documents are for callers who can read the project. A DataSourceAdmin can open a source to signed-in users or to
+everyone: see [Audience](/mcp/confluence/#audience). Whatever an API key pushes to a public source is public at once.
+
 ## Disable or remove a source
 
 **Disable** a source to refuse further pushes and to keep its documents from agents and search. They stay stored, and
@@ -132,6 +137,7 @@ to agents otherwise.
 | `POST /beacon/api/projects/{projectId}/push-sources` | Create a push source. |
 | `PUT /beacon/api/push-sources/{id}` | Change its name and the whole list of API keys (`apiKeyIds`). A missing list is refused with `400`; an empty one lets no key write. |
 | `PUT /beacon/api/knowledge-sources/{id}/enabled` | Disable or enable it. |
+| `PUT /beacon/api/knowledge-sources/{id}/audience` | Change who may read its documents (see [Audience](#audience)). |
 | `DELETE /beacon/api/knowledge-sources/{id}` | Remove it and its documents. |
 | `PUT /beacon/api/projects/{projectId}/documents/{key}/{path}` | Push a document. |
 | `DELETE /beacon/api/projects/{projectId}/documents/{key}/{path}` | Delete a document. |

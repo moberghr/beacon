@@ -353,7 +353,9 @@ When you upgrade:
 
 Imported documents now have an audience: `Project` (the default), `SignedIn` or `Public`. A knowledge source has one for
 all its documents, a host document has its own. Everything stored keeps `Project`, and Beacon's own tools and API serve
-what they served before. There is no setting for a document's audience yet. The migration `AddDocumentAudience` adds
+what they served before. A DataSourceAdmin who is a project admin changes a source's on the project's **Knowledge** tab
+([Audience](/mcp/confluence/#audience)); a host sets `ExposeDocs(o => o.Audience = …)`
+([Audience](/mcp/host-docs/#audience)). The migration `AddDocumentAudience` adds
 three columns, in both providers, and rewrites no row.
 
 A credential can be limited to an audience: an [API key](/security/api-keys/#keys-that-are-served-documents-only) when it
@@ -376,6 +378,9 @@ When you upgrade:
 - [ ] **Code that mints Beacon's scoped principals itself** (`auth_method` `api_key` or `mcp_caller`): add the claim
       `max_document_audience` with the value `Project`. A scoped caller without it is served public documents only.
 - [ ] **A custom `IMcpCallerMapper`:** nothing to change; `McpCaller.MaxDocumentAudience` is `Project` unless you set it.
+- [ ] **A custom `IImportedDocumentWriter`:** store `ImportedDocumentInput.HostAudience` on
+      `ProjectImportedDocument.HostAudience`, also for a document whose content did not change. A writer that does not
+      leaves a document's audience as it was.
 - [ ] **PostgreSQL, before you issue the first key or configure the first caller below `Project`:** pgvector 0.8 or newer
       in Beacon's database (see [Metadata database](/integrate/database/#pgvector-on-postgresql)). On an older version
       those searches fail with a clear message; nothing else changes.
