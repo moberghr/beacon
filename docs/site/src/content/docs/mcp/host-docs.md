@@ -135,6 +135,17 @@ The audience is one per call and takes effect with the next `SyncBeaconHostAsync
 change. A folder inside another is imported once for each call that matches it, so exclude it from the outer one
 (`FromDirectory("docs").Exclude("help/**")`).
 
+:::caution[Before you remove a project's last `ExposeDocs` call]
+Set its `Audience` back to `Project` and start the host once, then remove the call. The sync only visits projects that
+have a registration, so the documents of a project without one stay stored and are served with their last audience: public
+ones stay public.
+
+When that has happened, every `SyncBeaconHostAsync` logs one Warning (event 9134, `HostDocsOpenDocumentsLeft`) with the
+number of such documents and projects and the ids of up to 20 projects. Beacon changes nothing itself. To close them,
+register the project again with `Audience` `Project`, start once and remove the call. If another host that shares
+Beacon's database registers the project, its documents are counted here too, and there is nothing to do.
+:::
+
 ## What the sync does
 
 Each document is stored as a `ProjectImportedDocument`, keyed by project, source (`docs:dir:docs/wiki`,

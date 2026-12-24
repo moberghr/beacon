@@ -239,4 +239,24 @@ public class KnowledgeSourceQueryTranslationTests : QueryTranslationTestBase
         sql.Should().Contain("knowledge_source_id");
         sql.Should().NotContain("archived_time IS NULL");
     }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void OpenHostDocumentsOutside_Translates(bool sqlServer)
+    {
+        using BeaconContext context = sqlServer ? SqlServerTestContext.Create() : NpgsqlTestContext.Create();
+
+        var sql = HostDocsSynchronizer.OpenDocumentsOutside(context, [7, 8]).ToQueryString();
+        var none = HostDocsSynchronizer.OpenDocumentsOutside(context, []).ToQueryString();
+
+        foreach (var statement in new[] { sql, none })
+        {
+            statement.Should().Contain("GROUP BY").And.Contain("ORDER BY").And.ContainEquivalentOf("COUNT(*)");
+            statement.Should().Contain(sqlServer ? "[KnowledgeSourceId] IS NULL" : "knowledge_source_id IS NULL");
+            statement.Should().Contain(sqlServer ? "[HostAudience] <> 0" : "host_audience <> 0");
+            statement.Split(sqlServer ? "[ArchivedTime] IS NULL" : "archived_time IS NULL").Length.Should().BeGreaterThan(2, "neither an archived document nor an archived project counts");
+        }
+
+        sql.Should().Contain("NOT");
+    }
 }

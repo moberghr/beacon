@@ -12,6 +12,7 @@ using Beacon.Tests.Common;
 using FluentAssertions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using NUnit.Framework;
@@ -335,6 +336,69 @@ public class HostDocsSynchronizerTests
         _store.Documents.Single(x => x.Path == "README.md").HostAudience.Should().Be(DocumentAudience.Project);
     }
 
+    // Only the unvisited, live projects count, and only host documents callers outside the project may read.
+    [Test]
+    public async Task OpenDocumentsOfAProjectWithoutARegistration_AreCountedInOneWarning_AndNotChanged()
+    {
+        var left = new Project { Id = 8, Name = "Left" };
+        var other = new Project { Id = 9, Name = "Other" };
+        var archived = new Project { Id = 10, Name = "Archived", ArchivedTime = DateTime.UtcNow };
+        AddStored(left, "secret-title-1.md", DocumentAudience.Public);
+        AddStored(left, "secret-title-2.md", DocumentAudience.SignedIn);
+        AddStored(left, "wiki.md", DocumentAudience.Project);
+        AddStored(left, "pushed.md", DocumentAudience.Public, knowledgeSourceId: 3);
+        AddStored(other, "help.md", DocumentAudience.Public);
+        AddStored(archived, "old.md", DocumentAudience.Public);
+        var logger = new WarningLogger();
+
+        await SyncWithLoggerAsync(logger);
+
+        var warning = logger.Warnings.Should().ContainSingle().Subject;
+        warning.EventId.Id.Should().Be(9134);
+        warning.Message.Should().StartWith("3 host documents in 2 projects").And.EndWith(": 8, 9.").And.NotContain("secret").And.NotContain("Left");
+        _store.Documents.Where(x => x.ProjectId != 7).Select(x => x.HostAudience).Should().Equal(
+            DocumentAudience.Public,
+            DocumentAudience.SignedIn,
+            DocumentAudience.Project,
+            DocumentAudience.Public,
+            DocumentAudience.Public,
+            DocumentAudience.Public);
+        _store.Documents.Where(x => x.ProjectId is 8 or 9).Should().OnlyContain(x => x.ArchivedTime == null);
+    }
+
+    [Test]
+    public async Task OpenDocumentsOfAVisitedProject_AreNotWarnedAbout()
+    {
+        AddStored(new Project { Id = 8, Name = "Left" }, "wiki.md", DocumentAudience.Project);
+        var logger = new WarningLogger();
+
+        await SyncWithLoggerAsync(logger);
+
+        _store.Documents.Should().Contain(x => x.ProjectId == 7 && x.HostAudience == DocumentAudience.Public);
+        logger.Warnings.Should().BeEmpty();
+    }
+
+    // The last registration of the whole host removed: nothing is visited, the Warning still comes.
+    [Test]
+    public async Task WithoutAnyRegistration_OpenDocumentsAreStillCounted()
+    {
+        AddStored(_store.Projects.Single(), "help.md", DocumentAudience.Public);
+        var logger = new WarningLogger();
+        var factory = _store.Factory().Object;
+        var synchronizer = new HostDocsSynchronizer(
+            factory,
+            new HostProjectResolver(factory, NullLogger<HostProjectResolver>.Instance),
+            [],
+            Mock.Of<IImportedDocumentWriter>(MockBehavior.Strict),
+            _root,
+            logger);
+
+        var outcomes = await synchronizer.SyncAllAsync(CancellationToken.None);
+
+        outcomes.Should().BeEmpty();
+        logger.Warnings.Should().ContainSingle().Which.Message.Should().StartWith("1 host documents in 1 projects");
+    }
+
     [Test]
     public void Registration_RefusesAnUndefinedAudience()
     {
@@ -353,7 +417,36 @@ public class HostDocsSynchronizerTests
             .ContinueWith(x => x.Result.Single(), TaskScheduler.Default);
     }
 
+    private void AddStored(Project project, string path, DocumentAudience audience, int? knowledgeSourceId = null)
+    {
+        _store.Documents.Add(new ProjectImportedDocument
+        {
+            Id = 100 + _store.Documents.Count,
+            ProjectId = project.Id,
+            Project = project,
+            KnowledgeSourceId = knowledgeSourceId,
+            SourceKey = "docs:dir:gone",
+            Path = path,
+            Title = path,
+            Content = "text",
+            ContentHash = "hash",
+            HostAudience = audience
+        });
+    }
+
+    private Task SyncWithLoggerAsync(WarningLogger logger)
+    {
+        var options = new HostDocsOptions { ProjectName = ProjectName, Audience = DocumentAudience.Public }.FromDirectory("docs/wiki");
+
+        return BuildSynchronizer(_indexer.Object, logger, new HostDocsRegistration(options)).SyncAllAsync(CancellationToken.None);
+    }
+
     private HostDocsSynchronizer BuildSynchronizer(IDocChunkIndexingService? indexer, params HostDocsRegistration[] registrations)
+    {
+        return BuildSynchronizer(indexer, NullLogger<HostDocsSynchronizer>.Instance, registrations);
+    }
+
+    private HostDocsSynchronizer BuildSynchronizer(IDocChunkIndexingService? indexer, ILogger<HostDocsSynchronizer> logger, params HostDocsRegistration[] registrations)
     {
         var options = new HostDocsOptions { ProjectName = ProjectName };
         options.FromDirectory("docs/wiki");
@@ -371,7 +464,7 @@ public class HostDocsSynchronizerTests
             registrations.Length == 0 ? [new HostDocsRegistration(options)] : registrations,
             new ImportedDocumentWriter(factory, settings.Object, NullLogger<ImportedDocumentWriter>.Instance, indexer),
             _root,
-            NullLogger<HostDocsSynchronizer>.Instance);
+            logger);
     }
 
     private void Write(string relativePath, string content)
@@ -380,6 +473,23 @@ public class HostDocsSynchronizerTests
     }
 
     // A source whose key is given, as a future source kind could build one.
+    private sealed class WarningLogger : ILogger<HostDocsSynchronizer>
+    {
+        public List<(EventId EventId, string Message)> Warnings { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == LogLevel.Warning)
+            {
+                Warnings.Add((eventId, formatter(state, exception)));
+            }
+        }
+    }
+
     private sealed record KeyedSource(string SourceKey) : HostDocsSource
     {
         public override string Key => SourceKey;
