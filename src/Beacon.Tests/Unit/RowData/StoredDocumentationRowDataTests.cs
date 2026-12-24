@@ -133,7 +133,9 @@ public class StoredDocumentationRowDataTests
 
         var warning = logs.Entries.Should().ContainSingle(x => x.Level == LogLevel.Warning).Subject;
         warning.Message.Should().Contain("ForbidRowDataToLlm").And.Contain("projects 7")
+            .And.Contain("where such sections hold no values discovered before the lock")
             .And.Contain("does not copy hand edits of such sections")
+            .And.Contain("Any other section edited by hand is copied unchanged")
             .And.Contain("Older versions stay stored");
         warning.Message.Should().NotContain("8");
     }

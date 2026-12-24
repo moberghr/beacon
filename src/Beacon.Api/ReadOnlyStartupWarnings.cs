@@ -208,8 +208,9 @@ internal sealed class ReadOnlyStartupWarnings(
     /// Under the row-data lock (<c>Beacon:Mcp:ForbidRowDataToLlm</c>), one Warning naming (by id) the projects whose stored
     /// documentation holds sections that can list values discovered in the data (any but <see cref="ProjectDocSectionTypes.NotListingValues"/>):
     /// those sections are no longer sent to the LLM provider, but values discovered before the lock stay stored. Every stored
-    /// version counts, by section type and not by content: regenerating adds a version without them and keeps the older ones,
-    /// so the warning repeats. Nothing without the lock or such sections. Internal for unit tests.
+    /// version counts, by section type and not by content: regenerating adds a version whose sections of these types hold no
+    /// such values (a hand-edited section of any other type is copied unchanged, whatever a person put into it) and keeps the
+    /// older versions, so the warning repeats. Nothing without the lock or such sections. Internal for unit tests.
     /// </summary>
     internal async Task WarnAboutStoredDocumentationAsync(IServiceProvider services, CancellationToken cancellationToken)
     {
@@ -233,7 +234,7 @@ internal sealed class ReadOnlyStartupWarnings(
             if (projectIds.Count > 0)
             {
                 logger.LogWarning(
-                    "{Section}:{Lock} is on: the stored documentation of projects {ProjectIds} has business domain, data model or glossary sections, or sections of a type this version does not know, which can list values discovered in the data. They are no longer sent to the LLM provider; regenerating writes a new latest version without values discovered before the lock, and does not copy hand edits of such sections into it. Older versions stay stored with their values, so this warning, which goes by section type, repeats after regenerating",
+                    "{Section}:{Lock} is on: the stored documentation of projects {ProjectIds} has business domain, data model or glossary sections, or sections of a type this version does not know, which can list values discovered in the data. They are no longer sent to the LLM provider; regenerating writes a new latest version, where such sections hold no values discovered before the lock, and does not copy hand edits of such sections into it. Any other section edited by hand is copied unchanged: if someone put a data value into one, remove it by hand. Older versions stay stored with their values, so this warning, which goes by section type, repeats after regenerating",
                     McpDeploymentOptions.SectionName,
                     nameof(McpDeploymentOptions.ForbidRowDataToLlm),
                     projectIds);
