@@ -85,6 +85,7 @@ holds) with a `code`; one found while reading is the `failureCode` of the upload
 | `no_text` | Nothing to read is left once the text is extracted. |
 | `unpacked_too_large` | The Word document unpacks to more than 50 MiB, or is nested too deeply. |
 | `text_too_large`, `too_many_chunks` | More text than `MaxDocumentBytes` or `MaxChunksPerDocument` allows. Split the file. |
+| `chunks_too_large` | The search chunks together hold more than 16 times `MaxDocumentBytes`. This needs a chunk overlap close to the chunk size: lower the overlap, or split the file. |
 | `source_full` | The source is at `MaxDocumentsPerSource` or `MaxSourceBytes`. |
 | `document_exists` | The source holds a document with this name and the upload did not ask to replace it. |
 | `source_unavailable` | The source was disabled or removed, or uploads were turned off, before the file was read. |
@@ -119,7 +120,7 @@ Disable or remove a source before you turn the feature off: its documents stay a
 |---|---|
 | `POST /beacon/api/projects/{projectId}/upload-sources` | Create an upload source: `name`. |
 | `POST /beacon/api/upload-sources/{id}/uploads` | Upload a file: a multipart form with `file` and optionally `replace` (`true`). Answers `202` with a task. |
-| `GET /beacon/api/upload-sources/{id}/uploads/{taskId}` | Read how the upload went. `warningCount` is the number of parts left out. |
+| `GET /beacon/api/upload-sources/{id}/uploads/{taskId}` | Read how the upload went. For readers of the project; a caller limited to signed-in or public documents gets `403`. `warningCount` is the number of parts left out. |
 | `GET /beacon/api/upload-sources/{id}/documents` | List the source's documents, a page at a time. |
 | `DELETE /beacon/api/upload-sources/{id}/documents/{documentId}` | Delete a document. |
 
@@ -135,8 +136,14 @@ the [shared knowledge source routes](/mcp/push-api/#routes).
   marked data block.
 - **The waiting file is encrypted.** From the upload until its task ends, the file is stored in the database encrypted with
   `Beacon:EncryptionKey`. No route returns it and nothing logs it. It is deleted when the task ends, whatever the outcome.
-  One whose task never ran is deleted by the next upload to the source, by the nightly job, or with the source.
-- **Access is checked twice**: at the upload, and again before the file is read.
+  If a server stops before the task starts, the file stays until someone uploads to the source, reads the upload's state
+  or opens the source's **Files** (from five minutes after the upload), until the source is removed, or until the
+  scheduled run described below.
+- **Schedule the cleanup.** The nightly knowledge source run deletes waiting files older than a day, even while every kind
+  of knowledge source is off. The sample host schedules it. A host of your own must schedule
+  `IKnowledgeSourceScheduledSync`, also when it uses uploads only; otherwise a file left behind in a source nobody opens
+  stays, encrypted, until the source is removed or [content expiry](/security/data-retention/) clears it.
+- **Access is checked three times**: at the upload, before the file is decrypted, and right before the text is written.
 - **Audit.** Each step writes one event with ids, counts and codes only, never a file name, title or text:
 
 | Action | When |
