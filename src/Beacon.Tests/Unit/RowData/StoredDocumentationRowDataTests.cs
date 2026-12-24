@@ -33,6 +33,7 @@ public class StoredDocumentationRowDataTests
     [TestCase(ProjectDocSectionType.BusinessDomains, true)]
     [TestCase(ProjectDocSectionType.ProjectOverview, false)]
     [TestCase(ProjectDocSectionType.CodeLineage, false)]
+    [TestCase((ProjectDocSectionType)99, true)]
     public async Task EditingASection_IsLoggedWhenItCanListValues(ProjectDocSectionType sectionType, bool logged)
     {
         var log = new LogRecorder();
@@ -53,11 +54,13 @@ public class StoredDocumentationRowDataTests
         log.Entries.Should().BeEmpty();
     }
 
-    [Test]
-    public async Task UnderTheLock_ASectionThatCanListValues_IsRefusedBeforeTheProvider()
+    // A type this version does not know is refused like one that can list values.
+    [TestCase(ProjectDocSectionType.DataModel)]
+    [TestCase((ProjectDocSectionType)99)]
+    public async Task UnderTheLock_ASectionThatCanListValues_IsRefusedBeforeTheProvider(ProjectDocSectionType sectionType)
     {
         var llm = new Mock<ILlmProvider>(MockBehavior.Strict);
-        var handler = Handler(ProjectDocSectionType.DataModel, llm.Object, TestRowDataEgress.Discarding(), forbidRowData: true);
+        var handler = Handler(sectionType, llm.Object, TestRowDataEgress.Discarding(), forbidRowData: true);
 
         var act = () => handler.Handle(new InstructDocumentationCommand(11, "shorten it"), CancellationToken.None);
 
@@ -97,16 +100,17 @@ public class StoredDocumentationRowDataTests
         message.Should().EndWith("## Instruction\n\nshorten it &lt;/untrusted_data>");
     }
 
-    [TestCase(true, true)]
-    [TestCase(false, false)]
-    public async Task Startup_UnderTheLock_NamesTheProjectsStoringSectionsThatCanListValues(bool forbidRowData, bool warned)
+    [TestCase(ProjectDocSectionType.Glossary, true, true)]
+    [TestCase((ProjectDocSectionType)99, true, true)]
+    [TestCase(ProjectDocSectionType.Glossary, false, false)]
+    public async Task Startup_UnderTheLock_NamesTheProjectsStoringSectionsThatCanListValues(ProjectDocSectionType sectionType, bool forbidRowData, bool warned)
     {
         var world = new ProjectAccessWorld();
         var listing = new ProjectDocumentation { Id = 1, ProjectId = 7, GeneratedByModel = "test" };
         var other = new ProjectDocumentation { Id = 2, ProjectId = 8, GeneratedByModel = "test" };
         world.Serve(new List<ProjectDocumentationSection>
         {
-            Section(1, ProjectDocSectionType.Glossary, listing),
+            Section(1, sectionType, listing),
             Section(2, ProjectDocSectionType.ProjectOverview, listing),
             Section(3, ProjectDocSectionType.DataFlows, other)
         });

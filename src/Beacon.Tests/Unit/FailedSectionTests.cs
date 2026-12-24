@@ -61,6 +61,24 @@ public class FailedSectionTests
         markdown.Should().Contain("## Data Flows").And.NotContain("## Project Overview").And.NotContain("Generation failed");
     }
 
+    // An export that leaves sections out cannot name a type this version does not know: such a section stays out as well.
+    [Test]
+    public async Task TheExport_WithoutValueListingSections_LeavesOutASectionTypeTheCodeDoesNotKnow()
+    {
+        var store = new DocumentationStore();
+        store.AddDocumentation(
+            30,
+            Later,
+            ((ProjectDocSectionType)99, "Newer Section", "Status values: open, shipped."),
+            (ProjectDocSectionType.DataFlows, "Data Flows", "Orders flow to invoices."));
+
+        var locked = await store.Service().ExportLatestToMarkdownAsync(DocumentationStore.ProjectId, ProjectDocSectionTypes.ListingValues, CancellationToken.None);
+        var whole = await store.Service().ExportLatestToMarkdownAsync(DocumentationStore.ProjectId, CancellationToken.None);
+
+        locked.Should().Contain("Orders flow to invoices.").And.NotContain("open, shipped");
+        whole.Should().Contain("Orders flow to invoices.").And.Contain("open, shipped");
+    }
+
     [Test]
     public async Task TheSearch_NeverReturnsAFailedSection()
     {

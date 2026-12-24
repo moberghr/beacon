@@ -206,7 +206,7 @@ internal sealed class ReadOnlyStartupWarnings(
 
     /// <summary>
     /// Under the row-data lock (<c>Beacon:Mcp:ForbidRowDataToLlm</c>), one Warning naming (by id) the projects whose stored
-    /// documentation holds sections that can list values discovered in the data (<see cref="ProjectDocSectionTypes.ListingValues"/>):
+    /// documentation holds sections that can list values discovered in the data (any but <see cref="ProjectDocSectionTypes.NotListingValues"/>):
     /// those sections are no longer sent to the LLM provider, but the values discovered before the lock stay stored until the
     /// documentation is regenerated. Nothing without the lock or such sections. Internal for unit tests.
     /// </summary>
@@ -221,9 +221,9 @@ internal sealed class ReadOnlyStartupWarnings(
         try
         {
             await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
-            var listingValues = ProjectDocSectionTypes.ListingValues.ToList();
+            var notListingValues = ProjectDocSectionTypes.NotListingValues.ToList();
             var projectIds = await context.ProjectDocumentationSections
-                .Where(x => listingValues.Contains(x.SectionType))
+                .Where(x => !notListingValues.Contains(x.SectionType))
                 .Select(x => x.Documentation.ProjectId)
                 .Distinct()
                 .OrderBy(x => x)
@@ -232,7 +232,7 @@ internal sealed class ReadOnlyStartupWarnings(
             if (projectIds.Count > 0)
             {
                 logger.LogWarning(
-                    "{Section}:{Lock} is on: the stored documentation of projects {ProjectIds} has business domain, data model or glossary sections, which can list values discovered in the data. They are no longer sent to the LLM provider; regenerate the documentation so values discovered before the lock are no longer stored (sections edited by hand are kept: edit them)",
+                    "{Section}:{Lock} is on: the stored documentation of projects {ProjectIds} has business domain, data model or glossary sections, or sections of a type this version does not know, which can list values discovered in the data. They are no longer sent to the LLM provider; regenerate the documentation so values discovered before the lock are no longer stored (sections edited by hand are kept: edit them)",
                     McpDeploymentOptions.SectionName,
                     nameof(McpDeploymentOptions.ForbidRowDataToLlm),
                     projectIds);

@@ -124,7 +124,7 @@ While it is on:
 
 - The three settings above are pinned off. An Admin who tries to change them gets `409` with `/errors/setting-locked`. See [Deployment locks](/security/deployment-locks/).
 - A repair prompt after a database error, and the prompt that extracts a lesson from one, carry only the error's class and code, not the redacted error text.
-- Documentation sections that can list discovered values (business domains, data model, glossary) stay out of prompts, as do those values in the knowledge answer and the document index.
+- Documentation sections that can list discovered values (business domains, data model, glossary) stay out of prompts, as do those values in the knowledge answer and the document index. A section whose type Beacon cannot tell or does not know counts as one of them.
 
 ```json
 { "Beacon": { "Mcp": { "ForbidRowDataToLlm": true } } }

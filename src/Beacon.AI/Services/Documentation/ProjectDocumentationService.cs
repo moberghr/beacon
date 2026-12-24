@@ -236,8 +236,10 @@ internal sealed class ProjectDocumentationService(
 
         // A section whose generation failed is not served: only its heading would say anything, and the Glossary section
         // keeps its curated terms. The curated terms, the source of truth, come first in the Glossary section.
+        // A caller that leaves sections out cannot name a type this version does not know: such a section stays out too.
         var exported = doc.Sections
             .Where(x => !leaveOut.Contains(x.SectionType))
+            .Where(x => leaveOut.Count == 0 || Enum.IsDefined(x.SectionType))
             .ToList();
         var curatedGlossary = exported.Any(x => x.SectionType == ProjectDocSectionType.Glossary)
             ? await ReadCuratedGlossaryAsync(context, doc.ProjectId, ct)
