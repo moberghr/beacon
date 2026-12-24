@@ -261,8 +261,14 @@ Off by default. `Beacon:KnowledgeSources:Enabled` is a deployment lock: while of
 | `Beacon:KnowledgeSources:QuestionAnswers:Enabled` | bool | `false` | `true`, `false` | Deployment lock of its own: maps the question-and-answer routes. Independent of the two locks above. | not judged |
 | `Beacon:KnowledgeSources:QuestionAnswers:MaxAnswerLength` | int | `8000` | 1 to 100000 | The longest answer, in characters. | not judged |
 | `Beacon:KnowledgeSources:QuestionAnswers:MaxPairsPerProject` | int | `1000` | 1 to 10000 | The most live pairs one project holds. | not judged |
+| `Beacon:KnowledgeSources:Upload:Enabled` | bool | `false` | `true`, `false` | Deployment lock of its own: maps the document upload routes. Independent of the locks above. | not judged |
+| `Beacon:KnowledgeSources:Upload:MaxFileBytes` | int | `10485760` | 1 to 20971520 | The largest uploaded file, in bytes. Raises the request size limit of the upload route only. | not judged |
+| `Beacon:KnowledgeSources:Upload:MaxDocumentBytes` | int | `524288` | 1 to 4194304 | The most text read from one file, in UTF-8 bytes. | not judged |
+| `Beacon:KnowledgeSources:Upload:MaxChunksPerDocument` | int | `2000` | 1 to 50000 | The most search chunks one uploaded document may make. | not judged |
+| `Beacon:KnowledgeSources:Upload:MaxDocumentsPerSource` | int | `2000` | 1 to 100000 | The most live documents one upload source holds. | not judged |
+| `Beacon:KnowledgeSources:Upload:MaxSourceBytes` | long | `52428800` | 1 to 1073741824 | The most live text one upload source holds, in UTF-8 bytes. | not judged |
 
-Details: [Confluence knowledge sources](/mcp/confluence/), [Document push API](/mcp/push-api/), [Questions and Answers](/mcp/questions-and-answers/) and [Deployment locks](/security/deployment-locks/).
+Details: [Confluence knowledge sources](/mcp/confluence/), [Document push API](/mcp/push-api/), [Document Uploads](/mcp/document-uploads/), [Questions and Answers](/mcp/questions-and-answers/) and [Deployment locks](/security/deployment-locks/).
 
 ## Audit
 

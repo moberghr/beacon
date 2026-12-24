@@ -1,0 +1,157 @@
+---
+title: Document Uploads
+description: Upload Markdown and Word files to a Beacon project so MCP agents can find and read them. Covers turning the feature on, what is read from a file, limits, why a file is refused, deleting, the routes and the security rules.
+---
+
+Some documentation is just a file: a contract, a handbook, an export from another tool. With an **upload source**, you
+upload **Markdown** and **Word** (`.docx`) files to a project in Beacon. MCP agents find their text with `search` and read
+it with `get_documentation`, next to the project's [host docs](/mcp/host-docs/), [Confluence pages](/mcp/confluence/),
+[pushed documents](/mcp/push-api/) and [questions and answers](/mcp/questions-and-answers/).
+
+Beacon keeps the text of a file, not the file. **PDF is not supported yet**: see [Why no PDF](#why-no-pdf).
+
+## Turn it on
+
+The feature is off by default and is a [deployment lock](/security/deployment-locks/#document-uploads-beaconknowledgesourcesuploadenabled-default-false),
+separate from the locks for the other kinds of source.
+
+```json
+{
+  "Beacon": {
+    "KnowledgeSources": {
+      "Upload": {
+        "Enabled": true
+      }
+    }
+  }
+}
+```
+
+| Key | Default | What it does |
+|---|---|---|
+| `Beacon:KnowledgeSources:Upload:Enabled` | `false` | Maps the upload routes. While off, nobody can create an upload source, upload a file or delete one, an Admin included. |
+| `Beacon:KnowledgeSources:Upload:MaxFileBytes` | `10485760` (10 MiB) | The largest file. At most 20 MiB. |
+| `Beacon:KnowledgeSources:Upload:MaxDocumentBytes` | `524288` (512 KiB) | The most text read from one file, in UTF-8 bytes. At most 4 MiB. |
+| `Beacon:KnowledgeSources:Upload:MaxChunksPerDocument` | `2000` | The most search chunks one document may make. At most 50000. |
+| `Beacon:KnowledgeSources:Upload:MaxDocumentsPerSource` | `2000` | The most documents one source holds. At most 100000. |
+| `Beacon:KnowledgeSources:Upload:MaxSourceBytes` | `52428800` (50 MiB) | The most text one source holds, in UTF-8 bytes. At most 1 GiB. |
+
+`MaxFileBytes` also raises the request size limit of the upload route, and of that route only. A lower limit of your web
+server or proxy still applies.
+
+## Upload a file
+
+1. Open the project's **Knowledge** tab, select **Add upload source** and give it a name. A project can have several:
+   all files of a source have the same [audience](#audience).
+2. Select **Files** on the source, choose a file and select **Upload**. The dialog says who will be able to read it.
+
+Beacon reads the file in the background and says when it is done, or why it was refused. One file per source is read at a
+time.
+
+The file name identifies the document in its source, whatever its upper and lower case. To upload a new version, upload a
+file with the same name: Beacon asks before it replaces the old text. The old text cannot be brought back.
+
+Do not upload secrets or personal data: everyone the source is open to, and every agent connected for them, can read the
+text.
+
+Creating a source, uploading and deleting need the **DataSourceAdmin** permission and **Curate** in the project (a
+ProjectAdmin of the project, or an Admin). API keys cannot upload; a system that writes documents uses the
+[push API](/mcp/push-api/). Everyone who can read the project can see the list of sources.
+
+## What is read
+
+| File | What becomes the document |
+|---|---|
+| Markdown (`.md`, `.markdown`) | The text as it is, which must be UTF-8. Front matter is read as for [host docs](/mcp/host-docs/). |
+| Word (`.docx`) | Headings, paragraphs, lists and tables, as Markdown. The title is the first heading, or the file name when there is none. |
+
+From a Word document Beacon leaves out images and drawings, formulas, comments, footnotes and endnotes, embedded files,
+hidden text and text deleted with tracked changes, and says how many such parts there were. Page headers and footers are
+not read. A scanned page is an image, so it holds no text.
+
+## Why a file is refused
+
+A file is read whole or refused, never in part. A refusal at the upload answers `400` (`409` for a name the source already
+holds) with a `code`; one found while reading is the `failureCode` of the upload's task.
+
+| Code | Meaning |
+|---|---|
+| `pdf_not_supported` | A PDF, by name or content. |
+| `file_type_not_supported` | Neither Markdown nor `.docx`. |
+| `file_too_large` | Over `MaxFileBytes`. A request far over it answers `413`. |
+| `file_unreadable` | Damaged, not UTF-8, or not what its name says. |
+| `file_encrypted` | Password-protected, or in the old `.doc` format. |
+| `file_has_macros` | Holds macros. Save it as a plain `.docx`. |
+| `no_text` | Nothing to read is left once the text is extracted. |
+| `unpacked_too_large` | The Word document unpacks to more than 50 MiB, or is nested too deeply. |
+| `text_too_large`, `too_many_chunks` | More text than `MaxDocumentBytes` or `MaxChunksPerDocument` allows. Split the file. |
+| `source_full` | The source is at `MaxDocumentsPerSource` or `MaxSourceBytes`. |
+| `document_exists` | The source holds a document with this name and the upload did not ask to replace it. |
+| `source_unavailable` | The source was disabled or removed, or uploads were turned off, before the file was read. |
+| `extraction_timeout` | Reading took longer than two minutes. |
+
+## Why no PDF
+
+A PDF is much harder to read safely than Markdown or Word. The .NET library Beacon would use can, in its current stable
+release, be made to end the whole process with a damaged or hostile file: the error is one a program cannot catch, so one
+upload could stop Beacon for everyone. Beacon therefore refuses every PDF before reading it. Until a stable release has
+the fix, save the document as Word or Markdown and upload that.
+
+## Audience
+
+Uploaded documents are for callers who can read the project. A DataSourceAdmin can open a source to signed-in users or to
+everyone: see [Audience](/mcp/confluence/#audience). Every file uploaded later to such a source is open to them at once.
+
+## Delete, disable or remove
+
+- **Delete** a document in the source's **Files**, and agents and search no longer get it. Its title and text are wiped
+  from Beacon's database in the same step, and its search chunks and embeddings are deleted. This cannot be undone. Its
+  file name stays stored until the source is removed.
+- **Disable** the source to refuse uploads and to keep its documents from agents and search. They stay stored.
+- **Remove** the source to delete every document and wipe their names and text. This cannot be undone. It is refused with
+  `409` while a file is being read.
+
+Disable or remove a source before you turn the feature off: its documents stay available to agents otherwise.
+
+## Routes
+
+| Route | Use |
+|---|---|
+| `POST /beacon/api/projects/{projectId}/upload-sources` | Create an upload source: `name`. |
+| `POST /beacon/api/upload-sources/{id}/uploads` | Upload a file: a multipart form with `file` and optionally `replace` (`true`). Answers `202` with a task. |
+| `GET /beacon/api/upload-sources/{id}/uploads/{taskId}` | Read how the upload went. `warningCount` is the number of parts left out. |
+| `GET /beacon/api/upload-sources/{id}/documents` | List the source's documents, a page at a time. |
+| `DELETE /beacon/api/upload-sources/{id}/documents/{documentId}` | Delete a document. |
+
+An upload answers `429` while another file of the source is being read. Disabling, changing the audience and removing use
+the [shared knowledge source routes](/mcp/push-api/#routes).
+
+## Security notes
+
+- **A file is untrusted.** Beacon reads only a Word document's body, styles and list numbering, with a limit on the bytes
+  unpacked, the number of parts, the nesting and the time. It follows no link, template, linked image or embedded file,
+  runs no macro and no other program, and accepts no document type definition in the XML.
+- **The text is data.** Agents get file names, titles and snippets as single lines, and a whole document only inside one
+  marked data block.
+- **The waiting file is encrypted.** From the upload until its task ends, the file is stored in the database encrypted with
+  `Beacon:EncryptionKey`. No route returns it and nothing logs it. It is deleted when the task ends, whatever the outcome.
+  One whose task never ran is deleted by the next upload to the source, by the nightly job, or with the source.
+- **Access is checked twice**: at the upload, and again before the file is read.
+- **Audit.** Each step writes one event with ids, counts and codes only, never a file name, title or text:
+
+| Action | When |
+|---|---|
+| `knowledge_sources.upload_requested` | A file is accepted for reading. Details: `taskId`, `bytes`. |
+| `knowledge_sources.document_uploaded` | Its text is stored or changed. Details: `taskId`, `documentId`, `outcome`, `bytes`, `leftOut`. |
+| `knowledge_sources.upload_failed` | It was refused or could not be read. Details: `taskId`, `reason` (a code). |
+| `knowledge_sources.document_archived` | A document is deleted. Details: `documentId`. |
+
+- **Source keys are reserved.** Beacon stores uploaded documents under `upload:{sourceId}`, a prefix a host application
+  cannot use for its own documents.
+
+## Related pages
+
+- [Document Push API](/mcp/push-api/): documents another system writes into a project.
+- [Confluence Knowledge Sources](/mcp/confluence/): pages Beacon reads from Confluence Cloud.
+- [Questions and Answers](/mcp/questions-and-answers/): short answers curators write in Beacon.
+- [Deployment locks](/security/deployment-locks/) and [Settings reference](/security/settings-reference/#knowledge-sources).
