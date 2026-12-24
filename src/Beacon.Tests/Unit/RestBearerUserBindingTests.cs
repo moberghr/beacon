@@ -126,6 +126,21 @@ public class RestBearerUserBindingTests
             .Equal((kind == McpCallerKind.User ? narrower : mapped).ToString());
     }
 
+    // A host's own mapper may return a number that is no audience: the narrowest, whatever is configured for users.
+    [Test]
+    public async Task OnMcp_AMappersUndefinedAudience_IsTheNarrowest([Values] DocumentAudience configured, [Values] McpCallerKind kind, [Values(-1, 3, 7)] int undefined)
+    {
+        var mapper = new Mock<IMcpCallerMapper>();
+        mapper
+            .Setup(x => x.MapAsync(It.IsAny<ClaimsPrincipal>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new McpCaller(kind, "ada", "hash", null, [1], McpCallerScope.Execute, []) { MaxDocumentAudience = (DocumentAudience)undefined });
+        var callers = new McpCallerOptions { Users = { MaxDocumentAudience = configured } };
+
+        var outcome = await RunAsync("/beacon/mcp", MintToken(UserClaims()), mapper.Object, null, callers: callers);
+
+        outcome.User!.FindAll(McpCallerClaimTypes.MaxDocumentAudience).Select(x => x.Value).Should().Equal(nameof(DocumentAudience.Public));
+    }
+
     [Test]
     public async Task UnknownSubject_IsRefusedWithAGenericInvalidTokenAnswer()
     {

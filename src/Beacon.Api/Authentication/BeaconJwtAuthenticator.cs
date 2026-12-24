@@ -140,11 +140,12 @@ internal sealed class BeaconJwtAuthenticator(JwtAuthenticationOptions options, I
         if (caller != null)
         {
             // Whatever the mapper decided (a host's own and the gateway's know nothing of the setting), a user is served no
-            // more than what is configured for all Entra users.
-            if (caller.Kind == McpCallerKind.User && !DocumentAudienceScope.Of(UsersAudience(context)).Allows(caller.MaxDocumentAudience))
-            {
-                caller = caller with { MaxDocumentAudience = UsersAudience(context) };
-            }
+            // more than what is configured for all Entra users. A value that is no audience is the narrowest, never the setting.
+            var mapped = DocumentAudienceScope.Of(caller.MaxDocumentAudience).Audience;
+            var narrowed = caller.Kind == McpCallerKind.User && !DocumentAudienceScope.Of(UsersAudience(context)).Allows(mapped)
+                ? UsersAudience(context)
+                : mapped;
+            caller = caller with { MaxDocumentAudience = narrowed };
 
             AddCallerClaims(claims, caller);
             context.Items[typeof(McpCaller)] = caller;
