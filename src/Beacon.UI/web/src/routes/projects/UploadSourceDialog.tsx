@@ -48,6 +48,7 @@ export function describeUploadFailure(status: Pick<BackgroundTaskStatus, 'failur
       return 'The Word document is too large once unpacked. Split it into several files.';
     case 'text_too_large':
     case 'too_many_chunks':
+    case 'chunks_too_large':
       return 'The file holds too much text for one document. Split it into several files.';
     case 'source_full':
       return 'The source is full. Delete documents you no longer need, or ask an administrator to raise its limits.';
