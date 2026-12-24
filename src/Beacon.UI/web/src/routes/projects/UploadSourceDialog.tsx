@@ -9,10 +9,9 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Dialog } from '@/components/ui/Dialog';
 import type { BackgroundTaskStatus, BackgroundTaskTicket } from '@/api/generated/beacon-api';
 import { describeError, httpErrorInfo } from '@/lib/api';
-import { BackgroundTaskState } from '@/lib/enums';
+import { BackgroundTaskState, DocumentAudience } from '@/lib/enums';
 import { formatDateTime, formatNumber, formatRelativeTime } from '@/lib/format';
 import { isBackgroundTaskFinished } from '@/lib/useBackgroundTask';
-import { DOCUMENT_AUDIENCE, type DocumentAudience } from '@/routes/api-keys/queries';
 import {
   useCreateUploadSource,
   useDeleteUploadedDocument,
@@ -68,9 +67,9 @@ export function describeUploadFailure(status: Pick<BackgroundTaskStatus, 'failur
 /** Who will be able to read an uploaded document, by the source's audience. */
 function readersOf(audience: DocumentAudience): string {
   switch (audience) {
-    case DOCUMENT_AUDIENCE.Public:
+    case DocumentAudience.Public:
       return 'This source is public: anyone will be able to read the document through what is connected to this project, such as an assistant on your website.';
-    case DOCUMENT_AUDIENCE.SignedIn:
+    case DocumentAudience.SignedIn:
       return 'This source is open to signed-in users: people who may not read this project will be able to read the document too.';
     default:
       return 'People and agents who can read this project will be able to read the document.';

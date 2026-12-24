@@ -197,7 +197,7 @@ public sealed class KnowledgeSourceUploadOptions
     public int MaxChunksPerDocument { get; set; } = DefaultMaxChunksPerDocument;
 
     /// <summary>The most characters one document's chunks hold together: 16 times <see cref="MaxDocumentBytes"/>, as for a push source.</summary>
-    internal long MaxChunkCharactersPerDocument => 16L * MaxDocumentBytes;
+    internal long MaxChunkCharactersPerDocument => KnowledgeSourceOptions.MaxChunkOverlapFactor * MaxDocumentBytes;
 
     /// <summary>The most live documents one upload source holds. Default 2,000; between 1 and <see cref="MaxAllowedDocumentsPerSource"/>.</summary>
     public int MaxDocumentsPerSource { get; set; } = DefaultMaxDocumentsPerSource;

@@ -114,6 +114,13 @@ everyone: see [Audience](/mcp/confluence/#audience). Every file uploaded later t
 
 Disable or remove a source before you turn the feature off: its documents stay available to agents otherwise.
 
+### Before you go back to an earlier version
+
+A Beacon version without document uploads cannot read upload sources, whether you keep the database schema or migrate it
+down. Remove them in every project first, while the newer version still runs with uploads on. Their documents are
+deleted, so keep the files. See also what to do
+[before going back from the push API](/mcp/push-api/#before-you-go-back-to-an-earlier-version).
+
 ## Routes
 
 | Route | Use |
