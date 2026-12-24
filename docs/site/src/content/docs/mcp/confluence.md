@@ -136,6 +136,8 @@ able to read it. Over the API it is `PUT /beacon/api/knowledge-sources/{id}/audi
 nothing is changed.
 
 - The change covers **every** document of the source, also those added later, and holds from the next search or read on.
+- **Opening a push source to the public means that any API key named on it publishes at once:** whatever such a key pushes
+  from then on is served to public callers, and nobody confirms it. Check the source's keys before you open it.
 - **Opening a Confluence source publishes every page it imports: every page in its scope that the sync account can read and
   that has no page restriction, including pages in spaces only some groups may read.** Beacon checks the restrictions of a
   page and of the pages above it, not the permissions of its space. Before you make a source public, check its spaces and
