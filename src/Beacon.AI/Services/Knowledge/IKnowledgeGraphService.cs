@@ -111,4 +111,11 @@ public record DocChunkHit(string ChunkText, string? ContextualBlurb)
 
     /// <summary>Whether the chunk names the documentation section it was cut from; false for a chunk of an imported document.</summary>
     public bool FromSection { get; init; }
+
+    /// <summary>
+    /// Whether the chunk may list values found in the data, which makes its text row data
+    /// (<c>Beacon:Mcp:ForbidRowDataToLlm</c>): cut from a section that can list them, or naming a section that was not found
+    /// in the project, whose type cannot be told. An imported document's chunk names no section.
+    /// </summary>
+    public bool MayListValues => SectionType?.ListsValues() ?? FromSection;
 }

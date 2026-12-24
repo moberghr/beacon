@@ -131,6 +131,7 @@ public class KnowledgeAnswerTopKTests
     [TestCase(ProjectDocSectionType.BusinessDomains, true)]
     [TestCase(ProjectDocSectionType.ProjectOverview, false)]
     [TestCase(ProjectDocSectionType.DataFlows, false)]
+    [TestCase((ProjectDocSectionType)99, true)]
     public async Task AnswerAsync_LogsAPromptCarryingAValueListingSection(ProjectDocSectionType sectionType, bool logged)
     {
         var log = new LogRecorder();
@@ -181,12 +182,55 @@ public class KnowledgeAnswerTopKTests
         documentation.Verify(x => x.ExportLatestToMarkdownAsync(ProjectId, It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    // A chunk whose section is not found in the project has no section type, so it may list values: it stays out of the
+    // prompt under the row-data lock, and a prompt that carries it is logged. An imported document's chunk is neither.
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task AnswerAsync_AChunkWhoseSectionIsNotInTheProject_IsTreatedAsListingValues(bool forbidRowData)
+    {
+        var log = new LogRecorder();
+        var service = BuildService(
+            [
+                new DocChunkHit("CHUNK_UNKNOWN status values: open, shipped", null) { FromSection = true },
+                new DocChunkHit("CHUNK_IMPORTED the shop sells books", null)
+            ],
+            out var llm,
+            egress: TestRowDataEgress.Logging(log.For<LlmRowDataEgress>()),
+            forbidRowData: forbidRowData);
+
+        var answer = await service.AnswerAsync(llm, ProjectId, Question, new McpSettingsData(), CancellationToken.None);
+
+        answer.Should().Contain("CHUNK_IMPORTED");
+        answer.Contains("CHUNK_UNKNOWN").Should().Be(!forbidRowData);
+        log.Entries.Should().HaveCount(forbidRowData ? 0 : 1);
+    }
+
+    // Tables, columns and imported documents come from no documentation section: under the lock they are still sent.
+    [TestCase("table", true)]
+    [TestCase("column", true)]
+    [TestCase("imported_doc", true)]
+    [TestCase("documentation", false)]
+    [TestCase("a_kind_added_later", false)]
+    public async Task AnswerAsync_UnderTheRowDataLock_AResultWithoutASectionType_IsSentOnlyWhenItsKindHasNone(string type, bool sent)
+    {
+        var service = BuildService(
+            [],
+            out var llm,
+            forbidRowData: true,
+            searchResults: [new SearchResult { Type = type, DataSourceName = "warehouse", SchemaName = "public", TableName = "orders", Description = "RESULT_TEXT" }]);
+
+        var answer = await service.AnswerAsync(llm, ProjectId, Question, new McpSettingsData(), CancellationToken.None);
+
+        answer.Contains("RESULT_TEXT").Should().Be(sent);
+    }
+
     private static KnowledgeAnswerService BuildService(
         IReadOnlyList<DocChunkHit> chunks,
         out ILlmProvider llmProvider,
         ILlmRowDataEgress? egress = null,
         bool forbidRowData = false,
-        Mock<IProjectDocumentationService>? documentation = null)
+        Mock<IProjectDocumentationService>? documentation = null,
+        List<SearchResult>? searchResults = null)
     {
         var knowledgeGraph = new Mock<IKnowledgeGraphService>();
         knowledgeGraph
@@ -197,7 +241,7 @@ public class KnowledgeAnswerTopKTests
             .ReturnsAsync(string.Empty);
         knowledgeGraph
             .Setup(x => x.SearchProjectAsync(Question, ProjectId, DocumentAudienceScope.Project, It.IsAny<int>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync([]);
+            .ReturnsAsync(searchResults ?? []);
 
         var documentationService = documentation ?? new Mock<IProjectDocumentationService>();
         documentationService

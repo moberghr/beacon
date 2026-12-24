@@ -755,7 +755,8 @@ internal sealed partial class KnowledgeGraphService
         var chunksById = chunks.ToDictionary(x => x.Id);
 
         // A chunk of generated documentation carries its section's type, which says whether its text can list values
-        // discovered in the data; an imported document's chunk has no section.
+        // discovered in the data; an imported document's chunk has no section. The type is read inside the caller's project
+        // (§1.12): a section not found there leaves it null, which counts as listing values (SearchResult.MayListValues).
         var sectionIds = chunks
             .Select(x => x.SourceSectionId)
             .Where(x => x != 0)
@@ -763,14 +764,7 @@ internal sealed partial class KnowledgeGraphService
             .ToList();
         var sectionTypes = sectionIds.Count == 0
             ? new Dictionary<int, ProjectDocSectionType>()
-            : await context.ProjectDocumentationSections
-                .Where(x => sectionIds.Contains(x.Id))
-                .Select(x =>
-                    new
-                    {
-                        x.Id,
-                        x.SectionType
-                    })
+            : await BuildDocChunkSectionTypesQuery(context, projectId, sectionIds)
                 .ToDictionaryAsync(x => x.Id, x => x.SectionType, ct);
 
         var results = new List<SearchResult>();
@@ -820,6 +814,19 @@ internal sealed partial class KnowledgeGraphService
         }
 
         return results;
+    }
+
+    // The types of the sections a semantic search's hit chunks were cut from, inside the caller's project (§1.12). Internal
+    // for translation tests.
+    internal static IQueryable<DocChunkSectionTypeRow> BuildDocChunkSectionTypesQuery(BeaconContext context, int projectId, List<int> sectionIds)
+    {
+        return context.ProjectDocumentationSections
+            .Where(x => x.Documentation.ProjectId == projectId)
+            .Where(x => sectionIds.Contains(x.Id))
+            .Select(x =>
+                new DocChunkSectionTypeRow(
+                    x.Id,
+                    x.SectionType));
     }
 
     // The doc chunks a semantic search hit, inside the caller's project (§1.12), with their imported document's path,
@@ -1091,6 +1098,9 @@ internal sealed record DocChunkHitRow(
 
 // An ask path hit's chunk (BuildAskDocChunksQuery); SourceSectionId is 0 for an imported document's chunk.
 internal sealed record AskDocChunkRow(int Id, string ChunkText, string? ContextualBlurb, int SourceSectionId);
+
+// The type of the documentation section a search hit's chunk was cut from (BuildDocChunkSectionTypesQuery).
+internal sealed record DocChunkSectionTypeRow(int Id, ProjectDocSectionType SectionType);
 
 /// <summary>
 /// An "imported_doc" <see cref="SearchResult"/> with the page it came from: the knowledge source, the page link as stored

@@ -11,7 +11,8 @@ namespace Beacon.AI.Services.Mcp;
 /// <summary>
 /// Answers a knowledge question from the project's stored documentation, schema and search results. Stored documentation
 /// of the sections that can list values discovered in the data (<see cref="ProjectDocSectionTypes.ListingValues"/>) is row
-/// data — as the export, as chunks and as search results cut from it: a prompt that carries it is logged by the row-data
+/// data — as the export, as chunks and as search results cut from it, a chunk or result whose section type cannot be told
+/// included (<see cref="DocChunkHit.MayListValues"/>, <see cref="SearchResult.MayListValues"/>): a prompt that carries it is logged by the row-data
 /// egress log, and while row data may not reach the LLM provider (<c>Beacon:Mcp:ForbidRowDataToLlm</c>) those sections stay
 /// out of the prompt.
 /// </summary>
@@ -42,15 +43,15 @@ internal sealed class KnowledgeAnswerService(
 
         var projectContext = projectContextTask.Result;
         var searchResults = searchTask.Result
-            .Where(x => !forbidRowData || x.SectionType?.ListsValues() != true)
+            .Where(x => !forbidRowData || !x.MayListValues)
             .ToList();
         var docChunks = docChunksTask.Result
-            .Where(x => !forbidRowData || x.SectionType?.ListsValues() != true)
+            .Where(x => !forbidRowData || !x.MayListValues)
             .ToList();
         var documentation = docTask.Result;
 
         // A search result's snippet is the stored text of its section, so one cut from a value-listing section carries it.
-        var sendsListedValues = searchResults.Any(x => x.SectionType?.ListsValues() == true);
+        var sendsListedValues = searchResults.Any(x => x.MayListValues);
 
         var context = "";
 
@@ -59,7 +60,7 @@ internal sealed class KnowledgeAnswerService(
         // documentation. Fall back to today's char-truncation when nothing is indexed / the embedder is off.
         if (docChunks.Count > 0)
         {
-            sendsListedValues |= docChunks.Any(x => x.SectionType?.ListsValues() == true);
+            sendsListedValues |= docChunks.Any(x => x.MayListValues);
             context += "## Project Documentation\n\n";
             foreach (var chunk in docChunks)
             {
