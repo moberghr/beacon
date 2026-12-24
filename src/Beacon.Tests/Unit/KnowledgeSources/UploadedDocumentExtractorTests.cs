@@ -627,6 +627,8 @@ public class UploadedDocumentExtractorTests
         const string shown = "<w:p><w:r><w:rPr><w:vanish w:val=\"0\"/></w:rPr><w:t>Kept before Kept after</w:t></w:r></w:p>";
         yield return Hidden("the document defaults", shown + hidden, 3, $"<w:docDefaults><w:rPrDefault>{Vanish}</w:rPrDefault><w:pPrDefault/></w:docDefaults>");
         yield return Hidden("the default paragraph style", shown + hidden, 3, Style("paragraph", "Normal", Vanish, true));
+        yield return Hidden("the first of two default paragraph styles", shown + hidden, 3, Style("paragraph", "A", Vanish, true) + Style("paragraph", "B", "", true));
+        yield return Hidden("the second of two default paragraph styles", shown + hidden, 3, Style("paragraph", "A", "", true) + Style("paragraph", "B", Vanish, true));
         yield return Hidden("the default character style, for a style the document does not define", shown + "<w:p><w:r><w:rPr><w:rStyle w:val=\"Gone\"/></w:rPr><w:t>SENTINEL</w:t></w:r></w:p>", 3, Style("character", "DefaultParagraphFont", Vanish, true));
     }
 

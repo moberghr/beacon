@@ -18,7 +18,7 @@ internal sealed class WordStyles
     private readonly HashSet<(string List, int Level)> _bullets = [];
     private readonly List<(string Id, Style Style)> _definitions = [];
     private readonly HashSet<string> _hiding = new(StringComparer.Ordinal);
-    private readonly Dictionary<WordStyleType, string> _defaults = [];
+    private readonly List<(WordStyleType Type, string Id)> _defaults = [];
     private bool _documentHides;
     private WordFonts _documentFonts;
 
@@ -58,13 +58,11 @@ internal sealed class WordStyles
 
     /// <summary>
     /// Whether the document defaults or the style hide text. Without a style, or with one the document does not define, the
-    /// default style of <paramref name="type"/> applies.
+    /// default style of <paramref name="type"/> applies, or any of them that hides when the document names several.
     /// </summary>
     public bool Hides(string? styleId, WordStyleType type)
     {
-        var id = Applied(styleId, type);
-
-        return _documentHides || (id != null && _hiding.Contains(id));
+        return _documentHides || Applied(styleId, type).Any(_hiding.Contains);
     }
 
     /// <summary>The fonts of a run that names none itself: its character style's, else its paragraph's, else the document's.</summary>
@@ -139,7 +137,7 @@ internal sealed class WordStyles
                 _definitions.Add((id, style));
                 if (TypeOf(reader) is { } type && reader.GetAttribute("default", reader.NamespaceURI) is "1" or "true" or "on")
                 {
-                    _defaults[type] = id;
+                    _defaults.Add((type, id));
                 }
             }
 
@@ -268,13 +266,21 @@ internal sealed class WordStyles
         }
     }
 
-    private string? Applied(string? styleId, WordStyleType type)
-        => styleId != null && _styles.ContainsKey(styleId) ? styleId : _defaults.GetValueOrDefault(type);
+    // One style, unless the document names several default ones: the last of them first.
+    private IEnumerable<string> Applied(string? styleId, WordStyleType type)
+    {
+        return styleId != null && _styles.ContainsKey(styleId)
+            ? [styleId]
+            : _defaults
+                .Where(x => x.Type == type)
+                .Select(x => x.Id)
+                .Reverse();
+    }
 
     // The style that applies and what it is based on, nearest first.
     private IEnumerable<Style> Chain(string? styleId, WordStyleType type = WordStyleType.Paragraph)
     {
-        styleId = Applied(styleId, type);
+        styleId = Applied(styleId, type).FirstOrDefault();
         for (var i = 0; i < MaxInheritance && styleId != null && _styles.TryGetValue(styleId, out var style); i++)
         {
             yield return style;
