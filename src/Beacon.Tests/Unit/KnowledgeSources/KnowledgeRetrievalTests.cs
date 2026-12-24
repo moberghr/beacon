@@ -871,7 +871,7 @@ public class KnowledgeRetrievalTests
             .ReturnsAsync([result]);
 
         var recorder = Recorder();
-        var tool = new ProjectSearchTool(knowledgeGraph.Object, ProjectContext(), recorder);
+        var tool = new ProjectSearchTool(knowledgeGraph.Object, ProjectContext(), TestAudiences.Project, recorder);
 
         var callResult = await TestToolCalls.InvokeAsync(recorder, () => tool.ExecuteAsync("refund", cancellationToken: CancellationToken.None));
         callResult.IsError.Should().NotBe(true, Text(callResult));
@@ -887,6 +887,7 @@ public class KnowledgeRetrievalTests
             new Mock<IProjectDocumentationService>().Object,
             _store.Factory().Object,
             ProjectContext(),
+            TestAudiences.Project,
             SettingsProviderMock.Create().Object,
             recorder);
 
@@ -908,6 +909,7 @@ public class KnowledgeRetrievalTests
             _store.Factory().Object,
             new Mock<IProjectBriefService>().Object,
             ProjectContext(),
+            TestAudiences.Project,
             recorder);
 
         var result = await TestToolCalls.InvokeAsync(recorder, () => tool.ExecuteAsync(cancellationToken: CancellationToken.None));

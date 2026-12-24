@@ -153,6 +153,9 @@ public static class SecurityAuditActions
     public const string RepositoryScanRequested = "access.repository_scan_requested";
     public const string RepositoryScanRan = "access.repository_scan_ran";
 
+    /// <summary>A caller served imported documents only asked for anything else.</summary>
+    public const string DocumentAudienceRefused = "access.document_audience_refused";
+
     // Data sources
     public const string DataSourceCreated = "data_sources.data_source_created";
     public const string DataSourceUpdated = "data_sources.data_source_updated";

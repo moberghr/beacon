@@ -178,7 +178,7 @@ public class ImportedDocumentToolTests
             ]);
 
         var recorder = Recorder();
-        var tool = new ProjectSearchTool(knowledgeGraph.Object, ProjectContext(), recorder);
+        var tool = new ProjectSearchTool(knowledgeGraph.Object, ProjectContext(), TestAudiences.Project, recorder);
 
         var result = await TestToolCalls.InvokeAsync(recorder, () => tool.ExecuteAsync("loan", cancellationToken: CancellationToken.None));
 
@@ -306,6 +306,7 @@ public class ImportedDocumentToolTests
             _store.Factory().Object,
             new Mock<IProjectBriefService>().Object,
             ProjectContext(),
+            TestAudiences.Project,
             recorder,
             tools);
 
@@ -331,6 +332,7 @@ public class ImportedDocumentToolTests
             _documentation.Object,
             _store.Factory().Object,
             ProjectContext(),
+            TestAudiences.Project,
             SettingsProviderMock.Create().Object,
             recorder);
 

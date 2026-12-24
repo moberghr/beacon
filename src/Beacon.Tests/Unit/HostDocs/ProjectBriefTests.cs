@@ -502,6 +502,7 @@ public class ProjectBriefTests
             new Mock<IDbContextFactory<BeaconContext>>().Object,
             briefService.Object,
             new McpProjectContext { UserId = 1, ApiKeyId = 9, AllowedProjectIds = [ProjectId] },
+            TestAudiences.Project,
             recorder);
 
         return (tool, briefService, auditFactory, recorder);

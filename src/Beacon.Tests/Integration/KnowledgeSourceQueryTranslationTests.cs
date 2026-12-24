@@ -106,6 +106,7 @@ public class KnowledgeSourceQueryTranslationTests : QueryTranslationTestBase
             .Where(x => apiKeyIds.Contains(x.Id))
             .Where(x => !x.IsRevoked)
             .Where(x => x.ExpiresAt == null || x.ExpiresAt > now)
+            .Where(x => x.MaxDocumentAudience == DocumentAudience.Project)
             .Select(x =>
                 new
                 {
@@ -116,6 +117,7 @@ public class KnowledgeSourceQueryTranslationTests : QueryTranslationTestBase
 
         sql.Should().Contain(sqlServer ? "[ExpiresAt] IS NULL" : "expires_at IS NULL");
         sql.Should().Contain(sqlServer ? "[IsRevoked]" : "is_revoked");
+        sql.Should().Contain(sqlServer ? "[MaxDocumentAudience] = 0" : "max_document_audience = 0");
     }
 
     // Mirrors the rows ImportedDocumentWriter reads for partial sets: archived ones included, without their text.

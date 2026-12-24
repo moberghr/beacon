@@ -13,7 +13,8 @@ namespace Beacon.MCP.Services;
 /// <see cref="McpScopeCallToolFilter.Refusal"/> refuses (a scoped caller without the Execute scope, a browser session, or
 /// an unauthenticated caller) gets a JSON-RPC error for every request except three: <c>initialize</c> and
 /// <c>ping</c>, which carry no Beacon data, and <c>tools/call</c>, which <see cref="McpScopeCallToolFilter"/> refuses
-/// and audits with a tool error. Notifications and responses pass; without a request a refused caller gets nothing.
+/// and audits with a tool error. A caller served imported documents only (<see cref="McpDocumentAudienceFilter"/>) gets
+/// the same error for every request but those, <c>tools/list</c> and the protocol's own. Notifications and responses pass; without a request a refused caller gets nothing.
 /// </summary>
 internal static class McpScopeMessageFilter
 {
@@ -22,6 +23,15 @@ internal static class McpScopeMessageFilter
         RequestMethods.Initialize,
         RequestMethods.Ping,
         RequestMethods.ToolsCall
+    };
+
+    // Beside PassThroughMethods: what a caller served documents only may send. None of them carries data of a project but
+    // tools/list, which McpDocumentAudienceFilter narrows.
+    private static readonly HashSet<string> DocumentsOnlyMethods = new(StringComparer.Ordinal)
+    {
+        RequestMethods.ServerDiscover,
+        RequestMethods.LoggingSetLevel,
+        RequestMethods.ToolsList
     };
 
     public static McpMessageFilter Create()
@@ -34,7 +44,12 @@ internal static class McpScopeMessageFilter
                 return;
             }
 
-            var refusal = McpScopeCallToolFilter.Refusal(context.User);
+            // A caller served documents only lists and calls tools, and nothing else a host adds (resources, prompts,
+            // completions, subscriptions): those are not filtered by an audience.
+            var refusal = McpScopeCallToolFilter.Refusal(context.User)
+                ?? (!DocumentsOnlyMethods.Contains(request.Method) && McpDocumentAudienceFilter.IsDocumentsOnly(context.User, context.Services)
+                    ? McpDocumentAudienceFilter.RefusalMessage
+                    : null);
             if (refusal == null)
             {
                 await next(context, cancellationToken);

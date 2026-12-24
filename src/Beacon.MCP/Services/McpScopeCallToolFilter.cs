@@ -57,17 +57,26 @@ internal static class McpScopeCallToolFilter
                 McpAuditService.BoundedToolName(tool),
                 user?.FindFirst(McpCallerClaimTypes.ApiKeyId)?.Value);
 
-            await AuditRefusalAsync(request.Services, tool, refusal);
+            return await RefuseAsync(request.Services, tool, refusal);
+        };
+    }
 
-            var message = McpAuditCallToolFilter.ShouldWithhold(request.Services, resultIsError: true, tool)
-                ? McpAuditCallToolFilter.WithheldMessage
-                : refusal;
+    /// <summary>
+    /// Audits a call refused before any tool ran and answers it with <paramref name="refusal"/>, or with the withheld-result
+    /// message when the deployment requires the audit and the row could not be written.
+    /// </summary>
+    internal static async Task<CallToolResult> RefuseAsync(IServiceProvider? services, string? tool, string refusal)
+    {
+        await AuditRefusalAsync(services, tool, refusal);
 
-            return new CallToolResult
-            {
-                IsError = true,
-                Content = [new TextContentBlock { Text = message }]
-            };
+        var message = McpAuditCallToolFilter.ShouldWithhold(services, resultIsError: true, tool)
+            ? McpAuditCallToolFilter.WithheldMessage
+            : refusal;
+
+        return new CallToolResult
+        {
+            IsError = true,
+            Content = [new TextContentBlock { Text = message }]
         };
     }
 

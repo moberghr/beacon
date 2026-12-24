@@ -139,6 +139,8 @@ public class PushSourceHandlersTests
     [TestCase("every project")]
     [TestCase("another project too")]
     [TestCase("another project")]
+    [TestCase("served signed-in documents only")]
+    [TestCase("served public documents only")]
     [TestCase("missing")]
     public async Task NamingAKeyThatCouldNotWrite_IsRefused_WithOneAnswerForAll(string flaw)
     {
@@ -163,6 +165,12 @@ public class PushSourceHandlersTests
                 break;
             case "another project too":
                 key.AllowedProjectIds = "[1,2]";
+                break;
+            case "served signed-in documents only":
+                key.MaxDocumentAudience = DocumentAudience.SignedIn;
+                break;
+            case "served public documents only":
+                key.MaxDocumentAudience = DocumentAudience.Public;
                 break;
             case "another project":
                 key.AllowedProjectIds = "[2]";

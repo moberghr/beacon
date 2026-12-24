@@ -275,6 +275,7 @@ public class ByIdRouteDenialTests
             x.AddOpenBehavior(typeof(ProjectAuthorizationBehavior<,>));
         });
         builder.Services.AddScoped(_ => TestProjectAccess.Authorizer(scope ?? Viewer, new FixedResolver(resolved), new SqlCapture().Factory()));
+        builder.Services.AddSingleton(TestAudiences.Project);
         builder.Services.AddSingleton(Mock.Of<IActorUserResolver>());
         builder.Services.AddSingleton(Mock.Of<IBeaconUserContext>());
         var app = builder.Build();

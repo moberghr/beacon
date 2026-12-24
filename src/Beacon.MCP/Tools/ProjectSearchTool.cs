@@ -12,6 +12,7 @@ namespace Beacon.MCP.Tools;
 internal sealed class ProjectSearchTool(
     IKnowledgeGraphService knowledgeGraph,
     IProjectContext projectContext,
+    IDocumentAudienceResolver audiences,
     McpToolCallRecorder recorder)
 {
     [McpServerTool(Name = "search", Title = "Search Catalog", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false)]
@@ -25,6 +26,8 @@ internal sealed class ProjectSearchTool(
         int? max_results = null,
         [Description("Result offset for paging (default: 0, max: 200). Use with max_results to page through large result sets.")]
         int? offset = null,
+        [Description(ToolHelper.AudienceDescription)]
+        string? audience = null,
         CancellationToken cancellationToken = default)
     {
         // Written by McpAuditCallToolFilter after the tool returns or throws (§1.7).
@@ -55,11 +58,18 @@ internal sealed class ProjectSearchTool(
 
         recorder.WithProject(projectId);
 
+        var audienceError = ToolHelper.ResolveAudience(audiences, audience, out var served);
+        if (audienceError != null)
+        {
+            recorder.Fail(audienceError);
+            return ToolHelper.Error(audienceError);
+        }
+
         // No McpSignalService call here (audit-only) — see GetContextTool for the full rationale.
 
         // Over-fetch by one past the requested window so "more available" is detected
         // without a second round-trip; the window is cut in memory below.
-        var results = await knowledgeGraph.SearchProjectAsync(query, projectId, DocumentAudienceScope.Project, offsetValue + maxResults + 1, cancellationToken);
+        var results = await knowledgeGraph.SearchProjectAsync(query, projectId, served, offsetValue + maxResults + 1, cancellationToken);
 
         if (results.Count == 0)
         {

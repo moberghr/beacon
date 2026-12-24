@@ -135,7 +135,10 @@ public sealed class ConfiguredMcpCallerMapper(
                 system.Scope,
                 system.HostClaims
                     .Select(x => new Claim(x.Type, x.Value))
-                    .ToList());
+                    .ToList())
+            {
+                MaxDocumentAudience = system.MaxDocumentAudience
+            };
         }
 
         if (isAppOnly)
@@ -243,7 +246,8 @@ public sealed class ConfiguredMcpCallerMapper(
             users.Scope,
             ResolveUserHostClaims(users, roles, groups))
         {
-            TokensValidAfter = beaconUser?.TokensValidAfter
+            TokensValidAfter = beaconUser?.TokensValidAfter,
+            MaxDocumentAudience = users.MaxDocumentAudience
         };
     }
 

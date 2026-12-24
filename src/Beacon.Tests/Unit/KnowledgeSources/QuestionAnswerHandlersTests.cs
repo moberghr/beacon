@@ -378,7 +378,7 @@ public class QuestionAnswerHandlersTests
 
     private Task<PagedList<QuestionAnswerItem>> ListAsync(string? search = null)
     {
-        return new GetQuestionAnswersHandler(_store.Factory().Object).Handle(new GetQuestionAnswersQuery { ProjectId = ProjectId, Search = search }, CancellationToken.None);
+        return new GetQuestionAnswersHandler(_store.Factory().Object, TestAudiences.Project).Handle(new GetQuestionAnswersQuery { ProjectId = ProjectId, Search = search }, CancellationToken.None);
     }
 
     private CreateQuestionAnswerHandler CreateHandler()

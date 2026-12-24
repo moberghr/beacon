@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Authorization;
 using Beacon.Core.Configuration;
 using Beacon.Core.Data;
+using Beacon.Core.Data.Enums;
 using Beacon.Core.Data.Entities.Projects;
 using Beacon.Core.HostDocs;
 using Beacon.Core.Models;
@@ -26,7 +27,7 @@ internal static partial class PushSourceInput
     internal const string KeyTakenMessage = "Another push source of this project already has this key.";
 
     internal const string ApiKeysMessage =
-        "Every API key must be active, hold the Execute scope and be limited to this project only.";
+        "Every API key must be active, hold the Execute scope, be limited to this project only and have the Project audience.";
 
     internal const string ContentMessage = "The content is required, and may not hold a null character.";
 
@@ -69,7 +70,8 @@ internal static partial class PushSourceInput
 
     /// <summary>
     /// Refuses a key that could not write here anyway: one that is missing, revoked or expired, without the Execute scope,
-    /// or not limited to exactly this project. One answer for all of them, so it tells nothing about a key.
+    /// not limited to exactly this project, or served documents only (its highest audience is narrower than the project, so the
+    /// API refuses its writes). One answer for all of them, so it tells nothing about a key.
     /// </summary>
     public static async Task RequireUsableKeysAsync(
         BeaconContext context,
@@ -87,6 +89,7 @@ internal static partial class PushSourceInput
             .Where(x => apiKeyIds.Contains(x.Id))
             .Where(x => !x.IsRevoked)
             .Where(x => x.ExpiresAt == null || x.ExpiresAt > now)
+            .Where(x => x.MaxDocumentAudience == DocumentAudience.Project)
             .Select(x =>
                 new
                 {

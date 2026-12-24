@@ -9779,6 +9779,9 @@
           },
           "canRevoke": {
             "type": "boolean"
+          },
+          "maxDocumentAudience": {
+            "$ref": "#/components/schemas/DocumentAudience"
           }
         }
       },
@@ -10444,6 +10447,9 @@
               ],
               "format": "int32"
             }
+          },
+          "maxDocumentAudience": {
+            "$ref": "#/components/schemas/DocumentAudience"
           }
         }
       },
@@ -11982,6 +11988,9 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "maxDocumentAudience": {
+            "$ref": "#/components/schemas/DocumentAudience"
           }
         }
       },
@@ -14420,6 +14429,20 @@
             "type": "boolean"
           }
         }
+      },
+      "DocumentAudience": {
+        "enum": [
+          0,
+          1,
+          2
+        ],
+        "type": "integer",
+        "default": 0,
+        "x-enumNames": [
+          "Project",
+          "SignedIn",
+          "Public"
+        ]
       },
       "EmbedGrantListItem": {
         "type": "object",

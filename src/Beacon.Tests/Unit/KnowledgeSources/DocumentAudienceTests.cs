@@ -143,8 +143,8 @@ public class DocumentAudienceTests
     {
         var factory = OneDocumentPerStoredAudience().Factory().Object;
 
-        var list = await new GetImportedDocumentsHandler(factory).Handle(new GetImportedDocumentsQuery(ProjectId), CancellationToken.None);
-        var one = await new GetImportedDocumentHandler(factory).Handle(new GetImportedDocumentQuery(ProjectId, 20), CancellationToken.None);
+        var list = await new GetImportedDocumentsHandler(factory, TestAudiences.Project).Handle(new GetImportedDocumentsQuery(ProjectId), CancellationToken.None);
+        var one = await new GetImportedDocumentHandler(factory, TestAudiences.Project).Handle(new GetImportedDocumentQuery(ProjectId, 20), CancellationToken.None);
 
         list.Documents.Select(x => x.Id).Should().BeEquivalentTo([10, 11, 12, 20, 21, 22]);
         one.Document!.Id.Should().Be(20);

@@ -39,6 +39,12 @@ public sealed class DocumentAudienceScope
     /// </summary>
     public bool DocumentsOnly => Audience != DocumentAudience.Project;
 
+    /// <summary>
+    /// Whether a caller whose highest audience is this one may ask for <paramref name="requested"/>: the same audience or a
+    /// narrower one. Decided by the served set, not by comparing the enum's numbers, where a higher value is narrower.
+    /// </summary>
+    public bool Allows(DocumentAudience requested) => Served.Contains(requested);
+
     /// <summary>The scope that serves <paramref name="audience"/>; a value that is not defined gets the narrowest, <see cref="Public"/>.</summary>
     public static DocumentAudienceScope Of(DocumentAudience audience)
     {

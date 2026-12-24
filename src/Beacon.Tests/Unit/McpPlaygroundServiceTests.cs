@@ -255,6 +255,47 @@ public class McpPlaygroundServiceTests
             .Which.Should().Match<McpAuditLog>(x => x.Tool == "get_documentation" && x.UserId == 5 && x.ErrorMessage != null);
     }
 
+    // The playground runs every tool in-process, outside the MCP filters, so it refuses such a caller by itself.
+    [Test]
+    public async Task ACallerServedDocumentsOnly_IsRefusedEveryTool_AndAudited(
+        [Values("search", "get_documentation", "get_context", "dry_run")] string tool,
+        [Values("SignedIn", "Public")] string audience)
+    {
+        var caller = new ClaimsPrincipal(new ClaimsIdentity(
+            [new Claim(ClaimTypes.NameIdentifier, "5"), new Claim(McpCallerClaimTypes.MaxDocumentAudience, audience)],
+            "Bearer"));
+        var service = new McpPlaygroundService(BuildServiceProvider(caller: caller), new BeaconMcpOptions());
+
+        var result = await service.ExecuteToolAsync(
+            tool,
+            new Dictionary<string, object?> { ["query"] = "customer", ["datasource_id"] = DataSourceId, ["sql"] = ValidSql },
+            ProjectId,
+            CancellationToken.None);
+
+        result.IsError.Should().BeTrue();
+        result.Text.Should().Be(McpDocumentAudienceFilter.RefusalMessage);
+        _knowledgeGraph.VerifyNoOtherCalls();
+        _queryExecution.VerifyNoOtherCalls();
+        _recorded.OfType<McpAuditLog>().Should().ContainSingle()
+            .Which.Should().Match<McpAuditLog>(x => x.Tool == tool && x.UserId == 5 && x.ErrorMessage != null);
+    }
+
+    [Test]
+    public async Task SearchArm_ForwardsTheAudience()
+    {
+        _knowledgeGraph
+            .Setup(x => x.SearchProjectAsync("customer", ProjectId, DocumentAudienceScope.Public, It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+        var service = new McpPlaygroundService(BuildServiceProvider(), new BeaconMcpOptions());
+
+        var result = await service.ExecuteToolAsync(
+            "search", new Dictionary<string, object?> { ["query"] = "customer", ["audience"] = "public" }, ProjectId, CancellationToken.None);
+
+        result.IsError.Should().BeFalse(result.Text);
+        _knowledgeGraph.Verify(
+            x => x.SearchProjectAsync("customer", ProjectId, DocumentAudienceScope.Public, It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
     [Test]
     public async Task ATool_TheHostLeftOut_IsRefusedAsUnknown_AndAudited()
     {
@@ -522,6 +563,7 @@ public class McpPlaygroundServiceTests
         services.AddScoped(x => new ProjectSearchTool(
             _knowledgeGraph.Object,
             x.GetRequiredService<IProjectContext>(),
+            TestAudiences.Project,
             x.GetRequiredService<McpToolCallRecorder>()));
 
         services.AddScoped(x => new ProjectGetDocumentationTool(
@@ -529,6 +571,7 @@ public class McpPlaygroundServiceTests
             Mock.Of<IProjectDocumentationService>(),
             factory.Object,
             x.GetRequiredService<IProjectContext>(),
+            TestAudiences.Project,
             SettingsProviderMock.Create().Object,
             x.GetRequiredService<McpToolCallRecorder>()));
 

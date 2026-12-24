@@ -446,16 +446,19 @@ public partial class McpAuditTelemetryTests
                 toolFactory.Object,
                 brief.Object,
                 x.GetRequiredService<IProjectContext>(),
+                TestAudiences.Project,
                 x.GetRequiredService<McpToolCallRecorder>()));
             services.AddScoped(x => new ProjectSearchTool(
                 knowledgeGraph.Object,
                 x.GetRequiredService<IProjectContext>(),
+                TestAudiences.Project,
                 x.GetRequiredService<McpToolCallRecorder>()));
             services.AddScoped(x => new ProjectGetDocumentationTool(
                 knowledgeGraph.Object,
                 documentation.Object,
                 toolFactory.Object,
                 x.GetRequiredService<IProjectContext>(),
+                TestAudiences.Project,
                 settingsProvider.Object,
                 x.GetRequiredService<McpToolCallRecorder>()));
             services.AddScoped(x => new GetQueryContextTool(

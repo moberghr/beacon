@@ -8,14 +8,14 @@ using Beacon.Core.HostDocs;
 
 namespace Beacon.Core.Handlers.KnowledgeSources;
 
-internal sealed class GetQuestionAnswersHandler(IDbContextFactory<BeaconContext> contextFactory)
+internal sealed class GetQuestionAnswersHandler(IDbContextFactory<BeaconContext> contextFactory, IDocumentAudienceResolver audiences)
     : IRequestHandler<GetQuestionAnswersQuery, PagedList<QuestionAnswerItem>>
 {
     public async Task<PagedList<QuestionAnswerItem>> Handle(GetQuestionAnswersQuery request, CancellationToken cancellationToken)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 
-        var page = await ListQuery(context, request.ProjectId, request.Search, DocumentAudienceScope.Project)
+        var page = await ListQuery(context, request.ProjectId, request.Search, audiences.Highest)
             .ToPagedListAsync(request, cancellationToken, defaultSort: "question");
 
         return page.Map(x => x.ToItem());
@@ -53,7 +53,7 @@ internal sealed class GetQuestionAnswersHandler(IDbContextFactory<BeaconContext>
 /// A project's question-and-answer pairs, a page at a time (20 by default), sorted by question unless the request names a
 /// sort. Empty while their knowledge source is disabled: its pairs are stored and not served. Needs Read on the project.
 /// </summary>
-public record GetQuestionAnswersQuery : ListRequest, IRequest<PagedList<QuestionAnswerItem>>, IProjectAuthorizedRequest
+public record GetQuestionAnswersQuery : ListRequest, IRequest<PagedList<QuestionAnswerItem>>, IProjectAuthorizedRequest, IServesImportedDocuments
 {
     public int ProjectId { get; init; }
 

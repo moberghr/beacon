@@ -55,6 +55,15 @@ internal static class BeaconApiRoutes
 {
     public static async Task<IReadOnlyList<BeaconApiRoute>> ReadAsync()
     {
+        await using var app = CreateBuilder().Build();
+        app.MapBeaconApi();
+
+        return RoutesOf(app);
+    }
+
+    /// <summary>A test host whose <c>MapBeaconApi</c> maps the whole surface; its services are stand-ins a test may replace.</summary>
+    public static WebApplicationBuilder CreateBuilder()
+    {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
         builder.WebHost.UseTestServer();
         builder.Logging.ClearProviders();
@@ -77,10 +86,14 @@ internal static class BeaconApiRoutes
         builder.Services.AddAntiforgery();
         builder.Services.AddRouting();
         builder.Services.AddBeaconApiAuthorization();
-        await using var app = builder.Build();
-        app.MapBeaconApi();
 
-        return ((IEndpointRouteBuilder)app).DataSources
+        return builder;
+    }
+
+    /// <summary>The <c>/beacon/api</c> routes <paramref name="endpoints"/> maps.</summary>
+    public static IReadOnlyList<BeaconApiRoute> RoutesOf(IEndpointRouteBuilder endpoints)
+    {
+        return endpoints.DataSources
             .SelectMany(x => x.Endpoints)
             .OfType<RouteEndpoint>()
             .Where(x => x.RoutePattern.RawText?.StartsWith("/beacon/api/", StringComparison.Ordinal) == true)

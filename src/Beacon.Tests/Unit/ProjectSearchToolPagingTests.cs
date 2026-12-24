@@ -108,7 +108,7 @@ public class ProjectSearchToolPagingTests
     [Test]
     public async Task OffsetOverCap_RejectsWithError()
     {
-        var result = await CreateTool().ExecuteAsync(Query, project_id: null, max_results: 2, offset: 201, CancellationToken.None);
+        var result = await CreateTool().ExecuteAsync(Query, project_id: null, max_results: 2, offset: 201, cancellationToken: CancellationToken.None);
 
         (result.IsError ?? false).Should().BeTrue();
         result.Content.OfType<TextContentBlock>().Single().Text.Should().Be("offset must be between 0 and 200.");
@@ -156,7 +156,7 @@ public class ProjectSearchToolPagingTests
 
     private async Task<string> ExecuteAsync(int? maxResults, int? offset)
     {
-        var result = await CreateTool().ExecuteAsync(Query, project_id: null, max_results: maxResults, offset: offset, CancellationToken.None);
+        var result = await CreateTool().ExecuteAsync(Query, project_id: null, max_results: maxResults, offset: offset, cancellationToken: CancellationToken.None);
 
         (result.IsError ?? false).Should().BeFalse();
         return result.Content.OfType<TextContentBlock>().Single().Text;
@@ -178,6 +178,7 @@ public class ProjectSearchToolPagingTests
         return new ProjectSearchTool(
             _knowledgeGraph.Object,
             projectContext,
+            TestAudiences.Project,
             TestToolCalls.Recorder(auditService));
     }
 

@@ -120,6 +120,26 @@ public class BeaconHubAccessTests
         response.StatusCode.Should().Be(expected);
     }
 
+    // Served imported documents only: no event of a project reaches it, on a host that admits everyone too, and /auth/me
+    // answers it like a signed-out visitor.
+    [Test]
+    public async Task ACallerServedDocumentsOnly_IsNeverAdmitted_AndIsToldNothing(
+        [Values("SignedIn", "Public", "unknown")] string audience,
+        [Values] bool enforced)
+    {
+        var httpContext = Context(canRead: true, [BeaconPermissions.Approver], enforced);
+        ((ClaimsIdentity)httpContext.User.Identity!).AddClaim(new Claim(Beacon.Core.Mcp.McpCallerClaimTypes.MaxDocumentAudience, audience));
+        var userContext = new Mock<IBeaconUserContext>();
+        userContext.SetupGet(x => x.IsAuthenticated).Returns(true);
+        var anonymous = await AuthEndpoints.GetCurrentUser(Mock.Of<IBeaconUserContext>(), Context(canRead: false, [], enforced), new BeaconApiOptions { Realtime = true });
+
+        var allows = await BeaconHubAccess.AllowsAsync(httpContext);
+        var me = await AuthEndpoints.GetCurrentUser(userContext.Object, httpContext, new BeaconApiOptions { Realtime = true });
+
+        allows.Should().BeFalse();
+        me.Should().BeEquivalentTo(anonymous);
+    }
+
     private static DefaultHttpContext Context(
         bool canRead,
         string[] permissions,

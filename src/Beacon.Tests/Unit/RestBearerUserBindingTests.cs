@@ -33,6 +33,7 @@ using Beacon.Core.Services;
 using Beacon.Tests.Common;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Beacon.Core.SecurityAudit;
+using Beacon.Core.Data.Enums;
 
 namespace Beacon.Tests.Unit;
 
@@ -90,6 +91,39 @@ public class RestBearerUserBindingTests
         (await AuthorizeAsync(outcome.User, BeaconApiEndpoints.AdminPolicyName))
             .Should().BeFalse("a role in the token is never a Beacon role");
         mapper.Invocations.Should().BeEmpty();
+    }
+
+    // One highest audience for all Entra users: the token that is limited on /beacon/mcp is limited here too.
+    [Test]
+    public async Task ABoundUser_CarriesTheAudienceConfiguredForUsers_NeverOneOfTheToken([Values] DocumentAudience configured)
+    {
+        var users = Store(Row(External(UserSub, Issuer, "Viewer")));
+        var token = MintToken(UserClaims(), new Claim(McpCallerClaimTypes.MaxDocumentAudience, "Project"));
+        var callers = new McpCallerOptions { Users = { MaxDocumentAudience = configured } };
+
+        var outcome = await RunAsync("/beacon/api/projects", token, CreateMapper(), users.Object, callers: callers);
+
+        outcome.User!.FindAll(McpCallerClaimTypes.MaxDocumentAudience).Select(x => x.Value).Should().Equal(configured.ToString());
+    }
+
+    // The gateway's mapper and a host's own know nothing of the setting: it holds for them too, and never widens.
+    [Test]
+    public async Task OnMcp_AUserOfAnyMapper_IsServedNoMoreThanConfiguredForUsers(
+        [Values] DocumentAudience configured,
+        [Values] DocumentAudience mapped,
+        [Values] McpCallerKind kind)
+    {
+        var mapper = new Mock<IMcpCallerMapper>();
+        mapper
+            .Setup(x => x.MapAsync(It.IsAny<ClaimsPrincipal>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new McpCaller(kind, "ada", "hash", null, [1], McpCallerScope.Execute, []) { MaxDocumentAudience = mapped });
+        var callers = new McpCallerOptions { Users = { MaxDocumentAudience = configured } };
+
+        var outcome = await RunAsync("/beacon/mcp", MintToken(UserClaims()), mapper.Object, null, callers: callers);
+
+        var narrower = (DocumentAudience)Math.Max((int)configured, (int)mapped);
+        outcome.User!.FindAll(McpCallerClaimTypes.MaxDocumentAudience).Select(x => x.Value).Should()
+            .Equal((kind == McpCallerKind.User ? narrower : mapped).ToString());
     }
 
     [Test]
@@ -1011,7 +1045,8 @@ public class RestBearerUserBindingTests
         string? accept = null,
         CancellationToken requestAborted = default,
         JwtAuthenticationOptions? jwtOptions = null,
-        OidcAuthenticationOptions? oidc = null)
+        OidcAuthenticationOptions? oidc = null,
+        McpCallerOptions? callers = null)
     {
         ClaimsPrincipal? seen = null;
         var nextInvoked = false;
@@ -1024,7 +1059,7 @@ public class RestBearerUserBindingTests
                 nextInvoked = true;
             });
 
-        var (context, body) = await InvokeAsync(middleware, path, token, users, mapper, accept, requestAborted, jwtOptions, oidc);
+        var (context, body) = await InvokeAsync(middleware, path, token, users, mapper, accept, requestAborted, jwtOptions, oidc, callers);
 
         return new Outcome(context, seen, nextInvoked, body);
     }
@@ -1038,7 +1073,8 @@ public class RestBearerUserBindingTests
         string? accept = null,
         CancellationToken requestAborted = default,
         JwtAuthenticationOptions? jwtOptions = null,
-        OidcAuthenticationOptions? oidc = null)
+        OidcAuthenticationOptions? oidc = null,
+        McpCallerOptions? callers = null)
     {
         var provider = new JwtExternalApiAuthenticationProvider(
             new HttpClient(),
@@ -1055,6 +1091,11 @@ public class RestBearerUserBindingTests
         if (oidc != null)
         {
             services.AddSingleton(Options.Create(oidc));
+        }
+
+        if (callers != null)
+        {
+            services.AddSingleton(Options.Create(callers));
         }
 
         var context = new DefaultHttpContext

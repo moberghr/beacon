@@ -161,7 +161,8 @@ internal static class KnowledgeSourcesEndpoints
         var pairs = group.MapGroup("/projects/{projectId:int}/question-answers").WithTags("KnowledgeSources");
 
         pairs.MapGet("/", ([AsParameters] GetQuestionAnswersQuery query, IMediator m, CancellationToken ct) => m.Send(query, ct))
-            .WithName("GetQuestionAnswers");
+            .WithName("GetQuestionAnswers")
+            .ServesImportedDocuments();
 
         pairs.MapPost("/", (int projectId, QuestionAnswerBody body, IMediator m, CancellationToken ct) =>
                 m.Send(new CreateQuestionAnswerCommand(projectId, body.Question, body.Answer, body.Link), ct))

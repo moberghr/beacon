@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.Extensions.Options;
 using Beacon.Core.Authentication;
 using Beacon.Core.Authorization.ExternalAccess;
+using Beacon.Core.Data.Enums;
 using Beacon.Core.Mcp;
 
 namespace Beacon.Core.Configuration;
@@ -83,6 +84,13 @@ public sealed class McpUserCallerOptions
 
     public McpCallerScope Scope { get; set; } = McpCallerScope.Execute;
 
+    /// <summary>
+    /// The highest document audience every Entra user may be served. <c>Project</c> (default) changes nothing;
+    /// <c>SignedIn</c> or <c>Public</c> serves them imported documents of that audience only, on MCP and, for the same
+    /// person's bearer token, on the REST API.
+    /// </summary>
+    public DocumentAudience MaxDocumentAudience { get; set; } = DocumentAudience.Project;
+
     /// <summary>Find or create a Beacon user keyed on the Entra <c>oid</c> so audit rows carry a user id.</summary>
     public bool AutoProvision { get; set; } = true;
 
@@ -122,6 +130,12 @@ public sealed class McpSystemCallerOptions
 
     public McpCallerScope Scope { get; set; } = McpCallerScope.Execute;
 
+    /// <summary>
+    /// The highest document audience this system may be served. <c>Project</c> (default) changes nothing; <c>SignedIn</c>
+    /// or <c>Public</c> serves it imported documents of that audience only.
+    /// </summary>
+    public DocumentAudience MaxDocumentAudience { get; set; } = DocumentAudience.Project;
+
     /// <summary>The permission set this identity gets inside the host application (used for in-process API dispatch).</summary>
     public List<McpHostClaimOptions> HostClaims { get; set; } = [];
 }
@@ -142,6 +156,7 @@ internal static class McpHostClaimTypes
         McpCallerClaimTypes.AuthMethod,
         McpCallerClaimTypes.AllowedProjects,
         McpCallerClaimTypes.Scope,
+        McpCallerClaimTypes.MaxDocumentAudience,
         McpCallerClaimTypes.ApiKeyId,
         McpCallerClaimTypes.ApiKeyName,
         McpCallerClaimTypes.UserNameClaim,
@@ -217,6 +232,11 @@ internal sealed class McpCallerOptionsValidator(
                 failures.Add($"{path}:ProjectIds must contain only positive project ids.");
             }
 
+            if (!Enum.IsDefined(system.MaxDocumentAudience))
+            {
+                failures.Add($"{path}:MaxDocumentAudience must be Project, SignedIn or Public.");
+            }
+
             if (system.HostClaims.Any(x => string.IsNullOrWhiteSpace(x.Type)))
             {
                 failures.Add($"{path}:HostClaims entries must set Type.");
@@ -224,6 +244,11 @@ internal sealed class McpCallerOptionsValidator(
         }
 
         var users = options.Users;
+        if (!Enum.IsDefined(users.MaxDocumentAudience))
+        {
+            failures.Add($"{McpCallerOptions.SectionName}:Users:MaxDocumentAudience must be Project, SignedIn or Public.");
+        }
+
         var userProjectIds = users.ProjectIds.Concat(users.GroupProjects.Values.SelectMany(x => x));
         if (userProjectIds.Any(x => x <= 0))
         {

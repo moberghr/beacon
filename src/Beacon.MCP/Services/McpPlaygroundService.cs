@@ -40,6 +40,14 @@ internal sealed class McpPlaygroundService(IServiceProvider serviceProvider, Bea
             return new McpPlaygroundResult(NoRequestMessage, true);
         }
 
+        // The playground is not one of the surfaces that serve a caller limited to imported documents.
+        if (McpDocumentAudienceFilter.IsDocumentsOnly(httpUser, sp))
+        {
+            var limitedCaller = await sp.GetRequiredService<IBeaconActorAccessor>().GetCurrentAsync(ct);
+            await AuditRefusalAsync(sp, toolName, limitedCaller.BeaconUserId, McpDocumentAudienceFilter.RefusalMessage);
+            return new McpPlaygroundResult(McpDocumentAudienceFilter.RefusalMessage, true);
+        }
+
         // A built-in tool the host left out (BeaconMcpOptions.BuiltInTools) is not registered with the MCP server, so the
         // playground does not run it either.
         if (!ToolNames.Contains(toolName))
@@ -85,6 +93,7 @@ internal sealed class McpPlaygroundService(IServiceProvider serviceProvider, Bea
                 "get_context" => await sp.GetRequiredService<GetContextTool>().ExecuteAsync(
                     project_id: projectId,
                     format: GetString(arguments, "format"),
+                    audience: GetString(arguments, "audience"),
                     cancellationToken: ct),
 
                 "ask" => await sp.GetRequiredService<ProjectAskTool>().ExecuteAsync(
@@ -109,6 +118,7 @@ internal sealed class McpPlaygroundService(IServiceProvider serviceProvider, Bea
                     schema_name: GetString(arguments, "schema_name"),
                     response_format: GetString(arguments, "response_format"),
                     document: GetString(arguments, "document"),
+                    audience: GetString(arguments, "audience"),
                     cancellationToken: ct),
 
                 "search" => await sp.GetRequiredService<ProjectSearchTool>().ExecuteAsync(
@@ -116,6 +126,7 @@ internal sealed class McpPlaygroundService(IServiceProvider serviceProvider, Bea
                     project_id: projectId,
                     max_results: GetInt(arguments, "max_results"),
                     offset: GetInt(arguments, "offset"),
+                    audience: GetString(arguments, "audience"),
                     cancellationToken: ct),
 
                 "dry_run" => await sp.GetRequiredService<DryRunTool>().ExecuteAsync(

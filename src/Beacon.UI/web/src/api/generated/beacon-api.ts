@@ -3366,6 +3366,7 @@ export interface components {
             userId: null | number;
             userName: null | string;
             canRevoke: boolean;
+            maxDocumentAudience?: components["schemas"]["DocumentAudience"];
         };
         AdminRoleGrantView: {
             /** Format: int32 */
@@ -3519,6 +3520,7 @@ export interface components {
             expiresAt: null | string;
             isActive: boolean;
             allowedProjectIds?: null | number[];
+            maxDocumentAudience?: components["schemas"]["DocumentAudience"];
         };
         ApprovalRequestDetail: {
             /** Format: int32 */
@@ -3867,6 +3869,7 @@ export interface components {
             allowedProjectIds: null | number[];
             /** Format: date-time */
             expiresAt: null | string;
+            maxDocumentAudience?: components["schemas"]["DocumentAudience"];
         };
         CreateApiKeyResult: {
             plainTextKey: string;
@@ -4429,6 +4432,11 @@ export interface components {
             appliedByName?: null | string;
             canCurate?: boolean;
         };
+        /**
+         * @default 0
+         * @enum {integer}
+         */
+        DocumentAudience: DocumentAudience;
         EmbedGrantListItem: {
             /** Format: int32 */
             id?: number;
@@ -13397,6 +13405,11 @@ export enum DataSourceType {
     Databricks = 6,
     BigQuery = 7,
     Api = 8
+}
+export enum DocumentAudience {
+    Project = 0,
+    SignedIn = 1,
+    Public = 2
 }
 export enum FileType {
     Csv = 1,
