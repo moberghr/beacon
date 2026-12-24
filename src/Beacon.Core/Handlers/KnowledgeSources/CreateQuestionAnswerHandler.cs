@@ -13,7 +13,7 @@ namespace Beacon.Core.Handlers.KnowledgeSources;
 
 internal sealed class CreateQuestionAnswerHandler(
     IDbContextFactory<BeaconContext> contextFactory,
-    IImportedDocumentWriter writer,
+    IKnowledgeDocumentWriter writer,
     IBeaconActorAccessor actorAccessor,
     IOptions<KnowledgeSourceOptions> options,
     ISecurityAuditRecorder securityAudit)

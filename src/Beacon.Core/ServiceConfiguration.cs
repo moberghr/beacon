@@ -377,6 +377,7 @@ public static class ServiceConfiguration
         // indexer the writer uses is optional (registered by AddBeaconAI) and only adds embeddings on top of keyword search.
         // The imported-document writer is shared with the knowledge source sync.
         services.TryAddTransient<HostDocs.IImportedDocumentWriter, HostDocs.ImportedDocumentWriter>();
+        services.TryAddTransient<HostDocs.IKnowledgeDocumentWriter, HostDocs.ImportedDocumentWriter>();
         services.TryAddTransient(x => new HostDocs.HostDocsSynchronizer(
             x.GetRequiredService<IDbContextFactory<BeaconContext>>(),
             x.GetRequiredService<HostData.IHostProjectResolver>(),

@@ -326,17 +326,14 @@ public class PushDocumentHandlersTests
     [Test]
     public async Task AKeyTakenOffTheSourceBetweenTheCheckAndTheWrite_IsRefusedInTheTransaction()
     {
-        var writer = new Mock<IImportedDocumentWriter>();
-        writer
-            .Setup(x => x.WriteAsync(ProjectId, It.IsAny<IReadOnlyList<ImportedDocumentSet>>(), It.IsAny<CancellationToken>()))
-            .Returns((int x, IReadOnlyList<ImportedDocumentSet> y, CancellationToken z) =>
-            {
-                _store.ListFor<ProjectKnowledgeSourceApiKey>().Clear();
+        var writer = new StandInWriter((x, y, z) =>
+        {
+            _store.ListFor<ProjectKnowledgeSourceApiKey>().Clear();
 
-                return Writer().WriteAsync(x, y, z);
-            });
+            return Writer().WriteAsync(x, y, z);
+        });
 
-        var push = () => PushHandler(writer.Object).Handle(Command(), CancellationToken.None);
+        var push = () => PushHandler(writer).Handle(Command(), CancellationToken.None);
 
         await push.Should().ThrowAsync<BeaconForbiddenException>();
         AssertNothingWritten();
@@ -345,13 +342,10 @@ public class PushDocumentHandlersTests
     [Test]
     public async Task ASourceRemovedBetweenTheCheckAndTheWrite_IsNotFound()
     {
-        var writer = new Mock<IImportedDocumentWriter>();
-        writer
-            .Setup(x => x.WriteAsync(ProjectId, It.IsAny<IReadOnlyList<ImportedDocumentSet>>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new ImportedDocumentWriteResult(0, 0, 0, 0, 0) { KnowledgeSourceGone = true });
+        var writer = new StandInWriter((x, y, z) => Task.FromResult(new ImportedDocumentWriteResult(0, 0, 0, 0, 0) { KnowledgeSourceGone = true }));
 
-        var push = () => PushHandler(writer.Object).Handle(Command(), CancellationToken.None);
-        var archive = () => ArchiveHandler(writer.Object).Handle(new ArchivePushedDocumentCommand(ProjectId, Key, Path), CancellationToken.None);
+        var push = () => PushHandler(writer).Handle(Command(), CancellationToken.None);
+        var archive = () => ArchiveHandler(writer).Handle(new ArchivePushedDocumentCommand(ProjectId, Key, Path), CancellationToken.None);
 
         await push.Should().ThrowAsync<BeaconNotFoundException>().WithMessage(PushSourceAccess.SourceNotFoundMessage);
         await archive.Should().ThrowAsync<BeaconNotFoundException>().WithMessage(PushSourceAccess.SourceNotFoundMessage);
@@ -603,7 +597,7 @@ public class PushDocumentHandlersTests
         return ArchiveHandler(Writer()).Handle(new ArchivePushedDocumentCommand(ProjectId, Key, path), CancellationToken.None);
     }
 
-    private PushDocumentHandler PushHandler(IImportedDocumentWriter writer)
+    private PushDocumentHandler PushHandler(IKnowledgeDocumentWriter writer)
     {
         return new PushDocumentHandler(
             _store.Factory().Object,
@@ -614,7 +608,7 @@ public class PushDocumentHandlersTests
             NullLogger<PushDocumentHandler>.Instance);
     }
 
-    private ArchivePushedDocumentHandler ArchiveHandler(IImportedDocumentWriter writer)
+    private ArchivePushedDocumentHandler ArchiveHandler(IKnowledgeDocumentWriter writer)
     {
         return new ArchivePushedDocumentHandler(
             _store.Factory().Object,
@@ -640,5 +634,13 @@ public class PushDocumentHandlersTests
         _store.SaveCount.Should().Be(0);
         _store.Documents.Should().BeEmpty();
         _audit.Events.Should().BeEmpty();
+    }
+
+    private sealed class StandInWriter(Func<int, IReadOnlyList<ImportedDocumentSet>, CancellationToken, Task<ImportedDocumentWriteResult>> write) : IKnowledgeDocumentWriter
+    {
+        public Task<ImportedDocumentWriteResult> WriteAsync(int projectId, IReadOnlyList<ImportedDocumentSet> sets, CancellationToken cancellationToken)
+        {
+            return write(projectId, sets, cancellationToken);
+        }
     }
 }

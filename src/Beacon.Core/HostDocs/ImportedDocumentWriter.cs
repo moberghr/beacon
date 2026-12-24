@@ -161,6 +161,13 @@ public interface IImportedDocumentWriter
 }
 
 /// <summary>
+/// Beacon's own writer, for the push and question-and-answer handlers. A host may replace
+/// <see cref="IImportedDocumentWriter"/>, but its writer cannot see what those handlers put on a set (the second access
+/// check, the limits, the wipe on delete, the audit events) and would skip it silently. Internal, so it is never replaced.
+/// </summary>
+internal interface IKnowledgeDocumentWriter : IImportedDocumentWriter;
+
+/// <summary>
 /// An unchanged document (same hash, title, frontmatter and source columns, same path casing, live) is not rewritten and
 /// keeps its chunks. A new, changed, renamed-by-case or returning document is (re)written, its old chunks and their
 /// embeddings dropped and its content chunked again; an archived document's chunks and embeddings are dropped. Archived
@@ -171,7 +178,7 @@ internal sealed class ImportedDocumentWriter(
     IDbContextFactory<BeaconContext> contextFactory,
     IMcpSettingsProvider settingsProvider,
     ILogger<ImportedDocumentWriter> logger,
-    IDocChunkIndexingService? docChunkIndexingService = null) : IImportedDocumentWriter
+    IDocChunkIndexingService? docChunkIndexingService = null) : IKnowledgeDocumentWriter
 {
     public async Task<ImportedDocumentWriteResult> WriteAsync(
         int projectId,
