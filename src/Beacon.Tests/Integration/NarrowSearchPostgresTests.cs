@@ -14,7 +14,7 @@ namespace Beacon.Tests.Integration;
 /// <summary>
 /// The nearest-neighbour statement of a narrow audience on a real pgvector: a few public chunks among 5,000 nearly identical
 /// ones that are nearer the question and for the project only, as a site of pages made from one template has. An HNSW index
-/// scan returns none of the public ones, and an iterative one can miss some or all of them. Temporary tables with the columns the statement reads stand in for Beacon's, so the
+/// scan, in any mode, can miss some or all of the public ones. Temporary tables with the columns the statement reads stand in for Beacon's, so the
 /// database needs no migration and nothing is left behind.
 /// </summary>
 [TestFixture]
