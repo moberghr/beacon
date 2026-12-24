@@ -247,7 +247,8 @@ internal static class KnowledgeSourcesEndpoints
             })
             .WithName("DeleteUploadedDocument")
             .RequireBeaconPermission(BeaconPermissions.DataSourceAdminPolicy);
-    }}
+    }
+}
 
 /// <summary>A question on one line, its answer (Markdown) and an optional https link to where the answer comes from.</summary>
 internal sealed record QuestionAnswerBody(string Question, string Answer, string? Link = null)
