@@ -135,6 +135,39 @@ public class UploadedDocumentExtractorTests
         Extract("a.docx", WordFile.Of(table)).Content.Should().Be("| Fee |  | Term |\n| --- | --- | --- |\n| 5 | 6 | 7 |");
     }
 
+    // Text typed in a symbol font is stored as private characters that only the font gives a meaning.
+    [Test]
+    public void Word_TextOfASymbolFont_IsLeftOutAndCounted()
+    {
+        var read = Extract("a.docx", WordFile.Of(WordFile.P("Before \uF0B7\uF061 after") + WordFile.P("Plain")));
+
+        read.Content.Should().Be("Before  after\n\nPlain");
+        read.LeftOut.Should().Be(1);
+    }
+
+    // A program may name the document's type only as the default for its file extension, as the Open XML SDK does.
+    [TestCase("application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml", null)]
+    [TestCase("application/vnd.ms-word.document.macroEnabled.main+xml", DocumentUploadCodes.FileHasMacros)]
+    [TestCase("application/xml", DocumentUploadCodes.FileUnreadable)]
+    public void Word_WhoseTypeIsTheDefaultOfItsExtension(string type, string? code)
+    {
+        var file = WordFile.Zip(
+        [
+            ("[Content_Types].xml", $"<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"XML\" ContentType=\"{type}\"/></Types>"),
+            ("_rels/.rels", WordFile.Relationships(WordFile.Relationship("officeDocument", "/word/document.xml"))),
+            ("word/document.xml", Document(WordFile.P("Kept")))
+        ]);
+
+        if (code == null)
+        {
+            Extract("a.docx", file).Content.Should().Be("Kept");
+
+            return;
+        }
+
+        CodeOf("a.docx", file).Should().Be(code);
+    }
+
     // Merged cells and a row that starts further right keep every value under its own heading.
     [Test]
     public void Word_ACellOverSeveralColumns_TakesThemAll()

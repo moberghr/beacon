@@ -33,6 +33,7 @@
         <None Include="Unit\AskSchemaContextGolden\*.txt" CopyToOutputDirectory="PreserveNewest" />
         <None Include="Unit\SchemaPromptGolden\*.txt" CopyToOutputDirectory="PreserveNewest" />
         <None Include="Unit\LlmProviders\WireGolden\*.json" CopyToOutputDirectory="PreserveNewest" />
+        <None Include="Unit\KnowledgeSources\WordFiles\*.docx" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
 
     <ItemGroup>

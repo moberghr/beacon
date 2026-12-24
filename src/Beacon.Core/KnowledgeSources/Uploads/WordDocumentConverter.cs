@@ -390,6 +390,12 @@ internal sealed class WordDocumentConverter
         var place = HidingPlace(_run!);
         if (place == null)
         {
+            if (text.Any(IsSymbol))
+            {
+                Counted(true);
+                text = string.Concat(text.Where(x => !IsSymbol(x)));
+            }
+
             _paragraph.Append(text);
             RequireWithinLimit(_paragraph.Length);
 
@@ -402,6 +408,9 @@ internal sealed class WordDocumentConverter
             place.IsCounted = Counted(true);
         }
     }
+
+    // How Word stores text typed in a symbol font: as private characters, which mean something only in that font.
+    private static bool IsSymbol(char character) => character is >= '\uF000' and <= '\uF0FF';
 
     // Its font decides what a symbol looks like, so there is no text to keep.
     private void LeaveOutSymbol()

@@ -43,6 +43,7 @@ internal sealed class WordDocumentPackage : IDisposable
 
     private readonly ZipArchive _archive;
     private readonly Dictionary<string, string> _typesByPart = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _typesByExtension = new(StringComparer.OrdinalIgnoreCase);
     private string? _body;
     private string? _styles;
     private string? _numbering;
@@ -145,13 +146,19 @@ internal sealed class WordDocumentPackage : IDisposable
             {
                 _typesByPart.TryAdd(part.TrimStart('/'), type);
             }
+
+            // For the parts not named themselves: some programs give the document's own type only so.
+            if (reader.GetAttribute("Extension") is { } extension)
+            {
+                _typesByExtension.TryAdd($".{extension}", type);
+            }
         }
     }
 
     private void FindParts(CancellationToken cancellationToken)
     {
         _body = Related(string.Empty, ["officeDocument"], cancellationToken).GetValueOrDefault("officeDocument");
-        if (_body == null || !BodyType.Equals(_typesByPart.GetValueOrDefault(_body), StringComparison.OrdinalIgnoreCase))
+        if (_body == null || !BodyType.Equals(ContentTypeOf(_body), StringComparison.OrdinalIgnoreCase))
         {
             throw UploadedDocumentExtractor.Unreadable();
         }
@@ -160,6 +167,9 @@ internal sealed class WordDocumentPackage : IDisposable
         _styles = related.GetValueOrDefault("styles");
         _numbering = related.GetValueOrDefault("numbering");
     }
+
+    private string? ContentTypeOf(string part)
+        => _typesByPart.GetValueOrDefault(part) ?? _typesByExtension.GetValueOrDefault(Path.GetExtension(part));
 
     // The parts that a part (the package itself for an empty name) names by a relationship of one of the types.
     private Dictionary<string, string> Related(string part, string[] types, CancellationToken cancellationToken)

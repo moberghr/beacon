@@ -71,7 +71,7 @@ changes, and says how many such parts there were. It also leaves out and counts:
 
 - the prompt of a content control nobody filled in, such as "Click or tap here to enter text";
 - what a field that shows nothing stores as its result, such as the value of a `SET` or `ASK` field;
-- symbols inserted from a symbol font, equations and buttons made with a field, and the choice shown by an old
+- symbols inserted from, or typed in, a symbol font, equations and buttons made with a field, and the choice shown by an old
   drop-down or check box form field.
 
 Not counted: page headers and footers, which are not read; the code of a field; and the other versions of a part that Word
