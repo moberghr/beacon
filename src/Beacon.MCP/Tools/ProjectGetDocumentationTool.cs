@@ -281,14 +281,15 @@ internal sealed class ProjectGetDocumentationTool(
 
         if (match == null && matches.Count > 1)
         {
-            var paths = string.Join(", ", matches.Select(x => $"`{x.Path}`"));
-            return (null, $"Several imported documents are titled '{pathOrTitle}': {paths}. Pass the path instead.");
+            // A pushed document's path and title are external text (§1.17), and an error answer carries no data notice.
+            var paths = string.Join(", ", matches.Select(x => $"`{PromptData.OneLine(x.Path)}`"));
+            return (null, $"Several imported documents are titled '{PromptData.OneLine(pathOrTitle)}': {paths}. Pass the path instead.");
         }
 
         match ??= matches.FirstOrDefault();
         if (match == null)
         {
-            return (null, $"No imported document with path or title '{pathOrTitle}' in this project. Call get_documentation without arguments to list them.");
+            return (null, $"No imported document with path or title '{PromptData.OneLine(pathOrTitle)}' in this project. Call get_documentation without arguments to list them.");
         }
 
         return (FormatImportedDocument(match, concise, maxResultBytes), null);

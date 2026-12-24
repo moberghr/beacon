@@ -2,6 +2,7 @@ using System.ComponentModel;
 using Microsoft.EntityFrameworkCore;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
+using Beacon.AI.Services;
 using Beacon.AI.Services.Knowledge;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Enums;
@@ -195,7 +196,8 @@ internal sealed class GetContextTool(
 
         recorder.Succeed();
 
-        return ToolHelper.Success(brief);
+        // The brief keeps each value on its line; a block marker in one (a pushed document's path) is neutralised here (§1.17).
+        return ToolHelper.Success(PromptData.Neutralise(brief));
     }
 
     private static string EndpointToolsSection(HostEndpointToolListing? listing)
