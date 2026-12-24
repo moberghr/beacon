@@ -126,12 +126,16 @@ Such a credential is an [API key](/security/api-keys/#keys-that-are-served-docum
 
 Change it with **Change audience** on the project's **Knowledge** tab. It needs the same rights as adding a source: the
 `DataSourceAdmin` permission and project admin of the project. Opening a source asks for a confirmation that says who will be
-able to read it. Over the API it is `PUT /beacon/api/knowledge-sources/{id}/audience` with `{"audience": 0}` (`0` `Project`,
-`1` `SignedIn`, `2` `Public`), which asks nothing.
+able to read it. Over the API it is `PUT /beacon/api/knowledge-sources/{id}/audience` with
+`{"audience": 0, "expectedAudience": 2}` (`0` `Project`, `1` `SignedIn`, `2` `Public`), which asks nothing.
+`expectedAudience` is the audience the source has now: when someone else has changed it since, the answer is `409` and
+nothing is changed.
 
 - The change covers **every** document of the source, also those added later, and holds from the next search or read on.
-- Beacon imports the pages everyone in the Confluence site can read. That includes internal pages: before you make a source
-  public, check its spaces and labels, or make a separate source for the public ones.
+- **Opening a Confluence source publishes every page it imports: every page in its scope that the sync account can read and
+  that has no page restriction, including pages in spaces only some groups may read.** Beacon checks the restrictions of a
+  page and of the pages above it, not the permissions of its space. Before you make a source public, check its spaces and
+  labels, or make a separate source for the public ones with an account that reads only those.
 - An audience stays in force when the kind of source is turned off on the server, and cannot be changed until it is on again.
   Take a source back to `Project` first.
 

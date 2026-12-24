@@ -42,7 +42,7 @@ internal static class KnowledgeSourcesEndpoints
 
         // Changes whom all of a source's documents are for, from the next retrieval on.
         sources.MapPut("/{id:int}/audience", (int id, SetKnowledgeSourceAudienceBody body, IMediator m, CancellationToken ct) =>
-                m.Send(new SetKnowledgeSourceAudienceCommand(id, body.Audience), ct))
+                m.Send(new SetKnowledgeSourceAudienceCommand(id, body.Audience, body.ExpectedAudience), ct))
             .WithName("SetKnowledgeSourceAudience")
             .RequireBeaconPermission(BeaconPermissions.DataSourceAdminPolicy);
 
@@ -249,7 +249,7 @@ internal sealed record KnowledgeSourceBody(
 internal sealed record SetKnowledgeSourceEnabledBody(bool Enabled);
 
 /// <summary>Whom the source's documents are for: 0 Project, 1 SignedIn, 2 Public. Required.</summary>
-internal sealed record SetKnowledgeSourceAudienceBody(DocumentAudience? Audience);
+internal sealed record SetKnowledgeSourceAudienceBody(DocumentAudience? Audience, DocumentAudience? ExpectedAudience);
 
 /// <summary>
 /// What to test instead of the stored values: each left out (null) tests the stored one; the credentials replace the

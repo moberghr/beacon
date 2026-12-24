@@ -910,7 +910,7 @@ describe('KnowledgeTab removal and last sync', () => {
     const confirm = screen.getByRole('dialog', { name: 'Make these documents public?' });
     expect(confirm).toHaveTextContent(/Anyone will be able to read every document of Engineering wiki \(\s*12 now, and all added later\)/);
     expect(confirm).toHaveTextContent(/people without an account and people who may not read this project/);
-    expect(confirm).toHaveTextContent(/every user of the Confluence site can read/);
+    expect(confirm).toHaveTextContent(/publishes every page in the scope of the source that its Confluence account can read and that has no page restriction, including pages in spaces only some groups may read/);
     expect(sent).toEqual([]);
 
     fireEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }));
@@ -918,7 +918,7 @@ describe('KnowledgeTab removal and last sync', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     fireEvent.click(screen.getByRole('button', { name: 'Make public' }));
 
-    await waitFor(() => expect(sent).toEqual([{ audience: 2 }]));
+    await waitFor(() => expect(sent).toEqual([{ audience: 2, expectedAudience: 0 }]));
     expect(await screen.findByText('Public')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
@@ -936,7 +936,7 @@ describe('KnowledgeTab removal and last sync', () => {
     renderTab(true);
     await chooseAudience(0);
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(narrowed).toEqual([{ audience: 0 }]));
+    await waitFor(() => expect(narrowed).toEqual([{ audience: 0, expectedAudience: 2 }]));
   });
 
   it("shows the server's refusal of an audience change in the dialog", async () => {
@@ -951,6 +951,36 @@ describe('KnowledgeTab removal and last sync', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     expect(await within(screen.getByRole('dialog')).findByText(/Not allowed here/)).toBeInTheDocument();
+  });
+
+  it('reads the source again when someone else changed it, so opening it then takes the confirmation', async () => {
+    const sent = audienceServer(2);
+    renderTab(true);
+    await chooseAudience(1);
+
+    // Meanwhile another curator restricts the source to the project.
+    const later = audienceServer(0);
+    const title = 'Someone else changed the audience of this source in the meantime.';
+    mswServer.use(
+      http.put(
+        '*/beacon/api/knowledge-sources/31/audience',
+        () => HttpResponse.json({ title, status: 409 }, { status: 409, headers: { 'Content-Type': 'application/problem+json' } }),
+        { once: true },
+      ),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    const dialog = screen.getByRole('dialog');
+    expect(await within(dialog).findByText(title)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Audience/)).toHaveValue('0');
+
+    fireEvent.change(screen.getByLabelText(/^Audience/), { target: { value: '1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(screen.getByRole('dialog')).toHaveTextContent(/Every signed-in user/);
+    fireEvent.click(screen.getByRole('button', { name: 'Open to signed-in users' }));
+
+    await waitFor(() => expect(later).toEqual([{ audience: 1, expectedAudience: 0 }]));
+    expect(sent).toEqual([]);
   });
 
   it('shows the audience to a reader, without the control', async () => {

@@ -255,7 +255,7 @@ public class ByIdRouteDenialTests
             "UpdatePushSource" => """{"name":"n","apiKeyIds":[]}""",
             "CreateQuestionAnswer" or "UpdateQuestionAnswer" => """{"question":"q","answer":"a"}""",
             "PushDocument" => """{"title":"t","content":"c"}""",
-            "SetKnowledgeSourceAudience" => """{"audience":2}""",
+            "SetKnowledgeSourceAudience" => """{"audience":2,"expectedAudience":0}""",
             "SetKnowledgeSourceState" => """{"enabled":false}""",
             _ => "{}"
         };

@@ -760,13 +760,14 @@ export function useSetKnowledgeSourceEnabled(projectId: number) {
   );
 }
 
-/** Changes whom a knowledge source's documents are for. The dialog shows a refusal itself, so no error toast. */
+/** Changes whom a knowledge source's documents are for; 409 when they are no longer for `expectedAudience`. The dialog shows a refusal itself, so no error toast. */
 export function useSetKnowledgeSourceAudience(projectId: number) {
   const qc = useQueryClient();
   return useMutation(
-    createSimpleMutation<{ id: number; audience: DocumentAudience }, unknown>({
+    createSimpleMutation<{ id: number; audience: DocumentAudience; expectedAudience: DocumentAudience }, unknown>({
       qc,
-      mutationFn: ({ id, audience }) => apiResult(beaconApi().PUT('/beacon/api/knowledge-sources/{id}/audience', { params: { path: { id } }, body: { audience } })),
+      mutationFn: ({ id, audience, expectedAudience }) =>
+        apiResult(beaconApi().PUT('/beacon/api/knowledge-sources/{id}/audience', { params: { path: { id } }, body: { audience, expectedAudience } })),
       invalidate: [knowledgeSourcesKey(projectId), ['projects', projectId, 'imported-documents']],
       successMsg: 'Audience changed',
       errorFallback: 'Changing the audience failed',

@@ -6743,6 +6743,7 @@ export interface components {
         };
         SetKnowledgeSourceAudienceBody: {
             audience: null | components["schemas"]["DocumentAudience"];
+            expectedAudience: null | components["schemas"]["DocumentAudience"];
         };
         SetKnowledgeSourceAudienceResult: {
             /** Format: int32 */

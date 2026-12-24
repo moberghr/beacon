@@ -3,7 +3,7 @@ import { AlertTriangle } from 'lucide-react';
 import { Banner, Button, Field, Select } from '@/components/beacon';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Dialog } from '@/components/ui/Dialog';
-import { describeError } from '@/lib/api';
+import { describeError, httpErrorInfo } from '@/lib/api';
 import { KnowledgeSourceType } from '@/lib/enums';
 import { formatNumber } from '@/lib/format';
 import { DOCUMENT_AUDIENCE, type DocumentAudience } from '@/routes/api-keys/queries';
@@ -42,7 +42,7 @@ function typeWarning(source: KnowledgeSourceEntry): string {
     case KnowledgeSourceType.QuestionAnswers:
       return 'Every question and answer a project admin adds later is open to them at once.';
     default:
-      return 'It imports pages every user of the Confluence site can read, internal ones included, and pages added there later are open to them after the next sync. Check that all of them may be read outside the project.';
+      return 'This publishes every page in the scope of the source that its Confluence account can read and that has no page restriction, including pages in spaces only some groups may read. Pages added there later are published after the next sync. Check that all of them may be read outside the project.';
   }
 }
 
@@ -51,25 +51,35 @@ interface KnowledgeSourceAudienceDialogProps {
   /** The source to change; null closes the dialog. */
   source: KnowledgeSourceEntry | null;
   onClose: () => void;
+  /** Someone else changed the source: reads it again. */
+  onStale: () => Promise<unknown>;
 }
 
 /**
  * Changes whom a source's documents are for. Opening them to more readers takes a second step that says who will be able to
  * read them; closing them again is saved at once.
  */
-export function KnowledgeSourceAudienceDialog({ projectId, source, onClose }: KnowledgeSourceAudienceDialogProps) {
+export function KnowledgeSourceAudienceDialog({ projectId, source, onClose, onStale }: KnowledgeSourceAudienceDialogProps) {
   const [audience, setAudience] = useState<DocumentAudience>(DOCUMENT_AUDIENCE.Project);
   const [confirming, setConfirming] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const change = useSetKnowledgeSourceAudience(projectId);
 
+  const sourceId = source?.id;
+  const current = source?.audience;
+
   useEffect(() => {
-    if (source) {
-      setAudience(source.audience);
+    setSaveError(null);
+  }, [sourceId]);
+
+  // Starts over when the source's audience changes under the open dialog: a choice made against the old one may open the
+  // source without the confirmation.
+  useEffect(() => {
+    if (current != null) {
+      setAudience(current);
       setConfirming(false);
-      setSaveError(null);
     }
-  }, [source]);
+  }, [sourceId, current]);
 
   if (source == null) {
     return null;
@@ -81,10 +91,13 @@ export function KnowledgeSourceAudienceDialog({ projectId, source, onClose }: Kn
   const save = async () => {
     setSaveError(null);
     try {
-      await change.mutateAsync({ id: source.id, audience });
+      await change.mutateAsync({ id: source.id, audience, expectedAudience: source.audience });
       onClose();
     } catch (err) {
       setConfirming(false);
+      if (httpErrorInfo(err)?.status === 409) {
+        await onStale();
+      }
       setSaveError(describeError(err, 'Changing the audience failed'));
     }
   };

@@ -355,8 +355,8 @@ public class KnowledgeSourceHandlersTests
         var source = Stored(10);
         _sources.Add(source);
 
-        var changed = await AudienceHandler().Handle(new SetKnowledgeSourceAudienceCommand(10, DocumentAudience.Public), CancellationToken.None);
-        await AudienceHandler().Handle(new SetKnowledgeSourceAudienceCommand(10, DocumentAudience.Public), CancellationToken.None);
+        var changed = await AudienceHandler().Handle(new SetKnowledgeSourceAudienceCommand(10, DocumentAudience.Public, DocumentAudience.Project), CancellationToken.None);
+        await AudienceHandler().Handle(new SetKnowledgeSourceAudienceCommand(10, DocumentAudience.Public, DocumentAudience.Public), CancellationToken.None);
 
         changed.Should().Be(new SetKnowledgeSourceAudienceResult(10, DocumentAudience.Public));
         source.Audience.Should().Be(DocumentAudience.Public);
@@ -368,11 +368,52 @@ public class KnowledgeSourceHandlersTests
         auditEvent.DetailsJson.Should().Be("""{"previousAudience":"Project","audience":"Public"}""");
     }
 
+    // The page showed Public, someone else restricted the source, and the page then asks for SignedIn: that would open it again.
+    [Test]
+    public async Task SetAudience_IsAConflict_WhenTheSourceIsNoLongerAsTheCallerSawIt()
+    {
+        var source = Stored(10);
+        source.Audience = DocumentAudience.Project;
+        _sources.Add(source);
+
+        var stale = () => AudienceHandler().Handle(new SetKnowledgeSourceAudienceCommand(10, DocumentAudience.SignedIn, DocumentAudience.Public), CancellationToken.None);
+        var unstated = () => AudienceHandler().Handle(new SetKnowledgeSourceAudienceCommand(10, DocumentAudience.SignedIn, null), CancellationToken.None);
+
+        (await stale.Should().ThrowAsync<BeaconConflictException>()).Which.Message.Should().Be(SetKnowledgeSourceAudienceHandler.AudienceChangedMessage);
+        await unstated.Should().ThrowAsync<BeaconValidationException>();
+        source.Audience.Should().Be(DocumentAudience.Project);
+        _world.Audit.Events.Should().BeEmpty();
+    }
+
+    // The check is part of the update itself, so a change that lands between the read and the write is not overwritten.
+    [Test]
+    public async Task SetAudience_ChecksTheExpectedAudience_InTheUpdateItself([Values] bool sqlServer)
+    {
+        var capture = sqlServer ? SqlCapture.OnSqlServer() : new SqlCapture();
+        capture
+            .ThenRow(10, ProjectId, (int)KnowledgeSourceType.Confluence, (int)DocumentAudience.Public)
+            .ThenRowsAffected(0);
+        var handler = new SetKnowledgeSourceAudienceHandler(
+            capture.Factory(),
+            Actors(),
+            Permissions(),
+            Options.Create(_options),
+            _world.Audit,
+            NullLogger<SetKnowledgeSourceAudienceHandler>.Instance);
+
+        var act = () => handler.Handle(new SetKnowledgeSourceAudienceCommand(10, DocumentAudience.SignedIn, DocumentAudience.Public), CancellationToken.None);
+
+        await act.Should().ThrowAsync<BeaconConflictException>("the row changed after it was read");
+        var update = capture.Commands[^1];
+        update.Should().StartWith("UPDATE").And.MatchRegex(sqlServer ? @"\[Audience\] = @\w+" : @"\.audience = @\w+");
+        _world.Audit.Events.Should().BeEmpty();
+    }
+
     [Test]
     public async Task SetAudience_IsRefused_WithoutDataSourceAdmin_WhileTheTypeIsOff_AndForNoOrAnUnknownAudience()
     {
         _sources.Add(Stored(10));
-        var change = (DocumentAudience? audience) => () => AudienceHandler().Handle(new SetKnowledgeSourceAudienceCommand(10, audience), CancellationToken.None);
+        var change = (DocumentAudience? audience) => () => AudienceHandler().Handle(new SetKnowledgeSourceAudienceCommand(10, audience, DocumentAudience.Project), CancellationToken.None);
 
         await change(null).Should().ThrowAsync<BeaconValidationException>();
         await change((DocumentAudience)3).Should().ThrowAsync<BeaconValidationException>();

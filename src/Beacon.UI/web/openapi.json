@@ -24496,11 +24496,22 @@
       },
       "SetKnowledgeSourceAudienceBody": {
         "required": [
-          "audience"
+          "audience",
+          "expectedAudience"
         ],
         "type": "object",
         "properties": {
           "audience": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DocumentAudience"
+              }
+            ]
+          },
+          "expectedAudience": {
             "oneOf": [
               {
                 "type": "null"

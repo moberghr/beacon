@@ -553,8 +553,9 @@ export function KnowledgeTab({
       {canManage && (
         <KnowledgeSourceAudienceDialog
           projectId={projectId}
-          source={changingAudience}
+          source={changingAudience && (sources.data?.items.find((x) => x.id === changingAudience.id) ?? changingAudience)}
           onClose={() => setChangingAudience(null)}
+          onStale={() => sources.refetch()}
         />
       )}
 

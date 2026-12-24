@@ -21,6 +21,8 @@ internal sealed class SetKnowledgeSourceAudienceHandler(
     : IRequestHandler<SetKnowledgeSourceAudienceCommand, SetKnowledgeSourceAudienceResult>
 {
     internal const string UnknownAudienceMessage = "Choose one of the audiences: 0 (Project), 1 (SignedIn) or 2 (Public).";
+    internal const string ExpectedAudienceMessage = "Send the audience the source has now as expectedAudience.";
+    internal const string AudienceChangedMessage = "Someone else changed the audience of this source in the meantime. Check it, and change it again if you still want to.";
 
     public async Task<SetKnowledgeSourceAudienceResult> Handle(SetKnowledgeSourceAudienceCommand request, CancellationToken cancellationToken)
     {
@@ -32,10 +34,23 @@ internal sealed class SetKnowledgeSourceAudienceHandler(
             throw new BeaconValidationException(UnknownAudienceMessage);
         }
 
+        if (request.ExpectedAudience is not { } expected || !Enum.IsDefined(expected))
+        {
+            throw new BeaconValidationException(ExpectedAudienceMessage);
+        }
+
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 
         var source = await context.ProjectKnowledgeSources
             .Where(x => x.Id == request.KnowledgeSourceId)
+            .Select(x =>
+                new
+                {
+                    x.Id,
+                    x.ProjectId,
+                    x.Type,
+                    x.Audience
+                })
             .FirstOrDefaultAsync(cancellationToken);
         if (source == null)
         {
@@ -50,21 +65,31 @@ internal sealed class SetKnowledgeSourceAudienceHandler(
             return new SetKnowledgeSourceAudienceResult(source.Id, source.Audience);
         }
 
-        var previous = source.Audience;
-        source.Audience = audience;
-
-        await securityAudit.StageAsync(
+        // Written only over the audience the caller saw: a page left open must not open again what someone else restricted.
+        var written = await securityAudit.SaveWithEventsAsync(
             context,
-            new SecurityAuditEntry(SecurityAuditActions.KnowledgeSourceAudienceChanged)
-                .On(SecurityAuditResources.KnowledgeSource, source.Id)
-                .InProject(source.ProjectId)
-                .With(new SecurityAuditDetails()
-                    .Add("previousAudience", previous)
-                    .Add("audience", audience)),
+            () => context.ProjectKnowledgeSources
+                .Where(x => x.Id == source.Id)
+                .Where(x => x.Audience == expected)
+                .ExecuteUpdateAsync(x => x.SetProperty(y => y.Audience, audience), cancellationToken),
+            x => x == 0
+                ? []
+                :
+                [
+                    new SecurityAuditEntry(SecurityAuditActions.KnowledgeSourceAudienceChanged)
+                        .On(SecurityAuditResources.KnowledgeSource, source.Id)
+                        .InProject(source.ProjectId)
+                        .With(new SecurityAuditDetails()
+                            .Add("previousAudience", expected)
+                            .Add("audience", audience))
+                ],
             cancellationToken);
-        await context.SaveChangesAsync(cancellationToken);
+        if (written == 0)
+        {
+            throw new BeaconConflictException(AudienceChangedMessage);
+        }
 
-        return new SetKnowledgeSourceAudienceResult(source.Id, source.Audience);
+        return new SetKnowledgeSourceAudienceResult(source.Id, audience);
     }
 }
 
@@ -72,11 +97,13 @@ internal sealed class SetKnowledgeSourceAudienceHandler(
 /// Changes whom a knowledge source's documents are for: all of them, those stored now and those added later. Every retrieval
 /// reads the audience in its own SQL and nothing caches it, so the change holds from the next call on, on every instance.
 /// Same access as changing a source: Curate in its project and the DataSourceAdmin permission, and refused while the
-/// deployment lock of the source's type is off. A request for the audience the source already has changes and records nothing.
+/// deployment lock of the source's type is off. A source whose audience is no longer the expected one is left as it is (409).
+/// A request for the audience the source already has changes and records nothing.
 /// </summary>
 /// <param name="KnowledgeSourceId">The source.</param>
 /// <param name="Audience">Required: a request that leaves it out is refused, never read as the default.</param>
-public record SetKnowledgeSourceAudienceCommand(int KnowledgeSourceId, DocumentAudience? Audience)
+/// <param name="ExpectedAudience">Required: the audience the source had when the caller decided to change it.</param>
+public record SetKnowledgeSourceAudienceCommand(int KnowledgeSourceId, DocumentAudience? Audience, DocumentAudience? ExpectedAudience)
     : IRequest<SetKnowledgeSourceAudienceResult>, IProjectAuthorizedRequest
 {
     IEnumerable<ProjectCheck> IProjectAuthorizedRequest.ProjectChecks =>
