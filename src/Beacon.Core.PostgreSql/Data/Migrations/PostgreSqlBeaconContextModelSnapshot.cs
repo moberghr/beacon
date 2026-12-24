@@ -4385,6 +4385,38 @@ namespace Beacon.Core.PostgreSql.Data.Migrations
                     b.ToTable("project_data_sources", "beacon");
                 });
 
+            modelBuilder.Entity("Beacon.Core.Data.Entities.Projects.ProjectDocumentUpload", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedTime")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_time");
+
+                    b.Property<int>("KnowledgeSourceId")
+                        .HasColumnType("integer")
+                        .HasColumnName("knowledge_source_id");
+
+                    b.Property<string>("Payload")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("payload");
+
+                    b.HasKey("Id")
+                        .HasName("pk_project_document_uploads");
+
+                    b.HasIndex("KnowledgeSourceId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_project_document_uploads_knowledge_source_id");
+
+                    b.ToTable("project_document_uploads", "beacon");
+                });
+
             modelBuilder.Entity("Beacon.Core.Data.Entities.Projects.ProjectDocumentation", b =>
                 {
                     b.Property<int>("Id")
@@ -6720,6 +6752,18 @@ namespace Beacon.Core.PostgreSql.Data.Migrations
                     b.Navigation("DataSource");
 
                     b.Navigation("Project");
+                });
+
+            modelBuilder.Entity("Beacon.Core.Data.Entities.Projects.ProjectDocumentUpload", b =>
+                {
+                    b.HasOne("Beacon.Core.Data.Entities.Projects.ProjectKnowledgeSource", "KnowledgeSource")
+                        .WithMany()
+                        .HasForeignKey("KnowledgeSourceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_project_document_uploads_project_knowledge_sources_knowledg");
+
+                    b.Navigation("KnowledgeSource");
                 });
 
             modelBuilder.Entity("Beacon.Core.Data.Entities.Projects.ProjectDocumentation", b =>

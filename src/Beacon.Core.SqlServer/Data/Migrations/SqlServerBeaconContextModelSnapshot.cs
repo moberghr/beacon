@@ -3448,6 +3448,32 @@ namespace Beacon.Core.SqlServer.Data.Migrations
                     b.ToTable("ProjectDataSources", "beacon");
                 });
 
+            modelBuilder.Entity("Beacon.Core.Data.Entities.Projects.ProjectDocumentUpload", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedTime")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("KnowledgeSourceId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Payload")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("KnowledgeSourceId")
+                        .IsUnique();
+
+                    b.ToTable("ProjectDocumentUploads", "beacon");
+                });
+
             modelBuilder.Entity("Beacon.Core.Data.Entities.Projects.ProjectDocumentation", b =>
                 {
                     b.Property<int>("Id")
@@ -5354,6 +5380,17 @@ namespace Beacon.Core.SqlServer.Data.Migrations
                     b.Navigation("DataSource");
 
                     b.Navigation("Project");
+                });
+
+            modelBuilder.Entity("Beacon.Core.Data.Entities.Projects.ProjectDocumentUpload", b =>
+                {
+                    b.HasOne("Beacon.Core.Data.Entities.Projects.ProjectKnowledgeSource", "KnowledgeSource")
+                        .WithMany()
+                        .HasForeignKey("KnowledgeSourceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("KnowledgeSource");
                 });
 
             modelBuilder.Entity("Beacon.Core.Data.Entities.Projects.ProjectDocumentation", b =>
