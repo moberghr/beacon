@@ -70,6 +70,85 @@ public class DocChunkRetrievalTests
     }
 
     [Test]
+    public async Task GetRelevantDocChunks_ReturnsEachHitsSourceScoreAndMatch_InSimilarityOrder()
+    {
+        var embedder = new FakeEmbeddingService();
+        var question = await embedder.EmbedAsync(Question, CancellationToken.None);
+        var opposite = question
+            .Select(x => -x)
+            .ToArray();
+        var half = question
+            .Select((x, i) => i < question.Length / 2 ? x : 0)
+            .ToArray();
+        var page = Document(7, "Order runbook", "123456", "confluence:3", "https://example.atlassian.net/wiki/123456");
+        var unsafePage = Document(8, "Notes", "notes.md", "docs:dir:docs", "http://example.test/notes");
+        var chunks = new List<McpDocChunk>
+        {
+            new() { Id = 1, ProjectId = ProjectId, SourceSectionId = 10, ChunkText = "Orders are immutable." },
+            new() { Id = 2, ProjectId = ProjectId, ImportedDocumentId = 7, ImportedDocument = page, ChunkText = "Refunds take two days." },
+            new() { Id = 3, ProjectId = ProjectId, ImportedDocumentId = 8, ImportedDocument = unsafePage, ChunkText = "Unrelated." },
+            new() { Id = 4, ProjectId = ProjectId, SourceSectionId = 11, ChunkText = "Unrelated too." }
+        };
+        var embeddings = new List<McpEmbedding>
+        {
+            NewDocChunkEmbedding(3, opposite),
+            NewDocChunkEmbedding(2, half),
+            NewDocChunkEmbedding(1, question),
+            NewDocChunkEmbedding(4, opposite)
+        };
+        var service = BuildService(embedder, chunks, embeddings);
+
+        var hits = await service.GetRelevantDocChunksAsync(ProjectId, Question, topK: 5, CancellationToken.None);
+
+        hits.Select(x => x.ChunkId).Should().Equal(1, 2, 3, 4);
+
+        hits[0].SectionTitle.Should().Be("Data Model");
+        hits[0].FromSection.Should().BeTrue();
+        hits[0].DocumentTitle.Should().BeNull();
+        hits[0].DocumentPath.Should().BeNull();
+        hits[0].SourceKey.Should().BeNull();
+        hits[0].Score.Should().BeApproximately(1, 1e-6);
+        hits[0].MatchedBy.Should().Be(DocChunkMatch.Both);
+
+        hits[1].DocumentTitle.Should().Be("Order runbook");
+        hits[1].DocumentPath.Should().Be("123456");
+        hits[1].SourceKey.Should().Be("confluence:3");
+        hits[1].SourceLink.Should().Be("https://example.atlassian.net/wiki/123456");
+        hits[1].SectionTitle.Should().BeNull();
+        hits[1].FromSection.Should().BeFalse();
+        hits[1].Score.Should().BeApproximately(EmbeddingCodec.Cosine(question, half), 1e-9);
+        hits[1].MatchedBy.Should().Be(DocChunkMatch.Vector, "no search term (many, orders, placed, 2023) occurs in it");
+
+        hits[2].SourceLink.Should().BeNull("only an https link is handed out");
+        hits[2].Score.Should().BeApproximately(-1, 1e-6, "a weak match can be told from a strong one");
+
+        hits[3].SectionTitle.Should().BeNull("a section is read only inside the caller's project");
+        hits[3].FromSection.Should().BeTrue();
+        hits[3].MayListValues.Should().BeTrue("the type of a section outside the project cannot be told");
+        hits[1].MayListValues.Should().BeFalse("an imported document's chunk names no section");
+    }
+
+    [Test]
+    public async Task GetRelevantDocChunks_AZeroStoredVectorHasNoScore_AnOrthogonalOneScoresZero()
+    {
+        var service = BuildService(new FixedEmbeddingService(Axis(0)), TwoChunks(), [NewDocChunkEmbedding(1, Axis(1)), NewDocChunkEmbedding(2, new float[384])]);
+
+        var hits = await service.GetRelevantDocChunksAsync(ProjectId, Question, topK: 5, CancellationToken.None);
+
+        hits.Select(x => (x.ChunkId, x.Score)).Should().Equal((1, 0d), (2, null));
+    }
+
+    [Test]
+    public async Task GetRelevantDocChunks_AZeroQueryVector_GivesNoHitAScore()
+    {
+        var service = BuildService(new FixedEmbeddingService(new float[384]), TwoChunks(), [NewDocChunkEmbedding(1, Axis(1)), NewDocChunkEmbedding(2, Axis(2))]);
+
+        var hits = await service.GetRelevantDocChunksAsync(ProjectId, Question, topK: 5, CancellationToken.None);
+
+        hits.Should().HaveCount(2).And.OnlyContain(x => x.Score == null);
+    }
+
+    [Test]
     public async Task GetRelevantDocChunks_WhenEmbedderUnavailable_ReturnsEmpty()
     {
         var chunks = new List<McpDocChunk>
@@ -84,6 +163,33 @@ public class DocChunkRetrievalTests
 
         hits.Should().BeEmpty("no embedder => the caller falls back to char-truncated documentation");
     }
+
+    private static List<McpDocChunk> TwoChunks() =>
+        [
+            new() { Id = 1, ProjectId = ProjectId, SourceSectionId = 10, ChunkText = "First." },
+            new() { Id = 2, ProjectId = ProjectId, SourceSectionId = 10, ChunkText = "Second." }
+        ];
+
+    private static float[] Axis(int index)
+    {
+        var vector = new float[384];
+        vector[index] = 1;
+
+        return vector;
+    }
+
+    private static ProjectImportedDocument Document(int id, string title, string path, string sourceKey, string sourceUrl) =>
+        new()
+        {
+            Id = id,
+            ProjectId = ProjectId,
+            Title = title,
+            Path = path,
+            SourceKey = sourceKey,
+            SourceUrl = sourceUrl,
+            ContentHash = "hash",
+            Content = ""
+        };
 
     private static McpEmbedding NewDocChunkEmbedding(int ownerId, float[] vector) =>
         new()
@@ -104,7 +210,22 @@ public class DocChunkRetrievalTests
     {
         var sections = new List<ProjectDocumentationSection>
         {
-            new() { Id = 10, SectionType = ProjectDocSectionType.DataModel, Title = "Data Model", Content = "" }
+            new()
+            {
+                Id = 10,
+                SectionType = ProjectDocSectionType.DataModel,
+                Title = "Data Model",
+                Content = "",
+                Documentation = new ProjectDocumentation { ProjectId = ProjectId }
+            },
+            new()
+            {
+                Id = 11,
+                SectionType = ProjectDocSectionType.DataModel,
+                Title = "Another project's section",
+                Content = "",
+                Documentation = new ProjectDocumentation { ProjectId = ProjectId + 1 }
+            }
         };
         var context = new DocChunkContext(BuildDbSet(embeddings).Object, BuildDbSet(chunks).Object, BuildDbSet(sections).Object);
 
@@ -196,6 +317,18 @@ public class DocChunkRetrievalTests
         public NonNpgsqlDatabaseFacade(DbContext context) : base(context) { }
 
         public override string? ProviderName => "Microsoft.EntityFrameworkCore.SqlServer";
+    }
+
+    private sealed class FixedEmbeddingService(float[] vector) : IBeaconEmbeddingService
+    {
+        public int Dimensions => vector.Length;
+
+        public bool IsAvailable => true;
+
+        public Task<float[]> EmbedAsync(string text, CancellationToken ct) => Task.FromResult(vector);
+
+        public Task<IReadOnlyList<float[]>> EmbedBatchAsync(IReadOnlyList<string> texts, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<float[]>>(texts.Select(_ => vector).ToArray());
     }
 
     private sealed class UnavailableEmbeddingService : IBeaconEmbeddingService
