@@ -77,9 +77,14 @@ internal sealed class GetKnowledgeSourcesHandler(IDbContextFactory<BeaconContext
 /// disabled, and how many documents it holds now; for a push source its key and the ids of the API keys that may write to
 /// it. The stored credentials, and anything derived from them, are never returned. Needs Read on the project.
 /// </summary>
-public record GetKnowledgeSourcesQuery : ListRequest, IRequest<PagedList<KnowledgeSourceItem>>, IProjectAuthorizedRequest
+public record GetKnowledgeSourcesQuery(int ProjectId) : ListRequest, IRequest<PagedList<KnowledgeSourceItem>>, IProjectAuthorizedRequest
 {
-    public int ProjectId { get; init; }
+    // [AsParameters] uses this one and then sets every property; through the primary constructor it would bind only
+    // ProjectId and ignore the inherited paging. The primary constructor stays: released versions have it.
+    public GetKnowledgeSourcesQuery()
+        : this(0)
+    {
+    }
 
     IEnumerable<ProjectCheck> IProjectAuthorizedRequest.ProjectChecks =>
     [
