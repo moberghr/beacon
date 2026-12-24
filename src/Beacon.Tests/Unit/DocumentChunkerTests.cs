@@ -114,6 +114,26 @@ public class DocumentChunkerTests
     }
 
     [Test]
+    public void Count_IsTheNumberOfChunksChunkMakes()
+    {
+        for (var sentences = 0; sentences <= 12; sentences++)
+        {
+            var content = string.Concat(Enumerable.Repeat("a. ", sentences));
+            for (var window = 0; window <= 13; window++)
+            {
+                for (var overlap = -1; overlap <= 14; overlap++)
+                {
+                    DocumentChunker.Count(content, window, overlap)
+                        .Should().Be(DocumentChunker.Chunk(content, window, overlap).Count, "{0} sentences, window {1}, overlap {2}", sentences, window, overlap);
+                }
+            }
+        }
+
+        DocumentChunker.Count("a. b. c.", int.MaxValue, int.MaxValue).Should().Be(1);
+        DocumentChunker.Count("one\r\n\r\ntwo", 1, 0).Should().Be(2);
+    }
+
+    [Test]
     public void Chunk_Deterministic_SameInputProducesIdenticalOutput()
     {
         var first = DocumentChunker.Chunk(TenSentences, windowSentences: 4, overlapSentences: 1);

@@ -44,9 +44,12 @@ public class PushDocumentHandlersTests
     private RecordingSecurityAudit _audit = null!;
     private BeaconActor _actor = null!;
 
+    private McpSettingsData _chunking = null!;
+
     [SetUp]
     public void SetUp()
     {
+        _chunking = new McpSettingsData { DocChunkWindowSentences = 5, DocChunkOverlapSentences = 1 };
         _store = new DocsStore();
         _indexer = new Mock<IDocChunkIndexingService>();
         _options = new KnowledgeSourceOptions { Push = { Enabled = true } };
@@ -457,6 +460,21 @@ public class PushDocumentHandlersTests
         (await PushAsync(content: ordinary)).Outcome.Should().Be(PushDocumentOutcomes.Added);
     }
 
+    [Test]
+    public async Task ADocumentOverTheChunkLimit_IsRefusedBeforeItsChunksAreBuilt()
+    {
+        // The largest body by default, one-character sentences: its 261,145 chunks together take about 3 GiB.
+        _chunking = new McpSettingsData { DocChunkWindowSentences = 1000, DocChunkOverlapSentences = 999 };
+        var content = string.Concat(Enumerable.Repeat(". ", 262_144));
+        var push = () => PushAsync(content: content);
+
+        var before = GC.GetTotalAllocatedBytes();
+        await push.Should().ThrowAsync<BeaconValidationException>().WithMessage("*more than the 2000 search chunks*");
+
+        (GC.GetTotalAllocatedBytes() - before).Should().BeLessThan(512L * 1024 * 1024);
+        AssertNothingWritten();
+    }
+
     // ---- input ----
 
     [TestCase("")]
@@ -624,7 +642,7 @@ public class PushDocumentHandlersTests
         var settings = SettingsProviderMock.Create();
         settings
             .Setup(x => x.GetEffectiveSettingsAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new McpSettingsData { DocChunkWindowSentences = 5, DocChunkOverlapSentences = 1 });
+            .ReturnsAsync(_chunking);
 
         return new ImportedDocumentWriter(_store.Factory().Object, settings.Object, NullLogger<ImportedDocumentWriter>.Instance, _indexer.Object);
     }

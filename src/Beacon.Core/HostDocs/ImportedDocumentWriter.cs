@@ -453,8 +453,8 @@ internal sealed class ImportedDocumentWriter(
         var chunks = new List<McpDocChunk>();
         foreach (var document in rechunk)
         {
+            RequireWithinChunkLimit(sets, document, windowSentences, overlapSentences);
             var texts = DocumentChunker.Chunk(document.Content, windowSentences, overlapSentences);
-            RequireWithinChunkLimit(sets, document, texts.Count);
             for (var i = 0; i < texts.Count; i++)
             {
                 chunks.Add(new McpDocChunk
@@ -541,13 +541,18 @@ internal sealed class ImportedDocumentWriter(
         }
     }
 
-    private static void RequireWithinChunkLimit(IReadOnlyList<ImportedDocumentSet> sets, ProjectImportedDocument document, int chunks)
+    // Counted before a chunk is built: under a large overlap the chunks of one permitted document can take gigabytes.
+    private static void RequireWithinChunkLimit(
+        IReadOnlyList<ImportedDocumentSet> sets,
+        ProjectImportedDocument document,
+        int windowSentences,
+        int overlapSentences)
     {
         var limit = sets
             .Where(x => StringComparer.OrdinalIgnoreCase.Equals(x.SourceKey, document.SourceKey))
             .Select(x => x.Limits?.MaxChunksPerDocument)
             .Min();
-        if (chunks > limit)
+        if (limit != null && DocumentChunker.Count(document.Content, windowSentences, overlapSentences) > limit)
         {
             throw new BeaconValidationException($"The content makes more than the {limit} search chunks a document may have: split it into several documents, or ask the operator to raise the limit.");
         }
