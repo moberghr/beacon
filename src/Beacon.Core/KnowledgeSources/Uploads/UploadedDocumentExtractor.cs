@@ -84,6 +84,9 @@ internal static class UploadedDocumentExtractor
         return new ExtractedDocument(TitleOf(title, fileName), content, leftOut);
     }
 
+    /// <summary>Whether text holds a letter or digit, also one outside the basic plane, which is two characters.</summary>
+    internal static bool HasText(string text) => text.EnumerateRunes().Any(Rune.IsLetterOrDigit);
+
     internal static BeaconValidationException Unreadable()
     {
         return new BeaconValidationException(UnreadableMessage, DocumentUploadCodes.FileUnreadable);
@@ -125,7 +128,7 @@ internal static class UploadedDocumentExtractor
 
         var parsed = HostDocumentParser.Parse(fileName, text);
         var content = parsed.Body.Trim();
-        if (!content.Any(char.IsLetterOrDigit))
+        if (!HasText(content))
         {
             throw NoText();
         }

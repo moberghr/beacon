@@ -496,7 +496,7 @@ internal sealed class WordDocumentConverter
             return;
         }
 
-        _hasText |= text.Any(char.IsLetterOrDigit);
+        _hasText |= UploadedDocumentExtractor.HasText(text);
         var heading = _outline == null ? _styles.HeadingOf(_style) : WordStyles.HeadingOfOutline(_outline);
         if (heading != null)
         {
@@ -567,7 +567,7 @@ internal sealed class WordDocumentConverter
             for (var j = 0; j < columns; j++)
             {
                 var cell = j < rows[i].Count ? rows[i][j] : string.Empty;
-                _hasText |= cell.Any(char.IsLetterOrDigit);
+                _hasText |= UploadedDocumentExtractor.HasText(cell);
                 Write($" {cell.Replace("|", "\\|", StringComparison.Ordinal)} |", string.Empty);
             }
 

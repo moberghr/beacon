@@ -560,6 +560,19 @@ public class UploadedDocumentExtractorTests
         yield return Shown("what a property was before a change", "<w:p><w:r><w:rPr><w:rPrChange><w:rPr><w:vanish/></w:rPr></w:rPrChange></w:rPr><w:t>Shown</w:t></w:r></w:p>", "Shown");
     }
 
+    // Outside the basic plane a letter is two characters, neither of which is a letter.
+    [TestCase("a.md")]
+    [TestCase("a.docx")]
+    [TestCase("a.docx", true)]
+    public void AFileOfRareLettersOnly_HasText(string name, bool inTable = false)
+    {
+        const string letter = "\U00020000";
+        var body = inTable ? Table(Row(Cell(letter))) : WordFile.P(letter);
+        var file = name.EndsWith(".md", StringComparison.Ordinal) ? Encoding.UTF8.GetBytes(letter) : WordFile.Of(body);
+
+        Extract(name, file).Content.Should().Contain(letter);
+    }
+
     private static TestCaseData Hidden(string name, string body, int leftOut, string styles = "")
         => new TestCaseData(body, styles, leftOut).SetArgDisplayNames(name);
 
