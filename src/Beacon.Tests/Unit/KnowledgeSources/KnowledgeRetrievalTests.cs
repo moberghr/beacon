@@ -478,21 +478,22 @@ public class KnowledgeRetrievalTests
     }
 
     [Test]
-    public async Task ChunkIndexing_AfterAnImport_EmbedsTheImportedChunksOnly()
+    public async Task ChunkIndexing_AfterAnImport_EmbedsTheWrittenDocumentsChunksOnly()
     {
         AddDeletableChunk();
+        _store.Chunks.Add(new McpDocChunk { Id = 41, ProjectId = ProjectId, ImportedDocumentId = 1, ImportedDocument = _store.Documents.Single(x => x.Id == 1), ChunkText = "Consumer financing.", SortOrder = 0 });
         _store.ListFor<McpGlossaryTerm>().Add(new McpGlossaryTerm { Id = 70, ProjectId = ProjectId, Term = "Arrears", Definition = "Late.", IsActive = true });
         var embeddings = new CapturingEmbeddingService();
         var service = IndexingService(embeddings, new ListLogger<DocChunkIndexingService>());
 
-        await service.ReindexImportedDocumentsAsync(ProjectId, CancellationToken.None);
-        await service.ReindexImportedDocumentsAsync(ProjectId, CancellationToken.None);
+        await service.ReindexImportedDocumentsAsync(ProjectId, [11], CancellationToken.None);
+        await service.ReindexImportedDocumentsAsync(ProjectId, [11], CancellationToken.None);
 
-        embeddings.Texts.Should().ContainSingle("neither the glossary nor a chunk with a current vector is embedded")
+        embeddings.Texts.Should().ContainSingle("neither the glossary, nor another document, nor a chunk with a current vector is embedded")
             .Which.Should().EndWith("Refunds take two days.");
 
         await service.ReindexProjectAsync(ProjectId, CancellationToken.None);
-        embeddings.Texts.Should().HaveCount(2, "a whole project's run embeds the glossary too");
+        embeddings.Texts.Should().HaveCount(3, "a whole project's run embeds the glossary and the other document too");
     }
 
     [Test]

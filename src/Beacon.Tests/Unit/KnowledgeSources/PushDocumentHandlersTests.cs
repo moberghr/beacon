@@ -239,7 +239,7 @@ public class PushDocumentHandlersTests
     public async Task AFailedReindex_IsReported_AndTheDocumentIsSaved()
     {
         _indexer
-            .Setup(x => x.ReindexImportedDocumentsAsync(ProjectId, It.IsAny<CancellationToken>()))
+            .Setup(x => x.ReindexImportedDocumentsAsync(ProjectId, It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("refused"));
 
         var result = await PushAsync();

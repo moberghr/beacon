@@ -27,9 +27,9 @@ public interface IDocChunkIndexingService
     Task ReindexProjectAsync(int projectId, CancellationToken ct);
 
     /// <summary>
-    /// Embeds the chunks of a single project's imported documents that have no current vector, and leaves its glossary and
-    /// generated documentation alone: what a write of imported documents changes. Same availability semantics as
-    /// <see cref="ReindexAsync"/>. An implementation without a pass of its own re-indexes the whole project.
+    /// Embeds the chunks of the given imported documents of a project that have no current vector, and reads nothing else of
+    /// the project: what a write of those documents changes. Same availability semantics as <see cref="ReindexAsync"/>. An
+    /// implementation without a pass of its own re-indexes the whole project.
     /// </summary>
-    Task ReindexImportedDocumentsAsync(int projectId, CancellationToken ct) => ReindexProjectAsync(projectId, ct);
+    Task ReindexImportedDocumentsAsync(int projectId, IReadOnlyCollection<int> documentIds, CancellationToken ct) => ReindexProjectAsync(projectId, ct);
 }

@@ -167,7 +167,7 @@ internal sealed class DocChunkIndexingService(
         await IndexProjectAsync(projectId, settings, ct);
     }
 
-    public async Task ReindexImportedDocumentsAsync(int projectId, CancellationToken ct)
+    public async Task ReindexImportedDocumentsAsync(int projectId, IReadOnlyCollection<int> documentIds, CancellationToken ct)
     {
         if (!embeddingService.IsAvailable)
         {
@@ -180,7 +180,7 @@ internal sealed class DocChunkIndexingService(
             return;
         }
 
-        await RunLockedAsync(projectId, () => IndexImportedDocumentsAsync(projectId, ct), ct);
+        await RunLockedAsync(projectId, () => IndexImportedDocChunksAsync(projectId, documentIds, ct), ct);
     }
 
     private Task IndexProjectAsync(int projectId, McpSettingsData settings, CancellationToken ct)
@@ -634,7 +634,7 @@ internal sealed class DocChunkIndexingService(
     private async Task IndexImportedDocumentsAsync(int projectId, CancellationToken ct)
     {
         await RemoveOrphanedVectorsAsync(projectId, ct);
-        await IndexImportedDocChunksAsync(projectId, ct);
+        await IndexImportedDocChunksAsync(projectId, null, ct);
         await RemoveOrphanedVectorsAsync(projectId, ct);
     }
 
@@ -665,12 +665,13 @@ internal sealed class DocChunkIndexingService(
     // the title, ImportedEmbeddingText) for every imported chunk of the project whose vector is missing or was produced
     // by another model/version. The imported-document writer deletes a changed document's chunks and their vectors and
     // writes fresh chunk rows, so "missing" is exactly the changed documents. No contextual blurb: the document title
-    // already situates the chunk. One SaveChanges; the chunk ids already exist.
-    private async Task IndexImportedDocChunksAsync(int projectId, CancellationToken ct)
+    // already situates the chunk. One SaveChanges; the chunk ids already exist. With document ids only those documents'
+    // chunks and vectors are read (a write's own pass); without, the whole project's.
+    private async Task IndexImportedDocChunksAsync(int projectId, IReadOnlyCollection<int>? documentIds, CancellationToken ct)
     {
         await using var context = await contextFactory.CreateDbContextAsync(ct);
 
-        var chunks = await BuildImportedChunksQuery(context, projectId)
+        var chunks = await BuildImportedChunksQuery(context, projectId, documentIds)
             .ToListAsync(ct);
 
         if (chunks.Count == 0)
@@ -788,11 +789,17 @@ internal sealed class DocChunkIndexingService(
 
     // Internal for translation tests (InternalsVisibleTo Beacon.Tests). The frontmatter is loaded for a knowledge source's
     // document only: a host document's is never part of its embedded text.
-    internal static IQueryable<ImportedChunkSource> BuildImportedChunksQuery(BeaconContext context, int projectId)
+    internal static IQueryable<ImportedChunkSource> BuildImportedChunksQuery(BeaconContext context, int projectId, IReadOnlyCollection<int>? documentIds = null)
     {
-        return context.McpDocChunks
+        var chunks = context.McpDocChunks
             .Where(x => x.ProjectId == projectId)
-            .Where(x => x.ImportedDocumentId != null)
+            .Where(x => x.ImportedDocumentId != null);
+        if (documentIds != null)
+        {
+            chunks = chunks.Where(x => documentIds.Contains(x.ImportedDocumentId!.Value));
+        }
+
+        return chunks
             .OrderBy(x => x.Id)
             .Select(x =>
                 new ImportedChunkSource(

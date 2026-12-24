@@ -238,7 +238,7 @@ internal sealed class ImportedDocumentWriter(
         // Embeddings are an enrichment: the chunks are already searchable by keyword, and the recurring doc-chunk re-index
         // embeds anything this call could not. Neither a failure nor a cancellation fails the write that just committed (or
         // host startup); the result says so.
-        var reindexed = await DocChunkReindex.AfterImportAsync(docChunkIndexingService, projectId, logger, cancellationToken);
+        var reindexed = await DocChunkReindex.AfterImportAsync(docChunkIndexingService, projectId, written.RewrittenIds, logger, cancellationToken);
 
         return new ImportedDocumentWriteResult(written.Added, written.Updated, written.Unchanged, written.Removed, written.ChunksWritten)
         {
@@ -484,7 +484,11 @@ internal sealed class ImportedDocumentWriter(
             await saveAsync(context, changes, cancellationToken);
         }
 
-        return new SetsWritten(added.Count, rechunk.Count - added.Count, unchanged, archived.Count, chunks.Count) { DocumentIds = IdsOf(listed) };
+        return new SetsWritten(added.Count, rechunk.Count - added.Count, unchanged, archived.Count, chunks.Count)
+        {
+            DocumentIds = IdsOf(listed),
+            RewrittenIds = IdsOf(rechunk)
+        };
     }
 
     // Judged on the rows as the source's locked row left them: a concurrent write of the same source waits for this one.
@@ -619,6 +623,9 @@ internal sealed class ImportedDocumentWriter(
         public bool Saved => Added + Updated + Removed > 0;
 
         public IReadOnlyList<int> DocumentIds { get; init; } = [];
+
+        /// <summary>The documents added or rewritten: the ones whose chunks are new.</summary>
+        public IReadOnlyList<int> RewrittenIds { get; init; } = [];
     }
 
     // A stored document without its text.

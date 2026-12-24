@@ -64,7 +64,7 @@ public class HostDocsSynchronizerTests
         _store.Chunks.Should().OnlyContain(x => x.ProjectId == 7 && x.SourceSectionId == 0 && x.ImportedDocumentId != null);
         outcome.ChunksWritten.Should().Be(_store.Chunks.Count);
 
-        _indexer.Verify(x => x.ReindexImportedDocumentsAsync(7, It.IsAny<CancellationToken>()), Times.Once);
+        _indexer.Verify(x => x.ReindexImportedDocumentsAsync(7, It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Test]
@@ -79,7 +79,7 @@ public class HostDocsSynchronizerTests
         outcome.Should().BeEquivalentTo(new { Added = 0, Updated = 0, Archived = 0, Unchanged = 2, ChunksWritten = 0 });
         _store.SaveCount.Should().Be(1, "an unchanged sync must not write");
         _store.Chunks.Select(x => x.Id).Should().Equal(chunkIds);
-        _indexer.Verify(x => x.ReindexImportedDocumentsAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
+        _indexer.Verify(x => x.ReindexImportedDocumentsAsync(It.IsAny<int>(), It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Test]
@@ -108,7 +108,7 @@ public class HostDocsSynchronizerTests
         _store.Chunks.Where(x => x.ImportedDocumentId == readme.Id).Should().ContainSingle(x => x.ChunkText.Contains("Investors"));
         _store.Chunks.Where(x => x.ImportedDocumentId == contexts.Id).Select(x => x.Id).Should().Equal(untouchedChunkIds);
         _store.Embeddings.Select(x => x.Id).Should().Equal([2], "only the changed document's vectors are dropped");
-        _indexer.Verify(x => x.ReindexImportedDocumentsAsync(7, It.IsAny<CancellationToken>()), Times.Once);
+        _indexer.Verify(x => x.ReindexImportedDocumentsAsync(7, It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Test]
@@ -210,7 +210,7 @@ public class HostDocsSynchronizerTests
     public async Task EmbeddingReindexFailure_DoesNotFailTheSync()
     {
         _indexer
-            .Setup(x => x.ReindexImportedDocumentsAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .Setup(x => x.ReindexImportedDocumentsAsync(It.IsAny<int>(), It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("embedder down"));
 
         var outcome = await SyncAsync();

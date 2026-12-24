@@ -66,6 +66,18 @@ public class HostDocsTranslationTests : QueryTranslationTestBase
     }
 
     [Test]
+    public void ImportedChunksEmbeddingLoad_OfGivenDocuments_FiltersInSql_OnBothProviders()
+    {
+        using var sqlServer = SqlServerTestContext.Create();
+
+        var postgres = DocChunkIndexingService.BuildImportedChunksQuery(Context, 1, [7, 8]).ToQueryString();
+        var tsql = DocChunkIndexingService.BuildImportedChunksQuery(sqlServer, 1, [7, 8]).ToQueryString();
+
+        postgres.Should().Contain("imported_document_id = ANY");
+        tsql.Should().Contain("IN (");
+    }
+
+    [Test]
     public void OrphanedVectorsQuery_Translates_OnBothProviders()
     {
         using var sqlServer = SqlServerTestContext.Create();

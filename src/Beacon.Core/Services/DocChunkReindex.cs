@@ -23,14 +23,17 @@ public static class DocChunkReindex
         return RunAsync(indexing, x => x.ReindexProjectAsync(projectId, cancellationToken), projectId, logger, cancellationToken);
     }
 
-    /// <summary>As <see cref="AfterWriteAsync"/>, after a write of imported documents: only their chunks are embedded.</summary>
+    /// <summary>As <see cref="AfterWriteAsync"/>, after a write that added or rewrote these imported documents: only their chunks are read and embedded.</summary>
     public static Task<bool> AfterImportAsync(
         IDocChunkIndexingService? indexing,
         int projectId,
+        IReadOnlyCollection<int> documentIds,
         ILogger logger,
         CancellationToken cancellationToken)
     {
-        return RunAsync(indexing, x => x.ReindexImportedDocumentsAsync(projectId, cancellationToken), projectId, logger, cancellationToken);
+        return documentIds.Count == 0
+            ? Task.FromResult(true)
+            : RunAsync(indexing, x => x.ReindexImportedDocumentsAsync(projectId, documentIds, cancellationToken), projectId, logger, cancellationToken);
     }
 
     private static async Task<bool> RunAsync(
