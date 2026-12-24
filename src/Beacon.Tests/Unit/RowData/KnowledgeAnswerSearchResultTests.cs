@@ -171,7 +171,7 @@ public class KnowledgeAnswerSearchResultTests
             .Setup(x => x.ExportLatestToMarkdownAsync(ProjectId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(string.Empty);
         documentation
-            .Setup(x => x.ExportLatestToMarkdownAsync(ProjectId, It.IsAny<IReadOnlyCollection<ProjectDocSectionType>>(), It.IsAny<CancellationToken>()))
+            .Setup(x => x.ExportLatestWithoutListedValuesAsync(ProjectId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(string.Empty);
 
         var llm = new Mock<ILlmProvider>();

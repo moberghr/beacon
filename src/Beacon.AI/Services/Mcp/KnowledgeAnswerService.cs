@@ -35,8 +35,10 @@ internal sealed class KnowledgeAnswerService(
         // of the whole project.
         var searchTask = knowledgeGraph.SearchProjectAsync(question, projectId, DocumentAudienceScope.Project, 10, ct);
         var docChunksTask = knowledgeGraph.GetRelevantDocChunksAsync(projectId, question, DocumentAudienceScope.Project, settings.DocChunkTopK, ct);
+        // Under the lock only the export that holds no value-listing section is read: a host's own service that does not
+        // provide it gives no documentation.
         var docTask = forbidRowData
-            ? documentationService.ExportLatestToMarkdownAsync(projectId, ProjectDocSectionTypes.ListingValues, ct)
+            ? documentationService.ExportLatestWithoutListedValuesAsync(projectId, ct)
             : documentationService.ExportLatestToMarkdownAsync(projectId, ct);
 
         await Task.WhenAll(projectContextTask, searchTask, docChunksTask, docTask);
@@ -72,7 +74,8 @@ internal sealed class KnowledgeAnswerService(
         }
         else if (!string.IsNullOrEmpty(documentation))
         {
-            // The whole documentation holds the sections that can list values, unless the lock left them out.
+            // The whole documentation can hold sections that list values, so sending it is logged. The export read under the
+            // lock holds only sections of the types known not to.
             sendsListedValues |= !forbidRowData;
             context += "## Project Documentation\n\n";
             context += documentation.Length > 6000 ? documentation[..6000] + "\n\n[... truncated ...]\n" : documentation;

@@ -214,10 +214,10 @@ internal sealed class ProjectDocumentationService(
 
     public Task<string> ExportToMarkdownAsync(int documentationId, CancellationToken ct = default)
     {
-        return ExportToMarkdownAsync(documentationId, [], ct);
+        return ExportToMarkdownAsync(documentationId, _ => true, ct);
     }
 
-    private async Task<string> ExportToMarkdownAsync(int documentationId, IReadOnlyCollection<ProjectDocSectionType> leaveOut, CancellationToken ct)
+    private async Task<string> ExportToMarkdownAsync(int documentationId, Func<ProjectDocSectionType, bool> isExported, CancellationToken ct)
     {
         await using var context = await contextFactory.CreateDbContextAsync(ct);
 
@@ -236,10 +236,8 @@ internal sealed class ProjectDocumentationService(
 
         // A section whose generation failed is not served: only its heading would say anything, and the Glossary section
         // keeps its curated terms. The curated terms, the source of truth, come first in the Glossary section.
-        // A caller that leaves sections out cannot name a type this version does not know: such a section stays out too.
         var exported = doc.Sections
-            .Where(x => !leaveOut.Contains(x.SectionType))
-            .Where(x => leaveOut.Count == 0 || Enum.IsDefined(x.SectionType))
+            .Where(x => isExported(x.SectionType))
             .ToList();
         var curatedGlossary = exported.Any(x => x.SectionType == ProjectDocSectionType.Glossary)
             ? await ReadCuratedGlossaryAsync(context, doc.ProjectId, ct)
@@ -359,10 +357,24 @@ internal sealed class ProjectDocumentationService(
 
     public Task<string?> ExportLatestToMarkdownAsync(int projectId, CancellationToken ct = default)
     {
-        return ExportLatestToMarkdownAsync(projectId, [], ct);
+        return ExportLatestAsync(projectId, _ => true, ct);
     }
 
-    public async Task<string?> ExportLatestToMarkdownAsync(int projectId, IReadOnlyCollection<ProjectDocSectionType> leaveOut, CancellationToken ct = default)
+    public Task<string?> ExportLatestToMarkdownAsync(int projectId, IReadOnlyCollection<ProjectDocSectionType> leaveOut, CancellationToken ct = default)
+    {
+        // A caller that leaves sections out cannot name a type this version does not know: such a section stays out too.
+        return ExportLatestAsync(
+            projectId,
+            x => leaveOut.Count == 0 || (Enum.IsDefined(x) && !leaveOut.Contains(x)),
+            ct);
+    }
+
+    public Task<string?> ExportLatestWithoutListedValuesAsync(int projectId, CancellationToken ct = default)
+    {
+        return ExportLatestAsync(projectId, x => ProjectDocSectionTypes.NotListingValues.Contains(x), ct);
+    }
+
+    private async Task<string?> ExportLatestAsync(int projectId, Func<ProjectDocSectionType, bool> isExported, CancellationToken ct)
     {
         await using var context = await contextFactory.CreateDbContextAsync(ct);
         var latestId = await context.ProjectDocumentations
@@ -372,7 +384,7 @@ internal sealed class ProjectDocumentationService(
             .FirstOrDefaultAsync(ct);
 
         if (latestId == null) return null;
-        return await ExportToMarkdownAsync(latestId.Value, leaveOut, ct);
+        return await ExportToMarkdownAsync(latestId.Value, isExported, ct);
     }
 
     /// <summary>

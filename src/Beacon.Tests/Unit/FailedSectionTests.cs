@@ -79,6 +79,30 @@ public class FailedSectionTests
         whole.Should().Contain("Orders flow to invoices.").And.Contain("open, shipped");
     }
 
+    // Every type is stored: only the ones declared to hold no values are exported, with their content.
+    [Test]
+    public async Task TheSafeExport_HoldsOnlySectionsKnownNotToListValues()
+    {
+        var types = Enum.GetValues<ProjectDocSectionType>().Append((ProjectDocSectionType)99).ToList();
+        var store = new DocumentationStore();
+        store.AddDocumentation(30, Later, types.Select(x => (x, $"Title {(int)x}.", $"Content {(int)x}.")).ToArray());
+
+        var markdown = await store.Service().ExportLatestWithoutListedValuesAsync(DocumentationStore.ProjectId, CancellationToken.None);
+
+        types.Where(x => markdown!.Contains($"Content {(int)x}."))
+            .Should().BeEquivalentTo(ProjectDocSectionTypes.NotListingValues);
+        types.Where(x => markdown!.Contains($"Title {(int)x}."))
+            .Should().BeEquivalentTo(ProjectDocSectionTypes.NotListingValues);
+    }
+
+    [Test]
+    public async Task TheSafeExport_WithoutDocumentation_IsNull()
+    {
+        var markdown = await new DocumentationStore().Service().ExportLatestWithoutListedValuesAsync(DocumentationStore.ProjectId, CancellationToken.None);
+
+        markdown.Should().BeNull();
+    }
+
     [Test]
     public async Task TheSearch_NeverReturnsAFailedSection()
     {
