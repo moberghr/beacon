@@ -64,6 +64,7 @@ public class KnowledgeRetrievalTests
             SpaceKeys = "ENG",
             EncryptedCredentials = "cipher"
         };
+        _store.ListFor<ProjectKnowledgeSource>().Add(_source);
         _store.Documents.Add(HostDocument(1, ProjectId, "README.md", "Netgiro Platform", "Consumer financing."));
         _store.Documents.Add(ConfluenceDocument(11, ProjectId, "123456", "Payments runbook", PageUrl, _source));
         _store.Documents.Add(ConfluenceDocument(19, OtherProjectId, "999", "Other project page", "https://acme.atlassian.net/wiki/x/999", _source));

@@ -472,17 +472,16 @@ public class DocChunkIndexingServiceTests
         var kept = NewExistingDocChunkEmbedding(id: 501, ownerId: imported.Id);
         var duplicate = NewExistingDocChunkEmbedding(id: 502, ownerId: imported.Id);
         var embeddings = new CapturingEmbeddingService();
-        var removedEmbeddings = new List<McpEmbedding>();
+        var stored = new List<McpEmbedding> { duplicate, kept };
 
         var service = BuildService(
             settings, embeddings, new Mock<ILlmProvider>().Object,
-            existingChunks: [imported], existingEmbeddings: [duplicate, kept],
-            capturedChunks: [], capturedEmbeddings: [], removedChunks: [], removedEmbeddings);
+            existingChunks: [imported], existingEmbeddings: stored,
+            capturedChunks: [], capturedEmbeddings: [], removedChunks: [], removedEmbeddings: []);
 
         await service.ReindexProjectAsync(ProjectId, CancellationToken.None);
 
-        // The mocked set keeps a removed row readable, so the section pass that follows meets (and removes) it again.
-        removedEmbeddings.Select(x => x.Id).Distinct().Should().Equal(duplicate.Id);
+        stored.Select(x => x.Id).Should().Equal(kept.Id);
         embeddings.BatchTexts.Should().NotContain(x => x.StartsWith("A\n\n"), "the kept vector is current, nothing is embedded again");
     }
 
