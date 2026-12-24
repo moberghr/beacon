@@ -400,6 +400,27 @@ public class DocumentUploadTests
         (failed.Action, failed.Outcome).Should().Be((SecurityAuditActions.DocumentUploadFailed, SecurityAuditOutcomes.Failure));
     }
 
+    // The heartbeat is the first thing a task does once its turn has come.
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ASourceThatWentOffWhileTheTaskWaitedForItsTurn_LeavesTheFileUnread(bool disabled)
+    {
+        await UploadAsync();
+        _heartbeat
+            .Setup(x => x.BeatAsync(TaskId, It.IsAny<CancellationToken>()))
+            .Callback(() =>
+            {
+                Source.DisabledTime = disabled ? Now.UtcDateTime : null;
+                _options.Upload.Enabled = disabled;
+            })
+            .ReturnsAsync(true);
+
+        (await RunAsync()).SkippedCode.Should().Be(DocumentUploadCodes.SourceUnavailable);
+
+        _encryptions.Decrypted.Should().Be(0);
+        Waiting.Should().BeEmpty();
+    }
+
     // The task waited for its turn, or read a long file: what was true at its start is asked again right before the write.
     [Test]
     public async Task ATaskThatLostItsAccessOrItsTurnWhileReading_WritesNothing()

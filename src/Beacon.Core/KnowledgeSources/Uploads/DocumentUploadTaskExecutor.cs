@@ -163,6 +163,12 @@ internal sealed class DocumentUploadTaskExecutor(
                 return (null, BackgroundTaskFailureCodes.Abandoned);
             }
 
+            // Asked before the wait too, which may be long.
+            if (await ProjectAsync(task.SubjectId, cancellationToken) == null)
+            {
+                return (null, DocumentUploadCodes.SourceUnavailable);
+            }
+
             if (!await MayUploadAsync(task, projectId, cancellationToken))
             {
                 return (null, BackgroundTaskFailureCodes.Forbidden);
