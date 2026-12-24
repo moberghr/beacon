@@ -101,6 +101,11 @@ Deleting also wipes the document's title, text and link from Beacon's database i
 to bring the document back, push it again with its content. Its path and id stay stored until the source is removed, and
 the audit event keeps the id only.
 
+Neither deleting a document nor removing its source changes the
+[MCP audit](/security/data-retention/#purges-that-are-not-retention-targets). While the project retains query
+content, it can hold a path or title an agent used to select the document, until the audit's own retention deletes the
+row (by default never).
+
 ## Answers
 
 | Status | Meaning |
