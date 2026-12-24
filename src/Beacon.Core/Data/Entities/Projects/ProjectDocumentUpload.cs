@@ -14,6 +14,12 @@ public class ProjectDocumentUpload : BaseEntity
 
     public int KnowledgeSourceId { get; set; }
 
+    /// <summary>
+    /// The background task the file waits for, the only one that reads or deletes it; null between storing the file and
+    /// recording its task. An id, not a key: whichever goes first, the other stays.
+    /// </summary>
+    public int? TaskId { get; set; }
+
     /// <summary>The file's name and bytes, encrypted (<see cref="EncryptedPrefix"/>); empty once the content expiry cleared it.</summary>
     public required string Payload { get; set; }
 

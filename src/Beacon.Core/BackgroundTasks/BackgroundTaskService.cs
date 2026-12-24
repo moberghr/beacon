@@ -46,11 +46,20 @@ internal sealed class BackgroundTaskService(
         CancellationToken cancellationToken)
         => StartAsync(kind, subjectId, auditEvent, null, cancellationToken);
 
+    public Task<BackgroundTaskTicket?> StartAsync(
+        BackgroundTaskKind kind,
+        int subjectId,
+        Func<int, SecurityAuditEntry>? auditEvent,
+        BackgroundTaskGrant? grant,
+        CancellationToken cancellationToken)
+        => StartAsync(kind, subjectId, auditEvent, grant, null, cancellationToken);
+
     public async Task<BackgroundTaskTicket?> StartAsync(
         BackgroundTaskKind kind,
         int subjectId,
         Func<int, SecurityAuditEntry>? auditEvent,
         BackgroundTaskGrant? grant,
+        Func<BeaconContext, int, CancellationToken, Task>? bind,
         CancellationToken cancellationToken)
     {
         var executor = ExecutorOf(kind)
@@ -68,7 +77,7 @@ internal sealed class BackgroundTaskService(
             PermissionSource = grant?.Source,
             RequesterStampHash = grant?.RequesterStampHash
         };
-        if (!await TryAddAsync(task, auditEvent, cancellationToken))
+        if (!await TryAddAsync(task, auditEvent, bind, cancellationToken))
         {
             return null;
         }
@@ -323,13 +332,37 @@ internal sealed class BackgroundTaskService(
             .FirstOrDefault();
 
     // The unique index on unfinished tasks refuses a second queued or running task of the kind on the subject. The start's
-    // audit event commits with the task, before the job runner has it.
-    private async Task<bool> TryAddAsync(BackgroundTask task, Func<int, SecurityAuditEntry>? auditEvent, CancellationToken cancellationToken)
+    // audit event, and what marks the task's own rows, commit with the task, before the job runner has it.
+    private async Task<bool> TryAddAsync(
+        BackgroundTask task,
+        Func<int, SecurityAuditEntry>? auditEvent,
+        Func<BeaconContext, int, CancellationToken, Task>? bind,
+        CancellationToken cancellationToken)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
-        context.BackgroundTasks.Add(task);
         try
         {
+            if (bind != null)
+            {
+                await securityAudit.SaveWithEventsAsync(
+                    context,
+                    async () =>
+                    {
+                        // A retried attempt inserts the task again, under a new id.
+                        task.Id = 0;
+                        context.BackgroundTasks.Add(task);
+                        await context.SaveChangesAsync(cancellationToken);
+                        await bind(context, task.Id, cancellationToken);
+
+                        return task.Id;
+                    },
+                    x => auditEvent == null ? [] : [auditEvent(x)],
+                    cancellationToken);
+
+                return true;
+            }
+
+            context.BackgroundTasks.Add(task);
             if (auditEvent == null)
             {
                 await context.SaveChangesAsync(cancellationToken);

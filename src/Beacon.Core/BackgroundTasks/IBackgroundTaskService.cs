@@ -1,3 +1,4 @@
+using Beacon.Core.Data;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.SecurityAudit;
 
@@ -40,6 +41,20 @@ public interface IBackgroundTaskService
         int subjectId,
         Func<int, SecurityAuditEntry>? auditEvent,
         BackgroundTaskGrant? grant,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// <see cref="StartAsync(BackgroundTaskKind, int, Func{int, SecurityAuditEntry}?, BackgroundTaskGrant?, CancellationToken)"/>
+    /// for a kind that left something for its task to pick up: <paramref name="bind"/> marks it with the new task's id, in
+    /// the transaction that records the task, so the job never runs without it and never takes another task's. It writes
+    /// through the context it is given and may run again when the transaction is retried; what it throws starts nothing.
+    /// </summary>
+    Task<BackgroundTaskTicket?> StartAsync(
+        BackgroundTaskKind kind,
+        int subjectId,
+        Func<int, SecurityAuditEntry>? auditEvent,
+        BackgroundTaskGrant? grant,
+        Func<BeaconContext, int, CancellationToken, Task>? bind,
         CancellationToken cancellationToken);
 
     /// <summary>

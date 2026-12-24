@@ -221,6 +221,27 @@ public class KnowledgeSourcesMigrationTests
 
     [TestCase(false)]
     [TestCase(true)]
+    public void TheUploadBindingMigration_AddsOneEmptyColumn(bool sqlServer)
+    {
+        using var provider = BuildProvider(sqlServer);
+        using var context = provider.GetRequiredService<IDbContextFactory<BeaconContext>>().CreateDbContext();
+        var migrations = context.GetService<IMigrationsAssembly>();
+        var initializer = context.GetService<IModelRuntimeInitializer>();
+        var differ = context.GetService<IMigrationsModelDiffer>();
+
+        var migration = MigrationNamed(context, migrations, "_BindDocumentUploadsToTasks");
+        var before = Initialized(MigrationNamed(context, migrations, "_AddDocumentUploads").TargetModel!, initializer).GetRelationalModel();
+        var target = Initialized(migration.TargetModel!, initializer).GetRelationalModel();
+
+        var added = migration.UpOperations.Should().ContainSingle().Which.Should().BeOfType<AddColumnOperation>().Subject;
+        (added.Table, added.Name, added.IsNullable).Should().Be((Named(sqlServer, "project_document_uploads"), Named(sqlServer, "task_id"), true));
+        Names(migration.UpOperations).Should().BeEquivalentTo(Names(differ.GetDifferences(before, target)), "Up is exactly the difference from the model before");
+        Names(migration.DownOperations).Should().BeEquivalentTo(Names(differ.GetDifferences(target, before)), "Down removes exactly what Up adds");
+        context.Database.HasPendingModelChanges().Should().BeFalse("the snapshot matches the model");
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
     public void TheModel_ReadsTheSourceColumnsAsOptional(bool sqlServer)
     {
         using var provider = BuildProvider(sqlServer);

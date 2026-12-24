@@ -315,6 +315,56 @@ public class BackgroundTaskServiceTests
         audit.Events.Single().DetailsJson.Should().Contain($"\"taskId\":{TaskId}");
     }
 
+    // What the start left for its task is marked with the task's id before the job can run.
+    [Test]
+    public async Task Start_BindsWhatItsTaskPicksUp_BeforeTheEventAndTheJobRunner()
+    {
+        var capture = SqlCapture.OnSqlServer()
+            .ThenRowsAffected(0)
+            .ThenRow(TaskId)
+            .ThenRowsAffected(1);
+        var audit = new RecordingSecurityAudit();
+        var steps = new List<string>();
+        var scheduler = new Mock<IBeaconScheduler>();
+        scheduler
+            .Setup(x => x.EnqueueBackgroundTask(TaskId, CallerHubId))
+            .Callback(() => steps.Add($"handed over with {audit.Events.Count} event"))
+            .ReturnsAsync("job-1");
+
+        await Service(capture, scheduler.Object, new Setup { Audit = audit }, new FakeExecutor())
+            .StartAsync(
+                BackgroundTaskKind.MetadataRefresh,
+                SubjectId,
+                StartedEvent,
+                null,
+                (_, taskId, _) =>
+                {
+                    steps.Add($"bound to {taskId} with {audit.Events.Count} events");
+
+                    return Task.CompletedTask;
+                },
+                CancellationToken.None);
+
+        steps.Should().Equal($"bound to {TaskId} with 0 events", "handed over with 1 event");
+    }
+
+    [Test]
+    public async Task Start_WhoseBindFails_HandsNothingOver_AndIsNotOnRecord()
+    {
+        var capture = SqlCapture.OnSqlServer()
+            .ThenRowsAffected(0)
+            .ThenRow(TaskId);
+        var audit = new RecordingSecurityAudit();
+        var scheduler = new Mock<IBeaconScheduler>();
+
+        var start = () => Service(capture, scheduler.Object, new Setup { Audit = audit }, new FakeExecutor())
+            .StartAsync(BackgroundTaskKind.MetadataRefresh, SubjectId, StartedEvent, null, (_, _, _) => throw new InvalidOperationException("gone"), CancellationToken.None);
+
+        await start.Should().ThrowAsync<InvalidOperationException>().WithMessage("gone");
+        audit.Events.Should().BeEmpty();
+        scheduler.VerifyNoOtherCalls();
+    }
+
     [Test]
     public async Task Start_ThatIsRefused_IsNotOnRecord()
     {

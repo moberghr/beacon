@@ -4407,6 +4407,10 @@ namespace Beacon.Core.PostgreSql.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("payload");
 
+                    b.Property<int?>("TaskId")
+                        .HasColumnType("integer")
+                        .HasColumnName("task_id");
+
                     b.HasKey("Id")
                         .HasName("pk_project_document_uploads");
 

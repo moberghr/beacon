@@ -80,6 +80,7 @@ internal sealed class UploadDocumentHandler(
                         .Add("bytes", request.File.Length)
                         .AddCode("permissionSource", grant?.Source)),
                 grant,
+                (context, taskId, token) => BindAsync(context, uploadId, taskId, token),
                 cancellationToken);
         }
         finally
@@ -188,6 +189,20 @@ internal sealed class UploadDocumentHandler(
         catch (DbUpdateException ex) when (DbUniqueViolation.IsUniqueViolation(ex))
         {
             throw new BeaconRateLimitedException(BusyMessage);
+        }
+    }
+
+    // The file is this task's from here on, whatever happens to the source's other tasks and files.
+    private static async Task BindAsync(BeaconContext context, int uploadId, int taskId, CancellationToken cancellationToken)
+    {
+        var bound = await context.ProjectDocumentUploads
+            .Where(x => x.Id == uploadId)
+            .Where(x => x.TaskId == null)
+            .ExecuteUpdateAsync(x => x.SetProperty(y => y.TaskId, taskId), cancellationToken);
+        if (bound == 0)
+        {
+            // Only removing the source deletes a file that has just been stored.
+            throw new BeaconNotFoundException(UploadSource.SourceNotFoundMessage);
         }
     }
 

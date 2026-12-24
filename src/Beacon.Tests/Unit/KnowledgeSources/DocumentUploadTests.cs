@@ -3,6 +3,7 @@ using Beacon.Core.Authorization;
 using Beacon.Core.Authorization.ProjectAccess;
 using Beacon.Core.BackgroundTasks;
 using Beacon.Core.Configuration;
+using Beacon.Core.Data;
 using Beacon.Core.Data.Entities;
 using Beacon.Core.Data.Entities.Projects;
 using Beacon.Core.Data.Enums;
@@ -55,6 +56,8 @@ public class DocumentUploadTests
     private McpSettingsData _chunking = null!;
     private CountingEncryption _encryptions = null!;
     private List<string?> _ranAs = null!;
+    private int _taskId;
+    private Action? _beforeBind;
 
     private List<ProjectDocumentUpload> Waiting => _store.ListFor<ProjectDocumentUpload>();
 
@@ -70,12 +73,14 @@ public class DocumentUploadTests
         _audit = new RecordingSecurityAudit();
         _tasks = new Mock<IBackgroundTaskService>();
         _tasks
-            .Setup(x => x.StartAsync(BackgroundTaskKind.DocumentUpload, SourceId, It.IsAny<Func<int, SecurityAuditEntry>>(), It.IsAny<BackgroundTaskGrant?>(), It.IsAny<CancellationToken>()))
-            .Returns(async (BackgroundTaskKind _, int _, Func<int, SecurityAuditEntry> entry, BackgroundTaskGrant? _, CancellationToken token) =>
+            .Setup(x => x.StartAsync(BackgroundTaskKind.DocumentUpload, SourceId, It.IsAny<Func<int, SecurityAuditEntry>>(), It.IsAny<BackgroundTaskGrant?>(), It.IsAny<Func<BeaconContext, int, CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
+            .Returns(async (BackgroundTaskKind _, int _, Func<int, SecurityAuditEntry> entry, BackgroundTaskGrant? _, Func<BeaconContext, int, CancellationToken, Task> bind, CancellationToken token) =>
             {
-                await _audit.RecordAsync(entry(TaskId), token);
+                _beforeBind?.Invoke();
+                await bind(await _store.Factory().Object.CreateDbContextAsync(token), _taskId, token);
+                await _audit.RecordAsync(entry(_taskId), token);
 
-                return new BackgroundTaskTicket(TaskId, "job-51", BackgroundTaskState.Queued);
+                return new BackgroundTaskTicket(_taskId, "job-51", BackgroundTaskState.Queued);
             });
         _heartbeat = new Mock<IBackgroundTaskHeartbeat>();
         _heartbeat.Setup(x => x.BeatAsync(It.IsAny<int>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
@@ -86,6 +91,8 @@ public class DocumentUploadTests
         _chunking = new McpSettingsData { DocChunkWindowSentences = 5, DocChunkOverlapSentences = 1 };
         _encryptions = new CountingEncryption(_encryption);
         _ranAs = [];
+        _taskId = TaskId;
+        _beforeBind = null;
     }
 
     // ---- creating a source ----
@@ -142,7 +149,7 @@ public class DocumentUploadTests
         }
 
         Waiting.Should().BeEmpty();
-        _tasks.Verify(x => x.StartAsync(It.IsAny<BackgroundTaskKind>(), It.IsAny<int>(), It.IsAny<Func<int, SecurityAuditEntry>>(), It.IsAny<BackgroundTaskGrant?>(), It.IsAny<CancellationToken>()), Times.Never);
+        _tasks.Verify(x => x.StartAsync(It.IsAny<BackgroundTaskKind>(), It.IsAny<int>(), It.IsAny<Func<int, SecurityAuditEntry>>(), It.IsAny<BackgroundTaskGrant?>(), It.IsAny<Func<BeaconContext, int, CancellationToken, Task>>(), It.IsAny<CancellationToken>()), Times.Never);
         _audit.Events.Should().BeEmpty();
     }
 
@@ -186,13 +193,13 @@ public class DocumentUploadTests
 
         _tasks.Setup(x => x.IsActiveAsync(BackgroundTaskKind.DocumentUpload, SourceId, It.IsAny<CancellationToken>())).ReturnsAsync(false);
         _tasks
-            .Setup(x => x.StartAsync(It.IsAny<BackgroundTaskKind>(), It.IsAny<int>(), It.IsAny<Func<int, SecurityAuditEntry>>(), It.IsAny<BackgroundTaskGrant?>(), It.IsAny<CancellationToken>()))
+            .Setup(x => x.StartAsync(It.IsAny<BackgroundTaskKind>(), It.IsAny<int>(), It.IsAny<Func<int, SecurityAuditEntry>>(), It.IsAny<BackgroundTaskGrant?>(), It.IsAny<Func<BeaconContext, int, CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((BackgroundTaskTicket?)null);
         await ((Func<Task>)(() => UploadAsync())).Should().ThrowAsync<BeaconRateLimitedException>();
         Waiting.Should().BeEmpty();
 
         _tasks
-            .Setup(x => x.StartAsync(It.IsAny<BackgroundTaskKind>(), It.IsAny<int>(), It.IsAny<Func<int, SecurityAuditEntry>>(), It.IsAny<BackgroundTaskGrant?>(), It.IsAny<CancellationToken>()))
+            .Setup(x => x.StartAsync(It.IsAny<BackgroundTaskKind>(), It.IsAny<int>(), It.IsAny<Func<int, SecurityAuditEntry>>(), It.IsAny<BackgroundTaskGrant?>(), It.IsAny<Func<BeaconContext, int, CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new TimeoutException());
         await ((Func<Task>)(() => UploadAsync())).Should().ThrowAsync<TimeoutException>();
         Waiting.Should().BeEmpty();
@@ -354,6 +361,44 @@ public class DocumentUploadTests
         Waiting.Should().BeEmpty();
     }
 
+    // A task that stalled until it was given up wakes up, or is discarded, while another upload's file waits.
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ATaskGivenUp_NeitherReadsNorDeletesALaterTasksFile(bool discarded)
+    {
+        await UploadAsync();
+        _time.Advance(TimeSpan.FromMinutes(31));
+        _taskId = TaskId + 1;
+        await UploadAsync("later.md");
+        var stalled = new BackgroundTaskContext(TaskId, SourceId, 3);
+
+        if (discarded)
+        {
+            await Executor().DiscardAsync(stalled);
+        }
+        else
+        {
+            // Even while nothing says it was given up.
+            (await Executor().ExecuteAsync(stalled, CancellationToken.None)).SkippedCode.Should().Be(BackgroundTaskFailureCodes.NotFound);
+        }
+
+        _encryptions.Decrypted.Should().Be(0);
+        _store.Documents.Should().BeEmpty();
+        Waiting.Should().ContainSingle().Which.TaskId.Should().Be(TaskId + 1);
+        (await RunAsync()).SkippedCode.Should().BeNull();
+        _store.Documents.Should().ContainSingle().Which.Path.Should().Be("later.md");
+    }
+
+    [Test]
+    public async Task AFileThatIsGone_WhenItsTaskIsRecorded_StartsNothing()
+    {
+        _beforeBind = () => Waiting.Clear();
+
+        await ((Func<Task>)(() => UploadAsync())).Should().ThrowAsync<BeaconNotFoundException>();
+
+        _audit.Events.Should().BeEmpty();
+    }
+
     [TestCase(true)]
     [TestCase(false)]
     public async Task AFileWithoutATask_IsDeletedWhenTheUploadOrTheDocumentsAreRead(bool status)
@@ -490,7 +535,7 @@ public class DocumentUploadTests
     }
 
     private Task<BackgroundTaskOutcome> RunAsync()
-        => Executor().ExecuteAsync(new BackgroundTaskContext(TaskId, SourceId, 3), CancellationToken.None);
+        => Executor().ExecuteAsync(new BackgroundTaskContext(_taskId, SourceId, 3), CancellationToken.None);
 
     private DocumentUploadTaskExecutor Executor()
     {
@@ -589,6 +634,8 @@ public class DocumentUploadTests
     {
         public int Encrypted { get; private set; }
 
+        public int Decrypted { get; private set; }
+
         public Action? OnDecrypted { get; set; }
 
         public string Encrypt(string plainText)
@@ -600,6 +647,7 @@ public class DocumentUploadTests
 
         public string Decrypt(string cipherText)
         {
+            Decrypted++;
             var plain = inner.Decrypt(cipherText);
             OnDecrypted?.Invoke();
 

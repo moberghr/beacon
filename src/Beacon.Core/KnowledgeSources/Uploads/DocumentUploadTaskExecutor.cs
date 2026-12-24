@@ -3,6 +3,7 @@ using Beacon.Core.Authorization.ProjectAccess;
 using Beacon.Core.BackgroundTasks;
 using Beacon.Core.Configuration;
 using Beacon.Core.Data;
+using Beacon.Core.Data.Entities.Projects;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.HostDocs;
 using Beacon.Core.Models;
@@ -49,29 +50,28 @@ internal sealed class DocumentUploadTaskExecutor(
 
     public async Task<BackgroundTaskOutcome> ExecuteAsync(BackgroundTaskContext task, CancellationToken cancellationToken)
     {
-        var uploadId = await WaitingIdAsync(task.SubjectId, cancellationToken);
-        if (uploadId == null)
+        await using (var context = await contextFactory.CreateDbContextAsync(cancellationToken))
         {
-            return BackgroundTaskOutcome.Skipped(BackgroundTaskFailureCodes.NotFound);
+            if (!await OwnFile(context, task.TaskId).AnyAsync(cancellationToken))
+            {
+                return BackgroundTaskOutcome.Skipped(BackgroundTaskFailureCodes.NotFound);
+            }
         }
 
         try
         {
-            return await RunAsync(task, uploadId.Value, cancellationToken);
+            return await RunAsync(task, cancellationToken);
         }
         finally
         {
-            await DeleteAsync(uploadId.Value);
+            await DiscardAsync(task);
         }
     }
 
     public async Task DiscardAsync(BackgroundTaskContext task)
     {
-        var uploadId = await WaitingIdAsync(task.SubjectId, CancellationToken.None);
-        if (uploadId != null)
-        {
-            await DeleteAsync(uploadId.Value);
-        }
+        await using var context = await contextFactory.CreateDbContextAsync(CancellationToken.None);
+        await OwnFile(context, task.TaskId).ExecuteDeleteAsync(CancellationToken.None);
     }
 
     /// <summary>An upload the task refused before reading the file, on record with the task and the reason's code.</summary>
@@ -79,7 +79,7 @@ internal sealed class DocumentUploadTaskExecutor(
         => FailedEvent(task, code)
             .Ending(SecurityAuditOutcomes.Refused);
 
-    private async Task<BackgroundTaskOutcome> RunAsync(BackgroundTaskContext task, int uploadId, CancellationToken cancellationToken)
+    private async Task<BackgroundTaskOutcome> RunAsync(BackgroundTaskContext task, CancellationToken cancellationToken)
     {
         var projectId = await ProjectAsync(task.SubjectId, cancellationToken);
         if (projectId == null)
@@ -89,14 +89,14 @@ internal sealed class DocumentUploadTaskExecutor(
 
         try
         {
-            var (file, refused) = await ReadAsync(task, projectId.Value, uploadId, cancellationToken);
+            var (file, refused) = await ReadAsync(task, projectId.Value, cancellationToken);
             refused ??= await RefusalAsync(task, projectId.Value, cancellationToken);
             if (file == null || refused != null)
             {
                 return BackgroundTaskOutcome.Skipped(refused ?? BackgroundTaskFailureCodes.NotFound);
             }
 
-            var written = await WriteAsync(task, projectId.Value, uploadId, file, cancellationToken);
+            var written = await WriteAsync(task, projectId.Value, file, cancellationToken);
 
             return written.KnowledgeSourceGone
                 ? BackgroundTaskOutcome.Skipped(DocumentUploadCodes.SourceUnavailable)
@@ -126,7 +126,7 @@ internal sealed class DocumentUploadTaskExecutor(
     }
 
     // Everything that holds the file, which is loaded only once its turn has come; what it returns holds the text only.
-    private async Task<(ReadUpload? File, string? Refused)> ReadAsync(BackgroundTaskContext task, int projectId, int uploadId, CancellationToken cancellationToken)
+    private async Task<(ReadUpload? File, string? Refused)> ReadAsync(BackgroundTaskContext task, int projectId, CancellationToken cancellationToken)
     {
         await Extractions.WaitAsync(cancellationToken);
         try
@@ -137,7 +137,7 @@ internal sealed class DocumentUploadTaskExecutor(
                 return (null, refused);
             }
 
-            var upload = WaitingUpload.Read(await PayloadAsync(uploadId, cancellationToken), encryption);
+            var upload = WaitingUpload.Read(await PayloadAsync(task.TaskId, cancellationToken), encryption);
             if (upload == null)
             {
                 return (null, BackgroundTaskFailureCodes.NotFound);
@@ -195,7 +195,6 @@ internal sealed class DocumentUploadTaskExecutor(
     private Task<ImportedDocumentWriteResult> WriteAsync(
         BackgroundTaskContext task,
         int projectId,
-        int uploadId,
         ReadUpload file,
         CancellationToken cancellationToken)
     {
@@ -207,7 +206,7 @@ internal sealed class DocumentUploadTaskExecutor(
         var set = new ImportedDocumentSet(KnowledgeSourceKeys.Of(KnowledgeSourceType.Upload, task.SubjectId), [document], ImportedDocumentRemoval.PartialSet)
         {
             Limits = new ImportedDocumentLimits(limits.MaxDocumentsPerSource, limits.MaxSourceBytes, limits.MaxChunksPerDocument, limits.MaxChunkCharactersPerDocument),
-            Precondition = (context, token) => RequireWritableAsync(context, task.SubjectId, uploadId, file, token),
+            Precondition = (context, token) => RequireWritableAsync(context, task, file, token),
             SaveAsync = (context, changes, token) => securityAudit.SaveWithEventsAsync(
                 context,
                 () => changes
@@ -226,10 +225,10 @@ internal sealed class DocumentUploadTaskExecutor(
         return writer.WriteAsync(projectId, [set], cancellationToken);
     }
 
-    private static async Task RequireWritableAsync(BeaconContext context, int knowledgeSourceId, int uploadId, ReadUpload file, CancellationToken cancellationToken)
+    private static async Task RequireWritableAsync(BeaconContext context, BackgroundTaskContext task, ReadUpload file, CancellationToken cancellationToken)
     {
         var writable = await context.ProjectKnowledgeSources
-            .Where(x => x.Id == knowledgeSourceId)
+            .Where(x => x.Id == task.SubjectId)
             .Where(x => x.DisabledTime == null)
             .AnyAsync(cancellationToken);
         if (!writable)
@@ -238,10 +237,7 @@ internal sealed class DocumentUploadTaskExecutor(
         }
 
         // A later upload deletes a given-up task's file under the same row lock: a task without its file has lost its turn.
-        var waits = await context.ProjectDocumentUploads
-            .Where(x => x.Id == uploadId)
-            .AnyAsync(cancellationToken);
-        if (!waits)
+        if (!await OwnFile(context, task.TaskId).AnyAsync(cancellationToken))
         {
             throw new BeaconValidationException("The upload was given up.", BackgroundTaskFailureCodes.Abandoned);
         }
@@ -253,7 +249,7 @@ internal sealed class DocumentUploadTaskExecutor(
 
         // Matched here, not in SQL: the writer compares paths ignoring case, which lower() may not do for every letter.
         var paths = await context.ProjectImportedDocuments
-            .Where(x => x.KnowledgeSourceId == knowledgeSourceId)
+            .Where(x => x.KnowledgeSourceId == task.SubjectId)
             .Select(x => x.Path)
             .ToListAsync(cancellationToken);
         if (paths.Contains(file.FileName, StringComparer.OrdinalIgnoreCase))
@@ -280,33 +276,18 @@ internal sealed class DocumentUploadTaskExecutor(
             .FirstOrDefaultAsync(cancellationToken);
     }
 
-    private async Task<int?> WaitingIdAsync(int knowledgeSourceId, CancellationToken cancellationToken)
+    // The file stored for this very task: a task given up long ago never sees, or deletes, the file of a later one.
+    private static IQueryable<ProjectDocumentUpload> OwnFile(BeaconContext context, int taskId)
+        => context.ProjectDocumentUploads.Where(x => x.TaskId == taskId);
+
+    private async Task<string> PayloadAsync(int taskId, CancellationToken cancellationToken)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 
-        return await context.ProjectDocumentUploads
-            .Where(x => x.KnowledgeSourceId == knowledgeSourceId)
-            .Select(x => (int?)x.Id)
-            .FirstOrDefaultAsync(cancellationToken);
-    }
-
-    private async Task<string> PayloadAsync(int uploadId, CancellationToken cancellationToken)
-    {
-        await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
-
-        return await context.ProjectDocumentUploads
-            .Where(x => x.Id == uploadId)
+        return await OwnFile(context, taskId)
             .Select(x => x.Payload)
             .FirstOrDefaultAsync(cancellationToken)
             ?? string.Empty;
-    }
-
-    private async Task DeleteAsync(int uploadId)
-    {
-        await using var context = await contextFactory.CreateDbContextAsync(CancellationToken.None);
-        await context.ProjectDocumentUploads
-            .Where(x => x.Id == uploadId)
-            .ExecuteDeleteAsync(CancellationToken.None);
     }
 
     private static SecurityAuditEntry FailedEvent(BackgroundTaskContext task, string code)

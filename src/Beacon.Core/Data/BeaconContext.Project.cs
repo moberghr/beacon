@@ -256,7 +256,7 @@ public abstract partial class BeaconContext
             entity.HasKey(e => e.Id);
             entity.Property(e => e.Payload).IsRequired();
 
-            // One file waits per source, so the task that reads it needs no other key than its subject.
+            // One file waits per source; the task it waits for is named by TaskId.
             entity.HasIndex(e => e.KnowledgeSourceId).IsUnique();
 
             entity.HasOne(e => e.KnowledgeSource)
