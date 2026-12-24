@@ -38,6 +38,21 @@ public class RequestLogTextTests
         RequestLogText.Path(context.Request).Should().Be("/beacon/api/projects/{projectId:int}/documents/{sourceKey}/{**path}");
     }
 
+    [TestCase("/beacon/api/projects/5/documents/sentinel-key/sentinel/path.md", "/beacon/api/projects/...")]
+    [TestCase("/BEACON/API/projects/x/documents/sentinel-key", "/BEACON/API/projects/...")]
+    [TestCase("/beacon//api/projects/5/documents/sentinel-key", "/beacon//api/...")]
+    [TestCase("/beacon/api/projects/", "/beacon/api/projects/")]
+    [TestCase("/beacon/mcp", "/beacon/mcp")]
+    [TestCase("/", "/")]
+    [TestCase("", "")]
+    public void Path_OfAnUnmatchedRequest_EndsAtTheFirstSegmentAfterTheApi(string path, string expected)
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Path = new PathString(path);
+
+        RequestLogText.Path(context.Request).Should().Be(expected);
+    }
+
     [Test]
     public void Path_IsCutAtTheMaximumLength()
     {
