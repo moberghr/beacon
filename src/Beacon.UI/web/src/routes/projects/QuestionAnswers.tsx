@@ -301,7 +301,7 @@ function QuestionAnswerDialog({
     const found: Partial<FormValues> = {
       ...(question === '' ? { question: 'Enter the question.' } : {}),
       ...(answer === '' ? { answer: 'Enter the answer.' } : {}),
-      ...(link !== '' && !link.startsWith('https://') ? { link: 'Enter a full https address, or leave it empty.' } : {}),
+      ...(link !== '' && !/^https:\/\//i.test(link) ? { link: 'Enter a full https address, or leave it empty.' } : {}),
     };
     setErrors(found);
     if (Object.keys(found).length > 0) {

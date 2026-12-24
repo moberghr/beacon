@@ -56,6 +56,9 @@ together, to signed-in users or to everyone: see [Audience](/mcp/confluence/#aud
 
 - **Delete** a pair and agents and search no longer get it. Its question, answer and link are wiped from Beacon's database
   in the same step. This cannot be undone.
+- Neither deleting a pair nor removing the source changes the [MCP audit](/security/data-retention/#purges-that-are-not-retention-targets).
+  While the project retains query content, it can hold a question an agent used to select a pair, until the audit's own
+  retention deletes the row (by default never).
 - The first pair creates a knowledge source named **Questions and answers**, one per project. A DataSourceAdmin with
   Curate can **disable** it in the list of knowledge sources: its pairs are then not listed, not given to agents and
   cannot be changed until it is enabled again.
