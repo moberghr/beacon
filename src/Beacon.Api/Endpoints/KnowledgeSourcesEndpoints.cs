@@ -209,19 +209,23 @@ internal static class KnowledgeSourcesEndpoints
 
         var sources = group.MapGroup("/upload-sources").WithTags("KnowledgeSources");
 
-        // Starts reading the file as a background task: 202 with the task, read below. The whole body is kept in memory, never
-        // in a temporary file, where the text would lie unencrypted. DisableAntiforgery turns off only the framework's own
-        // form check, which reads the token from a form field: the group's AntiforgeryEndpointFilter still requires it.
+        // Starts reading the file as a background task: 202 with the task, read below. The form is no parameter, so its body is
+        // read only after the group's filters, the antiforgery check among them, and only by a few requests at a time.
         var maxBodyBytes = options.MaxFileBytes + MultipartOverheadBytes;
-        sources.MapPost("/{id:int}/uploads", async (int id, IFormFile file, [FromForm] bool? replace, IMediator m, CancellationToken ct) =>
+        sources.MapPost("/{id:int}/uploads", async Task<Results<Accepted<BackgroundTaskTicket>, StatusCodeHttpResult>> (int id, HttpRequest request, IMediator m, CancellationToken ct) =>
             {
-                var ticket = await m.Send(new UploadDocumentCommand(id, file.FileName, await BytesOfAsync(file, ct), replace == true), ct);
+                var (form, refused) = await DocumentUploadForm.ReadAsync(request, maxBodyBytes, ct);
+                if (form == null)
+                {
+                    return TypedResults.StatusCode(refused);
+                }
+
+                var ticket = await m.Send(new UploadDocumentCommand(id, form.File.FileName, await form.BytesAsync(ct), form.Replace == true), ct);
                 return TypedResults.Accepted($"/beacon/api/upload-sources/{id}/uploads/{ticket.TaskId}", ticket);
             })
             .WithName("UploadDocument")
-            .WithFormOptions(memoryBufferThreshold: maxBodyBytes, multipartBodyLengthLimit: maxBodyBytes, valueCountLimit: 8)
+            .Accepts<DocumentUploadForm>("multipart/form-data")
             .WithBeaconRequestBodyLimit(maxBodyBytes)
-            .DisableAntiforgery()
             .RequireBeaconPermission(BeaconPermissions.DataSourceAdminPolicy);
 
         sources.MapGet("/{id:int}/uploads/{taskId:int}", async Task<Results<Ok<BackgroundTaskStatus>, NotFound>> (int id, int taskId, IMediator m, CancellationToken ct) =>
@@ -243,17 +247,7 @@ internal static class KnowledgeSourcesEndpoints
             })
             .WithName("DeleteUploadedDocument")
             .RequireBeaconPermission(BeaconPermissions.DataSourceAdminPolicy);
-    }
-
-    private static async Task<byte[]> BytesOfAsync(IFormFile file, CancellationToken cancellationToken)
-    {
-        var bytes = new byte[file.Length];
-        await using var stream = file.OpenReadStream();
-        await stream.ReadExactlyAsync(bytes, cancellationToken);
-
-        return bytes;
-    }
-}
+    }}
 
 /// <summary>A question on one line, its answer (Markdown) and an optional https link to where the answer comes from.</summary>
 internal sealed record QuestionAnswerBody(string Question, string Answer, string? Link = null)

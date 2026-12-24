@@ -1,0 +1,95 @@
+using Beacon.Core.Models;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
+
+namespace Beacon.Api.Endpoints;
+
+/// <summary>
+/// The multipart form of an upload. The route reads it itself, never as a parameter: ASP.NET Core reads a bound form whole
+/// before the endpoint filters run (rate limit, permission, antiforgery), so refused requests would hold their files too.
+/// The body is read only once the request has one of <see cref="MaxConcurrentUploads"/> slots of this process, and the slot
+/// is held until the request ends and its buffers go; without a free slot the upload is refused (429) unread.
+/// </summary>
+internal sealed record DocumentUploadForm(IFormFile File, bool? Replace = null)
+{
+    internal const int MaxConcurrentUploads = 4;
+
+    internal const string BusyMessage = "Too many files are being uploaded right now; try again in a moment.";
+
+    internal const string NoFileMessage = "Send one file, in the form field \"file\".";
+
+    internal const string ReplaceMessage = "The form field \"replace\" is either true or false.";
+
+    private static readonly SemaphoreSlim Slots = new(MaxConcurrentUploads, MaxConcurrentUploads);
+
+    /// <summary>The form, or null with the status to answer when the body is no form or over its limit.</summary>
+    public static async Task<(DocumentUploadForm? Form, int Refused)> ReadAsync(HttpRequest request, int maxBodyBytes, CancellationToken cancellationToken)
+    {
+        if (!request.HasFormContentType)
+        {
+            return (null, StatusCodes.Status415UnsupportedMediaType);
+        }
+
+        if (!Slots.Wait(0, CancellationToken.None))
+        {
+            throw new BeaconRateLimitedException(BusyMessage);
+        }
+
+        request.HttpContext.Response.RegisterForDispose(new Slot());
+        try
+        {
+            // Kept in memory whole: the framework would write a larger body to a temporary file, unencrypted.
+            var form = await request.ReadFormAsync(
+                new FormOptions
+                {
+                    MemoryBufferThreshold = maxBodyBytes,
+                    MultipartBodyLengthLimit = maxBodyBytes,
+                    ValueCountLimit = 8
+                },
+                cancellationToken);
+            var file = form.Files.GetFile("file") ?? throw new BeaconValidationException(NoFileMessage);
+
+            return (new DocumentUploadForm(file, ReplaceOf(form["replace"])), 0);
+        }
+        catch (BadHttpRequestException ex)
+        {
+            return (null, ex.StatusCode);
+        }
+        catch (InvalidDataException)
+        {
+            return (null, StatusCodes.Status400BadRequest);
+        }
+    }
+
+    public async Task<byte[]> BytesAsync(CancellationToken cancellationToken)
+    {
+        var bytes = new byte[File.Length];
+        await using var stream = File.OpenReadStream();
+        await stream.ReadExactlyAsync(bytes, cancellationToken);
+
+        return bytes;
+    }
+
+    private static bool? ReplaceOf(string? value)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return null;
+        }
+
+        return bool.TryParse(value, out var replace) ? replace : throw new BeaconValidationException(ReplaceMessage);
+    }
+
+    private sealed class Slot : IDisposable
+    {
+        private int _released;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _released, 1) == 0)
+            {
+                Slots.Release();
+            }
+        }
+    }
+}

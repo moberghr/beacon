@@ -50,20 +50,35 @@ internal sealed class AntiforgeryEndpointFilter(
 
         CopySpaHeaderToConfiguredHeader(httpContext.Request);
 
+        // Without the header the framework would look for the token in the form, and read the whole body for it, an uploaded
+        // file included. Beacon's clients send the header only.
+        if (httpContext.Request.HasFormContentType
+            && antiforgeryOptions.Value.HeaderName is { } headerName
+            && !httpContext.Request.Headers.ContainsKey(headerName))
+        {
+            return Refused(httpContext, "no token header", $"The required antiforgery header value \"{headerName}\" is not present.");
+        }
+
         try
         {
             await antiforgery.ValidateRequestAsync(httpContext);
         }
         catch (AntiforgeryValidationException ex)
         {
-            logger.LogWarning("Antiforgery validation failed for {Method} {Path} ({Failure})", RequestLogText.Method(httpContext.Request), RequestLogText.Path(httpContext.Request), FailureCodes.Describe(ex));
-            return Results.Problem(
-                title: "Invalid antiforgery token.",
-                detail: ex.Message,
-                statusCode: StatusCodes.Status400BadRequest);
+            return Refused(httpContext, FailureCodes.Describe(ex), ex.Message);
         }
 
         return await next(context);
+    }
+
+    private IResult Refused(HttpContext httpContext, string failure, string detail)
+    {
+        logger.LogWarning("Antiforgery validation failed for {Method} {Path} ({Failure})", RequestLogText.Method(httpContext.Request), RequestLogText.Path(httpContext.Request), failure);
+
+        return Results.Problem(
+            title: "Invalid antiforgery token.",
+            detail: detail,
+            statusCode: StatusCodes.Status400BadRequest);
     }
 
     private static bool ValidatesAnonymousCallers(HttpContext httpContext)

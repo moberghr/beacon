@@ -7059,28 +7059,7 @@
           "content": {
             "multipart/form-data": {
               "schema": {
-                "required": [
-                  "file"
-                ],
-                "type": "object",
-                "allOf": [
-                  {
-                    "type": "object",
-                    "properties": {
-                      "file": {
-                        "$ref": "#/components/schemas/IFormFile"
-                      }
-                    }
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "replace": {
-                        "type": "boolean"
-                      }
-                    }
-                  }
-                ]
+                "$ref": "#/components/schemas/DocumentUploadForm"
               }
             }
           },
@@ -14767,6 +14746,23 @@
           "SignedIn",
           "Public"
         ]
+      },
+      "DocumentUploadForm": {
+        "required": [
+          "file"
+        ],
+        "type": "object",
+        "properties": {
+          "file": {
+            "$ref": "#/components/schemas/IFormFile"
+          },
+          "replace": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          }
+        }
       },
       "EmbedGrantListItem": {
         "type": "object",

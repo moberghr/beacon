@@ -37,10 +37,12 @@ public class DocumentUploadRouteTests
     private const string Route = "/beacon/api/upload-sources/3/uploads";
 
     private Mock<IMediator> _mediator = null!;
+    private int _bodiesRead;
 
     [SetUp]
     public void SetUp()
     {
+        _bodiesRead = 0;
         _mediator = new Mock<IMediator>();
         _mediator
             .Setup(x => x.Send(It.IsAny<UploadDocumentCommand>(), It.IsAny<CancellationToken>()))
@@ -124,6 +126,74 @@ public class DocumentUploadRouteTests
         }
     }
 
+    // Nothing of a request a filter refuses is read: its file would lie in memory for nothing.
+    [Test]
+    public async Task ARequestAFilterRefuses_IsNeverRead()
+    {
+        await using var app = await StartAsync();
+
+        using var response = await SendAsync(app, Form("a.md", new string('a', 900 * 1024)), token: false);
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        _bodiesRead.Should().Be(0);
+    }
+
+    [Test]
+    public async Task MoreUploadsAtOnceThanSlots_AreRefusedUnread_AndASlotIsFreeAgainAfterwards()
+    {
+        var arrived = new SemaphoreSlim(0);
+        var finish = new TaskCompletionSource();
+        _mediator
+            .Setup(x => x.Send(It.IsAny<UploadDocumentCommand>(), It.IsAny<CancellationToken>()))
+            .Returns(async () =>
+            {
+                arrived.Release();
+                await finish.Task;
+
+                return new BackgroundTaskTicket(51, "job-51", BackgroundTaskState.Queued);
+            });
+        await using var app = await StartAsync();
+        var running = Enumerable.Range(0, DocumentUploadForm.MaxConcurrentUploads)
+            .Select(x => SendAsync(app, Form($"{x}.md", "text")))
+            .ToList();
+        for (var i = 0; i < running.Count; i++)
+        {
+            (await arrived.WaitAsync(TimeSpan.FromSeconds(30))).Should().BeTrue();
+        }
+
+        var readBefore = _bodiesRead;
+        using var refused = await SendAsync(app, Form("extra.md", "text"));
+
+        refused.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+        readBefore.Should().Be(DocumentUploadForm.MaxConcurrentUploads);
+        _bodiesRead.Should().Be(readBefore);
+        finish.SetResult();
+        (await Task.WhenAll(running)).Should().OnlyContain(x => x.StatusCode == HttpStatusCode.Accepted);
+
+        // Released however a request ends: more refused ones than there are slots do not use them up.
+        _mediator.Setup(x => x.Send(It.IsAny<UploadDocumentCommand>(), It.IsAny<CancellationToken>())).ThrowsAsync(new BeaconConflictException("Exists."));
+        for (var i = 0; i <= DocumentUploadForm.MaxConcurrentUploads; i++)
+        {
+            using var conflict = await SendAsync(app, Form("a.md", "text"));
+            conflict.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        }
+    }
+
+    [Test]
+    public async Task ABodyThatIsNoUpload_IsRefused()
+    {
+        await using var app = await StartAsync();
+
+        using var json = await SendAsync(app, new StringContent("{}", Encoding.UTF8, "application/json"));
+        using var noFile = await SendAsync(app, new MultipartFormDataContent { { new StringContent("true"), "replace" } });
+        using var badFlag = await SendAsync(app, Form("a.md", "text", "maybe"));
+
+        json.StatusCode.Should().Be(HttpStatusCode.UnsupportedMediaType);
+        noFile.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        badFlag.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        _mediator.Invocations.Should().BeEmpty();
+    }
+
     private static MultipartFormDataContent Form(string fileName, string text, string? replace = null)
     {
         var form = new MultipartFormDataContent { { new ByteArrayContent(Encoding.UTF8.GetBytes(text)), "file", fileName } };
@@ -165,6 +235,7 @@ public class DocumentUploadRouteTests
         app.Use(async (context, next) =>
         {
             context.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, "ext-ada"), new Claim(ClaimTypes.Name, "ada"), new Claim(ClaimTypes.Role, "Admin")], "Test"));
+            context.Request.Body = new WatchedBody(context.Request.Body, () => Interlocked.Increment(ref _bodiesRead));
             await next(context);
         });
         app.UseRouting();
@@ -179,5 +250,51 @@ public class DocumentUploadRouteTests
         await app.StartAsync();
 
         return app;
+    }
+
+    // Says once that something started to read the request's body.
+    private sealed class WatchedBody(Stream inner, Action onFirstRead) : Stream
+    {
+        private bool _read;
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (!_read)
+            {
+                _read = true;
+                onFirstRead();
+            }
+
+            return inner.ReadAsync(buffer, cancellationToken);
+        }
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+            => ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }

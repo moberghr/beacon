@@ -4542,6 +4542,10 @@ export interface components {
          * @enum {integer}
          */
         DocumentAudience: DocumentAudience;
+        DocumentUploadForm: {
+            file: components["schemas"]["IFormFile"];
+            replace?: null | boolean;
+        };
         EmbedGrantListItem: {
             /** Format: int32 */
             id?: number;
@@ -7537,6 +7541,7 @@ export type DescribeTableColumnsBody = components['schemas']['DescribeTableColum
 export type DescribeTableColumnsResult = components['schemas']['DescribeTableColumnsResult'];
 export type DescriptionItem = components['schemas']['DescriptionItem'];
 export type DocumentationPatchEntry = components['schemas']['DocumentationPatchEntry'];
+export type DocumentUploadForm = components['schemas']['DocumentUploadForm'];
 export type EmbedGrantListItem = components['schemas']['EmbedGrantListItem'];
 export type EvalResultItem = components['schemas']['EvalResultItem'];
 export type EvalRunListItem = components['schemas']['EvalRunListItem'];
@@ -11864,11 +11869,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "multipart/form-data": {
-                    file: components["schemas"]["IFormFile"];
-                } & {
-                    replace?: boolean;
-                };
+                "multipart/form-data": components["schemas"]["DocumentUploadForm"];
             };
         };
         responses: {
