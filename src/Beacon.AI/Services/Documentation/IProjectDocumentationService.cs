@@ -23,7 +23,8 @@ public interface IProjectDocumentationService
 
     /// <summary>
     /// The latest documentation of <paramref name="projectId"/> as markdown, with only the sections whose type is known to
-    /// hold no values read from the data (<see cref="ProjectDocSectionTypes.NotListingValues"/>); null when there is none.
+    /// hold no values read from the data (<see cref="ProjectDocSectionTypes.NotListingValues"/>), and without the learned
+    /// patterns the other exports append, whose text and example SQL can hold such values; null when there is none.
     /// Under the row-data lock (<c>Beacon:Mcp:ForbidRowDataToLlm</c>) a knowledge answer sends this export, and no other, to the
     /// LLM provider. The default returns null: an implementation that does not say which sections are safe gives none. A
     /// decorator forwards this member, or it gives none either.
