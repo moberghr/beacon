@@ -8,7 +8,8 @@ import { Dialog } from '@/components/ui/Dialog';
 import { Button, Banner, Field, Input, Select } from '@/components/beacon';
 import { SearchMultiSelect } from '@/components/data/SearchMultiSelect';
 import { usePermissions } from '@/auth/useAuth';
-import { DOCUMENT_AUDIENCE, useCreateApiKey, type DocumentAudience } from './queries';
+import { DocumentAudience } from '@/lib/enums';
+import { useCreateApiKey } from './queries';
 
 /**
  * A project the key may use: the picker lists only projects the signed-in user reads without the Admin bypass (open
@@ -26,9 +27,9 @@ type Scope = (typeof SCOPES)[number];
 const DEFAULT_LIFETIME_DAYS = 90;
 
 const AUDIENCE_OPTIONS: { value: DocumentAudience; label: string }[] = [
-  { value: DOCUMENT_AUDIENCE.Project, label: 'Everything the projects allow' },
-  { value: DOCUMENT_AUDIENCE.SignedIn, label: 'Documents for signed-in users only' },
-  { value: DOCUMENT_AUDIENCE.Public, label: 'Public documents only' },
+  { value: DocumentAudience.Project, label: 'Everything the projects allow' },
+  { value: DocumentAudience.SignedIn, label: 'Documents for signed-in users only' },
+  { value: DocumentAudience.Public, label: 'Public documents only' },
 ];
 
 const SCHEMA = z.object({
@@ -72,7 +73,7 @@ export function GenerateApiKeyDialog({ open, onClose }: GenerateApiKeyDialogProp
   // Every key names its projects; the server refuses a key without one and never lets it exceed its owner.
   const [projects, setProjects] = useState<KeyProject[]>([]);
   const [projectsError, setProjectsError] = useState(false);
-  const [audience, setAudience] = useState<DocumentAudience>(DOCUMENT_AUDIENCE.Project);
+  const [audience, setAudience] = useState<DocumentAudience>(DocumentAudience.Project);
 
   const {
     register,
@@ -95,7 +96,7 @@ export function GenerateApiKeyDialog({ open, onClose }: GenerateApiKeyDialogProp
       setCopied(false);
       setProjects([]);
       setProjectsError(false);
-      setAudience(DOCUMENT_AUDIENCE.Project);
+      setAudience(DocumentAudience.Project);
       reset({ name: '', scopeRead: true, scopeExecute: false, expiresAt: '' });
     }
   }, [open, reset]);
@@ -263,7 +264,7 @@ export function GenerateApiKeyDialog({ open, onClose }: GenerateApiKeyDialogProp
 
           <Field
             label="Serves"
-            hint={audience === DOCUMENT_AUDIENCE.Project
+            hint={audience === DocumentAudience.Project
               ? 'Cannot be changed later.'
               : 'The key reads these imported documents and nothing else: no data, no queries, no generated documentation. Cannot be changed later.'}
           >

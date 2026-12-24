@@ -129,6 +129,18 @@ their search chunks and embeddings. This cannot be undone. The API keys themselv
 Both need the feature to be on. Disable or remove a source before you turn the feature off: its documents stay available
 to agents otherwise.
 
+### Before you go back to an earlier version
+
+A Beacon version without the push API cannot read push sources or the
+[questions and answers](/mcp/questions-and-answers/) source, whether you keep the database schema or migrate it down.
+Remove these sources in every project first, while the newer version still runs with both features on. Their documents and
+pairs are deleted, so keep a copy of what you need.
+
+An earlier version also does not know that a credential is
+[served documents only](/security/api-keys/#keys-that-are-served-documents-only). It serves an API key or an Entra caller
+limited to `SignedIn` or `Public` with its **full scopes in its projects**, data included. Before you go back, revoke those
+keys and disable [those callers](/mcp/entra-callers/#callers-that-are-served-documents-only).
+
 ## Routes
 
 | Route | Use |

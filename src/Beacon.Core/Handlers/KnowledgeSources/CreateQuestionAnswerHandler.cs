@@ -24,8 +24,7 @@ internal sealed class CreateQuestionAnswerHandler(
     public async Task<QuestionAnswerSaved> Handle(CreateQuestionAnswerCommand request, CancellationToken cancellationToken)
     {
         KnowledgeSourceInput.RequireEnabled(options.Value, KnowledgeSourceType.QuestionAnswers);
-        var limits = options.Value.QuestionAnswers;
-        var text = QuestionAnswerInput.Text(request.Question, request.Answer, request.Link, limits);
+        var text = QuestionAnswerInput.Text(request.Question, request.Answer, request.Link, options.Value.QuestionAnswers);
         await RequireProjectAsync(request.ProjectId, cancellationToken);
 
         var actor = await actorAccessor.GetCurrentAsync(cancellationToken);
@@ -35,7 +34,7 @@ internal sealed class CreateQuestionAnswerHandler(
         var document = QuestionAnswerInput.Document(Guid.NewGuid().ToString("N"), sourceId, text);
         var set = QuestionAnswerInput.Set(sourceId, [document]) with
         {
-            Limits = new ImportedDocumentLimits(limits.MaxPairsPerProject, long.MaxValue),
+            Limits = QuestionAnswerInput.Limits(options.Value),
             Precondition = (context, token) => QuestionAnswerSource.RequireEnabledAsync(context, sourceId, token),
             SaveAsync = (context, changes, token) => securityAudit.SaveWithEventsAsync(
                 context,

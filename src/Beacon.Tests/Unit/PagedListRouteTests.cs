@@ -1,5 +1,8 @@
 using System.Text.Json;
+using Beacon.Core.Handlers.KnowledgeSources;
 using FluentAssertions;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
 
 namespace Beacon.Tests.Unit;
@@ -27,7 +30,25 @@ public class PagedListRouteTests
             .ToList();
 
         routes.Should().HaveCountGreaterThan(30, "the lists are recognised by their response schema");
-        incomplete.Should().BeEmpty("a list query declares its filters as init properties, never in a primary constructor");
+        incomplete.Should().BeEmpty("a list query binds its properties: it has a parameterless constructor");
+    }
+
+    [Test]
+    public async Task GetKnowledgeSourcesQuery_KeepsItsReleasedShape_AndBindsItsPaging()
+    {
+        // Released in 5.2 and 5.3 as a positional record: hosts may construct and deconstruct it.
+        var released = new GetKnowledgeSourcesQuery(4);
+        released.Deconstruct(out var projectId);
+        projectId.Should().Be(4);
+
+        GetKnowledgeSourcesQuery? bound = null;
+        var endpoint = RequestDelegateFactory.Create(([AsParameters] GetKnowledgeSourcesQuery query) => { bound = query; });
+        await using var services = new ServiceCollection().AddLogging().BuildServiceProvider();
+        var http = new DefaultHttpContext { RequestServices = services };
+        http.Request.QueryString = new QueryString("?projectId=7&page=3&pageSize=5&sort=name");
+        await endpoint.RequestDelegate(http);
+
+        bound.Should().Be(new GetKnowledgeSourcesQuery(7) { Page = 3, PageSize = 5, Sort = "name" });
     }
 
     private static bool AnswersAPage(JsonElement operation)

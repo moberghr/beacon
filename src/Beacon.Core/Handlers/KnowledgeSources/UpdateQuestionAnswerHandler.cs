@@ -27,6 +27,7 @@ internal sealed class UpdateQuestionAnswerHandler(
         var document = QuestionAnswerInput.Document(pair.Path, pair.KnowledgeSourceId, text);
         var set = QuestionAnswerInput.Set(pair.KnowledgeSourceId, [document]) with
         {
+            Limits = QuestionAnswerInput.Limits(options.Value),
             Precondition = (context, token) => QuestionAnswerSource.RequirePairAsync(context, request.ProjectId, request.DocumentId, token),
             SaveAsync = (context, changes, token) => securityAudit.SaveWithEventsAsync(
                 context,

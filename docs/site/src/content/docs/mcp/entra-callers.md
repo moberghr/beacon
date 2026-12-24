@@ -231,6 +231,16 @@ whole project, within what their roles and projects allow. An Entra user limited
 everything their Beacon user may read there. To keep a person out of a project, use roles and project membership.
 :::
 
+:::caution[Before you go back to an earlier version]
+A Beacon version without document audiences ignores `MaxDocumentAudience` and serves a limited caller with its full scope or
+roles in its projects. Before you go back:
+
+- **On `/beacon/mcp`:** remove the limited `Systems` entries, and set `Users:Enabled` to `false` if the value for users is
+  limited.
+- **On `/beacon/api`:** these settings do not close it, because a token there acts as its Beacon user. Disable the Beacon
+  user of each limited caller, or turn bearer authentication off (`EnableBearerAuthentication`).
+:::
+
 ## Roles and project membership from Entra
 
 By default a mapped user gets the default role on its first call and reaches a restricted project only after
