@@ -210,7 +210,15 @@ internal static class ToolHelper
 
         try
         {
-            served = audiences.Resolve(requested);
+            // McpDocumentAudienceFilter lets a call through by the resolver's highest audience: a host's own resolver may not
+            // answer a wider one here.
+            var resolved = audiences.Resolve(requested);
+            if (!audiences.Highest.Allows(resolved.Audience))
+            {
+                return DocumentAudienceResolver.WiderThanAllowedMessage;
+            }
+
+            served = resolved;
 
             return null;
         }

@@ -944,6 +944,30 @@ describe('KnowledgeTab removal and last sync', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  it.each([
+    [0, 1, 'Continue'],
+    [0, 2, 'Continue'],
+    [1, 2, 'Continue'],
+    [1, 0, 'Save'],
+    [2, 0, 'Save'],
+    [2, 1, 'Save'],
+    // An audience this version does not know.
+    [7, 1, 'Continue'],
+  ])('from audience %i to %i, the next step is %s', async (from, to, button) => {
+    const sent = audienceServer(from);
+    renderTab(true);
+    await chooseAudience(to);
+
+    fireEvent.click(screen.getByRole('button', { name: button }));
+
+    if (button === 'Continue') {
+      expect(await screen.findByText('You can change it back, but not what someone has already read.')).toBeInTheDocument();
+      expect(sent).toEqual([]);
+    } else {
+      await waitFor(() => expect(sent).toEqual([{ audience: to, expectedAudience: from }]));
+    }
+  });
+
   it('asks before opening a source to signed-in users, and takes a public one back at once', async () => {
     const sent = audienceServer(0);
     const view = renderTab(true);

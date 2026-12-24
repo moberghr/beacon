@@ -263,6 +263,7 @@ public class ProjectAuthorizationBehaviorTests
         var services = new ServiceCollection();
         services.AddSingleton(Authorizer(Member, ResolvedProjectResource.InProject(OtherProject)));
         services.AddSingleton(TestAudiences.Project);
+        services.AddSingleton(TestAudiences.Request(null));
         await using var provider = services.BuildServiceProvider();
         var behaviour = new ProjectAuthorizationBehavior<GetProjectDetailQuery, GetProjectDetailResult>(provider);
         var reached = false;
@@ -289,12 +290,16 @@ public class ProjectAuthorizationBehaviorTests
         provider
             .Setup(x => x.GetService(typeof(IDocumentAudienceResolver)))
             .Returns(TestAudiences.Project);
+        provider
+            .Setup(x => x.GetService(typeof(IBeaconRequestPrincipal)))
+            .Returns(TestAudiences.Request(null));
         var behaviour = new ProjectAuthorizationBehavior<PlainRequest, int>(provider.Object);
 
         var result = await behaviour.Handle(new PlainRequest(), _ => Task.FromResult(42), CancellationToken.None);
 
         result.Should().Be(42);
         provider.Verify(x => x.GetService(typeof(IDocumentAudienceResolver)), Times.Once);
+        provider.Verify(x => x.GetService(typeof(IBeaconRequestPrincipal)), Times.Once);
         provider.VerifyNoOtherCalls();
     }
 

@@ -26,6 +26,13 @@ const AUDIENCES: { value: DocumentAudience; label: string; hint: string }[] = [
   },
 ];
 
+/** The audiences that give more readers than each one: those a source is opened to by leaving it. Never told by the enum's numbers. */
+const OPENS_TO: Record<DocumentAudience, readonly DocumentAudience[]> = {
+  [DocumentAudience.Project]: [DocumentAudience.SignedIn, DocumentAudience.Public],
+  [DocumentAudience.SignedIn]: [DocumentAudience.Public],
+  [DocumentAudience.Public]: [],
+};
+
 /** The short name of an audience, for the list. */
 export function audienceLabel(audience: DocumentAudience): string {
   return audience === DocumentAudience.SignedIn
@@ -84,8 +91,9 @@ export function KnowledgeSourceAudienceDialog({ projectId, source, onClose, onSt
     return null;
   }
 
-  // A document for signed-in users is also read by callers of the project, a public one by everyone: here a higher number is more readers.
-  const opens = audience > source.audience;
+  // An audience this version does not know: ask, too.
+  const wider = OPENS_TO[source.audience] as readonly DocumentAudience[] | undefined;
+  const opens = wider?.includes(audience) ?? true;
 
   const save = async () => {
     setSaveError(null);

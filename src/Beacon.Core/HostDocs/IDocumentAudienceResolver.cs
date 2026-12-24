@@ -90,8 +90,8 @@ internal sealed class DocumentAudienceResolver(IBeaconRequestPrincipal requestPr
 
     /// <summary>
     /// Whether what <paramref name="audience"/> serves is no wider than what <paramref name="principal"/>, the credential of
-    /// the request, allows. They differ only under a host's own <see cref="IBeaconRequestPrincipal"/> that leaves the claim
-    /// out; such a request is refused, never served the wider one.
+    /// the request, allows. They differ only under a host's own <see cref="IDocumentAudienceResolver"/>, or its own
+    /// <see cref="IBeaconRequestPrincipal"/> that leaves the claim out; such a request is refused, never served the wider one.
     /// </summary>
     internal static bool ServesNoMoreThan(IDocumentAudienceResolver audience, ClaimsPrincipal? principal)
     {
