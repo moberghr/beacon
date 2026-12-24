@@ -8,6 +8,9 @@ namespace Beacon.AI.Services.LlmProviders;
 /// </summary>
 public sealed class LlmStreamText(long maxBytes, Func<Exception> tooLarge)
 {
+    // About what a tool call takes in memory before its content.
+    private const int CallOverheadBytes = 256;
+
     private readonly StringBuilder _text = new();
     private long _bytes;
 
@@ -36,6 +39,12 @@ public sealed class LlmStreamText(long maxBytes, Func<Exception> tooLarge)
         {
             throw tooLarge();
         }
+    }
+
+    /// <summary>Counts a tool call that began, so that calls without any content reach the bound too.</summary>
+    public void CountCall()
+    {
+        Count(CallOverheadBytes);
     }
 
     public override string ToString()

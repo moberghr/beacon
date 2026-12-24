@@ -508,6 +508,7 @@ public class BedrockProvider : ILlmProvider, IDisposable
 
             if (streamEvent is ContentBlockStartEvent { Start.ToolUse: { } toolUse } blockStart)
             {
+                text.CountCall();
                 text.Count(toolUse.ToolUseId + toolUse.Name);
                 open[blockStart.ContentBlockIndex ?? 0] = (toolUse, new System.Text.StringBuilder());
             }

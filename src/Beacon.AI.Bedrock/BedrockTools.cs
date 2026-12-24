@@ -178,9 +178,11 @@ internal static class BedrockTools
     {
         return element.ValueKind switch
         {
+            // A model can write a property twice; the last one counts.
             JsonValueKind.Object => new Document(element
                 .EnumerateObject()
-                .ToDictionary(x => x.Name, x => ToDocument(x.Value, path.Length == 0 ? x.Name : $"{path}.{x.Name}", inexact))),
+                .GroupBy(x => x.Name)
+                .ToDictionary(x => x.Key, x => ToDocument(x.Last().Value, path.Length == 0 ? x.Key : $"{path}.{x.Key}", inexact))),
             JsonValueKind.Array => new Document(element
                 .EnumerateArray()
                 .Select((x, i) => ToDocument(x, $"{path}[{i}]", inexact))

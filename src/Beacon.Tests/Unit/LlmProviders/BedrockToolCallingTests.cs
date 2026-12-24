@@ -237,6 +237,34 @@ public class BedrockToolCallingTests
     }
 
     [Test]
+    public async Task Converse_CallsThatOnlyBegin_AreHeldToTheCapToo()
+    {
+        var provider = BedrockStreamTests.Converse(BedrockStreamTests.Frames(
+            Enumerable
+                .Range(0, 40_000)
+                .Select(x => ("contentBlockStart", $$$$"""{"contentBlockIndex":{{{{x}}}},"start":{"toolUse":{"toolUseId":"","name":""}}}"""))
+                .ToArray()));
+
+        await FluentActions.Awaiting(() => LlmProviderStreamTests.ReadAsync(provider, null, LlmToolCallingTests.ToolRequest()))
+            .Should().ThrowExactlyAsync<AiServiceException>().WithMessage("*larger than*");
+    }
+
+    [Test]
+    public async Task Converse_ARepeatedPropertyInACallSentBack_KeepsItsLastValue()
+    {
+        ConverseRequest? sent = null;
+        var client = ConverseClient(x => sent = x, StopReason.End_turn);
+        var request = LlmToolCallingTests.ToolRequest();
+        var call = new LlmToolCall("a", "now", """{"a":1,"b":{"c":1,"c":[2]},"a":"x"}""");
+        request.Messages.Add(ChatMessage.FromResponse(new LlmResponse { Content = string.Empty, ToolCalls = [call] }));
+        request.Messages.Add(ChatMessage.ForToolResult("a", "ok"));
+
+        await new BedrockProvider(client.Object, DeepSeek).CompleteAsync(request);
+
+        LlmToolCallingTests.AssertSameJson(BedrockTools.ToJson(sent!.Messages[^2].Content.Single().ToolUse.Input), """{"a":"x","b":{"c":[2]}}""");
+    }
+
+    [Test]
     public async Task Converse_ACallAFilterCutOff_IsMarkedTruncated()
     {
         var client = ConverseClient(_ => { }, StopReason.Content_filtered);
