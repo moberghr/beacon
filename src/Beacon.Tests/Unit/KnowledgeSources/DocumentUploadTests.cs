@@ -18,6 +18,7 @@ using Beacon.Tests.Common;
 using Beacon.Tests.Unit.HostDocs;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
@@ -51,6 +52,9 @@ public class DocumentUploadTests
     private BeaconPermissionSet _permissions = null!;
     private ProjectAccessScope _scope = null!;
     private FakeTimeProvider _time = null!;
+    private McpSettingsData _chunking = null!;
+    private CountingEncryption _encryptions = null!;
+    private List<string?> _ranAs = null!;
 
     private List<ProjectDocumentUpload> Waiting => _store.ListFor<ProjectDocumentUpload>();
 
@@ -79,6 +83,9 @@ public class DocumentUploadTests
         _permissions = new BeaconPermissionSet(false, new HashSet<string> { BeaconPermissions.DataSourceAdmin });
         _scope = ScopeAs(ProjectRole.ProjectAdmin);
         _time = new FakeTimeProvider(Now);
+        _chunking = new McpSettingsData { DocChunkWindowSentences = 5, DocChunkOverlapSentences = 1 };
+        _encryptions = new CountingEncryption(_encryption);
+        _ranAs = [];
     }
 
     // ---- creating a source ----
@@ -194,7 +201,7 @@ public class DocumentUploadTests
     [Test]
     public async Task AFileLeftBehind_GivesWayAfterAFewMinutes()
     {
-        Waiting.Add(new ProjectDocumentUpload { Id = 90, KnowledgeSourceId = SourceId, Payload = "enc:old", CreatedTime = (Now - UploadDocumentHandler.OrphanedAfter).UtcDateTime.AddSeconds(-1) });
+        Waiting.Add(new ProjectDocumentUpload { Id = 90, KnowledgeSourceId = SourceId, Payload = "enc:old", CreatedTime = (Now - WaitingUploadCleanup.OrphanedAfter).UtcDateTime.AddSeconds(-1) });
         await UploadAsync();
         Waiting.Should().ContainSingle().Which.Id.Should().NotBe(90);
 
@@ -261,6 +268,10 @@ public class DocumentUploadTests
         _options.Upload.MaxChunksPerDocument = 1;
         await FailsAsync("b.md", string.Concat(Enumerable.Range(0, 200).Select(x => $"Sentence number {x} is here. ")), DocumentUploadCodes.TooManyChunks);
         _options.Upload.MaxChunksPerDocument = 100;
+        _chunking = new McpSettingsData { DocChunkWindowSentences = 50, DocChunkOverlapSentences = 49 };
+        _options.Upload.MaxDocumentBytes = 3_000;
+        await FailsAsync("b.md", string.Concat(Enumerable.Range(0, 100).Select(x => $"Sentence number {x} is here. ")), DocumentUploadCodes.ChunksTooLarge);
+        _chunking = new McpSettingsData { DocChunkWindowSentences = 5, DocChunkOverlapSentences = 1 };
         _options.Upload.MaxDocumentBytes = 10;
         await FailsAsync("b.md", Text, DocumentUploadCodes.TextTooLarge);
 
@@ -300,6 +311,65 @@ public class DocumentUploadTests
         var skipped = Executor().SkippedEvent(new BackgroundTaskContext(TaskId, SourceId, 3), BackgroundTaskFailureCodes.Forbidden)!;
         skipped.Action.Should().Be(SecurityAuditActions.DocumentUploadFailed);
         skipped.Outcome.Should().Be(SecurityAuditOutcomes.Refused);
+    }
+
+    // The task waited for its turn, or read a long file: what was true at its start is asked again right before the write.
+    [Test]
+    public async Task ATaskThatLostItsAccessOrItsTurnWhileReading_WritesNothing()
+    {
+        await SkippedWhileReadingAsync(() => _permissions = BeaconPermissionSet.None, BackgroundTaskFailureCodes.Forbidden);
+        _permissions = BeaconPermissionSet.Admin;
+        await SkippedWhileReadingAsync(() => _scope = ScopeAs(ProjectRole.Editor), BackgroundTaskFailureCodes.Forbidden);
+        _scope = ScopeAs(ProjectRole.ProjectAdmin);
+        await SkippedWhileReadingAsync(() => Waiting.Clear(), BackgroundTaskFailureCodes.Abandoned);
+        await SkippedWhileReadingAsync(
+            () => _heartbeat.Setup(x => x.BeatAsync(It.IsAny<int>(), It.IsAny<CancellationToken>())).ReturnsAsync(false),
+            BackgroundTaskFailureCodes.Abandoned);
+
+        _store.Documents.Should().BeEmpty();
+        _ranAs.Should().HaveCount(7, "a task that was given up is not asked for its access")
+            .And.OnlyContain(x => x == "ext-curator", "each check runs as the uploader");
+    }
+
+    [Test]
+    public async Task OfSeveralUploadsAtOnce_OnlyOneIsEncrypted()
+    {
+        await UploadAsync();
+
+        await ((Func<Task>)(() => UploadAsync("b.md"))).Should().ThrowAsync<BeaconRateLimitedException>();
+
+        _encryptions.Encrypted.Should().Be(1);
+        Waiting.Should().ContainSingle();
+    }
+
+    // ---- a file nobody reads ----
+
+    [Test]
+    public async Task ATaskEndedBeforeItRan_LeavesNoFile()
+    {
+        await UploadAsync();
+
+        await Executor().DiscardAsync(new BackgroundTaskContext(TaskId, SourceId, 3));
+
+        Waiting.Should().BeEmpty();
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task AFileWithoutATask_IsDeletedWhenTheUploadOrTheDocumentsAreRead(bool status)
+    {
+        await UploadAsync();
+        await ReadAsync(status);
+        Waiting.Should().ContainSingle("its start may still be on its way");
+
+        _time.Advance(WaitingUploadCleanup.OrphanedAfter + TimeSpan.FromSeconds(1));
+        _tasks.Setup(x => x.IsActiveAsync(BackgroundTaskKind.DocumentUpload, SourceId, It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        await ReadAsync(status);
+        Waiting.Should().ContainSingle("a task will read it");
+
+        _tasks.Setup(x => x.IsActiveAsync(BackgroundTaskKind.DocumentUpload, SourceId, It.IsAny<CancellationToken>())).ReturnsAsync(false);
+        await ReadAsync(status);
+        Waiting.Should().BeEmpty();
     }
 
     // ---- deleting a document ----
@@ -363,6 +433,30 @@ public class DocumentUploadTests
         Waiting.Should().BeEmpty("the file is deleted however the task ends");
     }
 
+    private async Task SkippedWhileReadingAsync(Action change, string code)
+    {
+        await UploadAsync();
+        _encryptions.OnDecrypted = change;
+
+        (await RunAsync()).SkippedCode.Should().Be(code);
+        _encryptions.OnDecrypted = null;
+        Waiting.Should().BeEmpty();
+    }
+
+    private async Task ReadAsync(bool status)
+    {
+        if (status)
+        {
+            await new GetDocumentUploadHandler(_store.Factory().Object, _tasks.Object, _time)
+                .Handle(new GetDocumentUploadQuery(SourceId, TaskId), CancellationToken.None);
+
+            return;
+        }
+
+        await new GetUploadedDocumentsHandler(_store.Factory().Object, TestAudiences.Of(DocumentAudience.Project), _tasks.Object, _time)
+            .Handle(new GetUploadedDocumentsQuery { KnowledgeSourceId = SourceId }, CancellationToken.None);
+    }
+
     // Runs another upload while one waits, and puts the waiting one back.
     private async Task SaveWaitingAsAsync(Func<Task> between)
     {
@@ -387,7 +481,7 @@ public class DocumentUploadTests
             RequesterPermissions(),
             Actors(),
             TestPermissions.Of(_permissions),
-            _encryption,
+            _encryptions,
             Options.Create(_options),
             _time,
             NullLogger<UploadDocumentHandler>.Instance);
@@ -403,10 +497,11 @@ public class DocumentUploadTests
         return new DocumentUploadTaskExecutor(
             _store.Factory().Object,
             Writer(),
-            TestProjectAccess.Evaluator(_scope),
-            RequesterPermissions(),
+            Scopes(),
+            Mock.Of<IRunAsScope>(x => x.IsSet && x.OwnerUserId == "ext-curator"),
+            new SystemWorkScope(),
             _heartbeat.Object,
-            _encryption,
+            _encryptions,
             Options.Create(_options),
             _audit,
             _time);
@@ -444,13 +539,30 @@ public class DocumentUploadTests
         var settings = SettingsProviderMock.Create();
         settings
             .Setup(x => x.GetEffectiveSettingsAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new McpSettingsData { DocChunkWindowSentences = 5, DocChunkOverlapSentences = 1 });
+            .ReturnsAsync(() => _chunking);
 
         return new ImportedDocumentWriter(
             _store.Factory().Object,
             settings.Object,
             NullLogger<ImportedDocumentWriter>.Instance,
             Mock.Of<IDocChunkIndexingService>());
+    }
+
+    // Each check of the task resolves its user in a scope of its own: what the test changed meanwhile is seen.
+    private IServiceScopeFactory Scopes()
+    {
+        return new ServiceCollection()
+            .AddScoped<IRunAsScope>(_ =>
+            {
+                var scope = new Mock<IRunAsScope>();
+                scope.Setup(x => x.RunAs(It.IsAny<string?>())).Callback((string? x) => _ranAs.Add(x));
+
+                return scope.Object;
+            })
+            .AddScoped(_ => TestProjectAccess.Evaluator(_scope))
+            .AddScoped(_ => RequesterPermissions())
+            .BuildServiceProvider()
+            .GetRequiredService<IServiceScopeFactory>();
     }
 
     // In a request, where the permission is the caller's own; the job's rules have their own tests.
@@ -471,4 +583,27 @@ public class DocumentUploadTests
 
     private static ProjectAccessScope ScopeAs(ProjectRole role)
         => TestProjectAccess.Scope(new Dictionary<int, ProjectRole> { [ProjectId] = role }, includesOpen: false, notOpen: []);
+
+    // Counts what was encrypted, and lets a test change the world once the task has the file.
+    private sealed class CountingEncryption(IEncryptionService inner) : IEncryptionService
+    {
+        public int Encrypted { get; private set; }
+
+        public Action? OnDecrypted { get; set; }
+
+        public string Encrypt(string plainText)
+        {
+            Encrypted++;
+
+            return inner.Encrypt(plainText);
+        }
+
+        public string Decrypt(string cipherText)
+        {
+            var plain = inner.Decrypt(cipherText);
+            OnDecrypted?.Invoke();
+
+            return plain;
+        }
+    }
 }

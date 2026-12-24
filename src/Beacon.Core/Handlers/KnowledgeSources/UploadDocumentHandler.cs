@@ -34,8 +34,10 @@ internal sealed class UploadDocumentHandler(
 
     internal const string ExistsMessage = "The source already holds a document with this file name: upload it again with replace to overwrite it.";
 
-    /// <summary>How long a waiting file without a queued or running task is left alone: its start may still be on its way.</summary>
-    internal static readonly TimeSpan OrphanedAfter = TimeSpan.FromMinutes(5);
+    internal const int MaxConcurrentEncryptions = 2;
+
+    // Encrypting a file takes many times its size in memory: a burst of uploads waits its turn with the bare files.
+    private static readonly SemaphoreSlim Encryptions = new(MaxConcurrentEncryptions, MaxConcurrentEncryptions);
 
     public async Task<BackgroundTaskTicket> Handle(UploadDocumentCommand request, CancellationToken cancellationToken)
     {
@@ -63,8 +65,7 @@ internal sealed class UploadDocumentHandler(
 
         // The job re-checks a stored role live, and relies on one the identity provider granted only shortly after the start.
         var grant = await permissions.GrantAtStartAsync(BeaconPermissions.DataSourceAdmin, cancellationToken);
-        var payload = new WaitingUpload(fileName, request.File, request.Replace).Protect(encryption);
-        var uploadId = await StoreAsync(request.KnowledgeSourceId, payload, cancellationToken);
+        var uploadId = await ProtectAndStoreAsync(request.KnowledgeSourceId, new WaitingUpload(fileName, request.File, request.Replace), cancellationToken);
         BackgroundTaskTicket? ticket = null;
         try
         {
@@ -120,11 +121,37 @@ internal sealed class UploadDocumentHandler(
         }
     }
 
+    // Of several uploads to one source at once only the first is encrypted: the others find its file waiting.
+    private async Task<int> ProtectAndStoreAsync(int knowledgeSourceId, WaitingUpload upload, CancellationToken cancellationToken)
+    {
+        await Encryptions.WaitAsync(cancellationToken);
+        try
+        {
+            var orphanedBefore = timeProvider.GetUtcNow().UtcDateTime - WaitingUploadCleanup.OrphanedAfter;
+            await using (var context = await contextFactory.CreateDbContextAsync(cancellationToken))
+            {
+                var waits = await context.ProjectDocumentUploads
+                    .Where(x => x.KnowledgeSourceId == knowledgeSourceId)
+                    .Where(x => x.CreatedTime >= orphanedBefore)
+                    .AnyAsync(cancellationToken);
+                if (waits)
+                {
+                    throw new BeaconRateLimitedException(BusyMessage);
+                }
+            }
+
+            return await StoreAsync(knowledgeSourceId, upload.Protect(encryption), orphanedBefore, cancellationToken);
+        }
+        finally
+        {
+            Encryptions.Release();
+        }
+    }
+
     // The source's row is taken first, as a removal takes it: a removed source gets no waiting file.
-    private async Task<int> StoreAsync(int knowledgeSourceId, string payload, CancellationToken cancellationToken)
+    private async Task<int> StoreAsync(int knowledgeSourceId, string payload, DateTime orphanedBefore, CancellationToken cancellationToken)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
-        var orphanedBefore = timeProvider.GetUtcNow().UtcDateTime - OrphanedAfter;
         var strategy = context.Database.CreateExecutionStrategy();
         try
         {

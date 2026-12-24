@@ -1,15 +1,25 @@
 using MediatR;
+using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Authorization;
 using Beacon.Core.BackgroundTasks;
+using Beacon.Core.Data;
 using Beacon.Core.Data.Enums;
+using Beacon.Core.KnowledgeSources.Uploads;
 
 namespace Beacon.Core.Handlers.KnowledgeSources;
 
-internal sealed class GetDocumentUploadHandler(IBackgroundTaskService backgroundTasks)
+internal sealed class GetDocumentUploadHandler(
+    IDbContextFactory<BeaconContext> contextFactory,
+    IBackgroundTaskService backgroundTasks,
+    TimeProvider timeProvider)
     : IRequestHandler<GetDocumentUploadQuery, BackgroundTaskStatus?>
 {
-    public Task<BackgroundTaskStatus?> Handle(GetDocumentUploadQuery request, CancellationToken cancellationToken)
-        => backgroundTasks.GetStatusAsync(BackgroundTaskKind.DocumentUpload, request.KnowledgeSourceId, request.TaskId, cancellationToken);
+    public async Task<BackgroundTaskStatus?> Handle(GetDocumentUploadQuery request, CancellationToken cancellationToken)
+    {
+        await WaitingUploadCleanup.RunAsync(contextFactory, backgroundTasks, request.KnowledgeSourceId, timeProvider, cancellationToken);
+
+        return await backgroundTasks.GetStatusAsync(BackgroundTaskKind.DocumentUpload, request.KnowledgeSourceId, request.TaskId, cancellationToken);
+    }
 }
 
 /// <summary>

@@ -15,8 +15,16 @@ internal sealed record WaitingUpload(string FileName, byte[] File, bool Replace)
     /// </summary>
     public string Protect(IEncryptionService encryption)
     {
-        return ProjectDocumentUpload.EncryptedPrefix
-            + encryption.Encrypt($"{(Replace ? ReplaceFlag : string.Empty)}\n{FileName}\n{Convert.ToBase64String(File)}");
+        // Written in place: the file as text is several times its size, so it is built once.
+        var header = $"{(Replace ? ReplaceFlag : string.Empty)}\n{FileName}\n";
+        var length = header.Length + ((File.Length + 2) / 3 * 4);
+        var plain = string.Create(length, (Header: header, File), static (span, x) =>
+        {
+            x.Header.CopyTo(span);
+            Convert.TryToBase64Chars(x.File, span[x.Header.Length..], out _);
+        });
+
+        return ProjectDocumentUpload.EncryptedPrefix + encryption.Encrypt(plain);
     }
 
     /// <summary>The upload <paramref name="payload"/> holds; null when it was cleared or cannot be decrypted.</summary>

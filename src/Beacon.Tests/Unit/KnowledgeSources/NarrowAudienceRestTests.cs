@@ -7,6 +7,7 @@ using Beacon.Api.Endpoints;
 using Beacon.Core;
 using Beacon.Core.Authorization;
 using Beacon.Core.Authorization.ProjectAccess;
+using Beacon.Core.BackgroundTasks;
 using Beacon.Core.Data.Entities.Projects;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Handlers.KnowledgeSources;
@@ -383,7 +384,8 @@ public class NarrowAudienceRestTests
         });
         var audiences = TestAudiences.Of(highest);
 
-        var page = await new GetUploadedDocumentsHandler(store.Factory().Object, audiences).Handle(new GetUploadedDocumentsQuery { KnowledgeSourceId = 3 }, CancellationToken.None);
+        var page = await new GetUploadedDocumentsHandler(store.Factory().Object, audiences, Mock.Of<IBackgroundTaskService>(), TimeProvider.System)
+            .Handle(new GetUploadedDocumentsQuery { KnowledgeSourceId = 3 }, CancellationToken.None);
 
         page.Items.Should().HaveCount(audiences.Highest.Served.Contains(source) ? 1 : 0);
     }

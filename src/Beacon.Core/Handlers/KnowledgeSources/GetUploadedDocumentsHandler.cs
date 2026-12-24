@@ -1,18 +1,26 @@
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Authorization;
+using Beacon.Core.BackgroundTasks;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Helpers;
 using Beacon.Core.HostDocs;
+using Beacon.Core.KnowledgeSources.Uploads;
 
 namespace Beacon.Core.Handlers.KnowledgeSources;
 
-internal sealed class GetUploadedDocumentsHandler(IDbContextFactory<BeaconContext> contextFactory, IDocumentAudienceResolver audiences)
+internal sealed class GetUploadedDocumentsHandler(
+    IDbContextFactory<BeaconContext> contextFactory,
+    IDocumentAudienceResolver audiences,
+    IBackgroundTaskService backgroundTasks,
+    TimeProvider timeProvider)
     : IRequestHandler<GetUploadedDocumentsQuery, PagedList<UploadedDocumentItem>>
 {
     public async Task<PagedList<UploadedDocumentItem>> Handle(GetUploadedDocumentsQuery request, CancellationToken cancellationToken)
     {
+        await WaitingUploadCleanup.RunAsync(contextFactory, backgroundTasks, request.KnowledgeSourceId, timeProvider, cancellationToken);
+
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 
         return await ListQuery(context, request.KnowledgeSourceId, audiences.Highest)
