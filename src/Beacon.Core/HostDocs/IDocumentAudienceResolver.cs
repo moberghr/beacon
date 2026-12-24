@@ -18,7 +18,8 @@ public interface IDocumentAudienceResolver
 
     /// <summary>
     /// The scope of a call that asks for <paramref name="requested"/>: that audience when the caller may have it, its
-    /// highest one when null. A wider one throws <see cref="BeaconForbiddenException"/>; it is never lowered.
+    /// highest one when null. A wider one throws <see cref="BeaconForbiddenException"/>; it is never lowered. A host's own resolver may
+    /// answer a narrower scope than asked for; Beacon refuses a call for which it answers a wider one.
     /// </summary>
     DocumentAudienceScope Resolve(DocumentAudience? requested);
 }

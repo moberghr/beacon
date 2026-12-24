@@ -367,23 +367,56 @@ public class NarrowAudienceMcpTests
         }
     }
 
-    // The filter in front compares the resolver's highest audience with the credential, so a tool serves nothing wider than it.
-    [TestCase(DocumentAudience.Public, DocumentAudience.Project)]
-    [TestCase(DocumentAudience.Public, DocumentAudience.SignedIn)]
-    [TestCase(DocumentAudience.SignedIn, DocumentAudience.Project)]
-    public void AHostsResolver_ThatResolvesMoreThanItsHighest_IsRefused(DocumentAudience highest, DocumentAudience resolved)
+    // A host's own resolver may narrow what a call is served, never widen it: not past its highest audience, which the filter
+    // in front compares with the credential, and not past the audience the call names.
+    [Test]
+    public void AResolvedAudience_IsServed_OnlyWithinTheHighestAndTheRequestedOne(
+        [Values] DocumentAudience highest,
+        [Values(null, DocumentAudience.Project, DocumentAudience.SignedIn, DocumentAudience.Public)] DocumentAudience? requested,
+        [Values] DocumentAudience resolved)
     {
-        var audiences = Mock.Of<IDocumentAudienceResolver>(x =>
-            x.Highest == DocumentAudienceScope.Of(highest)
-            && x.Resolve(It.IsAny<DocumentAudience?>()) == DocumentAudienceScope.Of(resolved));
+        var withinHighest = DocumentAudienceScope.Of(highest).Allows(resolved);
+        var withinRequested = requested == null || DocumentAudienceScope.Of(requested.Value).Allows(resolved);
+        var expected = withinHighest
+            ? withinRequested ? null : ToolHelper.WiderThanRequestedMessage
+            : DocumentAudienceResolver.WiderThanAllowedMessage;
 
-        foreach (var requested in new[] { null, "project", "signed_in", "public" })
+        var error = ToolHelper.ResolveAudience(HostsResolver(highest, resolved), Name(requested), out var served);
+
+        error.Should().Be(expected);
+        served.Audience.Should().Be(expected == null ? resolved : DocumentAudience.Public);
+    }
+
+    [TestCase(DocumentAudience.SignedIn, DocumentAudience.Public)]
+    [TestCase(DocumentAudience.Project, DocumentAudience.Public)]
+    [TestCase(DocumentAudience.Project, DocumentAudience.SignedIn)]
+    public async Task AHostsResolver_ThatWidensARequestedAudience_IsRefusedAndAudited_ByEveryDocumentTool(DocumentAudience highest, DocumentAudience requested)
+    {
+        var hosts = HostsResolver(highest, highest);
+        var knowledge = new Mock<IKnowledgeGraphService>(MockBehavior.Strict);
+        Func<Task<CallToolResult>>[] calls =
+        [
+            () => SearchAsync(knowledge, highest, Name(requested), hosts),
+            () => GetDocumentationAsync(highest, requested: Name(requested), hosts: hosts),
+            () => GetDocumentationAsync(highest, requested: Name(requested), document: "Public.md", hosts: hosts),
+            () => GetContextAsync(highest, requested: Name(requested), hosts: hosts),
+            () => GetContextAsync(highest, requested: Name(requested), format: "agents_md", hosts: hosts)
+        ];
+
+        foreach (var call in calls)
         {
-            var error = ToolHelper.ResolveAudience(audiences, requested, out var served);
+            ForgetAudit();
 
-            error.Should().Be(DocumentAudienceResolver.WiderThanAllowedMessage);
-            served.Audience.Should().Be(DocumentAudience.Public);
+            AssertRefused(await call(), ToolHelper.WiderThanRequestedMessage);
         }
+    }
+
+    [Test]
+    public async Task AHostsResolver_MayNarrowARequestedAudience()
+    {
+        var result = await GetDocumentationAsync(DocumentAudience.SignedIn, requested: "signed_in", hosts: HostsResolver(DocumentAudience.SignedIn, DocumentAudience.Public));
+
+        AssertServed(Text(result), DocumentAudience.Public);
     }
 
     [TestCase("everyone")]
@@ -430,10 +463,10 @@ public class NarrowAudienceMcpTests
 
     private void ForgetAudit() => _audit.ListFor<McpAuditLog>().Clear();
 
-    private Task<CallToolResult> SearchAsync(Mock<IKnowledgeGraphService> knowledge, DocumentAudience highest, string? requested)
+    private Task<CallToolResult> SearchAsync(Mock<IKnowledgeGraphService> knowledge, DocumentAudience highest, string? requested, IDocumentAudienceResolver? hosts = null)
     {
         var recorder = Recorder();
-        var tool = new ProjectSearchTool(knowledge.Object, ProjectContext(), TestAudiences.Of(highest), recorder);
+        var tool = new ProjectSearchTool(knowledge.Object, ProjectContext(), hosts ?? TestAudiences.Of(highest), recorder);
 
         return TestToolCalls.InvokeAsync(recorder, () => tool.ExecuteAsync("refunds", audience: requested, cancellationToken: CancellationToken.None));
     }
@@ -445,7 +478,8 @@ public class NarrowAudienceMcpTests
         string? document = null,
         string? dataSource = null,
         string? table = null,
-        string? schema = null)
+        string? schema = null,
+        IDocumentAudienceResolver? hosts = null)
     {
         var recorder = Recorder();
         var tool = new ProjectGetDocumentationTool(
@@ -453,7 +487,7 @@ public class NarrowAudienceMcpTests
             new Mock<IProjectDocumentationService>(MockBehavior.Strict).Object,
             _store.Factory().Object,
             ProjectContext(),
-            TestAudiences.Of(highest),
+            hosts ?? TestAudiences.Of(highest),
             SettingsProviderMock.Create().Object,
             recorder);
 
@@ -462,7 +496,7 @@ public class NarrowAudienceMcpTests
             () => tool.ExecuteAsync(datasource_name: dataSource, table_name: table, schema_name: schema, document: document, audience: requested, cancellationToken: CancellationToken.None));
     }
 
-    private Task<CallToolResult> GetContextAsync(DocumentAudience highest, string? requested = null, string? format = null)
+    private Task<CallToolResult> GetContextAsync(DocumentAudience highest, string? requested = null, string? format = null, IDocumentAudienceResolver? hosts = null)
     {
         var recorder = Recorder();
         var tool = new GetContextTool(
@@ -470,12 +504,28 @@ public class NarrowAudienceMcpTests
             _store.Factory().Object,
             new Mock<IProjectBriefService>(MockBehavior.Strict).Object,
             ProjectContext(),
-            TestAudiences.Of(highest),
+            hosts ?? TestAudiences.Of(highest),
             recorder,
             new Mock<IHostEndpointToolOverview>(MockBehavior.Strict).Object);
 
         return TestToolCalls.InvokeAsync(recorder, () => tool.ExecuteAsync(format: format, audience: requested, cancellationToken: CancellationToken.None));
     }
+
+    private static IDocumentAudienceResolver HostsResolver(DocumentAudience highest, DocumentAudience resolved)
+    {
+        return Mock.Of<IDocumentAudienceResolver>(x =>
+            x.Highest == DocumentAudienceScope.Of(highest)
+            && x.Resolve(It.IsAny<DocumentAudience?>()) == DocumentAudienceScope.Of(resolved));
+    }
+
+    private static string? Name(DocumentAudience? audience) =>
+        audience switch
+        {
+            null => null,
+            DocumentAudience.Project => "project",
+            DocumentAudience.SignedIn => "signed_in",
+            _ => "public"
+        };
 
     private McpToolCallRecorder Recorder()
     {
