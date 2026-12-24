@@ -51,6 +51,7 @@ public class DocumentAudienceReaderCoverageTests
     {
         ProductionFilesMatching(@"\baudiences?\??\.Highest\b").Should().Equal(
             "src/Beacon.Core/Handlers/KnowledgeSources/GetQuestionAnswersHandler.cs",
+            "src/Beacon.Core/Handlers/KnowledgeSources/GetUploadedDocumentsHandler.cs",
             "src/Beacon.Core/Handlers/Projects/GetImportedDocumentHandler.cs",
             "src/Beacon.Core/Handlers/Projects/GetImportedDocumentsHandler.cs",
             "src/Beacon.Core/HostDocs/IDocumentAudienceResolver.cs",
