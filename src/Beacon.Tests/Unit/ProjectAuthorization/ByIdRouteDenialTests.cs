@@ -117,6 +117,7 @@ public class ByIdRouteDenialTests
             "CreateKnowledgeSource",
             "UpdateKnowledgeSource",
             "SetKnowledgeSourceState",
+            "SetKnowledgeSourceAudience",
             "RemoveKnowledgeSource",
             "TestKnowledgeSource",
             "StartKnowledgeSourceSync",
@@ -180,7 +181,7 @@ public class ByIdRouteDenialTests
             }
         }
 
-        curationRoutes.Should().HaveCount(19);
+        curationRoutes.Should().HaveCount(20);
         failures.Should().BeEmpty();
     }
 
@@ -254,6 +255,7 @@ public class ByIdRouteDenialTests
             "UpdatePushSource" => """{"name":"n","apiKeyIds":[]}""",
             "CreateQuestionAnswer" or "UpdateQuestionAnswer" => """{"question":"q","answer":"a"}""",
             "PushDocument" => """{"title":"t","content":"c"}""",
+            "SetKnowledgeSourceAudience" => """{"audience":2}""",
             "SetKnowledgeSourceState" => """{"enabled":false}""",
             _ => "{}"
         };

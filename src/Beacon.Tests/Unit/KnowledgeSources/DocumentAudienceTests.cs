@@ -151,6 +151,34 @@ public class DocumentAudienceTests
         one.Document!.Id.Should().Be(20);
     }
 
+    // Nothing caches an audience: a source made public is served to a public caller by the next call, and one taken back is
+    // not, in the list, in the keyword search and in the chunks.
+    [Test]
+    public async Task AChangedAudienceOfASource_HoldsFromTheNextCall()
+    {
+        var store = OneDocumentPerStoredAudience();
+        var source = store.Documents.Single(x => x.Id == 20).KnowledgeSource!;
+        var handler = new GetImportedDocumentsHandler(store.Factory().Object, TestAudiences.Of(DocumentAudience.Public));
+
+        async Task<List<int>> ServedAsync()
+        {
+            await using var context = new DocsTestContext(store);
+            var listed = (await handler.Handle(new GetImportedDocumentsQuery(ProjectId), CancellationToken.None)).Documents.Select(x => x.Id).ToList();
+            var found = await KnowledgeGraphService.BuildImportedDocsQuery(context, ProjectId, ["refunds"], DocumentAudienceScope.Public, 50).ToListAsync();
+            var chunks = await context.McpDocChunks.WhereServed(DocumentAudienceScope.Public).ToListAsync();
+            found.Select(x => x.Id).Should().BeEquivalentTo(listed);
+            chunks.Select(x => x.Id).Should().BeEquivalentTo(listed);
+
+            return listed;
+        }
+
+        (await ServedAsync()).Should().BeEquivalentTo([12, 22]);
+        source.Audience = DocumentAudience.Public;
+        (await ServedAsync()).Should().BeEquivalentTo([12, 20, 22]);
+        source.Audience = DocumentAudience.SignedIn;
+        (await ServedAsync()).Should().BeEquivalentTo([12, 22]);
+    }
+
     // Other vectors than document chunks carry no audience, so a narrow call may not ask for them at all.
     [Test]
     public async Task ANarrowVectorSearch_ForAnythingButDocumentChunks_IsRefused(

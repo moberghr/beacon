@@ -171,6 +171,7 @@ public static class SecurityAuditActions
     public const string KnowledgeSourceUpdated = "knowledge_sources.source_updated";
     public const string KnowledgeSourceDisabled = "knowledge_sources.source_disabled";
     public const string KnowledgeSourceEnabled = "knowledge_sources.source_enabled";
+    public const string KnowledgeSourceAudienceChanged = "knowledge_sources.audience_changed";
     public const string KnowledgeSourceConnectionTested = "knowledge_sources.connection_tested";
     public const string KnowledgeSourceSyncRequested = "knowledge_sources.sync_requested";
     public const string KnowledgeSourceSynced = "knowledge_sources.source_synced";

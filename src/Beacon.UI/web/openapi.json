@@ -6474,6 +6474,48 @@
         }
       }
     },
+    "/beacon/api/knowledge-sources/{id}/audience": {
+      "put": {
+        "tags": [
+          "KnowledgeSources"
+        ],
+        "operationId": "SetKnowledgeSourceAudience",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetKnowledgeSourceAudienceBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetKnowledgeSourceAudienceResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/beacon/api/knowledge-sources/{id}": {
       "delete": {
         "tags": [
@@ -17371,6 +17413,7 @@
           "spaceKeys",
           "labelFilter",
           "apiKeyIds",
+          "audience",
           "createdTime",
           "documentCount"
         ],
@@ -17451,6 +17494,9 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "audience": {
+            "$ref": "#/components/schemas/DocumentAudience"
           },
           "createdTime": {
             "type": "string",
@@ -24445,6 +24491,44 @@
           "force": {
             "type": "boolean",
             "default": false
+          }
+        }
+      },
+      "SetKnowledgeSourceAudienceBody": {
+        "required": [
+          "audience"
+        ],
+        "type": "object",
+        "properties": {
+          "audience": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DocumentAudience"
+              }
+            ]
+          }
+        }
+      },
+      "SetKnowledgeSourceAudienceResult": {
+        "required": [
+          "knowledgeSourceId",
+          "audience"
+        ],
+        "type": "object",
+        "properties": {
+          "knowledgeSourceId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "audience": {
+            "$ref": "#/components/schemas/DocumentAudience"
           }
         }
       },

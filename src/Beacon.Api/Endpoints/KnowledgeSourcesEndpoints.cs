@@ -3,6 +3,7 @@ using Beacon.Core;
 using Beacon.Core.Authorization;
 using Beacon.Core.BackgroundTasks;
 using Beacon.Core.Configuration;
+using Beacon.Core.Data.Enums;
 using Beacon.Core.Handlers.KnowledgeSources;
 using MediatR;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -13,7 +14,7 @@ namespace Beacon.Api.Endpoints;
 /// The knowledge-source routes: Confluence sites a project imports pages from, mapped only while
 /// <c>Beacon:KnowledgeSources:Enabled</c> is on, push sources external systems write documents to, mapped only while
 /// <c>Beacon:KnowledgeSources:Push:Enabled</c> is, question-and-answer pairs a project's curators write, mapped only
-/// while <c>Beacon:KnowledgeSources:QuestionAnswers:Enabled</c> is, and the list, disable and remove routes they share. Readers of a
+/// while <c>Beacon:KnowledgeSources:QuestionAnswers:Enabled</c> is, and the list, disable, audience and remove routes they share. Readers of a
 /// project list its sources and read a sync's state; managing a source needs the DataSourceAdmin permission here and
 /// Curate in the project in the handler; documents are written only with an API key their push source names. The stored
 /// credentials are never returned.
@@ -37,6 +38,12 @@ internal static class KnowledgeSourcesEndpoints
         sources.MapPut("/{id:int}/enabled", (int id, SetKnowledgeSourceEnabledBody body, IMediator m, CancellationToken ct) =>
                 m.Send(new SetKnowledgeSourceStateCommand(id, body.Enabled), ct))
             .WithName("SetKnowledgeSourceState")
+            .RequireBeaconPermission(BeaconPermissions.DataSourceAdminPolicy);
+
+        // Changes whom all of a source's documents are for, from the next retrieval on.
+        sources.MapPut("/{id:int}/audience", (int id, SetKnowledgeSourceAudienceBody body, IMediator m, CancellationToken ct) =>
+                m.Send(new SetKnowledgeSourceAudienceCommand(id, body.Audience), ct))
+            .WithName("SetKnowledgeSourceAudience")
             .RequireBeaconPermission(BeaconPermissions.DataSourceAdminPolicy);
 
         // Removes a source: archived, credentials replaced, its documents wiped with their chunks and vectors. 204; 409 while a
@@ -240,6 +247,9 @@ internal sealed record KnowledgeSourceBody(
 
 /// <summary>Whether the knowledge source is enabled: false disables it, so its syncs read nothing.</summary>
 internal sealed record SetKnowledgeSourceEnabledBody(bool Enabled);
+
+/// <summary>Whom the source's documents are for: 0 Project, 1 SignedIn, 2 Public. Required.</summary>
+internal sealed record SetKnowledgeSourceAudienceBody(DocumentAudience? Audience);
 
 /// <summary>
 /// What to test instead of the stored values: each left out (null) tests the stored one; the credentials replace the

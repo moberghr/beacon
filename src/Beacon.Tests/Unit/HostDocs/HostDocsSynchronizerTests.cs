@@ -287,13 +287,73 @@ public class HostDocsSynchronizerTests
         KnowledgeSourceSyncService.SourceKeyOf(4).Should().StartWith(KnowledgeSourceKeys.ConfluencePrefix);
     }
 
-    private Task<HostDocsSyncOutcome> SyncAsync()
+    [Test]
+    public async Task AChangedAudience_IsStoredOnEveryDocument_WithoutRechunkingOrReindexing()
     {
-        return BuildSynchronizer(_indexer.Object).SyncAllAsync(CancellationToken.None)
+        await SyncAsync();
+        _store.Documents.Should().OnlyContain(x => x.HostAudience == DocumentAudience.Project, "that is the default");
+        var chunkIds = _store.Chunks.Select(x => x.Id).ToList();
+        _indexer.Invocations.Clear();
+
+        var opened = await SyncAsync(DocumentAudience.Public);
+        _store.Documents.Should().OnlyContain(x => x.HostAudience == DocumentAudience.Public);
+        var again = await SyncAsync(DocumentAudience.Public);
+        var closed = await SyncAsync();
+
+        opened.Should().BeEquivalentTo(new { Added = 0, Updated = 2, Archived = 0, Unchanged = 0, ChunksWritten = 0 });
+        again.Should().BeEquivalentTo(new { Updated = 0, Unchanged = 2 });
+        closed.Updated.Should().Be(2);
+        _store.Documents.Should().OnlyContain(x => x.HostAudience == DocumentAudience.Project);
+        _store.SaveCount.Should().Be(3);
+        _store.Chunks.Select(x => x.Id).Should().Equal(chunkIds);
+        _indexer.Invocations.Should().BeEmpty();
+    }
+
+    [Test]
+    public async Task ANewOrRewrittenDocument_TakesTheAudienceOfItsRegistration()
+    {
+        await SyncAsync(DocumentAudience.SignedIn);
+        _store.Documents.Should().OnlyContain(x => x.HostAudience == DocumentAudience.SignedIn);
+
+        Write("README.md", "# Netgiro\n\nRewritten.");
+        await SyncAsync(DocumentAudience.Public);
+
+        _store.Documents.Should().OnlyContain(x => x.HostAudience == DocumentAudience.Public);
+    }
+
+    // On a file system that ignores case both registrations find the same files: the wider audience must not win.
+    [Test]
+    public async Task AFileTwoRegistrationsFind_IsForTheFewestReaders()
+    {
+        Directory.CreateDirectory(Path.Combine(_root, "DOCS", "wiki"));
+        File.WriteAllText(Path.Combine(_root, "DOCS", "wiki", "README.md"), "# Other");
+        var open = new HostDocsOptions { ProjectName = ProjectName, Audience = DocumentAudience.Public }.FromDirectory("docs/wiki");
+        var restricted = new HostDocsOptions { ProjectName = ProjectName }.FromDirectory("DOCS/wiki");
+
+        await BuildSynchronizer(_indexer.Object, new HostDocsRegistration(open), new HostDocsRegistration(restricted)).SyncAllAsync(CancellationToken.None);
+
+        _store.Documents.Single(x => x.Path == "README.md").HostAudience.Should().Be(DocumentAudience.Project);
+    }
+
+    [Test]
+    public void Registration_RefusesAnUndefinedAudience()
+    {
+        var options = new HostDocsOptions { ProjectName = ProjectName, Audience = (DocumentAudience)5 }.FromDirectory("docs/wiki");
+
+        var act = () => new HostDocsRegistration(options);
+
+        act.Should().Throw<InvalidOperationException>().WithMessage("*Audience*");
+    }
+
+    private Task<HostDocsSyncOutcome> SyncAsync(DocumentAudience audience = DocumentAudience.Project)
+    {
+        var options = new HostDocsOptions { ProjectName = ProjectName, Audience = audience }.FromDirectory("docs/wiki");
+
+        return BuildSynchronizer(_indexer.Object, new HostDocsRegistration(options)).SyncAllAsync(CancellationToken.None)
             .ContinueWith(x => x.Result.Single(), TaskScheduler.Default);
     }
 
-    private HostDocsSynchronizer BuildSynchronizer(IDocChunkIndexingService? indexer)
+    private HostDocsSynchronizer BuildSynchronizer(IDocChunkIndexingService? indexer, params HostDocsRegistration[] registrations)
     {
         var options = new HostDocsOptions { ProjectName = ProjectName };
         options.FromDirectory("docs/wiki");
@@ -308,7 +368,7 @@ public class HostDocsSynchronizerTests
         return new HostDocsSynchronizer(
             factory,
             new HostProjectResolver(factory, NullLogger<HostProjectResolver>.Instance),
-            [new HostDocsRegistration(options)],
+            registrations.Length == 0 ? [new HostDocsRegistration(options)] : registrations,
             new ImportedDocumentWriter(factory, settings.Object, NullLogger<ImportedDocumentWriter>.Instance, indexer),
             _root,
             NullLogger<HostDocsSynchronizer>.Instance);

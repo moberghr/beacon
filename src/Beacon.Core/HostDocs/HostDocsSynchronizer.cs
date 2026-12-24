@@ -67,7 +67,13 @@ internal sealed class HostDocsSynchronizer(
 
         var desiredKeys = new HashSet<(string SourceKey, string Path)>(DocumentKeyComparer.Instance);
         var skipped = 0;
-        foreach (var registration in projectRegistrations)
+
+        // A file two registrations find (the same folder spelled in another case) is imported once, for the first: the one
+        // whose documents fewer callers may read goes first.
+        var restrictedFirst = projectRegistrations
+            .OrderByDescending(x => DocumentAudienceScope.Of(x.Options.Audience).Served.Count)
+            .ToList();
+        foreach (var registration in restrictedFirst)
         {
             var discovery = HostDocsDiscovery.Discover(registration, contentRoot);
             foreach (var skip in discovery.Skipped)
@@ -90,7 +96,8 @@ internal sealed class HostDocsSynchronizer(
                 var parsed = HostDocumentParser.Parse(document.Path, document.RawContent);
                 documentsByKey[document.SourceKey].Add(new ImportedDocumentInput(document.Path, parsed.Title, parsed.Body, parsed.FrontmatterJson)
                 {
-                    ContentHash = document.ContentHash
+                    ContentHash = document.ContentHash,
+                    HostAudience = registration.Options.Audience
                 });
             }
         }
