@@ -24,6 +24,9 @@ internal sealed class WordDocumentPackage : IDisposable
 
     internal const string UnpackedMessage = "The Word document is too large or too deeply nested once unpacked.";
 
+    // The first bytes of an entry's header in the archive's directory.
+    private static ReadOnlySpan<byte> EntryMagic => "PK\u0001\u0002"u8;
+
     private const string ContentTypesPart = "[Content_Types].xml";
 
     private const string WordType = "application/vnd.openxmlformats-officedocument.wordprocessingml.";
@@ -40,6 +43,12 @@ internal sealed class WordDocumentPackage : IDisposable
 
     public static WordDocumentPackage Open(byte[] file, CancellationToken cancellationToken)
     {
+        // Counted in the bytes, not in the archive: opening it builds an object for every header, whatever count it declares.
+        if (file.AsSpan().Count(EntryMagic) > MaxEntries)
+        {
+            throw TooLarge();
+        }
+
         var package = new WordDocumentPackage(new ZipArchive(new MemoryStream(file, writable: false), ZipArchiveMode.Read));
         try
         {
@@ -99,11 +108,6 @@ internal sealed class WordDocumentPackage : IDisposable
 
     private void ReadContentTypes(CancellationToken cancellationToken)
     {
-        if (_archive.Entries.Count > MaxEntries)
-        {
-            throw TooLarge();
-        }
-
         if (_archive.Entries.Any(x => x.Name.Equals("vbaProject.bin", StringComparison.OrdinalIgnoreCase)))
         {
             throw Macros();

@@ -104,7 +104,8 @@ internal sealed class WordDocumentConverter
                     End(reader.LocalName);
                     break;
                 case XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace when _inText:
-                    AppendText(reader.Value);
+                    // A line break inside text is a space, as in Word: only a break element ends a line.
+                    AppendText(reader.Value.Replace('\r', ' ').Replace('\n', ' '));
                     break;
             }
 
@@ -387,12 +388,22 @@ internal sealed class WordDocumentConverter
         }
     }
 
-    // Ordinary text that would open a heading or a code block keeps reading as text.
+    // Ordinary text keeps reading as text on each of its lines: none opens a heading or a code block, nor turns the line
+    // above into a heading.
     private static string Escaped(string text)
     {
-        return text.StartsWith('#') || text.StartsWith("```", StringComparison.Ordinal) || text.StartsWith("~~~", StringComparison.Ordinal)
-            ? "\\" + text
-            : text;
+        return string.Join('\n', text.Split('\n').Select(EscapedLine));
+    }
+
+    private static string EscapedLine(string line)
+    {
+        var text = line.Trim();
+        var isMarkup = text.StartsWith('#')
+            || text.StartsWith("```", StringComparison.Ordinal)
+            || text.StartsWith("~~~", StringComparison.Ordinal)
+            || (text.Length > 0 && (text.All(x => x == '=') || text.All(x => x == '-')));
+
+        return isMarkup ? "\\" + text : line;
     }
 
     private static string OneLine(string text) => text.Replace('\n', ' ');

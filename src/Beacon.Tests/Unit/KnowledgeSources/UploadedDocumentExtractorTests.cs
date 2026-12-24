@@ -192,6 +192,39 @@ public class UploadedDocumentExtractorTests
         CodeOf("a.docx", file).Should().Be(DocumentUploadCodes.UnpackedTooLarge);
     }
 
+    // Bare directory headers under a directory that declares one entry: the archive reader would build an object for each.
+    [Test]
+    public void Word_WithManyBareEntryHeaders_IsRefusedBeforeTheArchiveIsOpened()
+    {
+        var header = new byte[46];
+        "PK\u0001\u0002"u8.CopyTo(header);
+        var end = new byte[22];
+        "PK\u0005\u0006"u8.CopyTo(end);
+        (end[8], end[10]) = (1, 1);
+        BitConverter.TryWriteBytes(end.AsSpan(12), 100_000 * header.Length);
+        BitConverter.TryWriteBytes(end.AsSpan(16), 4);
+        byte[] file = [.. "PK\u0003\u0004"u8, .. Enumerable.Repeat(header, 100_000).SelectMany(x => x), .. end];
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        CodeOf("a.docx", file).Should().Be(DocumentUploadCodes.UnpackedTooLarge);
+
+        (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(1024 * 1024);
+    }
+
+    [Test]
+    public void Word_LineBreaks_NeverStartMarkupOnANewLine()
+    {
+        const string outline = "<w:outlineLvl w:val=\"0\"/>";
+        const string bullet = "<w:numPr><w:numId w:val=\"3\"/></w:numPr>";
+        var broken = "<w:p><w:r><w:t>One</w:t><w:br/><w:t># two</w:t><w:br/><w:t> ```</w:t><w:cr/><w:t>~~~</w:t><w:br/><w:t>---</w:t><w:br/><w:t>===</w:t><w:br/><w:t>last</w:t></w:r></w:p>";
+
+        Extract("a.docx", WordFile.Of(broken)).Content.Should().Be("One\n\\# two\n\\```\n\\~~~\n\\---\n\\===\nlast");
+        Extract("a.docx", WordFile.Of(WordFile.P("A&#13;# b&#10;# c"))).Content.Should().Be("A # b # c");
+        Extract("a.docx", WordFile.Of(WordFile.P("A&#13;# b", outline))).Content.Should().Be("# A # b");
+        Extract("a.docx", WordFile.Of(WordFile.P("A&#13;# b", bullet))).Content.Should().EndWith(" A # b").And.NotContain("\n").And.NotContain("\r");
+        Extract("a.docx", WordFile.Of($"<w:tbl><w:tr><w:tc>{WordFile.P("A&#13;| b")}</w:tc></w:tr></w:tbl>")).Content.Should().StartWith("| A \\| b |\n").And.NotContain("\r");
+    }
+
     [Test]
     public void Word_StylesThatNameEachOther_DoNotLoop()
     {
