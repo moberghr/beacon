@@ -177,7 +177,7 @@ public class LiveLlmStreamTests
     }
 
     // Built as the provider manager builds it. Ignores the test when the provider's variables are not set.
-    private static ILlmProvider Create(LiveProvider live, bool wrongKey = false)
+    internal static ILlmProvider Create(LiveProvider live, bool wrongKey = false)
     {
         switch (live)
         {
