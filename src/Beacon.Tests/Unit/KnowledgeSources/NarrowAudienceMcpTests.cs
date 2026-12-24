@@ -82,9 +82,17 @@ public class NarrowAudienceMcpTests
 
     // Every built-in tool, a host endpoint tool, the saved-query tools and their search forms, and a name nothing serves.
     [Test]
-    public async Task EveryOtherTool_IsRefused_BeforeItRuns_AndAudited([Values(DocumentAudience.SignedIn, DocumentAudience.Public)] DocumentAudience audience)
+    public async Task EveryOtherTool_IsRefused_BeforeItRuns_AndAudited(
+        [Values(DocumentAudience.SignedIn, DocumentAudience.Public)] DocumentAudience audience,
+        [Values] bool underAWiderResolver)
     {
-        await using var host = await StartHostAsync(audience);
+        await using var host = await StartHostAsync(audience, x =>
+        {
+            if (underAWiderResolver)
+            {
+                x.AddSingleton(TestAudiences.Project);
+            }
+        });
         await using var client = await ConnectAsync(host);
         string[] refused =
         [
@@ -356,6 +364,25 @@ public class NarrowAudienceMcpTests
             ForgetAudit();
 
             AssertRefused(await call(), DocumentAudienceResolver.WiderThanAllowedMessage);
+        }
+    }
+
+    // The filter in front compares the resolver's highest audience with the credential, so a tool serves nothing wider than it.
+    [TestCase(DocumentAudience.Public, DocumentAudience.Project)]
+    [TestCase(DocumentAudience.Public, DocumentAudience.SignedIn)]
+    [TestCase(DocumentAudience.SignedIn, DocumentAudience.Project)]
+    public void AHostsResolver_ThatResolvesMoreThanItsHighest_IsRefused(DocumentAudience highest, DocumentAudience resolved)
+    {
+        var audiences = Mock.Of<IDocumentAudienceResolver>(x =>
+            x.Highest == DocumentAudienceScope.Of(highest)
+            && x.Resolve(It.IsAny<DocumentAudience?>()) == DocumentAudienceScope.Of(resolved));
+
+        foreach (var requested in new[] { null, "project", "signed_in", "public" })
+        {
+            var error = ToolHelper.ResolveAudience(audiences, requested, out var served);
+
+            error.Should().Be(DocumentAudienceResolver.WiderThanAllowedMessage);
+            served.Audience.Should().Be(DocumentAudience.Public);
         }
     }
 
