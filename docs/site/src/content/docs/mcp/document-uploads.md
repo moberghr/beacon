@@ -77,7 +77,9 @@ changes, and says how many such parts there were. It also leaves out and counts:
 - what a field that shows nothing stores as its result, such as the value of a `SET` or `ASK` field;
 - symbols, and ordinary letters that a symbol font shows as something else: `J` in Wingdings is a face. Beacon knows these
   fonts by name (Symbol, Webdings, Wingdings and other common ones) and looks at the font of the text and of its paragraph
-  and character styles, not at a table's style; text in another font of that kind is stored as its letters. Of text in
+  and character styles. Text in another font of that kind is stored as its letters. So is text whose symbol font is set by
+  a table's style, given through the document's theme (`asciiTheme` and the like), or named only as the font for complex
+  scripts (`w:cs`, used for text marked `w:cs` or `w:rtl`). Of text in
   the font Symbol the digits and most marks are kept, since they look the same;
 - equations and buttons made with a field, and the choice shown by an old
   drop-down or check box form field.
