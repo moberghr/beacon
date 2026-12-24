@@ -397,7 +397,7 @@ internal sealed class WordDocumentConverter
                 text = string.Concat(text.Where(x => !IsSymbol(x)));
             }
 
-            _paragraph.Append(text);
+            _paragraph.Append(MarkdownText.Normalize(text));
             RequireWithinLimit(_paragraph.Length);
 
             return;

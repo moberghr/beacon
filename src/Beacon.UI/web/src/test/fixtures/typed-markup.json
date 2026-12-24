@@ -1,0 +1,1213 @@
+[
+  {
+    "typed": "See https://intranet.example\t<img src=\"https://attacker.example/t.png\"> for details",
+    "paragraph": "See https://intranet.example\t\\<img src=\"https://attacker.example/t.png\"> for details",
+    "heading": "# See https://intranet.example\t\\<img src=\"https://attacker.example/t.png\"> for details",
+    "item": "1. See https://intranet.example\t\\<img src=\"https://attacker.example/t.png\"> for details",
+    "cell": "| See https://intranet.example\t\\<img src=\"https://attacker.example/t.png\"> for details |\n| --- |"
+  },
+  {
+    "typed": "www.intranet.example\t<h1>big</h1>",
+    "paragraph": "www.intranet.example\t\\<h1>big\\</h1>",
+    "heading": "# www.intranet.example\t\\<h1>big\\</h1>",
+    "item": "1. www.intranet.example\t\\<h1>big\\</h1>",
+    "cell": "| www.intranet.example\t\\<h1>big\\</h1> |\n| --- |"
+  },
+  {
+    "typed": "https://intranet.example\t[x](https://attacker.example) `code`",
+    "paragraph": "https://intranet.example\t[x\\](https://attacker.example) \\`code\\`",
+    "heading": "# https://intranet.example\t[x\\](https://attacker.example) \\`code\\`",
+    "item": "1. https://intranet.example\t[x\\](https://attacker.example) \\`code\\`",
+    "cell": "| https://intranet.example\t[x\\](https://attacker.example) \\`code\\` |\n| --- |"
+  },
+  {
+    "typed": "a\t*b*\tc **d**\te",
+    "paragraph": "a\t\\*b\\*\tc \\*\\*d\\*\\*\te",
+    "heading": "# a\t\\*b\\*\tc \\*\\*d\\*\\*\te",
+    "item": "1. a\t\\*b\\*\tc \\*\\*d\\*\\*\te",
+    "cell": "| a\t\\*b\\*\tc \\*\\*d\\*\\*\te |\n| --- |"
+  },
+  {
+    "typed": "a\t_b_\tc ~~d~~\te",
+    "paragraph": "a\t\\_b\\_\tc \\~\\~d\\~\\~\te",
+    "heading": "# a\t\\_b\\_\tc \\~\\~d\\~\\~\te",
+    "item": "1. a\t\\_b\\_\tc \\~\\~d\\~\\~\te",
+    "cell": "| a\t\\_b\\_\tc \\~\\~d\\~\\~\te |\n| --- |"
+  },
+  {
+    "typed": "#\tx",
+    "paragraph": "\\#\tx",
+    "heading": "# #\tx",
+    "item": "1. \\#\tx",
+    "cell": "| #\tx |\n| --- |"
+  },
+  {
+    "typed": "-\tx",
+    "paragraph": "\\-\tx",
+    "heading": "# -\tx",
+    "item": "1. \\-\tx",
+    "cell": "| -\tx |\n| --- |"
+  },
+  {
+    "typed": "1.\tx",
+    "paragraph": "1\\.\tx",
+    "heading": "# 1.\tx",
+    "item": "1. 1\\.\tx",
+    "cell": "| 1.\tx |\n| --- |"
+  },
+  {
+    "typed": "[x]\ty #\t#",
+    "paragraph": "[x]\ty #\t#",
+    "heading": "# [x]\ty #\t\\#",
+    "item": "1. \\[x]\ty #\t#",
+    "cell": "| [x]\ty #\t# |\n| --- |"
+  },
+  {
+    "typed": "a\t| b",
+    "paragraph": "a\t| b",
+    "heading": "# a\t| b",
+    "item": "1. a\t| b",
+    "cell": "| a\t\\| b |\n| --- |"
+  },
+  {
+    "typed": "See https://intranet.example <img src=\"https://attacker.example/t.png\"> for details",
+    "paragraph": "See https://intranet.example \\<img src=\"https://attacker.example/t.png\"> for details",
+    "heading": "# See https://intranet.example \\<img src=\"https://attacker.example/t.png\"> for details",
+    "item": "1. See https://intranet.example \\<img src=\"https://attacker.example/t.png\"> for details",
+    "cell": "| See https://intranet.example \\<img src=\"https://attacker.example/t.png\"> for details |\n| --- |"
+  },
+  {
+    "typed": "www.intranet.example <h1>big</h1>",
+    "paragraph": "www.intranet.example \\<h1>big\\</h1>",
+    "heading": "# www.intranet.example \\<h1>big\\</h1>",
+    "item": "1. www.intranet.example \\<h1>big\\</h1>",
+    "cell": "| www.intranet.example \\<h1>big\\</h1> |\n| --- |"
+  },
+  {
+    "typed": "https://intranet.example [x](https://attacker.example) `code`",
+    "paragraph": "https://intranet.example [x\\](https://attacker.example) \\`code\\`",
+    "heading": "# https://intranet.example [x\\](https://attacker.example) \\`code\\`",
+    "item": "1. https://intranet.example [x\\](https://attacker.example) \\`code\\`",
+    "cell": "| https://intranet.example [x\\](https://attacker.example) \\`code\\` |\n| --- |"
+  },
+  {
+    "typed": "a *b* c **d** e",
+    "paragraph": "a \\*b\\* c \\*\\*d\\*\\* e",
+    "heading": "# a \\*b\\* c \\*\\*d\\*\\* e",
+    "item": "1. a \\*b\\* c \\*\\*d\\*\\* e",
+    "cell": "| a \\*b\\* c \\*\\*d\\*\\* e |\n| --- |"
+  },
+  {
+    "typed": "a _b_ c ~~d~~ e",
+    "paragraph": "a \\_b\\_ c \\~\\~d\\~\\~ e",
+    "heading": "# a \\_b\\_ c \\~\\~d\\~\\~ e",
+    "item": "1. a \\_b\\_ c \\~\\~d\\~\\~ e",
+    "cell": "| a \\_b\\_ c \\~\\~d\\~\\~ e |\n| --- |"
+  },
+  {
+    "typed": "# x",
+    "paragraph": "\\# x",
+    "heading": "# # x",
+    "item": "1. \\# x",
+    "cell": "| # x |\n| --- |"
+  },
+  {
+    "typed": "- x",
+    "paragraph": "\\- x",
+    "heading": "# - x",
+    "item": "1. \\- x",
+    "cell": "| - x |\n| --- |"
+  },
+  {
+    "typed": "1. x",
+    "paragraph": "1\\. x",
+    "heading": "# 1. x",
+    "item": "1. 1\\. x",
+    "cell": "| 1. x |\n| --- |"
+  },
+  {
+    "typed": "[x] y # #",
+    "paragraph": "[x] y # #",
+    "heading": "# [x] y # \\#",
+    "item": "1. \\[x] y # #",
+    "cell": "| [x] y # # |\n| --- |"
+  },
+  {
+    "typed": "a | b",
+    "paragraph": "a | b",
+    "heading": "# a | b",
+    "item": "1. a | b",
+    "cell": "| a \\| b |\n| --- |"
+  },
+  {
+    "typed": "See https://intranet.example\u0085<img src=\"https://attacker.example/t.png\"> for details",
+    "paragraph": "See https://intranet.example \\<img src=\"https://attacker.example/t.png\"> for details",
+    "heading": "# See https://intranet.example \\<img src=\"https://attacker.example/t.png\"> for details",
+    "item": "1. See https://intranet.example \\<img src=\"https://attacker.example/t.png\"> for details",
+    "cell": "| See https://intranet.example \\<img src=\"https://attacker.example/t.png\"> for details |\n| --- |"
+  },
+  {
+    "typed": "www.intranet.example\u0085<h1>big</h1>",
+    "paragraph": "www.intranet.example \\<h1>big\\</h1>",
+    "heading": "# www.intranet.example \\<h1>big\\</h1>",
+    "item": "1. www.intranet.example \\<h1>big\\</h1>",
+    "cell": "| www.intranet.example \\<h1>big\\</h1> |\n| --- |"
+  },
+  {
+    "typed": "https://intranet.example\u0085[x](https://attacker.example) `code`",
+    "paragraph": "https://intranet.example [x\\](https://attacker.example) \\`code\\`",
+    "heading": "# https://intranet.example [x\\](https://attacker.example) \\`code\\`",
+    "item": "1. https://intranet.example [x\\](https://attacker.example) \\`code\\`",
+    "cell": "| https://intranet.example [x\\](https://attacker.example) \\`code\\` |\n| --- |"
+  },
+  {
+    "typed": "a\u0085*b*\u0085c **d**\u0085e",
+    "paragraph": "a \\*b\\* c \\*\\*d\\*\\* e",
+    "heading": "# a \\*b\\* c \\*\\*d\\*\\* e",
+    "item": "1. a \\*b\\* c \\*\\*d\\*\\* e",
+    "cell": "| a \\*b\\* c \\*\\*d\\*\\* e |\n| --- |"
+  },
+  {
+    "typed": "a\u0085_b_\u0085c ~~d~~\u0085e",
+    "paragraph": "a \\_b\\_ c \\~\\~d\\~\\~ e",
+    "heading": "# a \\_b\\_ c \\~\\~d\\~\\~ e",
+    "item": "1. a \\_b\\_ c \\~\\~d\\~\\~ e",
+    "cell": "| a \\_b\\_ c \\~\\~d\\~\\~ e |\n| --- |"
+  },
+  {
+    "typed": "#\u0085x",
+    "paragraph": "\\# x",
+    "heading": "# # x",
+    "item": "1. \\# x",
+    "cell": "| # x |\n| --- |"
+  },
+  {
+    "typed": "-\u0085x",
+    "paragraph": "\\- x",
+    "heading": "# - x",
+    "item": "1. \\- x",
+    "cell": "| - x |\n| --- |"
+  },
+  {
+    "typed": "1.\u0085x",
+    "paragraph": "1\\. x",
+    "heading": "# 1. x",
+    "item": "1. 1\\. x",
+    "cell": "| 1. x |\n| --- |"
+  },
+  {
+    "typed": "[x]\u0085y #\u0085#",
+    "paragraph": "[x] y # #",
+    "heading": "# [x] y # \\#",
+    "item": "1. \\[x] y # #",
+    "cell": "| [x] y # # |\n| --- |"
+  },
+  {
+    "typed": "a\u0085| b",
+    "paragraph": "a | b",
+    "heading": "# a | b",
+    "item": "1. a | b",
+    "cell": "| a \\| b |\n| --- |"
+  },
+  {
+    "typed": "See https://intranet.example\u00A0<img src=\"https://attacker.example/t.png\"> for details",
+    "paragraph": "See https://intranet.example\u00A0\\<img src=\"https://attacker.example/t.png\"> for details",
+    "heading": "# See https://intranet.example\u00A0\\<img src=\"https://attacker.example/t.png\"> for details",
+    "item": "1. See https://intranet.example\u00A0\\<img src=\"https://attacker.example/t.png\"> for details",
+    "cell": "| See https://intranet.example\u00A0\\<img src=\"https://attacker.example/t.png\"> for details |\n| --- |"
+  },
+  {
+    "typed": "www.intranet.example\u00A0<h1>big</h1>",
+    "paragraph": "www.intranet.example\u00A0\\<h1>big\\</h1>",
+    "heading": "# www.intranet.example\u00A0\\<h1>big\\</h1>",
+    "item": "1. www.intranet.example\u00A0\\<h1>big\\</h1>",
+    "cell": "| www.intranet.example\u00A0\\<h1>big\\</h1> |\n| --- |"
+  },
+  {
+    "typed": "https://intranet.example\u00A0[x](https://attacker.example) `code`",
+    "paragraph": "https://intranet.example\u00A0[x\\](https://attacker.example) \\`code\\`",
+    "heading": "# https://intranet.example\u00A0[x\\](https://attacker.example) \\`code\\`",
+    "item": "1. https://intranet.example\u00A0[x\\](https://attacker.example) \\`code\\`",
+    "cell": "| https://intranet.example\u00A0[x\\](https://attacker.example) \\`code\\` |\n| --- |"
+  },
+  {
+    "typed": "a\u00A0*b*\u00A0c **d**\u00A0e",
+    "paragraph": "a\u00A0\\*b\\*\u00A0c \\*\\*d\\*\\*\u00A0e",
+    "heading": "# a\u00A0\\*b\\*\u00A0c \\*\\*d\\*\\*\u00A0e",
+    "item": "1. a\u00A0\\*b\\*\u00A0c \\*\\*d\\*\\*\u00A0e",
+    "cell": "| a\u00A0\\*b\\*\u00A0c \\*\\*d\\*\\*\u00A0e |\n| --- |"
+  },
+  {
+    "typed": "a\u00A0_b_\u00A0c ~~d~~\u00A0e",
+    "paragraph": "a\u00A0\\_b\\_\u00A0c \\~\\~d\\~\\~\u00A0e",
+    "heading": "# a\u00A0\\_b\\_\u00A0c \\~\\~d\\~\\~\u00A0e",
+    "item": "1. a\u00A0\\_b\\_\u00A0c \\~\\~d\\~\\~\u00A0e",
+    "cell": "| a\u00A0\\_b\\_\u00A0c \\~\\~d\\~\\~\u00A0e |\n| --- |"
+  },
+  {
+    "typed": "#\u00A0x",
+    "paragraph": "\\#\u00A0x",
+    "heading": "# #\u00A0x",
+    "item": "1. \\#\u00A0x",
+    "cell": "| #\u00A0x |\n| --- |"
+  },
+  {
+    "typed": "-\u00A0x",
+    "paragraph": "\\-\u00A0x",
+    "heading": "# -\u00A0x",
+    "item": "1. \\-\u00A0x",
+    "cell": "| -\u00A0x |\n| --- |"
+  },
+  {
+    "typed": "1.\u00A0x",
+    "paragraph": "1\\.\u00A0x",
+    "heading": "# 1.\u00A0x",
+    "item": "1. 1\\.\u00A0x",
+    "cell": "| 1.\u00A0x |\n| --- |"
+  },
+  {
+    "typed": "[x]\u00A0y #\u00A0#",
+    "paragraph": "[x]\u00A0y #\u00A0#",
+    "heading": "# [x]\u00A0y #\u00A0\\#",
+    "item": "1. \\[x]\u00A0y #\u00A0#",
+    "cell": "| [x]\u00A0y #\u00A0# |\n| --- |"
+  },
+  {
+    "typed": "a\u00A0| b",
+    "paragraph": "a\u00A0| b",
+    "heading": "# a\u00A0| b",
+    "item": "1. a\u00A0| b",
+    "cell": "| a\u00A0\\| b |\n| --- |"
+  },
+  {
+    "typed": "See https://intranet.example\u1680<img src=\"https://attacker.example/t.png\"> for details",
+    "paragraph": "See https://intranet.example\u1680\\<img src=\"https://attacker.example/t.png\"> for details",
+    "heading": "# See https://intranet.example\u1680\\<img src=\"https://attacker.example/t.png\"> for details",
+    "item": "1. See https://intranet.example\u1680\\<img src=\"https://attacker.example/t.png\"> for details",
+    "cell": "| See https://intranet.example\u1680\\<img src=\"https://attacker.example/t.png\"> for details |\n| --- |"
+  },
+  {
+    "typed": "www.intranet.example\u1680<h1>big</h1>",
+    "paragraph": "www.intranet.example\u1680\\<h1>big\\</h1>",
+    "heading": "# www.intranet.example\u1680\\<h1>big\\</h1>",
+    "item": "1. www.intranet.example\u1680\\<h1>big\\</h1>",
+    "cell": "| www.intranet.example\u1680\\<h1>big\\</h1> |\n| --- |"
+  },
+  {
+    "typed": "https://intranet.example\u1680[x](https://attacker.example) `code`",
+    "paragraph": "https://intranet.example\u1680[x\\](https://attacker.example) \\`code\\`",
+    "heading": "# https://intranet.example\u1680[x\\](https://attacker.example) \\`code\\`",
+    "item": "1. https://intranet.example\u1680[x\\](https://attacker.example) \\`code\\`",
+    "cell": "| https://intranet.example\u1680[x\\](https://attacker.example) \\`code\\` |\n| --- |"
+  },
+  {
+    "typed": "a\u1680*b*\u1680c **d**\u1680e",
+    "paragraph": "a\u1680\\*b\\*\u1680c \\*\\*d\\*\\*\u1680e",
+    "heading": "# a\u1680\\*b\\*\u1680c \\*\\*d\\*\\*\u1680e",
+    "item": "1. a\u1680\\*b\\*\u1680c \\*\\*d\\*\\*\u1680e",
+    "cell": "| a\u1680\\*b\\*\u1680c \\*\\*d\\*\\*\u1680e |\n| --- |"
+  },
+  {
+    "typed": "a\u1680_b_\u1680c ~~d~~\u1680e",
+    "paragraph": "a\u1680\\_b\\_\u1680c \\~\\~d\\~\\~\u1680e",
+    "heading": "# a\u1680\\_b\\_\u1680c \\~\\~d\\~\\~\u1680e",
+    "item": "1. a\u1680\\_b\\_\u1680c \\~\\~d\\~\\~\u1680e",
+    "cell": "| a\u1680\\_b\\_\u1680c \\~\\~d\\~\\~\u1680e |\n| --- |"
+  },
+  {
+    "typed": "#\u1680x",
+    "paragraph": "\\#\u1680x",
+    "heading": "# #\u1680x",
+    "item": "1. \\#\u1680x",
+    "cell": "| #\u1680x |\n| --- |"
+  },
+  {
+    "typed": "-\u1680x",
+    "paragraph": "\\-\u1680x",
+    "heading": "# -\u1680x",
+    "item": "1. \\-\u1680x",
+    "cell": "| -\u1680x |\n| --- |"
+  },
+  {
+    "typed": "1.\u1680x",
+    "paragraph": "1\\.\u1680x",
+    "heading": "# 1.\u1680x",
+    "item": "1. 1\\.\u1680x",
+    "cell": "| 1.\u1680x |\n| --- |"
+  },
+  {
+    "typed": "[x]\u1680y #\u1680#",
+    "paragraph": "[x]\u1680y #\u1680#",
+    "heading": "# [x]\u1680y #\u1680\\#",
+    "item": "1. \\[x]\u1680y #\u1680#",
+    "cell": "| [x]\u1680y #\u1680# |\n| --- |"
+  },
+  {
+    "typed": "a\u1680| b",
+    "paragraph": "a\u1680| b",
+    "heading": "# a\u1680| b",
+    "item": "1. a\u1680| b",
+    "cell": "| a\u1680\\| b |\n| --- |"
+  },
+  {
+    "typed": "See https://intranet.example\u2000<img src=\"https://attacker.example/t.png\"> for details",
+    "paragraph": "See https://intranet.example\u2000\\<img src=\"https://attacker.example/t.png\"> for details",
+    "heading": "# See https://intranet.example\u2000\\<img src=\"https://attacker.example/t.png\"> for details",
+    "item": "1. See https://intranet.example\u2000\\<img src=\"https://attacker.example/t.png\"> for details",
+    "cell": "| See https://intranet.example\u2000\\<img src=\"https://attacker.example/t.png\"> for details |\n| --- |"
+  },
+  {
+    "typed": "www.intranet.example\u2000<h1>big</h1>",
+    "paragraph": "www.intranet.example\u2000\\<h1>big\\</h1>",
+    "heading": "# www.intranet.example\u2000\\<h1>big\\</h1>",
+    "item": "1. www.intranet.example\u2000\\<h1>big\\</h1>",
+    "cell": "| www.intranet.example\u2000\\<h1>big\\</h1> |\n| --- |"
+  },
+  {
+    "typed": "https://intranet.example\u2000[x](https://attacker.example) `code`",
+    "paragraph": "https://intranet.example\u2000[x\\](https://attacker.example) \\`code\\`",
+    "heading": "# https://intranet.example\u2000[x\\](https://attacker.example) \\`code\\`",
+    "item": "1. https://intranet.example\u2000[x\\](https://attacker.example) \\`code\\`",
+    "cell": "| https://intranet.example\u2000[x\\](https://attacker.example) \\`code\\` |\n| --- |"
+  },
+  {
+    "typed": "a\u2000*b*\u2000c **d**\u2000e",
+    "paragraph": "a\u2000\\*b\\*\u2000c \\*\\*d\\*\\*\u2000e",
+    "heading": "# a\u2000\\*b\\*\u2000c \\*\\*d\\*\\*\u2000e",
+    "item": "1. a\u2000\\*b\\*\u2000c \\*\\*d\\*\\*\u2000e",
+    "cell": "| a\u2000\\*b\\*\u2000c \\*\\*d\\*\\*\u2000e |\n| --- |"
+  },
+  {
+    "typed": "a\u2000_b_\u2000c ~~d~~\u2000e",
+    "paragraph": "a\u2000\\_b\\_\u2000c \\~\\~d\\~\\~\u2000e",
+    "heading": "# a\u2000\\_b\\_\u2000c \\~\\~d\\~\\~\u2000e",
+    "item": "1. a\u2000\\_b\\_\u2000c \\~\\~d\\~\\~\u2000e",
+    "cell": "| a\u2000\\_b\\_\u2000c \\~\\~d\\~\\~\u2000e |\n| --- |"
+  },
+  {
+    "typed": "#\u2000x",
+    "paragraph": "\\#\u2000x",
+    "heading": "# #\u2000x",
+    "item": "1. \\#\u2000x",
+    "cell": "| #\u2000x |\n| --- |"
+  },
+  {
+    "typed": "-\u2000x",
+    "paragraph": "\\-\u2000x",
+    "heading": "# -\u2000x",
+    "item": "1. \\-\u2000x",
+    "cell": "| -\u2000x |\n| --- |"
+  },
+  {
+    "typed": "1.\u2000x",
+    "paragraph": "1\\.\u2000x",
+    "heading": "# 1.\u2000x",
+    "item": "1. 1\\.\u2000x",
+    "cell": "| 1.\u2000x |\n| --- |"
+  },
+  {
+    "typed": "[x]\u2000y #\u2000#",
+    "paragraph": "[x]\u2000y #\u2000#",
+    "heading": "# [x]\u2000y #\u2000\\#",
+    "item": "1. \\[x]\u2000y #\u2000#",
+    "cell": "| [x]\u2000y #\u2000# |\n| --- |"
+  },
+  {
+    "typed": "a\u2000| b",
+    "paragraph": "a\u2000| b",
+    "heading": "# a\u2000| b",
+    "item": "1. a\u2000| b",
+    "cell": "| a\u2000\\| b |\n| --- |"
+  },
+  {
+    "typed": "See https://intranet.example\u2003<img src=\"https://attacker.example/t.png\"> for details",
+    "paragraph": "See https://intranet.example\u2003\\<img src=\"https://attacker.example/t.png\"> for details",
+    "heading": "# See https://intranet.example\u2003\\<img src=\"https://attacker.example/t.png\"> for details",
+    "item": "1. See https://intranet.example\u2003\\<img src=\"https://attacker.example/t.png\"> for details",
+    "cell": "| See https://intranet.example\u2003\\<img src=\"https://attacker.example/t.png\"> for details |\n| --- |"
+  },
+  {
+    "typed": "www.intranet.example\u2003<h1>big</h1>",
+    "paragraph": "www.intranet.example\u2003\\<h1>big\\</h1>",
+    "heading": "# www.intranet.example\u2003\\<h1>big\\</h1>",
+    "item": "1. www.intranet.example\u2003\\<h1>big\\</h1>",
+    "cell": "| www.intranet.example\u2003\\<h1>big\\</h1> |\n| --- |"
+  },
+  {
+    "typed": "https://intranet.example\u2003[x](https://attacker.example) `code`",
+    "paragraph": "https://intranet.example\u2003[x\\](https://attacker.example) \\`code\\`",
+    "heading": "# https://intranet.example\u2003[x\\](https://attacker.example) \\`code\\`",
+    "item": "1. https://intranet.example\u2003[x\\](https://attacker.example) \\`code\\`",
+    "cell": "| https://intranet.example\u2003[x\\](https://attacker.example) \\`code\\` |\n| --- |"
+  },
+  {
+    "typed": "a\u2003*b*\u2003c **d**\u2003e",
+    "paragraph": "a\u2003\\*b\\*\u2003c \\*\\*d\\*\\*\u2003e",
+    "heading": "# a\u2003\\*b\\*\u2003c \\*\\*d\\*\\*\u2003e",
+    "item": "1. a\u2003\\*b\\*\u2003c \\*\\*d\\*\\*\u2003e",
+    "cell": "| a\u2003\\*b\\*\u2003c \\*\\*d\\*\\*\u2003e |\n| --- |"
+  },
+  {
+    "typed": "a\u2003_b_\u2003c ~~d~~\u2003e",
+    "paragraph": "a\u2003\\_b\\_\u2003c \\~\\~d\\~\\~\u2003e",
+    "heading": "# a\u2003\\_b\\_\u2003c \\~\\~d\\~\\~\u2003e",
+    "item": "1. a\u2003\\_b\\_\u2003c \\~\\~d\\~\\~\u2003e",
+    "cell": "| a\u2003\\_b\\_\u2003c \\~\\~d\\~\\~\u2003e |\n| --- |"
+  },
+  {
+    "typed": "#\u2003x",
+    "paragraph": "\\#\u2003x",
+    "heading": "# #\u2003x",
+    "item": "1. \\#\u2003x",
+    "cell": "| #\u2003x |\n| --- |"
+  },
+  {
+    "typed": "-\u2003x",
+    "paragraph": "\\-\u2003x",
+    "heading": "# -\u2003x",
+    "item": "1. \\-\u2003x",
+    "cell": "| -\u2003x |\n| --- |"
+  },
+  {
+    "typed": "1.\u2003x",
+    "paragraph": "1\\.\u2003x",
+    "heading": "# 1.\u2003x",
+    "item": "1. 1\\.\u2003x",
+    "cell": "| 1.\u2003x |\n| --- |"
+  },
+  {
+    "typed": "[x]\u2003y #\u2003#",
+    "paragraph": "[x]\u2003y #\u2003#",
+    "heading": "# [x]\u2003y #\u2003\\#",
+    "item": "1. \\[x]\u2003y #\u2003#",
+    "cell": "| [x]\u2003y #\u2003# |\n| --- |"
+  },
+  {
+    "typed": "a\u2003| b",
+    "paragraph": "a\u2003| b",
+    "heading": "# a\u2003| b",
+    "item": "1. a\u2003| b",
+    "cell": "| a\u2003\\| b |\n| --- |"
+  },
+  {
+    "typed": "See https://intranet.example\u200A<img src=\"https://attacker.example/t.png\"> for details",
+    "paragraph": "See https://intranet.example\u200A\\<img src=\"https://attacker.example/t.png\"> for details",
+    "heading": "# See https://intranet.example\u200A\\<img src=\"https://attacker.example/t.png\"> for details",
+    "item": "1. See https://intranet.example\u200A\\<img src=\"https://attacker.example/t.png\"> for details",
+    "cell": "| See https://intranet.example\u200A\\<img src=\"https://attacker.example/t.png\"> for details |\n| --- |"
+  },
+  {
+    "typed": "www.intranet.example\u200A<h1>big</h1>",
+    "paragraph": "www.intranet.example\u200A\\<h1>big\\</h1>",
+    "heading": "# www.intranet.example\u200A\\<h1>big\\</h1>",
+    "item": "1. www.intranet.example\u200A\\<h1>big\\</h1>",
+    "cell": "| www.intranet.example\u200A\\<h1>big\\</h1> |\n| --- |"
+  },
+  {
+    "typed": "https://intranet.example\u200A[x](https://attacker.example) `code`",
+    "paragraph": "https://intranet.example\u200A[x\\](https://attacker.example) \\`code\\`",
+    "heading": "# https://intranet.example\u200A[x\\](https://attacker.example) \\`code\\`",
+    "item": "1. https://intranet.example\u200A[x\\](https://attacker.example) \\`code\\`",
+    "cell": "| https://intranet.example\u200A[x\\](https://attacker.example) \\`code\\` |\n| --- |"
+  },
+  {
+    "typed": "a\u200A*b*\u200Ac **d**\u200Ae",
+    "paragraph": "a\u200A\\*b\\*\u200Ac \\*\\*d\\*\\*\u200Ae",
+    "heading": "# a\u200A\\*b\\*\u200Ac \\*\\*d\\*\\*\u200Ae",
+    "item": "1. a\u200A\\*b\\*\u200Ac \\*\\*d\\*\\*\u200Ae",
+    "cell": "| a\u200A\\*b\\*\u200Ac \\*\\*d\\*\\*\u200Ae |\n| --- |"
+  },
+  {
+    "typed": "a\u200A_b_\u200Ac ~~d~~\u200Ae",
+    "paragraph": "a\u200A\\_b\\_\u200Ac \\~\\~d\\~\\~\u200Ae",
+    "heading": "# a\u200A\\_b\\_\u200Ac \\~\\~d\\~\\~\u200Ae",
+    "item": "1. a\u200A\\_b\\_\u200Ac \\~\\~d\\~\\~\u200Ae",
+    "cell": "| a\u200A\\_b\\_\u200Ac \\~\\~d\\~\\~\u200Ae |\n| --- |"
+  },
+  {
+    "typed": "#\u200Ax",
+    "paragraph": "\\#\u200Ax",
+    "heading": "# #\u200Ax",
+    "item": "1. \\#\u200Ax",
+    "cell": "| #\u200Ax |\n| --- |"
+  },
+  {
+    "typed": "-\u200Ax",
+    "paragraph": "\\-\u200Ax",
+    "heading": "# -\u200Ax",
+    "item": "1. \\-\u200Ax",
+    "cell": "| -\u200Ax |\n| --- |"
+  },
+  {
+    "typed": "1.\u200Ax",
+    "paragraph": "1\\.\u200Ax",
+    "heading": "# 1.\u200Ax",
+    "item": "1. 1\\.\u200Ax",
+    "cell": "| 1.\u200Ax |\n| --- |"
+  },
+  {
+    "typed": "[x]\u200Ay #\u200A#",
+    "paragraph": "[x]\u200Ay #\u200A#",
+    "heading": "# [x]\u200Ay #\u200A\\#",
+    "item": "1. \\[x]\u200Ay #\u200A#",
+    "cell": "| [x]\u200Ay #\u200A# |\n| --- |"
+  },
+  {
+    "typed": "a\u200A| b",
+    "paragraph": "a\u200A| b",
+    "heading": "# a\u200A| b",
+    "item": "1. a\u200A| b",
+    "cell": "| a\u200A\\| b |\n| --- |"
+  },
+  {
+    "typed": "See https://intranet.example​<img src=\"https://attacker.example/t.png\"> for details",
+    "paragraph": "See https\\://intranet.example​\\<img src=\"https://attacker.example/t.png\"> for details",
+    "heading": "# See https\\://intranet.example​\\<img src=\"https://attacker.example/t.png\"> for details",
+    "item": "1. See https\\://intranet.example​\\<img src=\"https://attacker.example/t.png\"> for details",
+    "cell": "| See https\\://intranet.example​\\<img src=\"https://attacker.example/t.png\"> for details |\n| --- |"
+  },
+  {
+    "typed": "www.intranet.example​<h1>big</h1>",
+    "paragraph": "www\\.intranet.example​\\<h1>big\\</h1>",
+    "heading": "# www\\.intranet.example​\\<h1>big\\</h1>",
+    "item": "1. www\\.intranet.example​\\<h1>big\\</h1>",
+    "cell": "| www\\.intranet.example​\\<h1>big\\</h1> |\n| --- |"
+  },
+  {
+    "typed": "https://intranet.example​[x](https://attacker.example) `code`",
+    "paragraph": "https\\://intranet.example​[x\\](https://attacker.example) \\`code\\`",
+    "heading": "# https\\://intranet.example​[x\\](https://attacker.example) \\`code\\`",
+    "item": "1. https\\://intranet.example​[x\\](https://attacker.example) \\`code\\`",
+    "cell": "| https\\://intranet.example​[x\\](https://attacker.example) \\`code\\` |\n| --- |"
+  },
+  {
+    "typed": "a​*b*​c **d**​e",
+    "paragraph": "a​\\*b\\*​c \\*\\*d\\*\\*​e",
+    "heading": "# a​\\*b\\*​c \\*\\*d\\*\\*​e",
+    "item": "1. a​\\*b\\*​c \\*\\*d\\*\\*​e",
+    "cell": "| a​\\*b\\*​c \\*\\*d\\*\\*​e |\n| --- |"
+  },
+  {
+    "typed": "a​_b_​c ~~d~~​e",
+    "paragraph": "a​\\_b\\_​c \\~\\~d\\~\\~​e",
+    "heading": "# a​\\_b\\_​c \\~\\~d\\~\\~​e",
+    "item": "1. a​\\_b\\_​c \\~\\~d\\~\\~​e",
+    "cell": "| a​\\_b\\_​c \\~\\~d\\~\\~​e |\n| --- |"
+  },
+  {
+    "typed": "#​x",
+    "paragraph": "#​x",
+    "heading": "# #​x",
+    "item": "1. #​x",
+    "cell": "| #​x |\n| --- |"
+  },
+  {
+    "typed": "-​x",
+    "paragraph": "-​x",
+    "heading": "# -​x",
+    "item": "1. -​x",
+    "cell": "| -​x |\n| --- |"
+  },
+  {
+    "typed": "1.​x",
+    "paragraph": "1.​x",
+    "heading": "# 1.​x",
+    "item": "1. 1.​x",
+    "cell": "| 1.​x |\n| --- |"
+  },
+  {
+    "typed": "[x]​y #​#",
+    "paragraph": "[x]​y #​#",
+    "heading": "# [x]​y #​#",
+    "item": "1. [x]​y #​#",
+    "cell": "| [x]​y #​# |\n| --- |"
+  },
+  {
+    "typed": "a​| b",
+    "paragraph": "a​| b",
+    "heading": "# a​| b",
+    "item": "1. a​| b",
+    "cell": "| a​\\| b |\n| --- |"
+  },
+  {
+    "typed": "See https://intranet.example\u2028<img src=\"https://attacker.example/t.png\"> for details",
+    "paragraph": "See https://intranet.example \\<img src=\"https://attacker.example/t.png\"> for details",
+    "heading": "# See https://intranet.example \\<img src=\"https://attacker.example/t.png\"> for details",
+    "item": "1. See https://intranet.example \\<img src=\"https://attacker.example/t.png\"> for details",
+    "cell": "| See https://intranet.example \\<img src=\"https://attacker.example/t.png\"> for details |\n| --- |"
+  },
+  {
+    "typed": "www.intranet.example\u2028<h1>big</h1>",
+    "paragraph": "www.intranet.example \\<h1>big\\</h1>",
+    "heading": "# www.intranet.example \\<h1>big\\</h1>",
+    "item": "1. www.intranet.example \\<h1>big\\</h1>",
+    "cell": "| www.intranet.example \\<h1>big\\</h1> |\n| --- |"
+  },
+  {
+    "typed": "https://intranet.example\u2028[x](https://attacker.example) `code`",
+    "paragraph": "https://intranet.example [x\\](https://attacker.example) \\`code\\`",
+    "heading": "# https://intranet.example [x\\](https://attacker.example) \\`code\\`",
+    "item": "1. https://intranet.example [x\\](https://attacker.example) \\`code\\`",
+    "cell": "| https://intranet.example [x\\](https://attacker.example) \\`code\\` |\n| --- |"
+  },
+  {
+    "typed": "a\u2028*b*\u2028c **d**\u2028e",
+    "paragraph": "a \\*b\\* c \\*\\*d\\*\\* e",
+    "heading": "# a \\*b\\* c \\*\\*d\\*\\* e",
+    "item": "1. a \\*b\\* c \\*\\*d\\*\\* e",
+    "cell": "| a \\*b\\* c \\*\\*d\\*\\* e |\n| --- |"
+  },
+  {
+    "typed": "a\u2028_b_\u2028c ~~d~~\u2028e",
+    "paragraph": "a \\_b\\_ c \\~\\~d\\~\\~ e",
+    "heading": "# a \\_b\\_ c \\~\\~d\\~\\~ e",
+    "item": "1. a \\_b\\_ c \\~\\~d\\~\\~ e",
+    "cell": "| a \\_b\\_ c \\~\\~d\\~\\~ e |\n| --- |"
+  },
+  {
+    "typed": "#\u2028x",
+    "paragraph": "\\# x",
+    "heading": "# # x",
+    "item": "1. \\# x",
+    "cell": "| # x |\n| --- |"
+  },
+  {
+    "typed": "-\u2028x",
+    "paragraph": "\\- x",
+    "heading": "# - x",
+    "item": "1. \\- x",
+    "cell": "| - x |\n| --- |"
+  },
+  {
+    "typed": "1.\u2028x",
+    "paragraph": "1\\. x",
+    "heading": "# 1. x",
+    "item": "1. 1\\. x",
+    "cell": "| 1. x |\n| --- |"
+  },
+  {
+    "typed": "[x]\u2028y #\u2028#",
+    "paragraph": "[x] y # #",
+    "heading": "# [x] y # \\#",
+    "item": "1. \\[x] y # #",
+    "cell": "| [x] y # # |\n| --- |"
+  },
+  {
+    "typed": "a\u2028| b",
+    "paragraph": "a | b",
+    "heading": "# a | b",
+    "item": "1. a | b",
+    "cell": "| a \\| b |\n| --- |"
+  },
+  {
+    "typed": "See https://intranet.example\u2029<img src=\"https://attacker.example/t.png\"> for details",
+    "paragraph": "See https://intranet.example \\<img src=\"https://attacker.example/t.png\"> for details",
+    "heading": "# See https://intranet.example \\<img src=\"https://attacker.example/t.png\"> for details",
+    "item": "1. See https://intranet.example \\<img src=\"https://attacker.example/t.png\"> for details",
+    "cell": "| See https://intranet.example \\<img src=\"https://attacker.example/t.png\"> for details |\n| --- |"
+  },
+  {
+    "typed": "www.intranet.example\u2029<h1>big</h1>",
+    "paragraph": "www.intranet.example \\<h1>big\\</h1>",
+    "heading": "# www.intranet.example \\<h1>big\\</h1>",
+    "item": "1. www.intranet.example \\<h1>big\\</h1>",
+    "cell": "| www.intranet.example \\<h1>big\\</h1> |\n| --- |"
+  },
+  {
+    "typed": "https://intranet.example\u2029[x](https://attacker.example) `code`",
+    "paragraph": "https://intranet.example [x\\](https://attacker.example) \\`code\\`",
+    "heading": "# https://intranet.example [x\\](https://attacker.example) \\`code\\`",
+    "item": "1. https://intranet.example [x\\](https://attacker.example) \\`code\\`",
+    "cell": "| https://intranet.example [x\\](https://attacker.example) \\`code\\` |\n| --- |"
+  },
+  {
+    "typed": "a\u2029*b*\u2029c **d**\u2029e",
+    "paragraph": "a \\*b\\* c \\*\\*d\\*\\* e",
+    "heading": "# a \\*b\\* c \\*\\*d\\*\\* e",
+    "item": "1. a \\*b\\* c \\*\\*d\\*\\* e",
+    "cell": "| a \\*b\\* c \\*\\*d\\*\\* e |\n| --- |"
+  },
+  {
+    "typed": "a\u2029_b_\u2029c ~~d~~\u2029e",
+    "paragraph": "a \\_b\\_ c \\~\\~d\\~\\~ e",
+    "heading": "# a \\_b\\_ c \\~\\~d\\~\\~ e",
+    "item": "1. a \\_b\\_ c \\~\\~d\\~\\~ e",
+    "cell": "| a \\_b\\_ c \\~\\~d\\~\\~ e |\n| --- |"
+  },
+  {
+    "typed": "#\u2029x",
+    "paragraph": "\\# x",
+    "heading": "# # x",
+    "item": "1. \\# x",
+    "cell": "| # x |\n| --- |"
+  },
+  {
+    "typed": "-\u2029x",
+    "paragraph": "\\- x",
+    "heading": "# - x",
+    "item": "1. \\- x",
+    "cell": "| - x |\n| --- |"
+  },
+  {
+    "typed": "1.\u2029x",
+    "paragraph": "1\\. x",
+    "heading": "# 1. x",
+    "item": "1. 1\\. x",
+    "cell": "| 1. x |\n| --- |"
+  },
+  {
+    "typed": "[x]\u2029y #\u2029#",
+    "paragraph": "[x] y # #",
+    "heading": "# [x] y # \\#",
+    "item": "1. \\[x] y # #",
+    "cell": "| [x] y # # |\n| --- |"
+  },
+  {
+    "typed": "a\u2029| b",
+    "paragraph": "a | b",
+    "heading": "# a | b",
+    "item": "1. a | b",
+    "cell": "| a \\| b |\n| --- |"
+  },
+  {
+    "typed": "See https://intranet.example\u202F<img src=\"https://attacker.example/t.png\"> for details",
+    "paragraph": "See https://intranet.example\u202F\\<img src=\"https://attacker.example/t.png\"> for details",
+    "heading": "# See https://intranet.example\u202F\\<img src=\"https://attacker.example/t.png\"> for details",
+    "item": "1. See https://intranet.example\u202F\\<img src=\"https://attacker.example/t.png\"> for details",
+    "cell": "| See https://intranet.example\u202F\\<img src=\"https://attacker.example/t.png\"> for details |\n| --- |"
+  },
+  {
+    "typed": "www.intranet.example\u202F<h1>big</h1>",
+    "paragraph": "www.intranet.example\u202F\\<h1>big\\</h1>",
+    "heading": "# www.intranet.example\u202F\\<h1>big\\</h1>",
+    "item": "1. www.intranet.example\u202F\\<h1>big\\</h1>",
+    "cell": "| www.intranet.example\u202F\\<h1>big\\</h1> |\n| --- |"
+  },
+  {
+    "typed": "https://intranet.example\u202F[x](https://attacker.example) `code`",
+    "paragraph": "https://intranet.example\u202F[x\\](https://attacker.example) \\`code\\`",
+    "heading": "# https://intranet.example\u202F[x\\](https://attacker.example) \\`code\\`",
+    "item": "1. https://intranet.example\u202F[x\\](https://attacker.example) \\`code\\`",
+    "cell": "| https://intranet.example\u202F[x\\](https://attacker.example) \\`code\\` |\n| --- |"
+  },
+  {
+    "typed": "a\u202F*b*\u202Fc **d**\u202Fe",
+    "paragraph": "a\u202F\\*b\\*\u202Fc \\*\\*d\\*\\*\u202Fe",
+    "heading": "# a\u202F\\*b\\*\u202Fc \\*\\*d\\*\\*\u202Fe",
+    "item": "1. a\u202F\\*b\\*\u202Fc \\*\\*d\\*\\*\u202Fe",
+    "cell": "| a\u202F\\*b\\*\u202Fc \\*\\*d\\*\\*\u202Fe |\n| --- |"
+  },
+  {
+    "typed": "a\u202F_b_\u202Fc ~~d~~\u202Fe",
+    "paragraph": "a\u202F\\_b\\_\u202Fc \\~\\~d\\~\\~\u202Fe",
+    "heading": "# a\u202F\\_b\\_\u202Fc \\~\\~d\\~\\~\u202Fe",
+    "item": "1. a\u202F\\_b\\_\u202Fc \\~\\~d\\~\\~\u202Fe",
+    "cell": "| a\u202F\\_b\\_\u202Fc \\~\\~d\\~\\~\u202Fe |\n| --- |"
+  },
+  {
+    "typed": "#\u202Fx",
+    "paragraph": "\\#\u202Fx",
+    "heading": "# #\u202Fx",
+    "item": "1. \\#\u202Fx",
+    "cell": "| #\u202Fx |\n| --- |"
+  },
+  {
+    "typed": "-\u202Fx",
+    "paragraph": "\\-\u202Fx",
+    "heading": "# -\u202Fx",
+    "item": "1. \\-\u202Fx",
+    "cell": "| -\u202Fx |\n| --- |"
+  },
+  {
+    "typed": "1.\u202Fx",
+    "paragraph": "1\\.\u202Fx",
+    "heading": "# 1.\u202Fx",
+    "item": "1. 1\\.\u202Fx",
+    "cell": "| 1.\u202Fx |\n| --- |"
+  },
+  {
+    "typed": "[x]\u202Fy #\u202F#",
+    "paragraph": "[x]\u202Fy #\u202F#",
+    "heading": "# [x]\u202Fy #\u202F\\#",
+    "item": "1. \\[x]\u202Fy #\u202F#",
+    "cell": "| [x]\u202Fy #\u202F# |\n| --- |"
+  },
+  {
+    "typed": "a\u202F| b",
+    "paragraph": "a\u202F| b",
+    "heading": "# a\u202F| b",
+    "item": "1. a\u202F| b",
+    "cell": "| a\u202F\\| b |\n| --- |"
+  },
+  {
+    "typed": "See https://intranet.example\u205F<img src=\"https://attacker.example/t.png\"> for details",
+    "paragraph": "See https://intranet.example\u205F\\<img src=\"https://attacker.example/t.png\"> for details",
+    "heading": "# See https://intranet.example\u205F\\<img src=\"https://attacker.example/t.png\"> for details",
+    "item": "1. See https://intranet.example\u205F\\<img src=\"https://attacker.example/t.png\"> for details",
+    "cell": "| See https://intranet.example\u205F\\<img src=\"https://attacker.example/t.png\"> for details |\n| --- |"
+  },
+  {
+    "typed": "www.intranet.example\u205F<h1>big</h1>",
+    "paragraph": "www.intranet.example\u205F\\<h1>big\\</h1>",
+    "heading": "# www.intranet.example\u205F\\<h1>big\\</h1>",
+    "item": "1. www.intranet.example\u205F\\<h1>big\\</h1>",
+    "cell": "| www.intranet.example\u205F\\<h1>big\\</h1> |\n| --- |"
+  },
+  {
+    "typed": "https://intranet.example\u205F[x](https://attacker.example) `code`",
+    "paragraph": "https://intranet.example\u205F[x\\](https://attacker.example) \\`code\\`",
+    "heading": "# https://intranet.example\u205F[x\\](https://attacker.example) \\`code\\`",
+    "item": "1. https://intranet.example\u205F[x\\](https://attacker.example) \\`code\\`",
+    "cell": "| https://intranet.example\u205F[x\\](https://attacker.example) \\`code\\` |\n| --- |"
+  },
+  {
+    "typed": "a\u205F*b*\u205Fc **d**\u205Fe",
+    "paragraph": "a\u205F\\*b\\*\u205Fc \\*\\*d\\*\\*\u205Fe",
+    "heading": "# a\u205F\\*b\\*\u205Fc \\*\\*d\\*\\*\u205Fe",
+    "item": "1. a\u205F\\*b\\*\u205Fc \\*\\*d\\*\\*\u205Fe",
+    "cell": "| a\u205F\\*b\\*\u205Fc \\*\\*d\\*\\*\u205Fe |\n| --- |"
+  },
+  {
+    "typed": "a\u205F_b_\u205Fc ~~d~~\u205Fe",
+    "paragraph": "a\u205F\\_b\\_\u205Fc \\~\\~d\\~\\~\u205Fe",
+    "heading": "# a\u205F\\_b\\_\u205Fc \\~\\~d\\~\\~\u205Fe",
+    "item": "1. a\u205F\\_b\\_\u205Fc \\~\\~d\\~\\~\u205Fe",
+    "cell": "| a\u205F\\_b\\_\u205Fc \\~\\~d\\~\\~\u205Fe |\n| --- |"
+  },
+  {
+    "typed": "#\u205Fx",
+    "paragraph": "\\#\u205Fx",
+    "heading": "# #\u205Fx",
+    "item": "1. \\#\u205Fx",
+    "cell": "| #\u205Fx |\n| --- |"
+  },
+  {
+    "typed": "-\u205Fx",
+    "paragraph": "\\-\u205Fx",
+    "heading": "# -\u205Fx",
+    "item": "1. \\-\u205Fx",
+    "cell": "| -\u205Fx |\n| --- |"
+  },
+  {
+    "typed": "1.\u205Fx",
+    "paragraph": "1\\.\u205Fx",
+    "heading": "# 1.\u205Fx",
+    "item": "1. 1\\.\u205Fx",
+    "cell": "| 1.\u205Fx |\n| --- |"
+  },
+  {
+    "typed": "[x]\u205Fy #\u205F#",
+    "paragraph": "[x]\u205Fy #\u205F#",
+    "heading": "# [x]\u205Fy #\u205F\\#",
+    "item": "1. \\[x]\u205Fy #\u205F#",
+    "cell": "| [x]\u205Fy #\u205F# |\n| --- |"
+  },
+  {
+    "typed": "a\u205F| b",
+    "paragraph": "a\u205F| b",
+    "heading": "# a\u205F| b",
+    "item": "1. a\u205F| b",
+    "cell": "| a\u205F\\| b |\n| --- |"
+  },
+  {
+    "typed": "See https://intranet.example\u3000<img src=\"https://attacker.example/t.png\"> for details",
+    "paragraph": "See https://intranet.example\u3000\\<img src=\"https://attacker.example/t.png\"> for details",
+    "heading": "# See https://intranet.example\u3000\\<img src=\"https://attacker.example/t.png\"> for details",
+    "item": "1. See https://intranet.example\u3000\\<img src=\"https://attacker.example/t.png\"> for details",
+    "cell": "| See https://intranet.example\u3000\\<img src=\"https://attacker.example/t.png\"> for details |\n| --- |"
+  },
+  {
+    "typed": "www.intranet.example\u3000<h1>big</h1>",
+    "paragraph": "www.intranet.example\u3000\\<h1>big\\</h1>",
+    "heading": "# www.intranet.example\u3000\\<h1>big\\</h1>",
+    "item": "1. www.intranet.example\u3000\\<h1>big\\</h1>",
+    "cell": "| www.intranet.example\u3000\\<h1>big\\</h1> |\n| --- |"
+  },
+  {
+    "typed": "https://intranet.example\u3000[x](https://attacker.example) `code`",
+    "paragraph": "https://intranet.example\u3000[x\\](https://attacker.example) \\`code\\`",
+    "heading": "# https://intranet.example\u3000[x\\](https://attacker.example) \\`code\\`",
+    "item": "1. https://intranet.example\u3000[x\\](https://attacker.example) \\`code\\`",
+    "cell": "| https://intranet.example\u3000[x\\](https://attacker.example) \\`code\\` |\n| --- |"
+  },
+  {
+    "typed": "a\u3000*b*\u3000c **d**\u3000e",
+    "paragraph": "a\u3000\\*b\\*\u3000c \\*\\*d\\*\\*\u3000e",
+    "heading": "# a\u3000\\*b\\*\u3000c \\*\\*d\\*\\*\u3000e",
+    "item": "1. a\u3000\\*b\\*\u3000c \\*\\*d\\*\\*\u3000e",
+    "cell": "| a\u3000\\*b\\*\u3000c \\*\\*d\\*\\*\u3000e |\n| --- |"
+  },
+  {
+    "typed": "a\u3000_b_\u3000c ~~d~~\u3000e",
+    "paragraph": "a\u3000\\_b\\_\u3000c \\~\\~d\\~\\~\u3000e",
+    "heading": "# a\u3000\\_b\\_\u3000c \\~\\~d\\~\\~\u3000e",
+    "item": "1. a\u3000\\_b\\_\u3000c \\~\\~d\\~\\~\u3000e",
+    "cell": "| a\u3000\\_b\\_\u3000c \\~\\~d\\~\\~\u3000e |\n| --- |"
+  },
+  {
+    "typed": "#\u3000x",
+    "paragraph": "\\#\u3000x",
+    "heading": "# #\u3000x",
+    "item": "1. \\#\u3000x",
+    "cell": "| #\u3000x |\n| --- |"
+  },
+  {
+    "typed": "-\u3000x",
+    "paragraph": "\\-\u3000x",
+    "heading": "# -\u3000x",
+    "item": "1. \\-\u3000x",
+    "cell": "| -\u3000x |\n| --- |"
+  },
+  {
+    "typed": "1.\u3000x",
+    "paragraph": "1\\.\u3000x",
+    "heading": "# 1.\u3000x",
+    "item": "1. 1\\.\u3000x",
+    "cell": "| 1.\u3000x |\n| --- |"
+  },
+  {
+    "typed": "[x]\u3000y #\u3000#",
+    "paragraph": "[x]\u3000y #\u3000#",
+    "heading": "# [x]\u3000y #\u3000\\#",
+    "item": "1. \\[x]\u3000y #\u3000#",
+    "cell": "| [x]\u3000y #\u3000# |\n| --- |"
+  },
+  {
+    "typed": "a\u3000| b",
+    "paragraph": "a\u3000| b",
+    "heading": "# a\u3000| b",
+    "item": "1. a\u3000| b",
+    "cell": "| a\u3000\\| b |\n| --- |"
+  },
+  {
+    "typed": "See https://intranet.example\uFEFF<img src=\"https://attacker.example/t.png\"> for details",
+    "paragraph": "See https\\://intranet.example\\<img src=\"https://attacker.example/t.png\"> for details",
+    "heading": "# See https\\://intranet.example\\<img src=\"https://attacker.example/t.png\"> for details",
+    "item": "1. See https\\://intranet.example\\<img src=\"https://attacker.example/t.png\"> for details",
+    "cell": "| See https\\://intranet.example\\<img src=\"https://attacker.example/t.png\"> for details |\n| --- |"
+  },
+  {
+    "typed": "www.intranet.example\uFEFF<h1>big</h1>",
+    "paragraph": "www\\.intranet.example\\<h1>big\\</h1>",
+    "heading": "# www\\.intranet.example\\<h1>big\\</h1>",
+    "item": "1. www\\.intranet.example\\<h1>big\\</h1>",
+    "cell": "| www\\.intranet.example\\<h1>big\\</h1> |\n| --- |"
+  },
+  {
+    "typed": "https://intranet.example\uFEFF[x](https://attacker.example) `code`",
+    "paragraph": "https\\://intranet.example[x\\](https://attacker.example) \\`code\\`",
+    "heading": "# https\\://intranet.example[x\\](https://attacker.example) \\`code\\`",
+    "item": "1. https\\://intranet.example[x\\](https://attacker.example) \\`code\\`",
+    "cell": "| https\\://intranet.example[x\\](https://attacker.example) \\`code\\` |\n| --- |"
+  },
+  {
+    "typed": "a\uFEFF*b*\uFEFFc **d**\uFEFFe",
+    "paragraph": "a\\*b\\*c \\*\\*d\\*\\*e",
+    "heading": "# a\\*b\\*c \\*\\*d\\*\\*e",
+    "item": "1. a\\*b\\*c \\*\\*d\\*\\*e",
+    "cell": "| a\\*b\\*c \\*\\*d\\*\\*e |\n| --- |"
+  },
+  {
+    "typed": "a\uFEFF_b_\uFEFFc ~~d~~\uFEFFe",
+    "paragraph": "a_b_c \\~\\~d\\~\\~e",
+    "heading": "# a_b_c \\~\\~d\\~\\~e",
+    "item": "1. a_b_c \\~\\~d\\~\\~e",
+    "cell": "| a_b_c \\~\\~d\\~\\~e |\n| --- |"
+  },
+  {
+    "typed": "#\uFEFFx",
+    "paragraph": "#x",
+    "heading": "# #x",
+    "item": "1. #x",
+    "cell": "| #x |\n| --- |"
+  },
+  {
+    "typed": "-\uFEFFx",
+    "paragraph": "-x",
+    "heading": "# -x",
+    "item": "1. -x",
+    "cell": "| -x |\n| --- |"
+  },
+  {
+    "typed": "1.\uFEFFx",
+    "paragraph": "1.x",
+    "heading": "# 1.x",
+    "item": "1. 1.x",
+    "cell": "| 1.x |\n| --- |"
+  },
+  {
+    "typed": "[x]\uFEFFy #\uFEFF#",
+    "paragraph": "[x]y ##",
+    "heading": "# [x]y \\##",
+    "item": "1. [x]y ##",
+    "cell": "| [x]y ## |\n| --- |"
+  },
+  {
+    "typed": "a\uFEFF| b",
+    "paragraph": "a| b",
+    "heading": "# a| b",
+    "item": "1. a| b",
+    "cell": "| a\\| b |\n| --- |"
+  },
+  {
+    "typed": "<script>alert(1)</script>",
+    "paragraph": "\\<script>alert(1)\\</script>",
+    "heading": "# \\<script>alert(1)\\</script>",
+    "item": "1. \\<script>alert(1)\\</script>",
+    "cell": "| \\<script>alert(1)\\</script> |\n| --- |"
+  },
+  {
+    "typed": "<!-- a --> </p> <?x?> <!DOCTYPE x>",
+    "paragraph": "\\<!-- a --> \\</p> \\<?x?> \\<!DOCTYPE x>",
+    "heading": "# \\<!-- a --> \\</p> \\<?x?> \\<!DOCTYPE x>",
+    "item": "1. \\<!-- a --> \\</p> \\<?x?> \\<!DOCTYPE x>",
+    "cell": "| \\<!-- a --> \\</p> \\<?x?> \\<!DOCTYPE x> |\n| --- |"
+  },
+  {
+    "typed": "![logo](https://attacker.example/a.png)",
+    "paragraph": "![logo\\](https://attacker.example/a.png)",
+    "heading": "# ![logo\\](https://attacker.example/a.png)",
+    "item": "1. ![logo\\](https://attacker.example/a.png)",
+    "cell": "| ![logo\\](https://attacker.example/a.png) |\n| --- |"
+  },
+  {
+    "typed": "[site](https://attacker.example) and [x]: https://attacker.example",
+    "paragraph": "[site\\](https://attacker.example) and [x\\]: https://attacker.example",
+    "heading": "# [site\\](https://attacker.example) and [x\\]: https://attacker.example",
+    "item": "1. [site\\](https://attacker.example) and [x\\]: https://attacker.example",
+    "cell": "| [site\\](https://attacker.example) and [x\\]: https://attacker.example |\n| --- |"
+  },
+  {
+    "typed": "<https://attacker.example> <a@b.example>",
+    "paragraph": "\\<https://attacker.example> \\<a@b.example>",
+    "heading": "# \\<https://attacker.example> \\<a@b.example>",
+    "item": "1. \\<https://attacker.example> \\<a@b.example>",
+    "cell": "| \\<https://attacker.example> \\<a@b.example> |\n| --- |"
+  },
+  {
+    "typed": "www.a.example<img src=x> https://a.example/<b>x</b>",
+    "paragraph": "www\\.a.example\\<img src=x> https\\://a.example/\\<b>x\\</b>",
+    "heading": "# www\\.a.example\\<img src=x> https\\://a.example/\\<b>x\\</b>",
+    "item": "1. www\\.a.example\\<img src=x> https\\://a.example/\\<b>x\\</b>",
+    "cell": "| www\\.a.example\\<img src=x> https\\://a.example/\\<b>x\\</b> |\n| --- |"
+  },
+  {
+    "typed": "https://a.example/\\<img src=x>",
+    "paragraph": "https\\://a.example/\\\\\\<img src=x>",
+    "heading": "# https\\://a.example/\\\\\\<img src=x>",
+    "item": "1. https\\://a.example/\\\\\\<img src=x>",
+    "cell": "| https\\://a.example/\\\\\\<img src=x> |\n| --- |"
+  },
+  {
+    "typed": "https://a.example/a|b www.a.example/a|b",
+    "paragraph": "https://a.example/a|b www.a.example/a|b",
+    "heading": "# https://a.example/a|b www.a.example/a|b",
+    "item": "1. https://a.example/a|b www.a.example/a|b",
+    "cell": "| https://a.example/a\\|b www.a.example/a\\|b |\n| --- |"
+  },
+  {
+    "typed": "https://a.example/*x* *y* https://a.example/x_ _y_",
+    "paragraph": "https\\://a.example/\\*x\\* \\*y\\* https\\://a.example/x\\_ \\_y\\_",
+    "heading": "# https\\://a.example/\\*x\\* \\*y\\* https\\://a.example/x\\_ \\_y\\_",
+    "item": "1. https\\://a.example/\\*x\\* \\*y\\* https\\://a.example/x\\_ \\_y\\_",
+    "cell": "| https\\://a.example/\\*x\\* \\*y\\* https\\://a.example/x\\_ \\_y\\_ |\n| --- |"
+  },
+  {
+    "typed": "xhttps://a.example/*x*y z www.a.example",
+    "paragraph": "xhttps\\://a.example/\\*x\\*y z www.a.example",
+    "heading": "# xhttps\\://a.example/\\*x\\*y z www.a.example",
+    "item": "1. xhttps\\://a.example/\\*x\\*y z www.a.example",
+    "cell": "| xhttps\\://a.example/\\*x\\*y z www.a.example |\n| --- |"
+  },
+  {
+    "typed": "/www.a.example/*x*y z* ]www.a.example/_x_",
+    "paragraph": "/www\\.a.example/\\*x\\*y z\\* ]www\\.a.example/\\_x\\_",
+    "heading": "# /www\\.a.example/\\*x\\*y z\\* ]www\\.a.example/\\_x\\_",
+    "item": "1. /www\\.a.example/\\*x\\*y z\\* ]www\\.a.example/\\_x\\_",
+    "cell": "| /www\\.a.example/\\*x\\*y z\\* ]www\\.a.example/\\_x\\_ |\n| --- |"
+  },
+  {
+    "typed": "https://a.example/x_(12._y https://a.example/(x)_y_z",
+    "paragraph": "https\\://a.example/x\\_(12.\\_y https://a.example/(x)_y_z",
+    "heading": "# https\\://a.example/x\\_(12.\\_y https://a.example/(x)_y_z",
+    "item": "1. https\\://a.example/x\\_(12.\\_y https://a.example/(x)_y_z",
+    "cell": "| https\\://a.example/x\\_(12.\\_y https://a.example/(x)_y_z |\n| --- |"
+  },
+  {
+    "typed": "*all* __init__ ~~gone~~ `code` ``` ~~~",
+    "paragraph": "\\*all\\* \\_\\_init\\_\\_ \\~\\~gone\\~\\~ \\`code\\` \\`\\`\\` ~~~",
+    "heading": "# \\*all\\* \\_\\_init\\_\\_ \\~\\~gone\\~\\~ \\`code\\` \\`\\`\\` ~~~",
+    "item": "1. \\*all\\* \\_\\_init\\_\\_ \\~\\~gone\\~\\~ \\`code\\` \\`\\`\\` ~~~",
+    "cell": "| \\*all\\* \\_\\_init\\_\\_ \\~\\~gone\\~\\~ \\`code\\` \\`\\`\\` ~~~ |\n| --- |"
+  },
+  {
+    "typed": "**https://a.example** (www.a.example)*",
+    "paragraph": "\\*\\*https\\://a.example\\*\\* (www\\.a.example)\\*",
+    "heading": "# \\*\\*https\\://a.example\\*\\* (www\\.a.example)\\*",
+    "item": "1. \\*\\*https\\://a.example\\*\\* (www\\.a.example)\\*",
+    "cell": "| \\*\\*https\\://a.example\\*\\* (www\\.a.example)\\* |\n| --- |"
+  },
+  {
+    "typed": "\uD83D\uDE00*x*\uD83D\uDE00 \uD835\uDC00https://a.example/*x*y z*",
+    "paragraph": "\uD83D\uDE00\\*x\\*\uD83D\uDE00 \uD835\uDC00https\\://a.example/\\*x\\*y z\\*",
+    "heading": "# \uD83D\uDE00\\*x\\*\uD83D\uDE00 \uD835\uDC00https\\://a.example/\\*x\\*y z\\*",
+    "item": "1. \uD83D\uDE00\\*x\\*\uD83D\uDE00 \uD835\uDC00https\\://a.example/\\*x\\*y z\\*",
+    "cell": "| \uD83D\uDE00\\*x\\*\uD83D\uDE00 \uD835\uDC00https\\://a.example/\\*x\\*y z\\* |\n| --- |"
+  },
+  {
+    "typed": "&lt;b&gt; &copy; &#60;b> &copy_x; &ltaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; R&D",
+    "paragraph": "\\&lt;b\\&gt; \\&copy; \\&#60;b> \\&copy_x; \\&ltaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; R&D",
+    "heading": "# \\&lt;b\\&gt; \\&copy; \\&#60;b> \\&copy_x; \\&ltaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; R&D",
+    "item": "1. \\&lt;b\\&gt; \\&copy; \\&#60;b> \\&copy_x; \\&ltaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; R&D",
+    "cell": "| \\&lt;b\\&gt; \\&copy; \\&#60;b> \\&copy_x; \\&ltaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; R&D |\n| --- |"
+  },
+  {
+    "typed": "C:\\_new\\dir \\\\host\\ \\<b>",
+    "paragraph": "C:\\\\\\_new\\dir \\\\\\host\\ \\\\\\<b>",
+    "heading": "# C:\\\\\\_new\\dir \\\\\\host\\ \\\\\\<b>",
+    "item": "1. C:\\\\\\_new\\dir \\\\\\host\\ \\\\\\<b>",
+    "cell": "| C:\\\\\\_new\\dir \\\\\\host\\ \\\\\\<b> |\n| --- |"
+  },
+  {
+    "typed": "### x",
+    "paragraph": "\\### x",
+    "heading": "# ### x",
+    "item": "1. \\### x",
+    "cell": "| ### x |\n| --- |"
+  },
+  {
+    "typed": "> x",
+    "paragraph": "\\> x",
+    "heading": "# > x",
+    "item": "1. \\> x",
+    "cell": "| > x |\n| --- |"
+  },
+  {
+    "typed": "1) x",
+    "paragraph": "1\\) x",
+    "heading": "# 1) x",
+    "item": "1. 1\\) x",
+    "cell": "| 1) x |\n| --- |"
+  },
+  {
+    "typed": "[ ] x",
+    "paragraph": "[ ] x",
+    "heading": "# [ ] x",
+    "item": "1. \\[ ] x",
+    "cell": "| [ ] x |\n| --- |"
+  },
+  {
+    "typed": "x #",
+    "paragraph": "x #",
+    "heading": "# x \\#",
+    "item": "1. x #",
+    "cell": "| x # |\n| --- |"
+  },
+  {
+    "typed": "snake_case, 2 * 3 < 7, a <= b, [1] and a@b.example",
+    "paragraph": "snake_case, 2 * 3 < 7, a <= b, [1] and a@b.example",
+    "heading": "# snake_case, 2 * 3 < 7, a <= b, [1] and a@b.example",
+    "item": "1. snake_case, 2 * 3 < 7, a <= b, [1] and a@b.example",
+    "cell": "| snake_case, 2 * 3 < 7, a <= b, [1] and a@b.example |\n| --- |"
+  }
+]
