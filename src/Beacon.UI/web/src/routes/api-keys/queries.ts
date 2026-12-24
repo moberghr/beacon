@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { unwrap } from '@/lib/api';
 import { beaconApi, apiResult } from '@/api/client';
+import type { DocumentAudience } from '@/lib/enums';
 import { usePagedList } from '@/lib/usePagedList';
 import { createSimpleMutation } from '@/lib/mutations';
 
@@ -22,10 +23,6 @@ export interface ApiKeyEntry {
   expiresAt: string | null;
   isActive: boolean;
 }
-
-/** `DocumentAudience` on the server, by its number. A higher one is served less: `Public` only public documents. */
-export const DOCUMENT_AUDIENCE = { Project: 0, SignedIn: 1, Public: 2 } as const;
-export type DocumentAudience = (typeof DOCUMENT_AUDIENCE)[keyof typeof DOCUMENT_AUDIENCE];
 
 /** A key with its owner, as an administrator sees it. */
 export interface AdminApiKeyEntry extends ApiKeyEntry {

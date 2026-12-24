@@ -8,10 +8,9 @@ import { EmptyState } from '@/components/data/EmptyState';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import type { BackgroundTaskStatus, BackgroundTaskTicket } from '@/api/generated/beacon-api';
 import { describeError, httpErrorInfo } from '@/lib/api';
-import { BackgroundTaskState, KnowledgeSourceType } from '@/lib/enums';
+import { BackgroundTaskState, DocumentAudience, KnowledgeSourceType } from '@/lib/enums';
 import { formatDateTime, formatNumber, formatRelativeTime } from '@/lib/format';
 import { isBackgroundTaskFinished } from '@/lib/useBackgroundTask';
-import { DOCUMENT_AUDIENCE } from '@/routes/api-keys/queries';
 import { audienceLabel, KnowledgeSourceAudienceDialog } from './KnowledgeSourceAudienceDialog';
 import { describeTestStatus, KnowledgeSourceDialog } from './KnowledgeSourceDialog';
 import { PushSourceDialog } from './PushSourceDialog';
@@ -338,10 +337,10 @@ export function KnowledgeTab({
       key: 'audience',
       header: 'Audience',
       render: (r) =>
-        r.audience === DOCUMENT_AUDIENCE.Project ? (
+        r.audience === DocumentAudience.Project ? (
           <span className="text-text-muted">Project</span>
         ) : (
-          <Pill tone={r.audience === DOCUMENT_AUDIENCE.Public ? 'warn' : 'info'}>{audienceLabel(r.audience)}</Pill>
+          <Pill tone={r.audience === DocumentAudience.Public ? 'warn' : 'info'}>{audienceLabel(r.audience)}</Pill>
         ),
     },
     {

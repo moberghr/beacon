@@ -4,24 +4,23 @@ import { Banner, Button, Field, Select } from '@/components/beacon';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Dialog } from '@/components/ui/Dialog';
 import { describeError, httpErrorInfo } from '@/lib/api';
-import { KnowledgeSourceType } from '@/lib/enums';
+import { DocumentAudience, KnowledgeSourceType } from '@/lib/enums';
 import { formatNumber } from '@/lib/format';
-import { DOCUMENT_AUDIENCE, type DocumentAudience } from '@/routes/api-keys/queries';
 import { useSetKnowledgeSourceAudience, type KnowledgeSourceEntry } from './queries';
 
 const AUDIENCES: { value: DocumentAudience; label: string; hint: string }[] = [
   {
-    value: DOCUMENT_AUDIENCE.Project,
+    value: DocumentAudience.Project,
     label: 'Project',
     hint: 'Only people and agents who can read this project.',
   },
   {
-    value: DOCUMENT_AUDIENCE.SignedIn,
+    value: DocumentAudience.SignedIn,
     label: 'Signed-in users',
     hint: 'Also everyone who uses something connected with a key or caller for signed-in users, such as an assistant in your product. They need no access to this project.',
   },
   {
-    value: DOCUMENT_AUDIENCE.Public,
+    value: DocumentAudience.Public,
     label: 'Public',
     hint: 'Also everyone who uses something connected with a key or caller for public documents, such as an assistant on your website. They need no access to this project and no account.',
   },
@@ -29,7 +28,7 @@ const AUDIENCES: { value: DocumentAudience; label: string; hint: string }[] = [
 
 /** The short name of an audience, for the list. */
 export function audienceLabel(audience: DocumentAudience): string {
-  return audience === DOCUMENT_AUDIENCE.SignedIn
+  return audience === DocumentAudience.SignedIn
     ? 'Signed in'
     : (AUDIENCES.find((x) => x.value === audience)?.label ?? 'Unknown');
 }
@@ -60,7 +59,7 @@ interface KnowledgeSourceAudienceDialogProps {
  * read them; closing them again is saved at once.
  */
 export function KnowledgeSourceAudienceDialog({ projectId, source, onClose, onStale }: KnowledgeSourceAudienceDialogProps) {
-  const [audience, setAudience] = useState<DocumentAudience>(DOCUMENT_AUDIENCE.Project);
+  const [audience, setAudience] = useState<DocumentAudience>(DocumentAudience.Project);
   const [confirming, setConfirming] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const change = useSetKnowledgeSourceAudience(projectId);
@@ -112,7 +111,7 @@ export function KnowledgeSourceAudienceDialog({ projectId, source, onClose, onSt
   };
 
   if (confirming) {
-    const isPublic = audience === DOCUMENT_AUDIENCE.Public;
+    const isPublic = audience === DocumentAudience.Public;
     return (
       <ConfirmDialog
         open

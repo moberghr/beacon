@@ -22,6 +22,7 @@ export {
   DataContractSeverity,
   DatabaseEngineType,
   DataSourceType,
+  DocumentAudience,
   FileType,
   GroundingRecheckKind,
   KnowledgeSourceType,
