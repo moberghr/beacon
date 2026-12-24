@@ -9,7 +9,8 @@ namespace Beacon.Core.KnowledgeSources.Uploads;
 /// deleted, hidden and merged-away rows and cells at any depth, in a field's code and in the result of a field that shows
 /// none; a content control's prompt; images and other drawings, ink, symbols of a symbol font, formulas, old form fields'
 /// lists and check boxes, comments, foot- and endnotes and embedded documents. Of alternative content only the first
-/// alternative is read, or the fallback without one. Text a style may hide is left out (<see cref="WordStyles"/>), unless
+/// alternative is read, or the fallback without one. The document's own characters read as text, never as Markdown or HTML
+/// (<see cref="MarkdownText"/>). Text a style may hide is left out (<see cref="WordStyles"/>), unless
 /// the run's own formatting shows it. Page headers and footers are not read.
 /// The markup is read once, forward only and without recursion, within the bounds of <see cref="WordDocumentPackage"/> and
 /// one on the text produced.
@@ -502,7 +503,7 @@ internal sealed class WordDocumentConverter
         {
             var line = OneLine(text);
             _title ??= line;
-            Write($"{new string('#', heading.Value)} {line}", "\n\n");
+            Write($"{new string('#', heading.Value)} {MarkdownText.Heading(line)}", "\n\n");
             _lastListLevel = -1;
 
             return;
@@ -512,7 +513,7 @@ internal sealed class WordDocumentConverter
         var number = _listNumber ?? styled.Number;
         if (number is null or "0")
         {
-            Write(Escaped(text), "\n\n");
+            Write(MarkdownText.Paragraph(text), "\n\n");
             _lastListLevel = -1;
 
             return;
@@ -522,7 +523,7 @@ internal sealed class WordDocumentConverter
         var level = Math.Min(_listLevel ?? styled.Level, MaxListLevel);
         var shown = Math.Min(level, _lastListLevel + 1);
         var marker = _styles.IsBullet(number, level) ? "-" : "1.";
-        Write($"{new string(' ', shown * 4)}{marker} {OneLine(text)}", _lastListLevel < 0 ? "\n\n" : "\n");
+        Write($"{new string(' ', shown * 4)}{marker} {MarkdownText.Item(OneLine(text))}", _lastListLevel < 0 ? "\n\n" : "\n");
         _lastListLevel = shown;
     }
 
@@ -568,7 +569,7 @@ internal sealed class WordDocumentConverter
             {
                 var cell = j < rows[i].Count ? rows[i][j] : string.Empty;
                 _hasText |= UploadedDocumentExtractor.HasText(cell);
-                Write($" {cell.Replace("|", "\\|", StringComparison.Ordinal)} |", string.Empty);
+                Write($" {MarkdownText.Cell(cell)} |", string.Empty);
             }
 
             if (i > 0)
@@ -602,24 +603,6 @@ internal sealed class WordDocumentConverter
         {
             throw UploadedDocumentExtractor.TextTooLarge(_maxText);
         }
-    }
-
-    // Ordinary text keeps reading as text on each of its lines: none opens a heading or a code block, nor turns the line
-    // above into a heading.
-    private static string Escaped(string text)
-    {
-        return string.Join('\n', text.Split('\n').Select(EscapedLine));
-    }
-
-    private static string EscapedLine(string line)
-    {
-        var text = line.Trim();
-        var isMarkup = text.StartsWith('#')
-            || text.StartsWith("```", StringComparison.Ordinal)
-            || text.StartsWith("~~~", StringComparison.Ordinal)
-            || (text.Length > 0 && (text.All(x => x == '=') || text.All(x => x == '-')));
-
-        return isMarkup ? "\\" + text : line;
     }
 
     private static string OneLine(string text) => text.Replace('\n', ' ');

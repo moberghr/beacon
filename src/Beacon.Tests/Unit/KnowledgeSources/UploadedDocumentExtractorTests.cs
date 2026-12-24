@@ -392,7 +392,7 @@ public class UploadedDocumentExtractorTests
         const string bullet = "<w:numPr><w:numId w:val=\"3\"/></w:numPr>";
         var broken = "<w:p><w:r><w:t>One</w:t><w:br/><w:t># two</w:t><w:br/><w:t> ```</w:t><w:cr/><w:t>~~~</w:t><w:br/><w:t>---</w:t><w:br/><w:t>===</w:t><w:br/><w:t>last</w:t></w:r></w:p>";
 
-        Extract("a.docx", WordFile.Of(broken)).Content.Should().Be("One\n\\# two\n\\```\n\\~~~\n\\---\n\\===\nlast");
+        Extract("a.docx", WordFile.Of(broken)).Content.Should().Be("One\n\\# two\n\\`\\`\\`\n\\~~~\n\\---\n\\===\nlast");
         Extract("a.docx", WordFile.Of(WordFile.P("A&#13;# b&#10;# c"))).Content.Should().Be("A # b # c");
         Extract("a.docx", WordFile.Of(WordFile.P("A&#13;# b", outline))).Content.Should().Be("# A # b");
         Extract("a.docx", WordFile.Of(WordFile.P("A&#13;# b", bullet))).Content.Should().EndWith(" A # b").And.NotContain("\n").And.NotContain("\r");
@@ -585,6 +585,57 @@ public class UploadedDocumentExtractorTests
         (read.Title, read.Content).Should().Be(("Terms", "## Terms"));
         Extract("a.docx", list).Content.Should().Be("1. Item\n\nText", "another style takes its place");
     }
+
+    // What the author typed is text wherever it stands; "https://a.b/_x" and "snake_case" need nothing.
+    [TestCase("Use List<string> here", "Use List\\<string> here")]
+    [TestCase("![logo](https://example.com/a.png)", "![logo\\](https://example.com/a.png)")]
+    [TestCase("[site](https://example.com) and [x]: https://example.com", "[site\\](https://example.com) and [x\\]: https://example.com")]
+    [TestCase("<img src=https://example.com/a.png>", "\\<img src=https://example.com/a.png>")]
+    [TestCase("*all* __init__ ~~gone~~ `code`", "\\*all\\* \\_\\_init\\_\\_ \\~\\~gone\\~\\~ \\`code\\`")]
+    [TestCase("&copy; stays, R&D; and a & b", "\\&copy; stays, R\\&D; and a & b")]
+    [TestCase("C:\\_new\\dir \\\\host\\", "C:\\\\\\_new\\dir \\\\\\host\\\\")]
+    [TestCase("snake_case, 2 * 3 < 7, [1] and https://a.b/_x/*y~z?a=1&b=2", "snake_case, 2 * 3 < 7, [1] and https://a.b/_x/*y~z?a=1&b=2")]
+    public void Word_MarkupTheAuthorTyped_StaysText(string text, string expected)
+    {
+        var typed = System.Security.SecurityElement.Escape(text);
+
+        ContentOf(WordFile.P(typed)).Should().Be(expected);
+        ContentOf(WordFile.P(typed, "<w:outlineLvl w:val=\"0\"/>")).Should().Be($"# {expected}");
+        ContentOf(WordFile.P(typed, "<w:numPr><w:numId w:val=\"3\"/></w:numPr>")).Should().Be($"1. {expected}");
+        ContentOf(Table(Row(Cell(typed)))).Should().Be($"| {expected} |\n| --- |");
+        Extract("a.docx", WordFile.Of(WordFile.P(typed, "<w:outlineLvl w:val=\"0\"/>"))).Title.Should().Be(text.Trim(), "a title is not Markdown");
+    }
+
+    [TestCase("3. Third", "3\\. Third")]
+    [TestCase("2) Second", "2\\) Second")]
+    [TestCase("2026. was", "2026\\. was")]
+    [TestCase("1.5 percent", "1.5 percent")]
+    [TestCase("- dash", "\\- dash")]
+    [TestCase("+ plus", "\\+ plus")]
+    [TestCase("> quote", "\\> quote")]
+    [TestCase("#hashtag", "#hashtag")]
+    [TestCase("### x", "\\### x")]
+    [TestCase("| --- | --- |", "\\| --- | --- |")]
+    [TestCase("___", "\\___")]
+    public void Word_WhatWouldOpenABlock_StaysText_AlsoInAListItem(string text, string expected)
+    {
+        var typed = System.Security.SecurityElement.Escape(text);
+
+        ContentOf(WordFile.P("a") + WordFile.P(typed)).Should().Be($"a\n\n{expected}");
+        ContentOf(WordFile.P($"a</w:t><w:br/><w:t>{typed}")).Should().Be($"a\n{expected}");
+        ContentOf(WordFile.P($"a {typed}", "<w:numPr><w:numId w:val=\"3\"/></w:numPr>") + WordFile.P(typed, "<w:numPr><w:numId w:val=\"3\"/></w:numPr>")).Should().EndWith($"\n1. {expected}");
+    }
+
+    [Test]
+    public void Word_ACheckBoxInAListAndNumberSignsAfterAHeading_StayText()
+    {
+        ContentOf(WordFile.P("[x] done", "<w:numPr><w:numId w:val=\"3\"/></w:numPr>")).Should().Be("1. \\[x] done");
+        ContentOf(WordFile.P("Part #", "<w:outlineLvl w:val=\"0\"/>")).Should().Be("# Part \\#");
+        ContentOf(WordFile.P("C#", "<w:outlineLvl w:val=\"0\"/>")).Should().Be("# C#");
+        ContentOf(Table(Row(Cell("a\\|b")))).Should().Be("| a\\\\\\|b |\n| --- |");
+    }
+
+    private static string ContentOf(string body) => Extract("a.docx", WordFile.Of(body)).Content;
 
     private static TestCaseData Hidden(string name, string body, int leftOut, string styles = "")
         => new TestCaseData(body, styles, leftOut).SetArgDisplayNames(name);
