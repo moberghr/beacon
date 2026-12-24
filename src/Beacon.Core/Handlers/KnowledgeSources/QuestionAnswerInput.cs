@@ -67,6 +67,21 @@ internal static class QuestionAnswerInput
         return content.StartsWith(start, StringComparison.Ordinal) ? content[start.Length..] : content;
     }
 
+    /// <summary>
+    /// The limits of a write that adds or changes a pair. Its chunks are bounded like a pushed document's: at most 16 times
+    /// the longest pair allowed, whatever the chunk overlap is.
+    /// </summary>
+    public static ImportedDocumentLimits Limits(KnowledgeSourceOptions options)
+    {
+        var longestPair = MaxQuestionLength + Separator.Length + options.QuestionAnswers.MaxAnswerLength;
+
+        return new ImportedDocumentLimits(
+            options.QuestionAnswers.MaxPairsPerProject,
+            long.MaxValue,
+            options.Push.MaxChunksPerDocument,
+            KnowledgeSourceOptions.MaxChunkOverlapFactor * longestPair);
+    }
+
     /// <summary>One write of the pairs' source: only the pair it names, under the source's row lock.</summary>
     public static ImportedDocumentSet Set(int knowledgeSourceId, IReadOnlyList<ImportedDocumentInput> documents)
     {

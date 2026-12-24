@@ -38,7 +38,7 @@ Open the project's **Knowledge** tab and select **Add question**.
 | Field | Rule |
 |---|---|
 | Question | 1 to 500 characters on one line. |
-| Answer | Markdown. Required, up to `MaxAnswerLength`. |
+| Answer | Markdown. Required, up to `MaxAnswerLength`. An answer that makes more search chunks than [`MaxChunksPerDocument`](/mcp/push-api/#turn-it-on) allows, or chunks that are too large together, is refused. |
 | Link | Optional. An `https` URL to where the answer comes from. Agents get it as the source. |
 
 A change reaches agents as soon as it is saved. Do not write secrets or personal data: every reader of the project, and
@@ -63,6 +63,8 @@ together, to signed-in users or to everyone: see [Audience](/mcp/confluence/#aud
   pair creates a new source.
 
 Disable or remove the source before you turn the feature off: its pairs stay available to agents otherwise.
+
+Remove it also [before you go back to an earlier Beacon version](/mcp/push-api/#before-you-go-back-to-an-earlier-version).
 
 ## Routes
 

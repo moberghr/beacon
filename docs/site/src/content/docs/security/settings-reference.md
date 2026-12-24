@@ -255,7 +255,7 @@ Off by default. `Beacon:KnowledgeSources:Enabled` is a deployment lock: while of
 | `Beacon:KnowledgeSources:MaxPagesPerSync` | int | `5000` | 1 to 100000 | The most pages one sync reads, pages re-imported by the full pass included. A larger scope is read over several syncs. | not judged |
 | `Beacon:KnowledgeSources:Push:Enabled` | bool | `false` | `true`, `false` | Deployment lock of its own: maps the document push routes. Independent of `Beacon:KnowledgeSources:Enabled`. | not judged |
 | `Beacon:KnowledgeSources:Push:MaxDocumentBytes` | int | `524288` | 1 to 1048576 | The largest content of one pushed document, in UTF-8 bytes. | not judged |
-| `Beacon:KnowledgeSources:Push:MaxChunksPerDocument` | int | `2000` | 1 to 50000 | The most search chunks one pushed document may make. | not judged |
+| `Beacon:KnowledgeSources:Push:MaxChunksPerDocument` | int | `2000` | 1 to 50000 | The most search chunks one pushed document or question-and-answer pair may make. | not judged |
 | `Beacon:KnowledgeSources:Push:MaxDocumentsPerSource` | int | `2000` | 1 to 100000 | The most live documents one push source holds. | not judged |
 | `Beacon:KnowledgeSources:Push:MaxSourceBytes` | long | `52428800` | 1 to 1073741824 | The most live content one push source holds, in UTF-8 bytes. | not judged |
 | `Beacon:KnowledgeSources:QuestionAnswers:Enabled` | bool | `false` | `true`, `false` | Deployment lock of its own: maps the question-and-answer routes. Independent of the two locks above. | not judged |

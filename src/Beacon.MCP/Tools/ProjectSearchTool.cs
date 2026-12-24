@@ -3,6 +3,7 @@ using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using Beacon.AI.Services;
 using Beacon.AI.Services.Knowledge;
+using Beacon.Core.Helpers;
 using Beacon.Core.HostDocs;
 using Beacon.MCP.Services;
 
@@ -147,7 +148,7 @@ internal sealed class ProjectSearchTool(
             return hostLine + "\n";
         }
 
-        var line = $"- **[IMPORTED_DOC]** `{PromptData.OneLine(result.DocumentPath)}` ({PromptData.OneLine(result.DocumentTitle)})";
+        var line = $"- **[IMPORTED_DOC]** {MarkdownCode.Span(PromptData.OneLine(result.DocumentPath))} ({PromptData.OneLine(result.DocumentTitle)})";
         if (!string.IsNullOrEmpty(result.Description))
         {
             line += $" -- {PromptData.OneLine(result.Description)}";
