@@ -145,6 +145,32 @@ public class UploadedDocumentExtractorTests
         read.LeftOut.Should().Be(1);
     }
 
+    // In a font of pictures ordinary letters show as something else: "J" in Wingdings is a face. The run's own font counts,
+    // else its styles', nearest first. Symbol keeps digits and most marks as they are; no font has a picture for "č".
+    [TestCase("<w:rFonts w:ascii=\"Wingdings\" w:hAnsi=\"Wingdings\"/>", "J 5\u00E9", "")]
+    [TestCase("<w:rFonts w:ascii=\"wingdings 2\"/>", "J\u00E9 \u010D", "\u00E9 \u010D")]
+    [TestCase("<w:rFonts w:hAnsi=\"Webdings\"/>", "J\u00E9", "J")]
+    [TestCase("<w:rFonts w:ascii=\"Symbol\" w:hAnsi=\"Symbol\"/>", "a = 5 (b)", "= 5 ()")]
+    [TestCase("<w:rStyle w:val=\"Icon\"/>", "J", "")]
+    [TestCase("<w:rStyle w:val=\"Icon\"/><w:rFonts w:ascii=\"Arial\"/>", "J", "J", 0)]
+    [TestCase("<w:rStyle w:val=\"Icon\"/><w:rFonts w:asciiTheme=\"minorHAnsi\" w:ascii=\"Wingdings\"/>", "J", "J", 0)]
+    [TestCase("<w:rFonts w:ascii=\"Segoe UI Symbol\" w:cs=\"Wingdings\"/>", "J", "J", 0)]
+    [TestCase("<w:rFonts w:ascii=\"Wingdings\"/>", " ", "", 0)]
+    [TestCase("", "J", "", 1, "<w:pStyle w:val=\"Icons\"/>")]
+    [TestCase("<w:rStyle w:val=\"Plain\"/>", "J", "J", 0, "<w:pStyle w:val=\"Icons\"/>")]
+    public void Word_OrdinaryLettersInASymbolFont_AreLeftOutAndCounted(string run, string text, string expected, int leftOut = 1, string paragraph = "")
+    {
+        const string icons = "<w:rPr><w:rFonts w:ascii=\"Wingdings\" w:hAnsi=\"Wingdings\"/></w:rPr>";
+        var styles = Style("paragraph", "Icons", icons) + Style("character", "IconBase", icons) + Style("character", "Icon", "<w:basedOn w:val=\"IconBase\"/>")
+            + Style("character", "Plain", "<w:rPr><w:rFonts w:ascii=\"Arial\"/></w:rPr>");
+        var body = $"<w:p><w:r><w:t>Kept</w:t></w:r></w:p><w:p><w:pPr>{paragraph}</w:pPr><w:r><w:rPr>{run}</w:rPr><w:t>{text}</w:t></w:r></w:p>";
+
+        var read = Extract("a.docx", WordFile.Of(body, styles));
+
+        read.Content.Should().Be($"Kept\n\n{expected}".Trim());
+        read.LeftOut.Should().Be(leftOut);
+    }
+
     // A program may name the document's type only as the default for its file extension, as the Open XML SDK does.
     [TestCase("application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml", null)]
     [TestCase("application/vnd.ms-word.document.macroEnabled.main+xml", DocumentUploadCodes.FileHasMacros)]

@@ -19,6 +19,7 @@ internal sealed class WordStyles
     private readonly Dictionary<string, bool> _hides = new(StringComparer.Ordinal);
     private readonly Dictionary<WordStyleType, string> _defaults = [];
     private bool _documentHides;
+    private WordFonts _documentFonts;
 
     public static WordStyles Read(WordDocumentPackage package, CancellationToken cancellationToken)
     {
@@ -62,6 +63,15 @@ internal sealed class WordStyles
         var id = Applied(styleId, type);
 
         return _documentHides || (id != null && ChainHides(id));
+    }
+
+    /// <summary>The fonts of a run that names none itself: its character style's, else its paragraph's, else the document's.</summary>
+    public WordFonts FontsOf(string? characterStyleId, string? paragraphStyleId)
+    {
+        return Chain(characterStyleId, WordStyleType.Character)
+            .Concat(Chain(paragraphStyleId))
+            .Aggregate(default(WordFonts), (x, y) => x.Over(y.Fonts))
+            .Over(_documentFonts);
     }
 
     public (string? Number, int Level) ListOf(string? styleId)
@@ -137,6 +147,8 @@ internal sealed class WordStyles
         {
             // Before the first style stand the document defaults.
             _documentHides |= reader.LocalName == "vanish" && IsOn(reader);
+            _documentFonts = reader.LocalName == "rFonts" ? WordFonts.Read(reader) : _documentFonts;
+
             return style;
         }
 
@@ -153,6 +165,9 @@ internal sealed class WordStyles
                 break;
             case "vanish":
                 style.Hides |= IsOn(reader);
+                break;
+            case "rFonts":
+                style.Fonts = WordFonts.Read(reader);
                 break;
             case "numId":
                 style.ListNumber = Value(reader);
@@ -264,10 +279,10 @@ internal sealed class WordStyles
     private string? Applied(string? styleId, WordStyleType type)
         => styleId != null && _styles.ContainsKey(styleId) ? styleId : _defaults.GetValueOrDefault(type);
 
-    // The styles of a paragraph, nearest first.
-    private IEnumerable<Style> Chain(string? styleId)
+    // The style that applies and what it is based on, nearest first.
+    private IEnumerable<Style> Chain(string? styleId, WordStyleType type = WordStyleType.Paragraph)
     {
-        styleId = Applied(styleId, WordStyleType.Paragraph);
+        styleId = Applied(styleId, type);
         for (var i = 0; i < MaxInheritance && styleId != null && _styles.TryGetValue(styleId, out var style); i++)
         {
             yield return style;
@@ -282,6 +297,8 @@ internal sealed class WordStyles
         public int? Heading { get; set; }
 
         public bool Hides { get; set; }
+
+        public WordFonts Fonts { get; set; }
 
         public string? ListNumber { get; set; }
 

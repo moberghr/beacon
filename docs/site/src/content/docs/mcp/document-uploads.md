@@ -75,7 +75,11 @@ changes, and says how many such parts there were. It also leaves out and counts:
 
 - the prompt of a content control nobody filled in, such as "Click or tap here to enter text";
 - what a field that shows nothing stores as its result, such as the value of a `SET` or `ASK` field;
-- symbols inserted from, or typed in, a symbol font, equations and buttons made with a field, and the choice shown by an old
+- symbols, and ordinary letters that a symbol font shows as something else: `J` in Wingdings is a face. Beacon knows these
+  fonts by name (Symbol, Webdings, Wingdings and other common ones) and looks at the font of the text and of its paragraph
+  and character styles, not at a table's style; text in another font of that kind is stored as its letters. Of text in
+  the font Symbol the digits and most marks are kept, since they look the same;
+- equations and buttons made with a field, and the choice shown by an old
   drop-down or check box form field.
 
 Not counted: page headers and footers, which are not read; the code of a field; and the other versions of a part that Word

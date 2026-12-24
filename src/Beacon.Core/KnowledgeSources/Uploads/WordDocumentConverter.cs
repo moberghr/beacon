@@ -7,7 +7,7 @@ namespace Beacon.Core.KnowledgeSources.Uploads;
 /// Turns the body of a Word document into Markdown: headings, paragraphs, lists (nested, numbered or not) and tables (first
 /// row as header; a table inside a table becomes text of its cell). Left out and counted: deleted and hidden text, also in
 /// deleted, hidden and merged-away rows and cells at any depth, in a field's code and in the result of a field that shows
-/// none; a content control's prompt; images and other drawings, ink, symbols of a symbol font, formulas, old form fields'
+/// none; a content control's prompt; images and other drawings, ink, text a symbol font shows as something else (<see cref="WordFonts"/>), formulas, old form fields'
 /// lists and check boxes, comments, foot- and endnotes and embedded documents. Of alternative content only the first
 /// alternative is read, or the fallback without one. The document's own characters read as text, never as Markdown or HTML
 /// (<see cref="MarkdownText"/>). Text a style may hide is left out (<see cref="WordStyles"/>), unless
@@ -244,6 +244,9 @@ internal sealed class WordDocumentConverter
             case "rStyle" when _inRunProperties:
                 _run!.Style = WordStyles.Value(reader);
                 break;
+            case "rFonts" when _inRunProperties:
+                _run!.Fonts = WordFonts.Read(reader);
+                break;
             case "vanish" when _inRunProperties:
                 _run!.Hidden = WordStyles.IsOn(reader);
                 break;
@@ -391,10 +394,11 @@ internal sealed class WordDocumentConverter
         var place = HidingPlace(_run!);
         if (place == null)
         {
-            if (text.Any(IsSymbol))
+            var fonts = _run!.Fonts.Over(_styles.FontsOf(_run.Style, _style));
+            if (text.Any(x => IsSymbol(x) || fonts.Disguise(x)))
             {
                 Counted(true);
-                text = string.Concat(text.Where(x => !IsSymbol(x)));
+                text = string.Concat(text.Where(x => !IsSymbol(x) && !fonts.Disguise(x)));
             }
 
             _paragraph.Append(MarkdownText.Normalize(text));
@@ -649,6 +653,8 @@ internal sealed class WordDocumentConverter
         public Run? Outer { get; } = outer;
 
         public string? Style { get; set; }
+
+        public WordFonts Fonts { get; set; }
 
         /// <summary>What its own formatting says; null when it says nothing.</summary>
         public bool? Hidden { get; set; }
