@@ -475,6 +475,26 @@ public class PushDocumentHandlersTests
         AssertNothingWritten();
     }
 
+    [Test]
+    public async Task ADocumentWithinTheChunkLimit_WhoseChunksAreTooLargeTogether_IsRefusedBeforeTheyAreBuilt()
+    {
+        // 3,999 sentences of 128 characters make exactly the 2,000 chunks allowed at 2000/1999: 984 MiB of text.
+        var content = string.Concat(Enumerable.Repeat(new string('a', 127) + ". ", 3_999));
+        _chunking = new McpSettingsData { DocChunkWindowSentences = 2000, DocChunkOverlapSentences = 1999 };
+        var push = () => PushAsync(content: content);
+
+        var before = GC.GetTotalAllocatedBytes();
+        await push.Should().ThrowAsync<BeaconValidationException>().WithMessage("*more than the 8388608 characters*");
+
+        (GC.GetTotalAllocatedBytes() - before).Should().BeLessThan(256L * 1024 * 1024);
+        AssertNothingWritten();
+
+        // The same document at the default chunk settings.
+        _chunking = new McpSettingsData();
+        (await PushAsync(content: content)).Outcome.Should().Be(PushDocumentOutcomes.Added);
+        _store.Chunks.Should().HaveCount(1_000);
+    }
+
     // ---- input ----
 
     [TestCase("")]
