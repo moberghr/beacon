@@ -106,6 +106,50 @@ public class UploadedDocumentExtractorTests
         read.LeftOut.Should().Be(5, "the field's instruction is no content");
     }
 
+    // The markup Word writes for each way it hides or removes text while the text stays in the file.
+    [TestCaseSource(nameof(TextWordDoesNotShow))]
+    public void Word_TextItDoesNotShow_IsLeftOutAndCounted(string body, string styles, int leftOut)
+    {
+        var read = Extract("a.docx", WordFile.Of(WordFile.P("Kept before") + body + WordFile.P("Kept after"), styles));
+
+        read.Content.Should().NotContain("SENTINEL")
+            .And.Contain("Kept before").And.Contain("Kept after");
+        read.LeftOut.Should().Be(leftOut);
+    }
+
+    // What looks like hiding and is not: the text is on the page in Word.
+    [TestCaseSource(nameof(TextWordShows))]
+    public void Word_TextItShows_IsKept(string body, string styles, string expected)
+    {
+        var read = Extract("a.docx", WordFile.Of(body, styles));
+
+        read.Content.Should().Contain(expected).And.NotContain("CODE");
+        read.LeftOut.Should().Be(0);
+    }
+
+    [Test]
+    public void Word_ADeletedCell_StaysEmpty_SoTheColumnsLineUp()
+    {
+        var table = Table(Row(Cell("Fee") + Cell("SENTINEL", "<w:cellDel w:id=\"4\" w:author=\"A\" w:date=\"2026-12-01T10:00:00Z\"/>") + Cell("Term")) + Row(Cell("5") + Cell("6") + Cell("7")));
+
+        Extract("a.docx", WordFile.Of(table)).Content.Should().Be("| Fee |  | Term |\n| --- | --- | --- |\n| 5 | 6 | 7 |");
+    }
+
+    // A style far down a long chain can be the one that hides, and reading the chain stays cheap.
+    [Test]
+    public void Word_AStyleHiddenByADistantBase_IsLeftOut()
+    {
+        const int length = 20_000;
+        var styles = Style("paragraph", "S0", "<w:rPr><w:vanish/></w:rPr>")
+            + string.Concat(Enumerable.Range(1, length).Select(x => Style("paragraph", $"S{x}", $"<w:basedOn w:val=\"S{x - 1}\"/>")));
+        var body = string.Concat(Enumerable.Range(1, length).Select(x => WordFile.P("SENTINEL", $"<w:pStyle w:val=\"S{x}\"/>")));
+
+        var read = Extract("a.docx", WordFile.Of(WordFile.P("Kept") + body, styles));
+
+        read.Content.Should().Be("Kept");
+        read.LeftOut.Should().Be(length);
+    }
+
     [Test]
     public void Word_WithNothingLeftToRead_IsRefused()
     {
@@ -284,6 +328,80 @@ public class UploadedDocumentExtractorTests
 
         read.Should().Throw<OperationCanceledException>();
     }
+
+    private const string Vanish = "<w:rPr><w:vanish/></w:rPr>";
+
+    private const string Tracked = "w:id=\"7\" w:author=\"A\" w:date=\"2026-12-01T10:00:00Z\"";
+
+    private static IEnumerable<TestCaseData> TextWordDoesNotShow()
+    {
+        var hidden = WordFile.P("SENTINEL");
+        yield return Hidden("a derived style that says it shows, on a base that hides", WordFile.P("SENTINEL", "<w:pStyle w:val=\"D\"/>"), 1,
+            Style("paragraph", "B", Vanish) + Style("paragraph", "D", "<w:basedOn w:val=\"B\"/><w:rPr><w:vanish w:val=\"0\"/></w:rPr>"));
+        yield return Hidden("a paragraph style and a character style that both hide", "<w:p><w:pPr><w:pStyle w:val=\"B\"/></w:pPr><w:r><w:rPr><w:rStyle w:val=\"C\"/></w:rPr><w:t>SENTINEL</w:t></w:r></w:p>", 1,
+            Style("paragraph", "B", Vanish) + Style("character", "C", Vanish));
+        yield return Hidden("a paragraph style that hides under a character style that shows", "<w:p><w:pPr><w:pStyle w:val=\"B\"/></w:pPr><w:r><w:rPr><w:rStyle w:val=\"C\"/></w:rPr><w:t>SENTINEL</w:t></w:r></w:p>", 1,
+            Style("paragraph", "B", Vanish) + Style("character", "C", "<w:rPr><w:vanish w:val=\"false\"/></w:rPr>"));
+        yield return Hidden("a table style that hides", Table(Row(Cell("SENTINEL")), "<w:tblStyle w:val=\"T\"/>"), 1, Style("table", "T", Vanish));
+        yield return Hidden("a table style that hides its first row", Table(Row(Cell("SENTINEL")), "<w:tblStyle w:val=\"T\"/>"), 1, Style("table", "T", $"<w:tblStylePr w:type=\"firstRow\">{Vanish}</w:tblStylePr>"));
+        yield return Hidden("the default table style", Table(Row(Cell("SENTINEL"))), 1, Style("table", "TableNormal", Vanish, true));
+        yield return Hidden("a deleted run", $"<w:p><w:del {Tracked}><w:r><w:delText>SENTINEL</w:delText></w:r></w:del></w:p>", 1);
+        yield return Hidden("a moved run", $"<w:p><w:moveFromRangeStart w:id=\"1\" w:name=\"m\"/><w:moveFrom {Tracked}><w:r><w:t>SENTINEL</w:t></w:r></w:moveFrom><w:moveFromRangeEnd w:id=\"1\"/></w:p>", 1);
+        yield return Hidden("a deleted paragraph", $"<w:p><w:pPr><w:rPr><w:del {Tracked}/></w:rPr></w:pPr><w:del {Tracked}><w:r><w:delText>SENTINEL</w:delText></w:r></w:del></w:p>", 1);
+        yield return Hidden("a run marked deleted in its properties", $"<w:p><w:r><w:rPr><w:del {Tracked}/></w:rPr><w:t>SENTINEL</w:t></w:r></w:p>", 1);
+        yield return Hidden("a deleted row", Table(Row(Cell("SENTINEL"), $"<w:del {Tracked}/>")), 1);
+        yield return Hidden("a hidden row", Table(Row(Cell("SENTINEL") + Cell("SENTINEL"), "<w:hidden/>")), 1);
+        yield return Hidden("a deleted cell", Table(Row(Cell("a") + Cell("SENTINEL", $"<w:cellDel {Tracked}/>"))), 1);
+        yield return Hidden("a cell merged into the one above", Table(Row(Cell("a", "<w:vMerge w:val=\"restart\"/>")) + Row(Cell("SENTINEL", "<w:vMerge/>"))), 1);
+        yield return Hidden("a cell merged into the one before", Table(Row(Cell("a", "<w:hMerge w:val=\"restart\"/>") + Cell("SENTINEL", "<w:hMerge w:val=\"continue\"/>"))), 1);
+        yield return Hidden("a cell merged by a tracked change", Table(Row(Cell("SENTINEL", $"<w:cellMerge {Tracked} w:vMerge=\"cont\"/>"))), 1);
+        yield return Hidden("a deleted row of a table in a cell", Table(Row(Cell("a", inner: Table(Row(Cell("SENTINEL"), $"<w:del {Tracked}/>"))))), 1);
+        yield return Hidden("a hidden row of a table in a cell", Table(Row(Cell("a", inner: Table(Row(Cell("SENTINEL"), "<w:hidden/>"))))), 1);
+        yield return Hidden("a deleted cell of a table in a cell", Table(Row(Cell("a", inner: Table(Row(Cell("SENTINEL", $"<w:cellDel {Tracked}/>")))))), 1);
+        yield return Hidden("a table in a deleted cell", Table(Row(Cell("b") + Cell("SENTINEL", $"<w:cellDel {Tracked}/>", Table(Row(Cell("SENTINEL")))))), 1);
+        yield return Hidden("text in a field's code", $"<w:p>{Field("begin")}<w:r><w:instrText> IF </w:instrText></w:r>{Field("begin")}<w:r><w:instrText> MERGEFIELD Rate </w:instrText></w:r>{Field("separate")}<w:r><w:t>SENTINEL</w:t></w:r>{Field("end")}<w:r><w:instrText> = 1 \"a\" \"b\" </w:instrText></w:r>{Field("separate")}<w:r><w:t>shown</w:t></w:r>{Field("end")}</w:p>", 1);
+        yield return Hidden("a phonetic guide in a hidden run", $"<w:p><w:r>{Vanish}<w:ruby><w:rt><w:r><w:t>SENTINEL</w:t></w:r></w:rt><w:rubyBase><w:r><w:t>SENTINEL</w:t></w:r></w:rubyBase></w:ruby><w:t>SENTINEL</w:t></w:r></w:p>", 3);
+        yield return Hidden("a text box", "<w:p><w:r><mc:AlternateContent><mc:Choice><w:drawing><w:txbxContent><w:p><w:r><w:t>SENTINEL</w:t></w:r></w:p></w:txbxContent></w:drawing></mc:Choice><mc:Fallback><w:pict><w:txbxContent><w:p><w:r><w:t>SENTINEL</w:t></w:r></w:p></w:txbxContent></w:pict></mc:Fallback></mc:AlternateContent></w:r></w:p>", 1);
+        yield return Hidden("a comment, a footnote and an endnote", "<w:p><w:commentRangeStart w:id=\"0\"/><w:r><w:t>shown</w:t></w:r><w:commentRangeEnd w:id=\"0\"/><w:r><w:commentReference w:id=\"0\"/></w:r><w:r><w:footnoteReference w:id=\"2\"/></w:r><w:r><w:endnoteReference w:id=\"2\"/></w:r></w:p>", 3);
+
+        // These hide everything that does not show itself.
+        const string shown = "<w:p><w:r><w:rPr><w:vanish w:val=\"0\"/></w:rPr><w:t>Kept before Kept after</w:t></w:r></w:p>";
+        yield return Hidden("the document defaults", shown + hidden, 3, $"<w:docDefaults><w:rPrDefault>{Vanish}</w:rPrDefault><w:pPrDefault/></w:docDefaults>");
+        yield return Hidden("the default paragraph style", shown + hidden, 3, Style("paragraph", "Normal", Vanish, true));
+        yield return Hidden("the default character style, for a style the document does not define", shown + "<w:p><w:r><w:rPr><w:rStyle w:val=\"Gone\"/></w:rPr><w:t>SENTINEL</w:t></w:r></w:p>", 3, Style("character", "DefaultParagraphFont", Vanish, true));
+    }
+
+    private static IEnumerable<TestCaseData> TextWordShows()
+    {
+        yield return Shown("the run's own formatting over its styles", "<w:p><w:pPr><w:pStyle w:val=\"B\"/></w:pPr><w:r><w:rPr><w:rStyle w:val=\"C\"/><w:vanish w:val=\"0\"/></w:rPr><w:t>Shown</w:t></w:r></w:p>", "Shown",
+            Style("paragraph", "B", Vanish) + Style("character", "C", Vanish));
+        yield return Shown("a default style another style takes the place of", WordFile.P("Shown", "<w:pStyle w:val=\"D\"/>"), "Shown", Style("paragraph", "Normal", Vanish, true) + Style("paragraph", "D", ""));
+        yield return Shown("a table of contents, whose page numbers only a web page hides", $"<w:p>{Field("begin")}<w:r><w:instrText> TOC CODE </w:instrText></w:r>{Field("separate")}<w:hyperlink w:anchor=\"_Toc1\"><w:r><w:t>Terms</w:t></w:r><w:r><w:rPr><w:webHidden/></w:rPr><w:tab/></w:r>{Field("begin")}<w:r><w:instrText> PAGEREF CODE </w:instrText></w:r>{Field("separate")}<w:r><w:rPr><w:webHidden/></w:rPr><w:t>3</w:t></w:r>{Field("end")}</w:hyperlink>{Field("end")}</w:p>", "Terms 3");
+        yield return Shown("a field that has no code of its own to open", $"<w:p>{Field("separate")}{Field("end")}<w:r><w:t>Shown</w:t></w:r></w:p>", "Shown");
+        yield return Shown("a simple field's result", "<w:p><w:fldSimple w:instr=\" DATE CODE \"><w:r><w:t>Shown</w:t></w:r></w:fldSimple></w:p>", "Shown");
+        yield return Shown("a heading that runs into its paragraph: only its mark is hidden", "<w:p><w:pPr><w:rPr><w:vanish/><w:specVanish/></w:rPr></w:pPr><w:r><w:t>Shown</w:t></w:r></w:p>", "Shown");
+        yield return Shown("a content control and its placeholder", "<w:sdt><w:sdtPr><w:showingPlcHdr/></w:sdtPr><w:sdtContent><w:p><w:r><w:t>Click to enter text.</w:t></w:r></w:p></w:sdtContent></w:sdt>", "Click to enter text.");
+        yield return Shown("inserted and moved text", $"<w:p><w:ins {Tracked}><w:r><w:t>Shown</w:t></w:r></w:ins><w:moveTo {Tracked}><w:r><w:t> here</w:t></w:r></w:moveTo></w:p>", "Shown here");
+        yield return Shown("a cell others are merged into", Table(Row(Cell("Shown", "<w:vMerge w:val=\"restart\"/>")) + Row(Cell("", "<w:vMerge/>"))), "Shown");
+        yield return Shown("what a property was before a change", "<w:p><w:r><w:rPr><w:rPrChange><w:rPr><w:vanish/></w:rPr></w:rPrChange></w:rPr><w:t>Shown</w:t></w:r></w:p>", "Shown");
+    }
+
+    private static TestCaseData Hidden(string name, string body, int leftOut, string styles = "")
+        => new TestCaseData(body, styles, leftOut).SetArgDisplayNames(name);
+
+    private static TestCaseData Shown(string name, string body, string expected, string styles = "")
+        => new TestCaseData(body, styles, expected).SetArgDisplayNames(name);
+
+    private static string Style(string type, string id, string content, bool isDefault = false)
+        => $"<w:style w:type=\"{type}\"{(isDefault ? " w:default=\"1\"" : "")} w:styleId=\"{id}\"><w:name w:val=\"{id}\"/>{content}</w:style>";
+
+    private static string Table(string rows, string properties = "") => $"<w:tbl><w:tblPr>{properties}</w:tblPr><w:tblGrid><w:gridCol w:w=\"100\"/></w:tblGrid>{rows}</w:tbl>";
+
+    private static string Row(string cells, string properties = "") => $"<w:tr><w:trPr>{properties}</w:trPr>{cells}</w:tr>";
+
+    private static string Cell(string text, string properties = "", string inner = "") => $"<w:tc><w:tcPr><w:tcW w:w=\"100\" w:type=\"dxa\"/>{properties}</w:tcPr>{inner}{WordFile.P(text)}</w:tc>";
+
+    private static string Field(string type) => $"<w:r><w:fldChar w:fldCharType=\"{type}\"/></w:r>";
 
     private static byte[] Bomb(Action<Stream> body)
     {

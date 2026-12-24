@@ -5,8 +5,9 @@ namespace Beacon.Core.KnowledgeSources.Uploads;
 
 /// <summary>
 /// What a Word document's styles and numbering say about a paragraph's place: its heading level, whether its text is hidden,
-/// and the list it belongs to. Styles inherit (<c>basedOn</c>), looked up over at most <see cref="MaxInheritance"/> steps, so
-/// a loop ends.
+/// and the list it belongs to. Styles inherit (<c>basedOn</c>); a loop ends. Hiding fails closed: how Word combines the
+/// levels is not read the same way everywhere, so text counts as hidden when the document defaults or any style that applies
+/// to it, or that such a style is based on, turns hiding on, whatever a nearer one says.
 /// </summary>
 internal sealed class WordStyles
 {
@@ -15,6 +16,9 @@ internal sealed class WordStyles
     private readonly Dictionary<string, Style> _styles = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _listOfNumber = new(StringComparer.Ordinal);
     private readonly HashSet<(string List, int Level)> _bullets = [];
+    private readonly Dictionary<string, bool> _hides = new(StringComparer.Ordinal);
+    private readonly Dictionary<WordStyleType, string> _defaults = [];
+    private bool _documentHides;
 
     public static WordStyles Read(WordDocumentPackage package, CancellationToken cancellationToken)
     {
@@ -46,11 +50,15 @@ internal sealed class WordStyles
             .FirstOrDefault(x => x != null);
     }
 
-    public bool IsHidden(string? styleId)
+    /// <summary>
+    /// Whether the document defaults or the style hide text. Without a style, or with one the document does not define, the
+    /// default style of <paramref name="type"/> applies.
+    /// </summary>
+    public bool Hides(string? styleId, WordStyleType type)
     {
-        return Chain(styleId)
-            .Select(x => x.Hidden)
-            .FirstOrDefault(x => x != null) == true;
+        var id = styleId != null && _styles.ContainsKey(styleId) ? styleId : _defaults.GetValueOrDefault(type);
+
+        return _documentHides || (id != null && ChainHides(id));
     }
 
     public (string? Number, int Level) ListOf(string? styleId)
@@ -97,6 +105,10 @@ internal sealed class WordStyles
                 if (reader.GetAttribute("styleId", reader.NamespaceURI) is { } id)
                 {
                     _styles.TryAdd(id, style);
+                    if (TypeOf(reader) is { } type && reader.GetAttribute("default", reader.NamespaceURI) is "1" or "true" or "on")
+                    {
+                        _defaults[type] = id;
+                    }
                 }
 
                 continue;
@@ -104,6 +116,8 @@ internal sealed class WordStyles
 
             if (style == null)
             {
+                // Before the first style stand the document defaults.
+                _documentHides |= reader.LocalName == "vanish" && IsOn(reader);
                 continue;
             }
 
@@ -119,7 +133,7 @@ internal sealed class WordStyles
                     style.Heading = HeadingOfOutline(Number(Value(reader))) ?? style.Heading;
                     break;
                 case "vanish":
-                    style.Hidden = IsOn(reader);
+                    style.Hides |= IsOn(reader);
                     break;
                 case "numId":
                     style.ListNumber = Value(reader);
@@ -181,6 +195,44 @@ internal sealed class WordStyles
         return Number(name["heading ".Length..]) is { } level and >= 1 ? Math.Min(level, 6) : null;
     }
 
+    private static WordStyleType? TypeOf(XmlReader reader)
+    {
+        return reader.GetAttribute("type", reader.NamespaceURI) switch
+        {
+            "paragraph" => WordStyleType.Paragraph,
+            "character" => WordStyleType.Character,
+            "table" => WordStyleType.Table,
+            _ => null
+        };
+    }
+
+    // The whole chain, however long: a style past a limit could be the one that hides. Each style is looked at once.
+    private bool ChainHides(string styleId)
+    {
+        var chain = new List<string>();
+        var hides = false;
+        for (var id = styleId; id != null && _styles.TryGetValue(id, out var style); id = style.BasedOn)
+        {
+            if (_hides.TryGetValue(id, out var known))
+            {
+                hides |= known;
+                break;
+            }
+
+            // Marked now, so that a loop ends here.
+            _hides[id] = style.Hides;
+            chain.Add(id);
+        }
+
+        for (var i = chain.Count - 1; i >= 0; i--)
+        {
+            hides |= _styles[chain[i]].Hides;
+            _hides[chain[i]] = hides;
+        }
+
+        return hides;
+    }
+
     private IEnumerable<Style> Chain(string? styleId)
     {
         for (var i = 0; i < MaxInheritance && styleId != null && _styles.TryGetValue(styleId, out var style); i++)
@@ -196,10 +248,17 @@ internal sealed class WordStyles
 
         public int? Heading { get; set; }
 
-        public bool? Hidden { get; set; }
+        public bool Hides { get; set; }
 
         public string? ListNumber { get; set; }
 
         public int? ListLevel { get; set; }
     }
+}
+
+internal enum WordStyleType
+{
+    Paragraph = 1,
+    Character = 2,
+    Table = 3
 }

@@ -5,8 +5,10 @@ namespace Beacon.Core.KnowledgeSources.Uploads;
 
 /// <summary>
 /// Turns the body of a Word document into Markdown: headings, paragraphs, lists (nested, numbered or not) and tables (first
-/// row as header; a table inside a table becomes text of its cell). Left out and counted: deleted and hidden text, images
-/// and other drawings, formulas, comments, foot- and endnotes and embedded documents. Page headers and footers are not read.
+/// row as header; a table inside a table becomes text of its cell). Left out and counted: deleted and hidden text, also in
+/// deleted, hidden and merged-away rows and cells at any depth and in a field's code; images and other drawings, formulas,
+/// comments, foot- and endnotes and embedded documents. Text a style may hide is left out (<see cref="WordStyles"/>), unless
+/// the run's own formatting shows it. Page headers and footers are not read.
 /// The markup is read once, forward only and without recursion, within the bounds of <see cref="WordDocumentPackage"/> and
 /// one on the text produced.
 /// </summary>
@@ -37,17 +39,17 @@ internal sealed class WordDocumentConverter
     private int? _listLevel;
 
     // The run being read.
-    private bool _inRun;
+    private Run? _run;
     private bool _inRunProperties;
     private bool _inText;
-    private bool? _hidden;
-    private string? _runStyle;
-    private bool _hiddenCounted;
 
-    // The outermost table being read.
-    private int _tableDepth;
+    // The fields being read, innermost on top: true in a field's code, which Word shows only as the field's result.
+    private readonly Stack<bool> _fields = new();
+
+    // The tables being read, outermost first. Only the outermost becomes a table.
+    private readonly List<Table> _tables = [];
     private bool _inRowProperties;
-    private bool _rowLeftOut;
+    private bool _inCellProperties;
     private List<List<string>> _rows = [];
     private List<string> _cells = [];
 
@@ -129,12 +131,17 @@ internal sealed class WordDocumentConverter
             case "pPrChange" or "rPrChange" or "tblPrChange" or "trPrChange" or "tcPrChange" or "sectPrChange" or "instrText" or "delInstrText":
                 return true;
             case "del" or "moveFrom" when _inRowProperties:
-                _rowLeftOut = true;
+                _tables[^1].Row.LeaveOut();
 
                 return true;
-            case "del" or "moveFrom" when _inParagraphProperties || _inRunProperties:
+            case "del" or "moveFrom" when _inRunProperties:
+                _run!.IsDeleted = true;
+
                 return true;
-            case "del" or "moveFrom" or "delText" or "drawing" or "pict" or "object" or "altChunk" or "commentReference" or "footnoteReference" or "endnoteReference":
+            // The paragraph's mark only: its deleted text says so itself.
+            case "del" or "moveFrom" when _inParagraphProperties:
+                return true;
+            case "del" or "moveFrom" or "delText" or "drawing" or "pict" or "object" or "altChunk" or "subDoc" or "commentReference" or "footnoteReference" or "endnoteReference":
                 return Counted(true);
             default:
                 return false;
@@ -172,45 +179,69 @@ internal sealed class WordDocumentConverter
                 _listLevel = WordStyles.Number(WordStyles.Value(reader));
                 break;
             case "r":
-                _inRun = true;
-                (_hidden, _runStyle, _hiddenCounted) = (null, null, false);
+                // A phonetic guide holds runs inside a run.
+                _run = new Run(_run);
                 break;
-            case "rPr" when _inRun:
+            case "rPr" when _run != null:
                 _inRunProperties = true;
                 break;
             case "rStyle" when _inRunProperties:
-                _runStyle = WordStyles.Value(reader);
+                _run!.Style = WordStyles.Value(reader);
                 break;
             case "vanish" when _inRunProperties:
-                _hidden = WordStyles.IsOn(reader);
+                _run!.Hidden = WordStyles.IsOn(reader);
                 break;
-            case "t" when _inRun:
+            case "fldChar":
+                ReadField(reader.GetAttribute("fldCharType", reader.NamespaceURI));
+                break;
+            case "t" when _run != null:
                 _inText = true;
                 break;
-            case "tab" when _inRun && !_inRunProperties:
+            case "tab" when _run != null && !_inRunProperties:
                 AppendText(" ");
                 break;
-            case "br" or "cr" when _inRun:
+            case "br" or "cr" when _run != null:
                 AppendText("\n");
                 break;
-            case "noBreakHyphen" when _inRun:
+            case "noBreakHyphen" when _run != null:
                 AppendText("-");
                 break;
             case "tbl":
-                _tableDepth++;
+                _tables.Add(new Table { StyleHides = _styles.Hides(null, WordStyleType.Table) });
                 break;
-            case "tr" when _tableDepth == 1:
-                _cells = [];
-                _rowLeftOut = false;
+            case "tblStyle" when _tables.Count > 0:
+                _tables[^1].StyleHides = _styles.Hides(WordStyles.Value(reader), WordStyleType.Table);
                 break;
-            case "trPr" when _tableDepth == 1:
+            case "tr" when _tables.Count > 0:
+                _tables[^1].Row = new Place();
+                if (_tables.Count == 1)
+                {
+                    _cells = [];
+                }
+
+                break;
+            case "trPr" when _tables.Count > 0:
                 _inRowProperties = true;
                 break;
-            case "hidden" when _inRowProperties:
-                _rowLeftOut |= WordStyles.IsOn(reader);
+            case "hidden" when _inRowProperties && WordStyles.IsOn(reader):
+                _tables[^1].Row.LeaveOut();
                 break;
-            case "tc" when _tableDepth == 1:
-                _cell.Clear();
+            case "tc" when _tables.Count > 0:
+                _tables[^1].Cell = new Place();
+                if (_tables.Count == 1)
+                {
+                    _cell.Clear();
+                }
+
+                break;
+            case "tcPr" when _tables.Count > 0:
+                _inCellProperties = true;
+                break;
+            // A deleted cell, or one merged into the cell above or before it: Word shows none of its text.
+            case "cellDel" when _inCellProperties:
+            case "vMerge" or "hMerge" when _inCellProperties && WordStyles.Value(reader) != "restart":
+            case "cellMerge" when _inCellProperties && reader.GetAttribute("vMerge", reader.NamespaceURI) == "cont":
+                _tables[^1].Cell.LeaveOut();
                 break;
         }
     }
@@ -226,7 +257,7 @@ internal sealed class WordDocumentConverter
                 _inParagraphProperties = false;
                 break;
             case "r":
-                _inRun = false;
+                _run = _run?.Outer;
                 break;
             case "rPr":
                 _inRunProperties = false;
@@ -237,15 +268,18 @@ internal sealed class WordDocumentConverter
             case "trPr":
                 _inRowProperties = false;
                 break;
-            case "tc" when _tableDepth == 1:
+            case "tcPr":
+                _inCellProperties = false;
+                break;
+            case "tc" when _tables.Count == 1:
                 _cells.Add(_cell.ToString());
                 break;
-            case "tr" when _tableDepth == 1:
+            case "tr" when _tables.Count == 1:
                 EndRow();
                 break;
-            case "tbl":
-                _tableDepth--;
-                if (_tableDepth == 0)
+            case "tbl" when _tables.Count > 0:
+                _tables.RemoveAt(_tables.Count - 1);
+                if (_tables.Count == 0)
                 {
                     EndTable();
                 }
@@ -256,18 +290,55 @@ internal sealed class WordDocumentConverter
 
     private void AppendText(string text)
     {
-        if (_hidden ?? (_styles.IsHidden(_runStyle) || _styles.IsHidden(_style)))
+        var place = _tables
+            .SelectMany(x => new[] { x.Row, x.Cell })
+            .Append(_run!.Place)
+            .FirstOrDefault(x => x.IsLeftOut);
+        if (place == null && (IsHidden(_run) || _fields.Contains(true)))
         {
-            if (!_hiddenCounted && !string.IsNullOrWhiteSpace(text))
-            {
-                _hiddenCounted = Counted(true);
-            }
+            place = _run.Place;
+        }
+
+        if (place == null)
+        {
+            _paragraph.Append(text);
+            RequireWithinLimit(_paragraph.Length);
 
             return;
         }
 
-        _paragraph.Append(text);
-        RequireWithinLimit(_paragraph.Length);
+        // Once for the row, the cell or the run, and only when it held something.
+        if (!place.IsCounted && !string.IsNullOrWhiteSpace(text))
+        {
+            place.IsCounted = Counted(true);
+        }
+    }
+
+    private bool IsHidden(Run run)
+    {
+        var hidden = run.IsDeleted
+            || (run.Hidden
+                ?? (_styles.Hides(run.Style, WordStyleType.Character)
+                    || _styles.Hides(_style, WordStyleType.Paragraph)
+                    || _tables.Any(x => x.StyleHides)));
+
+        return hidden || (run.Outer != null && IsHidden(run.Outer));
+    }
+
+    // From its begin to its separator a field holds its code; then, to its end, the result Word shows.
+    private void ReadField(string? type)
+    {
+        if (type == "begin")
+        {
+            _fields.Push(true);
+
+            return;
+        }
+
+        if (type is "separate" or "end" && _fields.TryPop(out _) && type == "separate")
+        {
+            _fields.Push(false);
+        }
     }
 
     private void EndParagraph()
@@ -279,7 +350,7 @@ internal sealed class WordDocumentConverter
             return;
         }
 
-        if (_tableDepth > 0)
+        if (_tables.Count > 0)
         {
             _cell.Append(_cell.Length == 0 ? string.Empty : " ").Append(OneLine(text));
             RequireWithinLimit(_cell.Length);
@@ -321,13 +392,6 @@ internal sealed class WordDocumentConverter
     {
         if (_cells.All(x => x.Length == 0))
         {
-            return;
-        }
-
-        if (_rowLeftOut)
-        {
-            Counted(true);
-
             return;
         }
 
@@ -409,4 +473,37 @@ internal sealed class WordDocumentConverter
     private static string OneLine(string text) => text.Replace('\n', ' ');
 
     private static bool IsWord(XmlReader reader) => reader.NamespaceURI is Transitional or Strict;
+
+    private sealed class Run(Run? outer)
+    {
+        public Run? Outer { get; } = outer;
+
+        public string? Style { get; set; }
+
+        /// <summary>What its own formatting says; null when it says nothing.</summary>
+        public bool? Hidden { get; set; }
+
+        public bool IsDeleted { get; set; }
+
+        public Place Place { get; } = new();
+    }
+
+    private sealed class Table
+    {
+        public bool StyleHides { get; set; }
+
+        public Place Row { get; set; } = new();
+
+        public Place Cell { get; set; } = new();
+    }
+
+    // A row, a cell or a run: whether its text is left out, and whether that was counted.
+    private sealed class Place
+    {
+        public bool IsLeftOut { get; private set; }
+
+        public bool IsCounted { get; set; }
+
+        public void LeaveOut() => IsLeftOut = true;
+    }
 }
