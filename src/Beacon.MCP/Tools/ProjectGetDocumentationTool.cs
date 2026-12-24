@@ -8,6 +8,7 @@ using Beacon.AI.Services.Documentation;
 using Beacon.AI.Services.Knowledge;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Enums;
+using Beacon.Core.Helpers;
 using Beacon.Core.HostDocs;
 using Beacon.Core.Services;
 using Beacon.MCP.Services;
@@ -262,7 +263,7 @@ internal sealed class ProjectGetDocumentationTool(
         var link = ImportedDocumentSource.LinkOf(document.SourceUrl);
         var source = link == null ? "" : $" — source: {PromptData.OneLine(link)}";
 
-        return $"- {PromptData.OneLine(document.Title)} — `{PromptData.OneLine(document.Path)}`{source}\n";
+        return $"- {PromptData.OneLine(document.Title)} — {MarkdownCode.Span(PromptData.OneLine(document.Path))}{source}\n";
     }
 
     // Resolves by exact path first, then by exact title; several documents sharing a title is an error naming
@@ -282,7 +283,7 @@ internal sealed class ProjectGetDocumentationTool(
         if (match == null && matches.Count > 1)
         {
             // A pushed document's path and title are external text (§1.17), and an error answer carries no data notice.
-            var paths = string.Join(", ", matches.Select(x => $"`{PromptData.OneLine(x.Path)}`"));
+            var paths = string.Join(", ", matches.Select(x => MarkdownCode.Span(PromptData.OneLine(x.Path))));
             return (null, $"Several imported documents are titled '{PromptData.OneLine(pathOrTitle)}': {paths}. Pass the path instead.");
         }
 
@@ -544,7 +545,7 @@ internal sealed class ProjectGetDocumentationTool(
     private static string FormatKnowledgeSourceDocument(ImportedDocumentContent document, bool concise, int maxBytes)
     {
         var header = $"# {PromptData.OneLine(document.Title)}\n\n"
-            + $"**Imported document:** `{PromptData.OneLine(document.Path)}` (source: {PromptData.OneLine(document.SourceKey)}, imported {document.ImportedTime:yyyy-MM-dd HH:mm} UTC)\n"
+            + $"**Imported document:** {MarkdownCode.Span(PromptData.OneLine(document.Path))} (source: {PromptData.OneLine(document.SourceKey)}, imported {document.ImportedTime:yyyy-MM-dd HH:mm} UTC)\n"
             + SourceLine(document)
             + "\n";
         var fenceOverhead = PromptData.Fence(KnowledgeSourcePageLabel, "").Length;
