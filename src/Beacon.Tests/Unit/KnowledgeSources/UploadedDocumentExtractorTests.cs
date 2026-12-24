@@ -385,6 +385,37 @@ public class UploadedDocumentExtractorTests
         CodeOf("a.docx", file).Should().Be(DocumentUploadCodes.FileUnreadable);
     }
 
+    // One name for a part wherever it is written: in a relationship, a content type or the archive. An encoded separator is
+    // no separator, so a target with one names no part, and an entry or a type with one is not the document's.
+    [TestCase("word%2Fdocument.xml", "word%2Fdocument.xml", null)]
+    [TestCase("word%5Cdocument.xml", "word%5Cdocument.xml", null)]
+    [TestCase("word/document.xml%00", "word/document.xml%00", null)]
+    [TestCase("word/document.xml", "word%2Fdocument.xml", "Real")]
+    [TestCase("word/d%6Fcument.xml", "word/x.xml", "Real")]
+    [TestCase("word/m%C3%A4in.xml", "word/m\u00E4in.xml", "Other")]
+    [TestCase("word/m\u00E4in.xml", "word/m%C3%A4in.xml", "Other")]
+    [TestCase("word/m%C3%A4in.xml", "word/m%c3%a4in.xml", "Other")]
+    public void Word_APartHasOneName_HoweverItIsWritten(string target, string entry, string? expected)
+    {
+        const string main = "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml";
+        var types = $"<Types><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/word/document.xml\" ContentType=\"{main}\"/><Override PartName=\"/word/m%C3%A4in.xml\" ContentType=\"{main}\"/></Types>";
+        var file = WordFile.Zip(
+        [
+            ("[Content_Types].xml", types),
+            ("_rels/.rels", WordFile.Relationships(WordFile.Relationship("officeDocument", target))),
+            ("word/document.xml", Document(WordFile.P("Real"))),
+            (entry, Document(WordFile.P("Other")))
+        ]);
+
+        if (expected == null)
+        {
+            CodeOf("a.docx", file).Should().Be(DocumentUploadCodes.FileUnreadable);
+            return;
+        }
+
+        Extract("a.docx", file).Content.Should().Be(expected);
+    }
+
     [Test]
     public void Word_WithoutStyles_IsRead()
     {

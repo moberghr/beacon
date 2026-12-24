@@ -144,7 +144,7 @@ internal sealed class WordDocumentPackage : IDisposable
 
             if (reader.GetAttribute("PartName") is { } part)
             {
-                var name = Decoded(part.TrimStart('/'));
+                var name = NameOf(part.TrimStart('/'));
                 if (!_typesByPart.TryAdd(name, type) && !type.Equals(_typesByPart[name], StringComparison.OrdinalIgnoreCase))
                 {
                     throw UploadedDocumentExtractor.Unreadable();
@@ -173,10 +173,18 @@ internal sealed class WordDocumentPackage : IDisposable
     }
 
     private string? ContentTypeOf(string part)
-        => _typesByPart.GetValueOrDefault(Decoded(part)) ?? _typesByExtension.GetValueOrDefault(Path.GetExtension(part));
+        => _typesByPart.GetValueOrDefault(NameOf(part)) ?? _typesByExtension.GetValueOrDefault(Path.GetExtension(part));
 
-    // One name can be written in several ways, with any of its characters percent-encoded.
-    private static string Decoded(string part) => Uri.UnescapeDataString(part);
+    // The one name of a part, which can be written with any of its characters percent-encoded: in a relationship, a content
+    // type or the archive. An encoded separator is none, so a name with one stays as it is written.
+    private static string NameOf(string written) => HidesSeparator(written) ? written : Uri.UnescapeDataString(written);
+
+    private static bool HidesSeparator(string written)
+    {
+        ReadOnlySpan<char> separators = ['/', '\\', '\0'];
+
+        return Uri.UnescapeDataString(written).AsSpan().CountAny(separators) != written.AsSpan().CountAny(separators);
+    }
 
     // The parts that a part (the package itself for an empty name) names by a relationship of one of the types.
     private Dictionary<string, string> Related(string part, string[] types, CancellationToken cancellationToken)
@@ -197,6 +205,7 @@ internal sealed class WordDocumentPackage : IDisposable
             if (reader.GetAttribute("TargetMode") is not (null or "Internal")
                 || !Uri.TryCreate(new Uri(PackageRoot, part), reader.GetAttribute("Target"), out var target)
                 || target.GetLeftPart(UriPartial.Authority) != PackageRoot.GetLeftPart(UriPartial.Authority)
+                || HidesSeparator(target.AbsolutePath)
                 || !related.TryAdd(type, target.AbsolutePath.TrimStart('/')))
             {
                 throw UploadedDocumentExtractor.Unreadable();
@@ -240,8 +249,9 @@ internal sealed class WordDocumentPackage : IDisposable
 
     private XmlReader? Open(string name)
     {
+        var part = NameOf(name);
         var entries = _archive.Entries
-            .Where(x => x.FullName.Equals(name, StringComparison.OrdinalIgnoreCase))
+            .Where(x => NameOf(x.FullName).Equals(part, StringComparison.OrdinalIgnoreCase))
             .Take(2)
             .ToList();
         if (entries.Count == 0)
