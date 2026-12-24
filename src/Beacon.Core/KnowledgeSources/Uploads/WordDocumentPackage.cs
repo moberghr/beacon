@@ -9,7 +9,7 @@ namespace Beacon.Core.KnowledgeSources.Uploads;
 /// Word finds them, by the relationships of the package and of the document: a content type alone also fits the parts of a
 /// glossary, whose styles are not the document's. Only relationships of these three types are followed, and only to a part of
 /// the file, so no link, linked image, template or embedded file ever is. A file that leaves in doubt which part is meant is
-/// refused, since the styles say which text is hidden. Every
+/// refused, since the styles say which text is hidden, and so is one with a part that is not what it is named for. Every
 /// byte unpacked counts against one budget as it is read (a size the archive declares is not trusted), and the XML is read
 /// forward only, without a DTD or a resolver, with a bound on its nesting and on one node's size.
 /// </summary>
@@ -78,15 +78,15 @@ internal sealed class WordDocumentPackage : IDisposable
         }
     }
 
-    public XmlReader Body()
+    public XmlReader Body(CancellationToken cancellationToken)
     {
-        return Part(_body) ?? throw UploadedDocumentExtractor.Unreadable();
+        return Part(_body, "document", cancellationToken) ?? throw UploadedDocumentExtractor.Unreadable();
     }
 
     /// <summary>The document's own styles; null when it names none.</summary>
-    public XmlReader? Styles() => Part(_styles);
+    public XmlReader? Styles(CancellationToken cancellationToken) => Part(_styles, "styles", cancellationToken);
 
-    public XmlReader? Numbering() => Part(_numbering);
+    public XmlReader? Numbering(CancellationToken cancellationToken) => Part(_numbering, "numbering", cancellationToken);
 
     /// <summary>Moves to the next node, within the bounds; false at the end of the part. Every read goes through it.</summary>
     public bool Read(XmlReader reader, CancellationToken cancellationToken)
@@ -144,7 +144,11 @@ internal sealed class WordDocumentPackage : IDisposable
 
             if (reader.GetAttribute("PartName") is { } part)
             {
-                _typesByPart.TryAdd(part.TrimStart('/'), type);
+                var name = Decoded(part.TrimStart('/'));
+                if (!_typesByPart.TryAdd(name, type) && !type.Equals(_typesByPart[name], StringComparison.OrdinalIgnoreCase))
+                {
+                    throw UploadedDocumentExtractor.Unreadable();
+                }
             }
 
             // For the parts not named themselves: some programs give the document's own type only so.
@@ -169,7 +173,10 @@ internal sealed class WordDocumentPackage : IDisposable
     }
 
     private string? ContentTypeOf(string part)
-        => _typesByPart.GetValueOrDefault(part) ?? _typesByExtension.GetValueOrDefault(Path.GetExtension(part));
+        => _typesByPart.GetValueOrDefault(Decoded(part)) ?? _typesByExtension.GetValueOrDefault(Path.GetExtension(part));
+
+    // One name can be written in several ways, with any of its characters percent-encoded.
+    private static string Decoded(string part) => Uri.UnescapeDataString(part);
 
     // The parts that a part (the package itself for an empty name) names by a relationship of one of the types.
     private Dictionary<string, string> Related(string part, string[] types, CancellationToken cancellationToken)
@@ -207,9 +214,28 @@ internal sealed class WordDocumentPackage : IDisposable
             .FirstOrDefault();
     }
 
-    private XmlReader? Part(string? name)
+    // On its first element, which says what the part is: its content type and the relationship only say what it is meant to be.
+    private XmlReader? Part(string? name, string root, CancellationToken cancellationToken)
     {
-        return name == null ? null : Open(name) ?? throw UploadedDocumentExtractor.Unreadable();
+        if (name == null)
+        {
+            return null;
+        }
+
+        var reader = Open(name) ?? throw UploadedDocumentExtractor.Unreadable();
+        try
+        {
+            while (Read(reader, cancellationToken) && reader.NodeType != XmlNodeType.Element)
+            {
+            }
+
+            return reader.LocalName == root && WordDocumentConverter.IsWord(reader) ? reader : throw UploadedDocumentExtractor.Unreadable();
+        }
+        catch
+        {
+            reader.Dispose();
+            throw;
+        }
     }
 
     private XmlReader? Open(string name)

@@ -289,7 +289,7 @@ public class UploadedDocumentExtractorTests
             .. WordFile.Relationships(extra: others),
             ("word/document.xml", Document(WordFile.P("Kept"))),
             ("word/styles.xml", Styles("")),
-            ("word/numbering.xml", Styles("")),
+            ("word/numbering.xml", Numbering("")),
             ("word/header1.xml", "not xml <"),
             ("word/glossary/document.xml", "not xml <"),
             ("../../escape.txt", "x")
@@ -320,7 +320,7 @@ public class UploadedDocumentExtractorTests
             ("word/glossary/numbering.xml", Styles("")),
             ("word/document.xml", Document(WordFile.P("SENTINEL", "<w:pStyle w:val=\"S\"/>") + WordFile.P("Item", "<w:numPr><w:numId w:val=\"1\"/></w:numPr>"))),
             (styles, Styles(Style("paragraph", "S", Vanish))),
-            (numbering, Styles("<w:abstractNum w:abstractNumId=\"0\"><w:lvl w:ilvl=\"0\"><w:numFmt w:val=\"bullet\"/></w:lvl></w:abstractNum><w:num w:numId=\"1\"><w:abstractNumId w:val=\"0\"/></w:num>"))
+            (numbering, Numbering("<w:abstractNum w:abstractNumId=\"0\"><w:lvl w:ilvl=\"0\"><w:numFmt w:val=\"bullet\"/></w:lvl></w:abstractNum><w:num w:numId=\"1\"><w:abstractNumId w:val=\"0\"/></w:num>"))
         ]);
 
         var read = Extract("a.docx", file);
@@ -347,6 +347,42 @@ public class UploadedDocumentExtractorTests
         }
 
         CodeOf("a.docx", WordFile.Zip(parts)).Should().Be(DocumentUploadCodes.FileUnreadable);
+    }
+
+    // A content type says what a part is meant to be, its first element what it is: comments are no body, and the wrong
+    // styles say nothing of what is hidden.
+    [TestCase("comments", "styles", "numbering", WordFile.W)]
+    [TestCase("glossaryDocument", "styles", "numbering", WordFile.W)]
+    [TestCase("document", "comments", "numbering", WordFile.W)]
+    [TestCase("document", "styles", "comments", WordFile.W)]
+    [TestCase("document", "styles", "numbering", "urn:other")]
+    public void Word_WhosePartIsNotWhatItIsNamedFor_IsRefused(string body, string styles, string numbering, string ns)
+    {
+        var file = WordFile.Zip(
+        [
+            ("[Content_Types].xml", WordFile.ContentTypes("document.main+xml")),
+            .. WordFile.Relationships(),
+            ("word/document.xml", $"<w:{body} xmlns:w=\"{ns}\"><w:comment>{WordFile.P("SENTINEL")}</w:comment></w:{body}>"),
+            ("word/styles.xml", $"<w:{styles} xmlns:w=\"{WordFile.W}\"/>"),
+            ("word/numbering.xml", $"<w:{numbering} xmlns:w=\"{WordFile.W}\"/>")
+        ]);
+
+        CodeOf("a.docx", file).Should().Be(DocumentUploadCodes.FileUnreadable);
+    }
+
+    // A part's name may be written with its characters encoded; two types for one part leave its type in doubt.
+    [TestCase("/word/d%6Fcument.xml", "application/xml", "")]
+    [TestCase("/word/document.xml", "document.main+xml", "/word/%64ocument.xml")]
+    public void Word_WhoseBodyIsNamedForAnotherType_IsRefused(string part, string type, string second)
+    {
+        const string main = "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml";
+        var types = $"<Types><Default Extension=\"xml\" ContentType=\"{main}\"/>"
+            + $"<Override PartName=\"{part}\" ContentType=\"{(type.StartsWith("document", StringComparison.Ordinal) ? main : type)}\"/>"
+            + (second.Length == 0 ? string.Empty : $"<Override PartName=\"{second}\" ContentType=\"application/xml\"/>")
+            + "</Types>";
+        var file = WordFile.Zip([("[Content_Types].xml", types), .. WordFile.Relationships(), ("word/document.xml", Document(WordFile.P("SENTINEL"))), ("word/styles.xml", Styles("")), ("word/numbering.xml", Numbering(""))]);
+
+        CodeOf("a.docx", file).Should().Be(DocumentUploadCodes.FileUnreadable);
     }
 
     [Test]
@@ -695,6 +731,8 @@ public class UploadedDocumentExtractorTests
     private static string Document(string body) => $"<w:document xmlns:w=\"{WordFile.W}\"><w:body>{body}</w:body></w:document>";
 
     private static string Styles(string content) => $"<w:styles xmlns:w=\"{WordFile.W}\">{content}</w:styles>";
+
+    private static string Numbering(string content) => $"<w:numbering xmlns:w=\"{WordFile.W}\">{content}</w:numbering>";
 
     private static IEnumerable<TestCaseData> DoubtfulPackages()
     {

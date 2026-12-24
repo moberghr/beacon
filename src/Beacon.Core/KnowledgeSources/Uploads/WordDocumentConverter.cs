@@ -98,7 +98,7 @@ internal sealed class WordDocumentConverter
         {
             using var package = WordDocumentPackage.Open(file, cancellationToken);
             var converter = new WordDocumentConverter(WordStyles.Read(package, cancellationToken), maxTextBytes);
-            using var body = package.Body();
+            using var body = package.Body(cancellationToken);
             converter.Read(package, body, cancellationToken);
             if (!converter._hasText)
             {
@@ -611,7 +611,7 @@ internal sealed class WordDocumentConverter
 
     private static string OneLine(string text) => text.Replace('\n', ' ');
 
-    private static bool IsWord(XmlReader reader) => reader.NamespaceURI is Transitional or Strict;
+    internal static bool IsWord(XmlReader reader) => reader.NamespaceURI is Transitional or Strict;
 
     private static bool IsAlternativeContent(XmlReader reader) => reader.LocalName == "AlternateContent" && reader.NamespaceURI == Compatibility;
 

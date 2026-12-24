@@ -24,7 +24,7 @@ internal sealed class WordStyles
     public static WordStyles Read(WordDocumentPackage package, CancellationToken cancellationToken)
     {
         var styles = new WordStyles();
-        using (var reader = package.Styles())
+        using (var reader = package.Styles(cancellationToken))
         {
             if (reader != null)
             {
@@ -32,7 +32,7 @@ internal sealed class WordStyles
             }
         }
 
-        using (var reader = package.Numbering())
+        using (var reader = package.Numbering(cancellationToken))
         {
             if (reader != null)
             {
