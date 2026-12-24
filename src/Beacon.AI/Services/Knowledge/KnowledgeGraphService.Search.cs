@@ -334,7 +334,7 @@ internal sealed partial class KnowledgeGraphService
         // - BOTH: exemplar retrieval (R5/C1) — data_source_id AND project_id, so a shared data source
         //   never surfaces another project's exemplar vectors in the top-k.
         // All branches stay fully parameterized and select every mapped McpEmbedding column
-        // (project_id added in B1) so FromSqlInterpolated can materialize the entity.
+        // (EF refuses a raw result without one; RawEmbeddingStatementColumnTests) so FromSqlInterpolated can materialize the entity.
         // Every branch also serves a doc-chunk vector only as ImportedDocumentServing.WhereServed serves its chunk (§1.12):
         // a host document's chunk, or one of a live, enabled knowledge source's live document, whose audience the call
         // serves, or a generated documentation chunk unless the call serves documents only — in the kNN statement itself,
@@ -349,7 +349,7 @@ internal sealed partial class KnowledgeGraphService
         if (projectId.HasValue && dataSourceIds.Length > 0)
         {
             sql = $@"
-                SELECT id, data_source_id, project_id, owner_type, owner_id, embedding_bytes, model, dimensions, embedding_version, created_time
+                SELECT id, data_source_id, project_id, owner_type, owner_id, embedding_bytes, model, dimensions, embedding_version, content_hash, created_time
                 FROM mcp_embeddings
                 WHERE data_source_id = ANY({dataSourceIds})
                   AND project_id = {projectId.Value}
@@ -370,7 +370,7 @@ internal sealed partial class KnowledgeGraphService
         else if (projectId.HasValue)
         {
             sql = $@"
-                SELECT id, data_source_id, project_id, owner_type, owner_id, embedding_bytes, model, dimensions, embedding_version, created_time
+                SELECT id, data_source_id, project_id, owner_type, owner_id, embedding_bytes, model, dimensions, embedding_version, content_hash, created_time
                 FROM mcp_embeddings
                 WHERE project_id = {projectId.Value}
                   AND owner_type = ANY({ownerTypes})
@@ -390,7 +390,7 @@ internal sealed partial class KnowledgeGraphService
         else
         {
             sql = $@"
-                SELECT id, data_source_id, project_id, owner_type, owner_id, embedding_bytes, model, dimensions, embedding_version, created_time
+                SELECT id, data_source_id, project_id, owner_type, owner_id, embedding_bytes, model, dimensions, embedding_version, content_hash, created_time
                 FROM mcp_embeddings
                 WHERE data_source_id = ANY({dataSourceIds})
                   AND owner_type = ANY({ownerTypes})
@@ -415,7 +415,7 @@ internal sealed partial class KnowledgeGraphService
         var rows = await statement.ToListAsync(ct);
 
         return rows
-            .Select(x => new EmbeddingHit(x.OwnerType, x.OwnerId))
+            .Select(x => new EmbeddingHit(x.OwnerType, x.OwnerId, SimilarityOf(queryVector, x.EmbeddingBytes)))
             .ToList();
     }
 
@@ -524,11 +524,34 @@ internal sealed partial class KnowledgeGraphService
         var nearest = await NearestEmbeddingSelector.TopKAsync(rows, x => x.EmbeddingBytes, queryVector, limit, ct);
 
         return nearest
-            .Select(x => new EmbeddingHit(x.OwnerType, x.OwnerId))
+            .Select(x => new EmbeddingHit(x.OwnerType, x.OwnerId, SimilarityOf(queryVector, x.EmbeddingBytes)))
             .ToList();
     }
 
-    private readonly record struct EmbeddingHit(McpEmbeddingOwnerType OwnerType, int OwnerId);
+    // The cosine similarity of a hit's stored vector to the query's, computed the same way on every provider; it only
+    // describes the hit, the search has already ranked it. Null when it is undefined: the stored
+    // bytes have another length, or either vector is all zeros, for which Cosine answers 0 like for an orthogonal one.
+    private static double? SimilarityOf(float[] queryVector, byte[] storedVector)
+    {
+        if (storedVector.Length != queryVector.Length * sizeof(float))
+        {
+            return null;
+        }
+
+        var similarity = EmbeddingCodec.Cosine(queryVector, storedVector);
+
+        if (double.IsNaN(similarity))
+        {
+            return null;
+        }
+
+        var undefined = similarity == 0
+            && (queryVector.All(x => x == 0) || EmbeddingCodec.FromBytes(storedVector).All(x => x == 0));
+
+        return undefined ? null : similarity;
+    }
+
+    private readonly record struct EmbeddingHit(McpEmbeddingOwnerType OwnerType, int OwnerId, double? Similarity);
 
     public async Task<List<SearchResult>> SearchProjectAsync(string query, int projectId, DocumentAudienceScope audience, int maxResults = 20, CancellationToken ct = default)
     {
@@ -1120,8 +1143,20 @@ internal sealed record DocChunkHitRow(
     string? ImportedSourceUrl,
     string? ImportedSourceVersion);
 
-// An ask path hit's chunk (BuildAskDocChunksQuery); SourceSectionId is 0 for an imported document's chunk.
-internal sealed record AskDocChunkRow(int Id, string ChunkText, string? ContextualBlurb, int SourceSectionId);
+// An ask path hit's chunk (BuildAskDocChunksQuery); SourceSectionId is 0 for an imported document's chunk, and the
+// Imported* columns are null for a chunk of generated documentation.
+internal sealed record AskDocChunkRow(
+    int Id,
+    string ChunkText,
+    string? ContextualBlurb,
+    int SourceSectionId,
+    string? ImportedTitle,
+    string? ImportedPath,
+    string? ImportedSourceKey,
+    string? ImportedSourceUrl);
+
+// The documentation section a hit's chunk was cut from (BuildDocChunkSectionsQuery).
+internal sealed record DocChunkSectionRow(int Id, string Title, ProjectDocSectionType SectionType);
 
 /// <summary>
 /// An "imported_doc" <see cref="SearchResult"/> with the page it came from: the knowledge source, the page link as stored

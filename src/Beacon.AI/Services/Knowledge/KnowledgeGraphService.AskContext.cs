@@ -535,7 +535,7 @@ internal sealed partial class KnowledgeGraphService
     // The documentation block of the ask context (EnableDocChunksInAsk): the project's chunks nearest to the question,
     // project-scoped in the search itself, at most DocChunksInAsk, fenced as data after the glossary. None, and no chunk
     // read, unless the setting, semantic retrieval and the embedder are all on. While row data may not reach the LLM
-    // provider (Beacon:Mcp:ForbidRowDataToLlm), a chunk that may list values (MayListValues) is left out.
+    // provider (Beacon:Mcp:ForbidRowDataToLlm), a chunk that may list values (DocChunkHit.MayListValues) is left out.
     private async Task<DocumentationBlock> DocumentationBlockAsync(int projectId, string question, McpSettingsData settings, CancellationToken ct)
     {
         if (!settings.EnableDocChunksInAsk || !settings.EnableSemanticRetrieval || !embeddingService.IsAvailable)
@@ -547,7 +547,7 @@ internal sealed partial class KnowledgeGraphService
         // The ask context carries the schema too, so it only ever serves callers of the whole project.
         var hits = await GetRelevantDocChunksAsync(projectId, question, DocumentAudienceScope.Project, DocChunksInAsk, ct);
         var chunks = hits
-            .Where(x => !forbidRowData || !MayListValues(x))
+            .Where(x => !forbidRowData || !x.MayListValues)
             .Take(DocChunksInAsk)
             .ToList();
         if (chunks.Count == 0)
@@ -576,14 +576,7 @@ internal sealed partial class KnowledgeGraphService
 
         var text = $"\n## Project Documentation\n\n{PromptData.Fence("documentation", body.ToString())}\n";
 
-        return new DocumentationBlock(new KnowledgeBlock(text, items), chunks.Any(MayListValues));
-    }
-
-    // Whether a documentation chunk may list values found in the data: cut from a section that can list them, or naming a
-    // section that was not found, whose type cannot be told. An imported document's chunk names no section.
-    private static bool MayListValues(DocChunkHit chunk)
-    {
-        return chunk.SectionType?.ListsValues() == true || (chunk.FromSection && chunk.SectionType == null);
+        return new DocumentationBlock(new KnowledgeBlock(text, items), chunks.Any(x => x.MayListValues));
     }
 
     // The documentation part, only when there is a block: without one the context, its budget and what it leaves out stay as
@@ -673,37 +666,39 @@ internal sealed partial class KnowledgeGraphService
             var chunks = await BuildAskDocChunksQuery(context, projectId, ownerIds, audience)
                 .ToListAsync(ct);
 
-            // Each chunk of generated documentation carries its section's type, which says whether its text can list
-            // values discovered in the data; an imported document's chunk has no section.
+            // Each chunk of generated documentation carries its section's title and its type, which says whether its text
+            // can list values discovered in the data; an imported document's chunk has no section.
             var sectionIds = chunks
                 .Select(x => x.SourceSectionId)
                 .Where(x => x != 0)
                 .Distinct()
                 .ToList();
-            var sectionTypes = sectionIds.Count == 0
-                ? new Dictionary<int, ProjectDocSectionType>()
-                : await context.ProjectDocumentationSections
-                    .Where(x => sectionIds.Contains(x.Id))
-                    .Select(x =>
-                        new
-                        {
-                            x.Id,
-                            x.SectionType
-                        })
-                    .ToDictionaryAsync(x => x.Id, x => x.SectionType, ct);
+            var sectionsById = sectionIds.Count == 0
+                ? new Dictionary<int, DocChunkSectionRow>()
+                : await BuildDocChunkSectionsQuery(context, projectId, sectionIds)
+                    .ToDictionaryAsync(x => x.Id, ct);
 
             var chunksById = chunks.ToDictionary(x => x.Id);
+            var terms = SearchTermsOf(question);
 
             var results = new List<DocChunkHit>();
             foreach (var hit in hits)
             {
                 if (chunksById.TryGetValue(hit.OwnerId, out var chunk))
                 {
+                    var section = sectionsById.GetValueOrDefault(chunk.SourceSectionId);
                     results.Add(new DocChunkHit(chunk.ChunkText, chunk.ContextualBlurb)
                     {
                         ChunkId = chunk.Id,
-                        SectionType = sectionTypes.TryGetValue(chunk.SourceSectionId, out var sectionType) ? sectionType : null,
-                        FromSection = chunk.SourceSectionId != 0
+                        SectionType = section?.SectionType,
+                        FromSection = chunk.SourceSectionId != 0,
+                        SectionTitle = section?.Title,
+                        DocumentTitle = chunk.ImportedTitle,
+                        DocumentPath = chunk.ImportedPath,
+                        SourceKey = chunk.ImportedSourceKey,
+                        SourceLink = ImportedDocumentSource.LinkOf(chunk.ImportedSourceUrl),
+                        Score = hit.Similarity,
+                        MatchedBy = ContainsAnyTerm(chunk, terms) ? DocChunkMatch.Both : DocChunkMatch.Vector
                     });
                 }
             }
@@ -734,7 +729,35 @@ internal sealed partial class KnowledgeGraphService
                     x.Id,
                     x.ChunkText,
                     x.ContextualBlurb,
-                    x.SourceSectionId));
+                    x.SourceSectionId,
+                    x.ImportedDocument != null ? x.ImportedDocument.Title : null,
+                    x.ImportedDocument != null ? x.ImportedDocument.Path : null,
+                    x.ImportedDocument != null ? x.ImportedDocument.SourceKey : null,
+                    x.ImportedDocument != null ? x.ImportedDocument.SourceUrl : null));
+    }
+
+    // The sections the hit chunks were cut from, inside the caller's project (§1.12). Internal for translation tests.
+    internal static IQueryable<DocChunkSectionRow> BuildDocChunkSectionsQuery(BeaconContext context, int projectId, List<int> sectionIds)
+    {
+        return context.ProjectDocumentationSections
+            .Where(x => x.Documentation.ProjectId == projectId)
+            .Where(x => sectionIds.Contains(x.Id))
+            .Select(x =>
+                new DocChunkSectionRow(
+                    x.Id,
+                    x.Title,
+                    x.SectionType));
+    }
+
+    // Whether the keyword search would find the chunk too: its text, or its document's title or path, contains one of the
+    // question's search terms (the rule of BuildImportedDocsQuery and BuildDocSectionsQuery, applied to this chunk).
+    private static bool ContainsAnyTerm(AskDocChunkRow chunk, List<string> terms)
+    {
+        var texts = new[] { chunk.ChunkText, chunk.ImportedTitle, chunk.ImportedPath }
+            .Select(x => x?.ToLowerInvariant() ?? "")
+            .ToList();
+
+        return terms.Any(x => texts.Any(y => y.Contains(x, StringComparison.Ordinal)));
     }
 
     /// <summary>
