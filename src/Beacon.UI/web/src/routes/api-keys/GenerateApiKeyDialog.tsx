@@ -5,10 +5,10 @@ import { z } from 'zod';
 import { toast } from 'sonner';
 import { AlertTriangle } from 'lucide-react';
 import { Dialog } from '@/components/ui/Dialog';
-import { Button, Banner, Field, Input } from '@/components/beacon';
+import { Button, Banner, Field, Input, Select } from '@/components/beacon';
 import { SearchMultiSelect } from '@/components/data/SearchMultiSelect';
 import { usePermissions } from '@/auth/useAuth';
-import { useCreateApiKey } from './queries';
+import { DOCUMENT_AUDIENCE, useCreateApiKey, type DocumentAudience } from './queries';
 
 /**
  * A project the key may use: the picker lists only projects the signed-in user reads without the Admin bypass (open
@@ -24,6 +24,12 @@ type Scope = (typeof SCOPES)[number];
 
 /** Server default for a key created without an expiry date (`Beacon:ApiKeys`). */
 const DEFAULT_LIFETIME_DAYS = 90;
+
+const AUDIENCE_OPTIONS: { value: DocumentAudience; label: string }[] = [
+  { value: DOCUMENT_AUDIENCE.Project, label: 'Everything the projects allow' },
+  { value: DOCUMENT_AUDIENCE.SignedIn, label: 'Documents for signed-in users only' },
+  { value: DOCUMENT_AUDIENCE.Public, label: 'Public documents only' },
+];
 
 const SCHEMA = z.object({
   name: z.string().trim().min(1, 'Name is required').max(100),
@@ -66,6 +72,7 @@ export function GenerateApiKeyDialog({ open, onClose }: GenerateApiKeyDialogProp
   // Every key names its projects; the server refuses a key without one and never lets it exceed its owner.
   const [projects, setProjects] = useState<KeyProject[]>([]);
   const [projectsError, setProjectsError] = useState(false);
+  const [audience, setAudience] = useState<DocumentAudience>(DOCUMENT_AUDIENCE.Project);
 
   const {
     register,
@@ -88,6 +95,7 @@ export function GenerateApiKeyDialog({ open, onClose }: GenerateApiKeyDialogProp
       setCopied(false);
       setProjects([]);
       setProjectsError(false);
+      setAudience(DOCUMENT_AUDIENCE.Project);
       reset({ name: '', scopeRead: true, scopeExecute: false, expiresAt: '' });
     }
   }, [open, reset]);
@@ -134,6 +142,7 @@ export function GenerateApiKeyDialog({ open, onClose }: GenerateApiKeyDialogProp
         name: values.name,
         scopes,
         allowedProjectIds: projects.map(x => x.id),
+        maxDocumentAudience: audience,
         expiresAt,
       });
       setPlainKey(result.plainTextKey);
@@ -251,6 +260,21 @@ export function GenerateApiKeyDialog({ open, onClose }: GenerateApiKeyDialogProp
               ? <span className="text-xs text-crit">Pick at least one project</span>
               : <span className="text-xs text-text-subtle">The key works only in these projects, and only while you can use them.</span>}
           </div>
+
+          <Field
+            label="Serves"
+            hint={audience === DOCUMENT_AUDIENCE.Project
+              ? 'Cannot be changed later.'
+              : 'The key reads these imported documents and nothing else: no data, no queries, no generated documentation. Cannot be changed later.'}
+          >
+            <Select
+              id="apikey-audience"
+              value={audience}
+              onChange={x => setAudience(Number(x.target.value) as DocumentAudience)}
+            >
+              {AUDIENCE_OPTIONS.map(x => <option key={x.value} value={x.value}>{x.label}</option>)}
+            </Select>
+          </Field>
 
           <Field
             label="Expiration date"

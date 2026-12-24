@@ -65,6 +65,7 @@ export const SECURITY_AUDIT_CATEGORIES: readonly SecurityAuditCategory[] = [
       'access.repository_token_changed',
       'access.repository_scan_requested',
       'access.repository_scan_ran',
+      'access.document_audience_refused',
       'access.dashboard_shared',
       'access.dashboard_share_revoked',
     ],
