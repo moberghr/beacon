@@ -111,29 +111,22 @@ public class KnowledgeAnswerSearchResultTests
         AssertTreatedAsListingValues(answer, log, forbidRowData);
     }
 
-    // A stored chunk that names a section and an imported document is judged by its section, by the semantic search and by
-    // the chunk retrieval: one that is gone, or another project's, may list values.
-    [TestCase(false, false, true)]
-    [TestCase(false, false, false)]
-    [TestCase(false, true, true)]
-    [TestCase(false, true, false)]
-    [TestCase(true, false, true)]
-    [TestCase(true, false, false)]
-    [TestCase(true, true, true)]
-    [TestCase(true, true, false)]
-    public async Task AChunkNamingASectionAndAnImportedDocument_IsJudgedByItsSection(bool fromChunks, bool sectionOfAnotherProject, bool forbidRowData)
+    // A stored chunk that names a section and an imported document is no valid chunk: no read returns it, with or without the
+    // lock, so its text is neither sent nor logged. The keyword question is in its text and in no other of its document.
+    [Test]
+    public async Task AChunkNamingASectionAndAnImportedDocument_IsNeverSent(
+        [Values("keyword search", "semantic search", "chunks")] string read,
+        [Values] bool forbidRowData)
     {
         var log = new LogRecorder();
-        var otherProject = new ProjectDocumentation { ProjectId = ProjectId + 1, Project = new Project { Id = ProjectId + 1, Name = "Other" } };
-        var world = World(
-            OverviewSection(),
-            sectionOfAnotherProject ? Section(UnknownSectionId, ProjectDocSectionType.ProjectOverview, "Another project's overview.", otherProject) : null,
-            secondAlsoImported: true);
-        var (service, llm) = Build(semantic: true, forbidRowData, log, world, fromChunks);
+        var world = World(OverviewSection(), second: null, secondAlsoImported: true);
+        var (service, llm) = Build(semantic: read != "keyword search", forbidRowData, log, world, fromChunks: read == "chunks");
+        var question = read == "keyword search" ? "ledger customer_email" : SemanticQuestion;
 
-        var answer = await service.AnswerAsync(llm, ProjectId, SemanticQuestion, new McpSettingsData(), CancellationToken.None);
+        var answer = await service.AnswerAsync(llm, ProjectId, question, new McpSettingsData(), CancellationToken.None);
 
-        AssertTreatedAsListingValues(answer, log, forbidRowData);
+        answer.Should().Contain("ledger overview").And.NotContain(RowValue);
+        log.Entries.Should().BeEmpty();
     }
 
     // A stored section type this version does not know (a newer version wrote it) may list values.
@@ -261,10 +254,11 @@ public class KnowledgeAnswerSearchResultTests
     // the project, and the chunks' vectors. With secondAlsoImported the second chunk names an imported document as well.
     private static IDbContextFactory<BeaconContext> World(ProjectDocumentationSection overview, ProjectDocumentationSection? second, bool secondAlsoImported = false)
     {
-        var imported = secondAlsoImported
-            ? new ProjectImportedDocument { Id = 5, ProjectId = ProjectId, SourceKey = "docs", Path = "guide.md", Title = "Guide", Content = "", ContentHash = "hash" }
-            : null;
         var project = new Project { Id = ProjectId, Name = "Finance" };
+        var imported = secondAlsoImported
+            ? new ProjectImportedDocument { Id = 5, ProjectId = ProjectId, Project = project, SourceKey = "docs", Path = "guide.md", Title = "Guide", Content = "", ContentHash = "hash" }
+            : null;
+        List<ProjectImportedDocument> documents = imported == null ? [] : [imported];
         var sections = new List<ProjectDocumentationSection> { overview };
         if (second != null)
         {
@@ -279,7 +273,7 @@ public class KnowledgeAnswerSearchResultTests
             [typeof(Project)] = RecordingBeaconContext.MemorySet([project], saved),
             [typeof(ProjectDataSource)] = RecordingBeaconContext.MemorySet(new List<ProjectDataSource>(), saved),
             [typeof(ProjectDocumentationSection)] = RecordingBeaconContext.MemorySet(sections, saved),
-            [typeof(ProjectImportedDocument)] = RecordingBeaconContext.MemorySet(new List<ProjectImportedDocument>(), saved),
+            [typeof(ProjectImportedDocument)] = RecordingBeaconContext.MemorySet(documents, saved),
             [typeof(McpDocChunk)] = RecordingBeaconContext.MemorySet(
                 [
                     new McpDocChunk { Id = 10, ProjectId = ProjectId, SourceSectionId = OverviewSectionId, ChunkText = "ledger overview: the shop books its sales" },

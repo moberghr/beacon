@@ -37,7 +37,7 @@ public class NarrowSearchPostgresTests
     private const string Tables = """
         CREATE TEMP TABLE project_knowledge_sources (id int PRIMARY KEY, audience int NOT NULL, disabled_time timestamptz, archived_time timestamptz);
         CREATE TEMP TABLE project_imported_documents (id int PRIMARY KEY, knowledge_source_id int, host_audience int NOT NULL, archived_time timestamptz);
-        CREATE TEMP TABLE mcp_doc_chunks (id int PRIMARY KEY, project_id int NOT NULL, imported_document_id int);
+        CREATE TEMP TABLE mcp_doc_chunks (id int PRIMARY KEY, project_id int NOT NULL, imported_document_id int, source_section_id int NOT NULL DEFAULT 0);
         CREATE TEMP TABLE mcp_embeddings (id int GENERATED ALWAYS AS IDENTITY PRIMARY KEY, project_id int, owner_type int NOT NULL, owner_id int NOT NULL, embedding vector(384));
 
         INSERT INTO project_knowledge_sources VALUES (1, 0, NULL, NULL), (2, 1, NULL, NULL), (3, 2, NULL, NULL), (4, 2, now(), NULL), (5, 2, NULL, now());
@@ -47,11 +47,13 @@ public class NarrowSearchPostgresTests
     // Chunk ids: 10,001 to 15,000 the crowd (document 1, project only), added after the others, whose links in the index it
     // then displaces. One chunk each: 2 signed-in; 3 and 6 public; 4, 5, 7 and 8 of a disabled source, a removed source, a
     // project-only host document and a removed document; 9 a public document in another project; 10 generated
-    // documentation; 11 public without a vector. A table's vector has the owner id of chunk 3. Every vector is the question's plus noise of its own from a hash, the same
-    // on every run: the crowd's is small, and that of the others grows with the id.
+    // documentation; 11 public without a vector; 1 names a public document and a section, so it is no valid chunk, and it is
+    // the nearest but for the crowd. A table's vector has the owner id of chunk 3. Every vector is the question's plus noise
+    // of its own from a hash, the same on every run: the crowd's is small, and that of the others grows with the id.
     private const string Rows = """
         CREATE INDEX ON mcp_embeddings USING hnsw (embedding vector_cosine_ops);
         INSERT INTO mcp_doc_chunks VALUES (2, 4, 2), (3, 4, 3), (4, 4, 4), (5, 4, 5), (6, 4, 6), (7, 4, 7), (8, 4, 8), (9, 5, 9), (10, 4, NULL), (11, 4, 3);
+        INSERT INTO mcp_doc_chunks VALUES (1, 4, 3, 77);
         INSERT INTO mcp_doc_chunks SELECT g, 4, 1 FROM generate_series(10001, 15000) g;
         INSERT INTO mcp_embeddings (project_id, owner_type, owner_id, embedding)
         SELECT c.project_id, t.owner_type, c.id,
