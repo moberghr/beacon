@@ -6,12 +6,10 @@ using Beacon.AI.Services;
 using Beacon.AI.Services.Knowledge;
 using Beacon.AI.Services.LlmProviders;
 using Beacon.Core.Authorization;
-using Beacon.Core.Data;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Exceptions;
 using Beacon.Core.HostDocs;
 using Beacon.Core.Models.Ai;
-using Beacon.Core.SecurityAudit;
 using FluentAssertions;
 using NUnit.Framework;
 
@@ -36,10 +34,6 @@ public class HostServiceSurfaceTests
         [
             "Task<LlmResponse> CompleteAsync(LlmRequest request, CancellationToken cancellationToken = default)",
             "Task<TokenCount> CountTokensAsync(string text, CancellationToken cancellationToken = default)"
-        ],
-        [typeof(LlmRequestQueue)] =
-        [
-            "Task<LlmResponse> EnqueueRequestAsync(ILlmProvider provider, LlmRequest request, CancellationToken cancellationToken = default)"
         ],
         [typeof(IKnowledgeGraphService)] =
         [
@@ -67,16 +61,6 @@ public class HostServiceSurfaceTests
             "static string Fence(string label, string content)",
             "static string OneLine(string text)",
             "static string Neutralise(string text)"
-        ],
-        [typeof(ISecurityAuditRecorder)] =
-        [
-            "Task StageAsync(BeaconContext context, SecurityAuditEntry entry, CancellationToken cancellationToken)",
-            "Task SaveWithEventsAsync(BeaconContext context, Func<IEnumerable<SecurityAuditEntry>> events, CancellationToken cancellationToken)",
-            "Task<T> SaveWithEventsAsync<T>(BeaconContext context, Func<Task<T>> change, Func<T, IEnumerable<SecurityAuditEntry>> events, CancellationToken cancellationToken)",
-            "Task RecordAsync(SecurityAuditEntry entry, CancellationToken cancellationToken)",
-            "Task RecordRequiredAsync(SecurityAuditEntry entry, CancellationToken cancellationToken)",
-            "Task RecordExemptAsync(SecurityAuditEntry entry, CancellationToken cancellationToken)",
-            "string CallerHashOf(string tenantOrIssuer, string subject)"
         ],
         [typeof(IRunAsScope)] =
         [
@@ -153,20 +137,6 @@ public class HostServiceSurfaceTests
             "int ChunksWritten { get; init; }",
             "bool ReindexFailed { get; init; }"
         ],
-        [typeof(SecurityAuditEntry)] =
-        [
-            "new(string action)",
-            "SecurityAuditEntry On(string resourceType, int? resourceId)",
-            "SecurityAuditEntry InProject(int? projectId)",
-            "SecurityAuditEntry With(SecurityAuditDetails details)",
-            "SecurityAuditEntry By(SecurityAuditActor actor)"
-        ],
-        [typeof(SecurityAuditDetails)] = ["new()"],
-        [typeof(SecurityAuditActor)] = [],
-        [typeof(SecurityAuditActions)] = ["const string SignedOut"],
-        [typeof(SecurityAuditResources)] = ["const string User"],
-        [typeof(SecurityAuditUnavailableException)] = [],
-        [typeof(BeaconContext)] = [],
         [typeof(ProjectAccessScope)] = ["bool Allows(int projectId, ProjectAction action)"],
         [typeof(ProjectAction)] = ["Read = 1", "Query = 3", "Curate = 7"]
     };

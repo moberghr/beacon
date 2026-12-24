@@ -1,12 +1,14 @@
 ---
 title: Use Beacon's services from your host
-description: "The Beacon services your own .NET code may call in-process: LLM calls, project knowledge, document import, prompt fencing, the security audit trail and the run-as scope. What each needs from its scope, and which of them check project access (most do not)."
+description: "The Beacon services your own .NET code may call in-process: LLM calls, project knowledge, document import, prompt fencing and the run-as scope. What each needs from its scope, and which of them check project access (most do not)."
 ---
 
 Your host runs in the same process as Beacon, so your own endpoints and jobs can inject Beacon's services: make an LLM call through Beacon's queue, retrieve a project's documentation for a prompt, or write documents into a project. This page lists the types that are supported for that, and what each one does **not** do for you.
 
-:::caution[A projectId is trusted, not checked]
-`IKnowledgeGraphService` and `IImportedDocumentWriter` never ask who the caller is. Whatever `projectId` you pass, they read or write that project, in any scope. Beacon's REST API and MCP tools check access **before** they call them; your code must do the same. See [Check access first](#check-access-first).
+:::danger[Call IProjectAccessEvaluator first: a projectId is trusted, not checked]
+`IKnowledgeGraphService` and `IImportedDocumentWriter` never ask who the caller is. Whatever `projectId` you pass, they read or write that project, in any scope. This is by design: Beacon's REST API and MCP tools check access **before** they call them, and your code must do the same with `IProjectAccessEvaluator`. See [Check access first](#check-access-first).
+
+An import through `IImportedDocumentWriter` also leaves no audit event, and it can clash with the documents of `ExposeDocs`: see [Importing documents](#importing-documents) and [issue #361](https://github.com/moberghr/beacon/issues/361).
 :::
 
 ## What you may call
@@ -14,11 +16,9 @@ Your host runs in the same process as Beacon, so your own endpoints and jobs can
 | Type | Package, namespace | Lifetime | Checks project access? |
 |---|---|---|---|
 | [`ILlmProvider`](#llm-calls) | `Moberg.Beacon.AI`, `Beacon.AI.Services.LlmProviders` | Singleton | No. It takes no project and does not look at the caller |
-| [`LlmRequestQueue`](#llm-calls) | `Moberg.Beacon.AI`, `Beacon.AI.Services.LlmProviders` | Singleton | No, as `ILlmProvider` |
 | [`IKnowledgeGraphService`](#project-knowledge) | `Moberg.Beacon.AI`, `Beacon.AI.Services.Knowledge` | Transient | **No. It returns the data of any `projectId` it is given** |
 | [`IImportedDocumentWriter`](#importing-documents) | `Moberg.Beacon.Core`, `Beacon.Core.HostDocs` | Transient | **No. It writes to, and archives in, any `projectId` it is given** |
 | [`PromptData`](#prompt-context) | `Moberg.Beacon.AI`, `Beacon.AI.Services` | Static | Not applicable: it only formats text |
-| [`ISecurityAuditRecorder`](#security-audit-events) | `Moberg.Beacon.Core`, `Beacon.Core.SecurityAudit` | Scoped | No. It returns no data; the project on an event is recorded as you state it |
 | [`IRunAsScope`](#who-the-scope-acts-as) | `Moberg.Beacon.Core`, `Beacon.Core.Authorization` | Scoped | No. It sets who the scope acts as and **trusts the user id you name** |
 | [`ISystemWorkScope`](#who-the-scope-acts-as) | `Moberg.Beacon.Core`, `Beacon.Core.Authorization` | Scoped | No. A marked scope has access to every project |
 | [`IProjectAccessEvaluator`](#check-access-first) | `Moberg.Beacon.Core`, `Beacon.Core.Authorization` | Scoped | **Yes. This is the check** |
@@ -29,7 +29,7 @@ A test in Beacon's repository (`HostServiceSurfaceTests`) pins these types and t
 
 ## Rules your code keeps
 
-1. **Every model call goes through the queue.** Inject `ILlmProvider`; it already does. Never call a provider's HTTP API or SDK with Beacon's credentials.
+1. **Every model call goes through the queue.** Inject `ILlmProvider`, which does that for you. Never call a provider's HTTP API or SDK with Beacon's credentials.
 2. **Retrieval always takes a `projectId` you have authorized.** Never pass on an id from a request body, a route or a model's answer without the check below.
 3. **Stored text enters a prompt only as data**, through `PromptData`. Never put it into the system prompt.
 4. **No question, SQL, prompt, answer, row or token in your logs.** Log ids and counts.
@@ -67,7 +67,7 @@ public sealed class ProjectDocs(IProjectAccessEvaluator projectAccess, IKnowledg
 
 ## Who the scope acts as
 
-`IProjectAccessEvaluator` and `ISecurityAuditRecorder` work out the caller from the DI scope. The other services on this page do not read it.
+`IProjectAccessEvaluator` works out the caller from the DI scope. The services that read and write project data do not look at it.
 
 | Scope | Acts as | Project access |
 |---|---|---|
@@ -93,14 +93,14 @@ var access = await projectAccess.GetScopeAsync(cancellationToken);
 - `RunAs(string? ownerUserId)` checks nothing about the id: not that the user exists, and not that your code may act for them. Take it from a record you stored, never from input.
 - It limits only code that asks the evaluator. In a scope that runs as a user without access, `IKnowledgeGraphService` still returns any project.
 - An unknown, disabled or archived user gets no project. `null` (no owner) reaches no project either, only the data sources open to everyone. **With user management off, an id without a stored Beacon user acts as the system**, because there is no user to look up; Beacon logs that.
-- It throws `InvalidOperationException` inside a request, on a second call, and after something in the scope has already resolved the caller, which the evaluator and the audit recorder both do.
+- It throws `InvalidOperationException` inside a request, on a second call, and after something in the scope has already resolved the caller, as the evaluator does.
 - It takes precedence over a system mark. `IsSet` and `OwnerUserId` tell what was set.
 
 **As the system.** `MarkAsSystemWork()` is for work no person asked for (`IsSystemWork` tells whether it was called). It removes every project limit, so do not use it for work done on someone's behalf. See [The system-work rule](/integrate/background-jobs/#the-system-work-rule).
 
 ## LLM calls
 
-Inject `ILlmProvider`. The registered instance follows the provider chosen in Admin settings and sends every completion through the [request queue](/integrate/ai/#the-request-queue), with its concurrency limit, rate limits and retries.
+Inject `ILlmProvider`. The injected provider already goes through Beacon's [request queue](/integrate/ai/#the-request-queue), with its concurrency limit, rate limits and retries, and follows the provider chosen in Admin settings.
 
 ```csharp
 using Beacon.AI.Services;
@@ -122,16 +122,11 @@ var response = await llm.CompleteAsync(
 |---|---|
 | `ILlmProvider.CompleteAsync(request, cancellationToken)` | One completion, queued. Returns an `LlmResponse` (`Content`, `InputTokens`, `OutputTokens`, `Model`, `Cost`, `Truncated`) |
 | `ILlmProvider.CountTokensAsync(text, cancellationToken)` | A local estimate, about four characters to a token. Not queued: no call is made |
-| `LlmRequestQueue.EnqueueRequestAsync(provider, request, cancellationToken)` | Runs a completion of a provider **you built yourself** within Beacon's limits |
 
 - **Scope:** none needed. It works the same in a request, a job or an unmarked scope.
 - **Access:** none checked. Beacon does not record who made the call or inspect the prompt. Whoever reaches your endpoint spends your model budget, so authorize and rate-limit it yourself.
 - **Failures:** `InvalidOperationException` when no provider is configured, `LlmQueueSaturatedException` when the queue is full or the wait was too long, `LlmTransientException` after the last retry, otherwise `AiServiceException` or `HttpRequestException`.
 - **Row data:** Beacon logs its own prompts that carry values read from a data source. A prompt you send is not logged, and `Beacon:Mcp:ForbidRowDataToLlm` does not inspect it.
-
-:::caution[Do not pass the injected provider to the queue]
-`queue.EnqueueRequestAsync(llm, request)` with the injected `ILlmProvider` queues the call twice: the outer call holds a slot while the inner one waits for another, so a low concurrency limit can block both, and retries multiply. Use one or the other. Do not create an `LlmRequestQueue` of your own or call `UpdateLimits` either: a second queue has its own limits, and Admin settings overwrite yours.
-:::
 
 ## Project knowledge
 
@@ -204,7 +199,7 @@ var result = await writer.WriteAsync(
 
 `WriteAsync(projectId, sets, cancellationToken)` adds and updates the documents, makes them searchable and returns counts (`Added`, `Updated`, `Unchanged`, `Removed`, `ChunksWritten`).
 
-**It does not check access**, and it needs nothing from the scope: a host that passes a `projectId` writes into that project. It also records **no security audit event**, so keep your own record of who changed what.
+**It does not check access**, and it needs nothing from the scope: a host that passes a `projectId` writes into that project. It also records **no security audit event** ([issue #361](https://github.com/moberghr/beacon/issues/361)), so keep your own record of who changed what.
 
 - **`CompleteSet` archives.** Every document under the source key that you did not list is archived; an empty complete set archives them all. `PartialSet` archives only the paths in `RemovePaths`.
 - **Use a source key of your own**, at most 300 characters, and **not in the project `ExposeDocs` uses**: its sync at startup archives every source key it does not know in that project. The writer reserves no keys, so writing under a key of `ExposeDocs` overwrites its documents. Keys that start with `confluence:` belong to [knowledge sources](/mcp/confluence/).
@@ -212,40 +207,13 @@ var result = await writer.WriteAsync(
 - It saves in its own unit of work, not in your `DbContext`'s transaction. An invalid set throws `ArgumentException`. The project is not looked up first: an unknown id fails on the database's foreign key.
 - `ReindexFailed` means the documents are saved and found by keyword, and the recurring re-index will embed them.
 
-## Security audit events
-
-`ISecurityAuditRecorder` writes to Beacon's [security audit trail](/security/audit-trail/). Use it when your host does something Beacon already has an action for, such as signing a user out through your own endpoint.
-
-```csharp
-using Beacon.Core.SecurityAudit;
-
-await audit.RecordAsync(
-    new SecurityAuditEntry(SecurityAuditActions.SignedOut).On(SecurityAuditResources.User, userId),
-    cancellationToken);
-```
-
-| Member | Use |
-|---|---|
-| `RecordAsync(entry, cancellationToken)` | An event on its own. Never throws; an event that cannot be stored is logged instead |
-| `RecordRequiredAsync(entry, cancellationToken)` | As above, but throws `SecurityAuditUnavailableException` when `Beacon:Audit:Required` is on and the event cannot be stored |
-| `RecordExemptAsync(entry, cancellationToken)` | As `RecordAsync`, for an action that goes ahead even then |
-| `StageAsync(context, entry, cancellationToken)` | Adds the event to a `BeaconContext` that is about to be saved |
-| `SaveWithEventsAsync(context, events, cancellationToken)`, `SaveWithEventsAsync(context, change, events, cancellationToken)` | Saves a `BeaconContext` and its events in one transaction |
-| `CallerHashOf(tenantOrIssuer, subject)` | The keyed hash that names a caller without a Beacon user |
-
-- **Only Beacon's own actions are accepted.** `new SecurityAuditEntry("acme.invoice_approved")` throws `ArgumentException`: the trail is not a general audit log for your application.
-- **Actor:** the scope's caller. In a marked scope that is `system`; with `RunAs` it is `system` with the user's id. **In an unmarked scope without a request the event is still written, as `anonymous`**, so mark job scopes first. `entry.By(actor)` names another actor and is believed.
-- **Access:** none is checked. `InProject(projectId)` is stored as given.
-- `StageAsync` and `SaveWithEventsAsync` take Beacon's context: an event cannot join a transaction of your own `DbContext`.
-- Details hold ids, counts, flags and short codes only (`SecurityAuditDetails`); other text is stored as `[withheld]`.
-
 ## Not supported in-process
 
 These are left out on purpose. Some are `public` because Beacon's own packages share them; they can change in any release.
 
 | You want to | Why not in-process | Use instead |
 |---|---|---|
-| Run a saved query | `ISavedQueryRunner` is internal. `ISavedQueryToolExecutor` is public and re-checks the caller's `Run` access, but it trusts that the definition it is given is approved, and it writes no MCP audit row | [Saved query tools](/mcp/saved-query-tools/) over MCP, or [embedding](/integrate/embedding/) |
+| Run a saved query | `ISavedQueryRunner` is internal. `ISavedQueryToolExecutor` is public and re-checks the caller's `Run` access, but it trusts that the definition it is given is approved, and it writes no MCP audit row. It is planned to become internal ([issue #361](https://github.com/moberghr/beacon/issues/361)) | [Saved query tools](/mcp/saved-query-tools/) over MCP, or [embedding](/integrate/embedding/) |
 | Run your own SQL on a data source | The checks (read-only, row cap, masking, audit) are separate steps around the data-source providers; calling a provider directly skips them | The `query` tool over MCP |
 | Ask a question in natural language | The access check, budgets, masking and audit of `ask` are in the MCP layer around the pipeline | The `ask` tool over MCP |
 | Read or write `BeaconContext` yourself | The schema is Beacon's own, and nothing filters by project for you | The services above, or the REST API under `/beacon/api` |
