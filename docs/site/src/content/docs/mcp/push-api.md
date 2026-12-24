@@ -105,7 +105,7 @@ the audit event keeps the id only.
 
 | Status | Meaning |
 |---|---|
-| `400` | The path, title, content or link breaks a rule, the document makes too many search chunks, or the source would grow past its limit. The message names the rule. |
+| `400` | The path, title, content or link breaks a rule, the document makes too many search chunks or they are too large together (more than 16 times `MaxDocumentBytes`), or the source would grow past its limit. The message names the rule. |
 | `401` | The API key is missing, revoked or expired. |
 | `403` | The key may not write to this source, lacks the Execute scope, or its owner may not write in the project. |
 | `404` | The project or source does not exist, the key cannot reach the project, or (on delete) there is no such document. |

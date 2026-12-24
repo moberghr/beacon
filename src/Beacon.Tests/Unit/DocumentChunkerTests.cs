@@ -114,23 +114,25 @@ public class DocumentChunkerTests
     }
 
     [Test]
-    public void Count_IsTheNumberOfChunksChunkMakes()
+    public void Measure_IsTheCountAndSizeOfTheChunksChunkMakes()
     {
         for (var sentences = 0; sentences <= 12; sentences++)
         {
-            var content = string.Concat(Enumerable.Repeat("a. ", sentences));
+            var content = string.Concat(Enumerable.Range(1, sentences).Select(x => new string('a', x) + ". "));
             for (var window = 0; window <= 13; window++)
             {
                 for (var overlap = -1; overlap <= 14; overlap++)
                 {
-                    DocumentChunker.Count(content, window, overlap)
-                        .Should().Be(DocumentChunker.Chunk(content, window, overlap).Count, "{0} sentences, window {1}, overlap {2}", sentences, window, overlap);
+                    var chunks = DocumentChunker.Chunk(content, window, overlap);
+
+                    DocumentChunker.Measure(content, window, overlap)
+                        .Should().Be((chunks.Count, chunks.Sum(x => (long)x.Length)), "{0} sentences, window {1}, overlap {2}", sentences, window, overlap);
                 }
             }
         }
 
-        DocumentChunker.Count("a. b. c.", int.MaxValue, int.MaxValue).Should().Be(1);
-        DocumentChunker.Count("one\r\n\r\ntwo", 1, 0).Should().Be(2);
+        DocumentChunker.Measure("a. b. c.", int.MaxValue, int.MaxValue).Should().Be((1, 8L));
+        DocumentChunker.Measure("one\r\n\r\ntwo", 1, 0).Should().Be((2, 6L));
     }
 
     [Test]

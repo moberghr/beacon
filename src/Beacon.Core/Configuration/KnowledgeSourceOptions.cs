@@ -109,6 +109,12 @@ public sealed class KnowledgeSourcePushOptions
     /// </summary>
     public int MaxChunksPerDocument { get; set; } = DefaultMaxChunksPerDocument;
 
+    /// <summary>
+    /// The most characters one document's chunks hold together: 16 times <see cref="MaxDocumentBytes"/>. The default chunk
+    /// settings (5 sentences, 1 shared) need about 1.25 times the document; only an overlap close to the window passes it.
+    /// </summary>
+    internal long MaxChunkCharactersPerDocument => 16L * MaxDocumentBytes;
+
     /// <summary>The most live documents one push source holds. Default 2,000; between 1 and <see cref="MaxAllowedDocumentsPerSource"/>.</summary>
     public int MaxDocumentsPerSource { get; set; } = DefaultMaxDocumentsPerSource;
 
