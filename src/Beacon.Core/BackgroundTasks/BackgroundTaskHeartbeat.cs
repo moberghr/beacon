@@ -16,9 +16,11 @@ public interface IBackgroundTaskHeartbeat
 
     /// <summary>
     /// <see cref="BeatAsync(int, CancellationToken)"/> in the transaction of <paramref name="context"/>: when it answers
-    /// true, the task cannot be given up until that transaction ends, so what it writes is this task's.
+    /// true, the task cannot be given up until that transaction ends, so what it writes is this task's. The default, for an
+    /// implementation that cannot join the transaction, answers false, so nothing is written (every document upload is then
+    /// skipped as <see cref="BackgroundTaskFailureCodes.Abandoned"/>).
     /// </summary>
-    Task<bool> BeatAsync(BeaconContext context, int taskId, CancellationToken cancellationToken);
+    Task<bool> BeatAsync(BeaconContext context, int taskId, CancellationToken cancellationToken) => Task.FromResult(false);
 }
 
 internal sealed class BackgroundTaskHeartbeat(IDbContextFactory<BeaconContext> contextFactory, TimeProvider timeProvider)
