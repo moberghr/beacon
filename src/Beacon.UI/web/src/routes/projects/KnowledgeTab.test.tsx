@@ -419,6 +419,27 @@ describe('questions and answers', () => {
     expect(await screen.findByText('The answer is too long.')).toBeInTheDocument();
   });
 
+  it('saves a pair whose link has the scheme in upper case, as the server accepts it', async () => {
+    const link = 'HTTPS://wiki.example.com/arrears';
+    let sent: unknown = null;
+    mswServer.use(
+      http.get(LIST, () => HttpResponse.json(page([]))),
+      http.get(PAIRS, () => HttpResponse.json(page([pair({ link })]))),
+      http.put(`${PAIRS}/70`, async ({ request }) => {
+        sent = await request.json();
+        return HttpResponse.json({ documentId: 70, reindexFailed: false });
+      }),
+    );
+
+    renderPairs();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit What is an arrear?' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText(/^Answer/), { target: { value: 'New answer.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(sent).toEqual({ question: 'What is an arrear?', answer: 'New answer.', link }));
+  });
+
   it('deletes a pair only after it is confirmed', async () => {
     let deleted = 0;
     mswServer.use(
