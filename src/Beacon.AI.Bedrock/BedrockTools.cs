@@ -79,7 +79,7 @@ internal static class BedrockTools
                         {
                             Name = x.Name,
                             Description = x.Description,
-                            InputSchema = new ToolInputSchema { Json = ToDocument(x.ParametersSchema) }
+                            InputSchema = new ToolInputSchema { Json = SchemaDocument(x) }
                         }
                     })
                 .ToList()
@@ -146,19 +146,64 @@ internal static class BedrockTools
         return System.Text.Encoding.UTF8.GetString(buffer.ToArray());
     }
 
+    /// <summary>
+    /// <paramref name="element"/> in the SDK's form, which holds a number only as a long or a double. One that neither
+    /// holds exactly goes as text with its digits: a turn that is sent back never changes a value, or fails for one.
+    /// </summary>
     internal static Document ToDocument(JsonElement element)
+    {
+        return ToDocument(element, string.Empty, (_, number) => new Document(number.GetRawText()));
+    }
+
+    // A schema's number must stay a number, so one the SDK would round is refused. The message names no value.
+    private static Document SchemaDocument(LlmToolDefinition tool)
+    {
+        return ToDocument(
+            tool.ParametersSchema,
+            string.Empty,
+            (path, _) => throw new AiServiceException(
+                $"The parameters schema of tool '{tool.Name}' has a number at '{path}' that AWS Bedrock cannot take exactly. The request was not sent."));
+    }
+
+    private static Document ToDocument(JsonElement element, string path, Func<string, JsonElement, Document> inexact)
     {
         return element.ValueKind switch
         {
-            JsonValueKind.Object => new Document(element.EnumerateObject().ToDictionary(x => x.Name, x => ToDocument(x.Value))),
-            JsonValueKind.Array => new Document(element.EnumerateArray().Select(ToDocument).ToList()),
+            JsonValueKind.Object => new Document(element
+                .EnumerateObject()
+                .ToDictionary(x => x.Name, x => ToDocument(x.Value, path.Length == 0 ? x.Name : $"{path}.{x.Name}", inexact))),
+            JsonValueKind.Array => new Document(element
+                .EnumerateArray()
+                .Select((x, i) => ToDocument(x, $"{path}[{i}]", inexact))
+                .ToList()),
             JsonValueKind.String => new Document(element.GetString()!),
             JsonValueKind.True => new Document(true),
             JsonValueKind.False => new Document(false),
             JsonValueKind.Number when element.TryGetInt64(out var number) => new Document(number),
-            JsonValueKind.Number => new Document(element.GetDouble()),
+            JsonValueKind.Number when IsExactDouble(element) => new Document(element.GetDouble()),
+            JsonValueKind.Number => inexact(path, element),
             _ => new Document()
         };
+    }
+
+    private static bool IsExactDouble(JsonElement number)
+    {
+        var value = number.GetDouble();
+        if (!double.IsFinite(value))
+        {
+            return false;
+        }
+
+        try
+        {
+            // Compares the numbers as written, at any precision.
+            return JsonElement.DeepEquals(number, JsonSerializer.SerializeToElement(value));
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            // An exponent beyond what .NET compares.
+            return false;
+        }
     }
 
     private static ToolResultBlock Result(string callId, ChatMessage message, string modelId)

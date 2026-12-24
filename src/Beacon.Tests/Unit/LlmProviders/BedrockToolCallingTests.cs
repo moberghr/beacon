@@ -287,6 +287,44 @@ public class BedrockToolCallingTests
         LlmToolCallingTests.AssertSameJson(BedrockTools.ToJson(BedrockTools.ToDocument(document.RootElement)), json);
     }
 
+    // The SDK holds a number as a long or a double: what neither holds exactly is sent back as text, never rounded.
+    [TestCase("9223372036854775807", "9223372036854775807")]
+    [TestCase("1234567890.12", "1234567890.12")]
+    [TestCase("1.0", "1")]
+    [TestCase("10000000000000000001", "\"10000000000000000001\"")]
+    [TestCase("0.12345678901234567890", "\"0.12345678901234567890\"")]
+    [TestCase("1e400", "\"1e400\"")]
+    [TestCase("1e-99999999999", "\"1e-99999999999\"")]
+    public async Task Converse_ANumberInACallSentBack_KeepsItsValue(string written, string sentBack)
+    {
+        ConverseRequest? sent = null;
+        var client = ConverseClient(x => sent = x, StopReason.End_turn);
+        var call = new LlmToolCall("toolu_1", "describe", $$$"""{"v":[{{{written}}}]}""");
+        var request = LlmToolCallingTests.ToolRequest();
+        request.Messages.Add(ChatMessage.FromResponse(new LlmResponse { Content = string.Empty, ToolCalls = [call] }));
+        request.Messages.Add(ChatMessage.ForToolResult(call.Id, "ok"));
+
+        await new BedrockProvider(client.Object, DeepSeek).CompleteAsync(request);
+
+        BedrockTools.ToJson(sent!.Messages[^2].Content.Single().ToolUse.Input).Should().Be($$$"""{"v":[{{{sentBack}}}]}""");
+    }
+
+    [Test]
+    public async Task Converse_ASchemaNumberTheSdkWouldRound_IsRefusedUnsent([Values] bool stream)
+    {
+        var client = new Mock<IAmazonBedrockRuntime>(MockBehavior.Strict);
+        var provider = new BedrockProvider(client.Object, DeepSeek);
+        using var schema = JsonDocument.Parse(
+            """{"type":"object","properties":{"amount":{"anyOf":[{"type":"integer","maximum":10000000000000000001}]}}}""");
+        var request = LlmToolCallingTests.ToolRequest() with { Tools = [new LlmToolDefinition("pay", "Pays.", schema.RootElement)] };
+
+        var thrown = await FluentActions
+            .Awaiting(() => stream ? LlmProviderStreamTests.ReadAsync(provider, null, request) : (Task)provider.CompleteAsync(request))
+            .Should().ThrowExactlyAsync<AiServiceException>();
+
+        thrown.Which.Message.Should().Contain("'pay'").And.Contain("'properties.amount.anyOf[0].maximum'").And.NotContain("1000000");
+    }
+
     internal static ConverseResponse CallResponse(StopReason stopReason)
     {
         using var input = JsonDocument.Parse(Call.ArgumentsJson);
