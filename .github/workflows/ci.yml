@@ -19,7 +19,7 @@ jobs:
     name: "Build and test"
     runs-on: ubuntu-latest
 
-    # Only the "OpenAPI snapshot" step uses it. A throwaway database inside the job: no password, no data, gone with
+    # Only the "OpenAPI snapshot and narrow search" step uses it. A throwaway database inside the job: no password, no data, gone with
     # the runner.
     services:
       postgres:
