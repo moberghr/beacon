@@ -24,10 +24,12 @@ public class TypedMarkupTests
     private const string SeedVariable = "BEACON_MARKDOWN_FUZZ_SEED";
     private const int FuzzCases = 900_000;
 
-    // What a pattern of the renderer takes for a space, and what either side takes for one or ends a line at.
+    // What a pattern of the renderer takes for a space, what either side takes for one or ends a line at, and what shows
+    // nothing: joiners, the soft hyphen and marks of direction. Half a character (a lone surrogate) cannot stand in XML.
     private static readonly char[] Spaces =
     [
-        '\t', ' ', '\u0085', '\u00A0', '\u1680', '\u2000', '\u2003', '\u200A', '\u200B', '\u2028', '\u2029', '\u202F', '\u205F', '\u3000', '\uFEFF'
+        '\t', ' ', '\u0085', '\u00A0', '\u1680', '\u2000', '\u2003', '\u200A', '\u200B', '\u2028', '\u2029', '\u202F', '\u205F', '\u3000', '\uFEFF',
+        '\u180E', '\u200C', '\u200D', '\u2060', '\u00AD', '\u061C', '\u200E', '\u200F', '\u202A', '\u202E', '\u2066', '\u2069'
     ];
 
     private static readonly string[] AroundASpace =
@@ -62,6 +64,8 @@ public class TypedMarkupTests
         "**https://a.example** (www.a.example)*",
         "\U0001F600*x*\U0001F600 \U0001D400https://a.example/*x*y z*",
         "&lt;b&gt; &copy; &#60;b> &copy_x; &ltaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; R&D",
+        "&CounterClockwiseContourIntegral;b&#x3C;i> &#X3c;img src=x> &#x0000003C;b> &#0000060;b> &lt",
+        "xmpp:a@b.example/*x* mailto:a@b.example?y=*z* xmpp:a@b.example<img src=x> \\xmpp:a@b.example_",
         "C:\\_new\\dir \\\\host\\ \\<b>",
         "### x", "> x", "1) x", "[ ] x", "x #",
         "snake_case, 2 * 3 < 7, a <= b, [1] and a@b.example"
@@ -101,10 +105,10 @@ public class TypedMarkupTests
     {
         string[] tokens =
         [
-            "*", "**", "_", "__", "~", "~~", "`", "```", "<", "<b>", "</b>", "<!--", "-->", "&", "&amp;", "&#60;", "&lt_", "[", "]", "(", ")", "!", "![", "](", "]:",
+            "*", "**", "_", "__", "~", "~~", "`", "```", "<", "<b>", "</b>", "<!--", "-->", "&", "&amp;", "&#60;", "&lt_", "&#x3C;", "&#X3c", "&#0000060;", "&CounterClockwiseContourIntegral;", "[", "]", "(", ")", "!", "![", "](", "]:",
             "|", "\\", "#", "##", ">", "-", "---", "+", "=", "===", "1.", "2)", "12.", "[x]", "[ ]", " ", " ", " ", " ", "a", "b", "word", "é", "https://a.b/", "www.a.b",
-            "http://", "ftp://a.b", "HTTPS://a-b.c/x_y", "x@y.zz", "mailto:x@y.zz", ":", ";", "\"", "'", "{", "}", "$", "/", ".", ",", "_layouts", "<https://a.b>", "<img src=x>", "table",
-            "\n", "\n", "\n    ", "\n\n     ", "\U0001F600", "\U0001D400", "e\u0301", "\u4E2D", "\u017F", "\u212A", .. Spaces.Select(x => x.ToString())
+            "http://", "ftp://a.b", "HTTPS://a-b.c/x_y", "x@y.zz", "mailto:x@y.zz", "xmpp:x@y.zz/a", "mailto:", "xmpp:", ":", ";", "\"", "'", "{", "}", "$", "/", ".", ",", "_layouts", "<https://a.b>", "<img src=x>", "table",
+            "\n", "\n", "\n    ", "\n\n     ", "\U0001F600", "\U0001D400", "e\u0301", "\u4E2D", "\u017F", "\u212A", "\uD83D", "\uDE00", .. Spaces.Select(x => x.ToString())
         ];
         var path = Environment.GetEnvironmentVariable(FuzzVariable) ?? throw new InvalidOperationException($"{FuzzVariable} names the file to write.");
         var random = new Random(int.Parse(Environment.GetEnvironmentVariable(SeedVariable) ?? "1"));
@@ -122,10 +126,13 @@ public class TypedMarkupTests
             };
             if (typed.Length > 0)
             {
-                cases.WriteLine(JsonSerializer.Serialize(new { shape, text, markdown }));
+                cases.WriteLine($"{{\"shape\":\"{shape}\",\"text\":{Json(text)},\"markdown\":{Json(markdown)}}}");
             }
         }
     }
+
+    // Every character by its number: the serializer would replace half a character.
+    private static string Json(string text) => $"\"{string.Concat(text.Select(x => char.IsAsciiLetterOrDigit(x) ? x.ToString() : $"\\u{(int)x:x4}"))}\"";
 
     private static string Written(string body)
         => UploadedDocumentExtractor.Extract("a.docx", WordFile.Of(body), 1_000_000, CancellationToken.None).Content;

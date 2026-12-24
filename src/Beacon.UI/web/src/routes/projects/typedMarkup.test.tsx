@@ -25,8 +25,13 @@ describe('markup typed in an uploaded Word document', () => {
         elements.some(y => y.tagName !== 'A' && !(shapes[shape] as readonly string[]).includes(y.tagName.toLowerCase())) ||
         shapes[shape].some(y => root?.querySelectorAll(y).length !== 1) ||
         links.some(y => {
-          const address = (y.getAttribute('href') ?? '').replace(/^(http:\/\/|mailto:)/, '');
-          return decodeURI(address) !== y.textContent?.replace(/^http:\/\//, '');
+          const href = y.getAttribute('href');
+          // An address the page does not open (xmpp:) loses its target and goes nowhere.
+          if (href == null) {
+            return false;
+          }
+          const address = (text: string) => text.replace(/^(http:\/\/|mailto:)/, '');
+          return address(decodeURI(href)) !== address(y.textContent ?? '');
         }) ||
         oneLine(root?.textContent ?? '') !== oneLine(x.typed);
       return isWrong ? [{ typed: x.typed, html: root?.innerHTML }] : [];
