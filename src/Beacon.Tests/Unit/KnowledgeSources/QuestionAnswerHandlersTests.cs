@@ -35,6 +35,7 @@ public class QuestionAnswerHandlersTests
     private const string Link = "https://sentinel.example.com/arrears";
 
     private DocsStore _store = null!;
+    private McpSettingsData _chunking = new();
     private KnowledgeSourceOptions _options = null!;
     private RecordingSecurityAudit _audit = null!;
 
@@ -43,6 +44,7 @@ public class QuestionAnswerHandlersTests
     [SetUp]
     public void SetUp()
     {
+        _chunking = new McpSettingsData();
         _store = new DocsStore();
         _store.Projects.Add(new Project { Id = ProjectId, Name = "Loans" });
         _options = new KnowledgeSourceOptions { QuestionAnswers = { Enabled = true } };
@@ -352,6 +354,41 @@ public class QuestionAnswerHandlersTests
         _store.Documents.Should().ContainSingle();
     }
 
+    [Test]
+    public async Task APairWhoseChunksAreTooManyOrTooLarge_IsRefusedOnCreateAndUpdate()
+    {
+        _options.QuestionAnswers.MaxAnswerLength = KnowledgeSourceQuestionAnswerOptions.MaxAllowedAnswerLength;
+        var saved = await CreateAsync();
+        var saves = _store.SaveCount;
+
+        // 50,000 sentences: 25,001 chunks holding 2.3 GiB.
+        var many = string.Join(' ', Enumerable.Repeat(".", 50_000));
+        _chunking = new McpSettingsData { DocChunkWindowSentences = 25_000, DocChunkOverlapSentences = 24_999 };
+        await RefusedAsync(many, "*more than the 2000 search chunks*");
+
+        // 2,400 sentences of 40 characters: 1,201 chunks, few enough, holding 59 million characters.
+        var large = string.Join(' ', Enumerable.Repeat(new string('a', 39) + ".", 2_400));
+        _chunking = new McpSettingsData { DocChunkWindowSentences = 1_200, DocChunkOverlapSentences = 1_199 };
+        await RefusedAsync(large, "*more than the 1608032 characters*");
+
+        _store.SaveCount.Should().Be(saves);
+        _store.Documents.Should().ContainSingle();
+
+        // At the default chunk settings the same answer is stored.
+        _chunking = new McpSettingsData();
+        await UpdateAsync(saved.DocumentId, Question, large, null);
+        _store.Documents.Single().Content.Should().EndWith(large);
+
+        async Task RefusedAsync(string answer, string message)
+        {
+            var create = () => CreateAsync("Another question?", answer);
+            var update = () => UpdateAsync(saved.DocumentId, Question, answer, null);
+
+            await create.Should().ThrowAsync<BeaconValidationException>().WithMessage(message);
+            await update.Should().ThrowAsync<BeaconValidationException>().WithMessage(message);
+        }
+    }
+
     private static DbUpdateException UniqueViolation()
     {
         return new DbUpdateException("duplicate key", new Npgsql.PostgresException("duplicate key", "ERROR", "ERROR", "23505"));
@@ -396,7 +433,7 @@ public class QuestionAnswerHandlersTests
         var settings = SettingsProviderMock.Create();
         settings
             .Setup(x => x.GetEffectiveSettingsAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new McpSettingsData { DocChunkWindowSentences = 5, DocChunkOverlapSentences = 1 });
+            .ReturnsAsync(() => _chunking);
 
         return new ImportedDocumentWriter(
             _store.Factory().Object,

@@ -16,6 +16,9 @@ public sealed class KnowledgeSourceOptions
 {
     public const string SectionName = "Beacon:KnowledgeSources";
 
+    // How many times its longest permitted text one document's chunks may hold together.
+    internal const long MaxChunkOverlapFactor = 16;
+
     /// <summary>The default of <see cref="MaxPagesPerSync"/>.</summary>
     public const int DefaultMaxPagesPerSync = 5_000;
 
@@ -113,7 +116,7 @@ public sealed class KnowledgeSourcePushOptions
     /// The most characters one document's chunks hold together: 16 times <see cref="MaxDocumentBytes"/>. The default chunk
     /// settings (5 sentences, 1 shared) need about 1.25 times the document; only an overlap close to the window passes it.
     /// </summary>
-    internal long MaxChunkCharactersPerDocument => 16L * MaxDocumentBytes;
+    internal long MaxChunkCharactersPerDocument => KnowledgeSourceOptions.MaxChunkOverlapFactor * MaxDocumentBytes;
 
     /// <summary>The most live documents one push source holds. Default 2,000; between 1 and <see cref="MaxAllowedDocumentsPerSource"/>.</summary>
     public int MaxDocumentsPerSource { get; set; } = DefaultMaxDocumentsPerSource;
