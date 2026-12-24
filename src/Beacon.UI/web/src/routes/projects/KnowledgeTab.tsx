@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { AlertTriangle, Library, Pencil, PlugZap, Plus, Power, PowerOff, RefreshCw, Trash2 } from 'lucide-react';
+import { AlertTriangle, Library, Pencil, PlugZap, Plus, Power, PowerOff, RefreshCw, Trash2, Users } from 'lucide-react';
 import { Button, CardBody, Pill } from '@/components/beacon';
 import { DataTable, type Column } from '@/components/data/DataTable';
 import { EmptyState } from '@/components/data/EmptyState';
@@ -11,6 +11,8 @@ import { describeError, httpErrorInfo } from '@/lib/api';
 import { BackgroundTaskState, KnowledgeSourceType } from '@/lib/enums';
 import { formatDateTime, formatNumber, formatRelativeTime } from '@/lib/format';
 import { isBackgroundTaskFinished } from '@/lib/useBackgroundTask';
+import { DOCUMENT_AUDIENCE } from '@/routes/api-keys/queries';
+import { audienceLabel, KnowledgeSourceAudienceDialog } from './KnowledgeSourceAudienceDialog';
 import { describeTestStatus, KnowledgeSourceDialog } from './KnowledgeSourceDialog';
 import { PushSourceDialog } from './PushSourceDialog';
 import { QuestionAnswers } from './QuestionAnswers';
@@ -201,6 +203,7 @@ export function KnowledgeTab({
   const [adding, setAdding] = useState(false);
   const [editingPush, setEditingPush] = useState<KnowledgeSourceEntry | null>(null);
   const [addingPush, setAddingPush] = useState(false);
+  const [changingAudience, setChangingAudience] = useState<KnowledgeSourceEntry | null>(null);
   const [testingId, setTestingId] = useState<number | null>(null);
   const [removing, setRemoving] = useState<KnowledgeSourceEntry | null>(null);
   const remove = useRemoveKnowledgeSource(projectId);
@@ -281,11 +284,11 @@ export function KnowledgeTab({
         isQuestionAnswers(r) ? (
           <span className="text-text-muted">–</span>
         ) : isPush(r) ? (
-          <span className="mono text-text-muted truncate" title="The key that names this source in the push API">
+          <span className="block mono text-text-muted truncate" title="The key that names this source in the push API">
             {r.pushKey}
           </span>
         ) : (
-          <span className="mono text-text-muted truncate" title={r.baseUrl ?? undefined}>
+          <span className="block mono text-text-muted truncate" title={r.baseUrl ?? undefined}>
             {siteHost(r.baseUrl ?? '')}
           </span>
         ),
@@ -330,6 +333,16 @@ export function KnowledgeTab({
       sortKey: 'documentCount',
       header: 'Documents',
       render: (r) => formatNumber(r.documentCount),
+    },
+    {
+      key: 'audience',
+      header: 'Audience',
+      render: (r) =>
+        r.audience === DOCUMENT_AUDIENCE.Project ? (
+          <span className="text-text-muted">Project</span>
+        ) : (
+          <Pill tone={r.audience === DOCUMENT_AUDIENCE.Public ? 'warn' : 'info'}>{audienceLabel(r.audience)}</Pill>
+        ),
     },
     {
       key: 'lastSync',
@@ -388,6 +401,14 @@ export function KnowledgeTab({
                       <SyncButton projectId={projectId} source={r} onLiveState={setLiveSync} />
                     </>
                   )}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon={<Users />}
+                    title="Change who may read its documents"
+                    aria-label={`Change audience of ${r.name}`}
+                    onClick={() => setChangingAudience(r)}
+                  />
                   <Button
                     variant="ghost"
                     size="sm"
@@ -471,7 +492,7 @@ export function KnowledgeTab({
             {...sources.tableProps}
             rowKey={(r) => r.id}
             gridTemplate={
-              canManage ? '1.4fr 1.2fr 1fr 0.9fr 0.7fr 1.6fr 0.7fr 270px' : '1.4fr 1.2fr 1fr 0.9fr 0.7fr 1.6fr 0.7fr'
+              canManage ? '1.4fr 1.2fr 1fr 0.9fr 0.7fr 0.9fr 1.6fr 0.7fr 306px' : '1.4fr 1.2fr 1fr 0.9fr 0.7fr 0.9fr 1.6fr 0.7fr'
             }
             ariaLabel="Knowledge sources"
             empty={
@@ -526,6 +547,14 @@ export function KnowledgeTab({
           busy={remove.isPending}
           onConfirm={() => void onConfirmRemove()}
           onCancel={() => setRemoving(null)}
+        />
+      )}
+
+      {canManage && (
+        <KnowledgeSourceAudienceDialog
+          projectId={projectId}
+          source={changingAudience}
+          onClose={() => setChangingAudience(null)}
         />
       )}
 

@@ -5,6 +5,7 @@ import { ApiError, describeError, fetchJson, unwrap } from '@/lib/api';
 import { beaconFetch } from '@/lib/csrf';
 import { useBackgroundTaskStatus } from '@/lib/useBackgroundTask';
 import type { BackgroundTaskStatus, BackgroundTaskTicket } from '@/api/generated/beacon-api';
+import type { DocumentAudience } from '@/routes/api-keys/queries';
 import { BackgroundTaskState, KnowledgeSourceType, ProjectMemberSource, ProjectMembershipManagement, ProjectRole } from '@/lib/enums';
 import { fetchPagedList } from '@/lib/paging';
 import { usePagedList } from '@/lib/usePagedList';
@@ -537,6 +538,8 @@ export interface KnowledgeSourceEntry {
   lastFullPassTime: string | null;
   /** Set while the source is disabled: its syncs read nothing, and its pages are not given to agents or search. */
   disabledTime: string | null;
+  /** Who its documents are for. */
+  audience: DocumentAudience;
   createdTime: string;
   documentCount: number;
   /** The newest sync's background task and how it went; all null when the source never synced. */
@@ -753,6 +756,21 @@ export function useSetKnowledgeSourceEnabled(projectId: number) {
       invalidate: [knowledgeSourcesKey(projectId)],
       successMsg: ({ enabled }) => (enabled ? 'Knowledge source enabled' : 'Knowledge source disabled'),
       errorFallback: 'Changing the knowledge source failed',
+    }),
+  );
+}
+
+/** Changes whom a knowledge source's documents are for. The dialog shows a refusal itself, so no error toast. */
+export function useSetKnowledgeSourceAudience(projectId: number) {
+  const qc = useQueryClient();
+  return useMutation(
+    createSimpleMutation<{ id: number; audience: DocumentAudience }, unknown>({
+      qc,
+      mutationFn: ({ id, audience }) => apiResult(beaconApi().PUT('/beacon/api/knowledge-sources/{id}/audience', { params: { path: { id } }, body: { audience } })),
+      invalidate: [knowledgeSourcesKey(projectId), ['projects', projectId, 'imported-documents']],
+      successMsg: 'Audience changed',
+      errorFallback: 'Changing the audience failed',
+      errorToast: false,
     }),
   );
 }

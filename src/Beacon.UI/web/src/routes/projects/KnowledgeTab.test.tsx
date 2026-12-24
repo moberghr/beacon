@@ -30,6 +30,7 @@ function source(overrides: Record<string, unknown> = {}) {
     lastSyncedTime: null,
     lastFullPassTime: null,
     disabledTime: null,
+    audience: 0,
     createdTime: '2026-11-30T10:00:00Z',
     documentCount: 12,
     lastSyncTaskId: null,
@@ -878,6 +879,87 @@ describe('KnowledgeTab', () => {
 
 describe('KnowledgeTab removal and last sync', () => {
   const finished = '2026-12-02T09:30:00Z';
+
+  function audienceServer(audience: number) {
+    const sent: unknown[] = [];
+    const state = { audience };
+    mswServer.use(
+      http.get(LIST, () => HttpResponse.json(page([source({ audience: state.audience })]))),
+      http.put('*/beacon/api/knowledge-sources/31/audience', async ({ request }) => {
+        const body = (await request.json()) as { audience: number };
+        sent.push(body);
+        state.audience = body.audience;
+        return HttpResponse.json({ knowledgeSourceId: 31, audience: body.audience });
+      }),
+    );
+    return sent;
+  }
+
+  async function chooseAudience(audience: number) {
+    fireEvent.click(await screen.findByRole('button', { name: 'Change audience of Engineering wiki' }));
+    fireEvent.change(screen.getByLabelText(/^Audience/), { target: { value: String(audience) } });
+  }
+
+  it('makes a source public only after a confirmation that says who will be able to read it', async () => {
+    const sent = audienceServer(0);
+    renderTab(true);
+
+    await chooseAudience(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+
+    const confirm = screen.getByRole('dialog', { name: 'Make these documents public?' });
+    expect(confirm).toHaveTextContent(/Anyone will be able to read every document of Engineering wiki \(\s*12 now, and all added later\)/);
+    expect(confirm).toHaveTextContent(/people without an account and people who may not read this project/);
+    expect(confirm).toHaveTextContent(/every user of the Confluence site can read/);
+    expect(sent).toEqual([]);
+
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }));
+    expect(sent).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Make public' }));
+
+    await waitFor(() => expect(sent).toEqual([{ audience: 2 }]));
+    expect(await screen.findByText('Public')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('asks before opening a source to signed-in users, and takes a public one back at once', async () => {
+    const sent = audienceServer(0);
+    const view = renderTab(true);
+    await chooseAudience(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(screen.getByRole('dialog')).toHaveTextContent(/Every signed-in user/);
+    expect(sent).toEqual([]);
+    view.unmount();
+
+    const narrowed = audienceServer(2);
+    renderTab(true);
+    await chooseAudience(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(narrowed).toEqual([{ audience: 0 }]));
+  });
+
+  it("shows the server's refusal of an audience change in the dialog", async () => {
+    audienceServer(2);
+    mswServer.use(
+      http.put('*/beacon/api/knowledge-sources/31/audience', () =>
+        HttpResponse.json({ title: 'Not allowed here.', status: 403 }, { status: 403 }),
+      ),
+    );
+    renderTab(true);
+    await chooseAudience(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await within(screen.getByRole('dialog')).findByText(/Not allowed here/)).toBeInTheDocument();
+  });
+
+  it('shows the audience to a reader, without the control', async () => {
+    audienceServer(2);
+    renderTab(false);
+
+    expect(await screen.findByText('Public')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /change audience/i })).not.toBeInTheDocument();
+  });
 
   it('removes a source after the confirmation, and the row is gone after the list is read again', async () => {
     let removed = false;
