@@ -25,7 +25,7 @@ public class DocumentAudienceReaderCoverageTests
         ["src/Beacon.Core/Handlers/KnowledgeSources/GetUploadedDocumentsHandler.cs"] = "behind ProjectAuthorizationBehavior",
         ["src/Beacon.Api/Authentication/DocumentAudienceEndpointFilter.cs"] = "caps every REST route, and the hub through it",
         ["src/Beacon.MCP/Services/McpDocumentAudienceFilter.cs"] = "caps every tool call and list",
-        ["src/Beacon.MCP/Tools/ToolHelper.cs"] = "behind McpDocumentAudienceFilter; refuses an answer wider than the resolver's highest",
+        ["src/Beacon.MCP/Tools/ToolHelper.cs"] = "behind McpDocumentAudienceFilter; refuses an answer wider than the resolver's highest or than the requested audience",
         ["src/Beacon.MCP/Tools/GetContextTool.cs"] = "through ToolHelper",
         ["src/Beacon.MCP/Tools/ProjectGetDocumentationTool.cs"] = "through ToolHelper",
         ["src/Beacon.MCP/Tools/ProjectSearchTool.cs"] = "through ToolHelper"
@@ -42,6 +42,19 @@ public class DocumentAudienceReaderCoverageTests
     public void OnlyTheToolHelper_ResolvesARequestedAudience()
     {
         ProductionFilesMatching(@"\baudiences?\.Resolve\(").Should().Equal("src/Beacon.MCP/Tools/ToolHelper.cs");
+    }
+
+    // Whoever reads the highest audience itself, not through the caps: the handlers run behind the pipeline's cap, and no
+    // route or request of theirs names an audience a resolver could widen.
+    [Test]
+    public void OnlyTheListedFiles_ReadTheHighestAudience()
+    {
+        ProductionFilesMatching(@"\baudiences?\??\.Highest\b").Should().Equal(
+            "src/Beacon.Core/Handlers/KnowledgeSources/GetQuestionAnswersHandler.cs",
+            "src/Beacon.Core/Handlers/Projects/GetImportedDocumentHandler.cs",
+            "src/Beacon.Core/Handlers/Projects/GetImportedDocumentsHandler.cs",
+            "src/Beacon.Core/HostDocs/IDocumentAudienceResolver.cs",
+            "src/Beacon.MCP/Tools/ToolHelper.cs");
     }
 
     private static List<string> ProductionFilesMatching(string pattern)
