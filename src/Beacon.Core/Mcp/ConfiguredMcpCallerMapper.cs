@@ -307,6 +307,20 @@ public sealed class ConfiguredMcpCallerMapper(
             .Any(x => audiences.Contains(x.Value, StringComparer.Ordinal));
     }
 
+    /// <summary>
+    /// The <c>Systems</c> entry <paramref name="token"/> belongs to, for a caller that is not mapped (the REST session of a
+    /// bearer token) and may only be narrowed by it: matched as <see cref="MapAsync"/> matches it, except that a token it
+    /// would refuse as unrecognized is matched by its client too. Reads the token only.
+    /// </summary>
+    internal static McpSystemCallerOptions? SystemOf(ClaimsPrincipal token, IEnumerable<McpSystemCallerOptions> systems)
+    {
+        return FindSystem(
+            systems,
+            GetClaim(token, "oid"),
+            GetClaim(token, "azp") ?? GetClaim(token, "appid"),
+            isAppOnly: ClassifyToken(token) != McpTokenKind.Delegated);
+    }
+
     private static McpSystemCallerOptions? FindSystem(
         IEnumerable<McpSystemCallerOptions> systems,
         string? objectId,

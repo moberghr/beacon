@@ -6,7 +6,6 @@ using Beacon.Core;
 using Beacon.Core.Authentication;
 using Beacon.Core.Authorization;
 using Beacon.Core.Configuration;
-using Beacon.Core.HostDocs;
 using Beacon.Core.Services.Embed;
 using Microsoft.Extensions.Options;
 
@@ -64,7 +63,7 @@ internal static class AuthEndpoints
         var gatewayMode = apiOptions?.GatewayMode ?? false;
 
         // A caller served imported documents only learns nothing about the key's owner.
-        if (!userContext.IsAuthenticated || DocumentAudienceResolver.HighestOf(httpContext.User).DocumentsOnly)
+        if (!userContext.IsAuthenticated || DocumentAudienceEndpointFilter.IsDocumentsOnly(httpContext))
         {
             return CurrentUserResponse.Anonymous(realtime, externalLogin, gatewayMode);
         }

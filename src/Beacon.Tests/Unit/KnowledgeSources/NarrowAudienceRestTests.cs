@@ -4,17 +4,20 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Beacon.Api.Authentication;
 using Beacon.Api.Endpoints;
+using Beacon.Core;
 using Beacon.Core.Authorization;
 using Beacon.Core.Authorization.ProjectAccess;
 using Beacon.Core.Data.Entities.Projects;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Handlers.KnowledgeSources;
 using Beacon.Core.Handlers.Projects;
+using Beacon.Core.Handlers.Setup;
 using Beacon.Core.HostDocs;
 using Beacon.Core.Mcp;
 using Beacon.Core.Models;
 using Beacon.Core.SecurityAudit;
 using Beacon.Core.Services;
+using Beacon.Core.Services.Security;
 using Beacon.Tests.Common;
 using Beacon.Tests.Unit.HostDocs;
 using FluentAssertions;
@@ -25,6 +28,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Moq;
 using NUnit.Framework;
 
@@ -32,7 +36,8 @@ namespace Beacon.Tests.Unit.KnowledgeSources;
 
 /// <summary>
 /// A caller whose highest document audience is narrower than the project (<c>SignedIn</c>, <c>Public</c>) reaches nothing
-/// but imported documents through the REST API (§1.18): every route <c>MapBeaconApi</c> maps is refused with 403 before
+/// but imported documents through the REST API (§1.18), whether its credential or the host's audience resolver says so: every
+/// route <c>MapBeaconApi</c>, <c>MapLoginEndpoints</c> and <c>MapSetupEndpoints</c> map is refused with 403 before
 /// anything of it runs, but the three that serve documents and the anonymous ones, and every MediatR request but the three
 /// behind them is refused again in the pipeline.
 /// </summary>
@@ -46,11 +51,12 @@ public class NarrowAudienceRestTests
     [Test]
     public async Task EveryRoute_IsRefused_ButTheDocumentReadsAndTheAnonymousOnes(
         [Values(DocumentAudience.SignedIn, DocumentAudience.Public)] DocumentAudience audience,
-        [Values] bool apiKey)
+        [Values] LimitedBy limitedBy)
     {
         var mediator = new Mock<IMediator>(MockBehavior.Strict);
         var audit = new RecordingSecurityAudit();
-        await using var app = await StartAsync(mediator.Object, audit, apiKey ? Key(audience.ToString()) : AdminWith(audience.ToString()));
+        var (caller, resolver) = await CallerAsync(limitedBy, audience);
+        await using var app = await StartAsync(mediator.Object, audit, caller, resolver);
         var anonymous = AnonymousRoutes(app);
         var routes = BeaconApiRoutes.RoutesOf(app)
             .Where(x => !DocumentRoutes.Contains(x.Name))
@@ -84,12 +90,59 @@ public class NarrowAudienceRestTests
         refusal.DetailsJson.Should().Contain("rest_api");
     }
 
+    // The filter lets an anonymous route through, so each must give such a caller no more than a signed-out visitor gets: the
+    // same answer, or the refusal. Its request, where it has one, is refused in the pipeline.
+    [Test]
+    public async Task EveryAnonymousRoute_GivesNoMoreThanASignedOutVisitorGets(
+        [Values(DocumentAudience.SignedIn, DocumentAudience.Public)] DocumentAudience audience,
+        [Values] LimitedBy limitedBy)
+    {
+        var (caller, resolver) = await CallerAsync(limitedBy, audience);
+        var mediator = new Mock<IMediator>();
+        mediator
+            .Setup(x => x.Send(It.IsAny<CreateSuperAdminCommand>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new CreateSuperAdminResult { Error = "Setup is already complete." });
+        await using var limited = await StartAsync(mediator.Object, new RecordingSecurityAudit(), caller, resolver);
+        await using var signedOut = await StartAsync(mediator.Object, new RecordingSecurityAudit(), new ClaimsPrincipal(new ClaimsIdentity()));
+        var anonymous = AnonymousRoutes(limited);
+        var differs = new List<string>();
+
+        foreach (var route in BeaconApiRoutes.RoutesOf(limited).Where(x => anonymous.Contains(x.Key)).ToList())
+        {
+            using var response = await SendAsync(limited, route);
+            using var visitor = await SendAsync(signedOut, route);
+            var body = await response.Content.ReadAsStringAsync();
+            var isSame = response.StatusCode == visitor.StatusCode && Comparable(body) == Comparable(await visitor.Content.ReadAsStringAsync());
+            if (!isSame)
+            {
+                differs.Add($"{route.Key} {(int)response.StatusCode} {body.Contains(DocumentAudienceRefusals.DocumentsOnlyMessage, StringComparison.Ordinal)}");
+            }
+        }
+
+        differs.Should().Equal("GET /beacon/api/setup/roles 403 True");
+    }
+
+    [Test]
+    public async Task TheSetupRoles_AreRefusedToALimitedCaller_AndAudited_OnceSetupIsClosed()
+    {
+        var audit = new RecordingSecurityAudit();
+        await using var limited = await StartAsync(Mock.Of<IMediator>(), audit, Key("Public"));
+        await using var wide = await StartAsync(Mock.Of<IMediator>(), new RecordingSecurityAudit(), Key("Project"));
+        await using var open = await StartAsync(Mock.Of<IMediator>(), new RecordingSecurityAudit(), Key("Public"), isFirstRun: true);
+
+        (await limited.GetTestClient().GetAsync("/beacon/api/setup/roles")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await wide.GetTestClient().GetAsync("/beacon/api/setup/roles")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await open.GetTestClient().GetAsync("/beacon/api/setup/roles")).StatusCode.Should().Be(HttpStatusCode.OK, "everyone reads it then");
+
+        audit.Single().Action.Should().Be(SecurityAuditActions.DocumentAudienceRefused);
+    }
+
     // The marker opens a route to such a caller, so its set is pinned.
     [Test]
     public async Task ExactlyTheThreeDocumentReads_AreMarkedAsServingDocuments_AndTheAnonymousRoutesAreKnown()
     {
         await using var app = BeaconApiRoutes.CreateBuilder().Build();
-        app.MapBeaconApi();
+        MapEverything(app);
         var endpoints = ((IEndpointRouteBuilder)app).DataSources
             .SelectMany(x => x.Endpoints)
             .OfType<RouteEndpoint>()
@@ -107,6 +160,12 @@ public class NarrowAudienceRestTests
             "GET /beacon/api/auth/me",
             "GET /beacon/api/auth/sso",
             "GET /beacon/api/csrf",
+            "POST /beacon/api/auth/login",
+            "POST /beacon/api/auth/logout",
+            "GET /beacon/api/auth/sso/challenge",
+            "GET /beacon/api/setup/status",
+            "POST /beacon/api/setup/superadmin",
+            "GET /beacon/api/setup/roles",
             "POST /beacon/api/embed/tokens",
             "POST /beacon/api/embed/render");
     }
@@ -387,7 +446,50 @@ public class NarrowAudienceRestTests
         return await app.GetTestClient().SendAsync(message);
     }
 
-    private static async Task<WebApplication> StartAsync(IMediator mediator, RecordingSecurityAudit audit, ClaimsPrincipal caller, IDocumentAudienceResolver? audiences = null)
+    /// <summary>What makes the caller of a sweep a limited one.</summary>
+    public enum LimitedBy
+    {
+        ApiKeyClaim,
+        AdminClaim,
+
+        /// <summary>The claim Beacon's own bearer authentication mints for a service user limited by its Systems entry.</summary>
+        MintedBearer,
+
+        /// <summary>The host's audience resolver only: the credential itself serves the project.</summary>
+        Resolver
+    }
+
+    private static async Task<(ClaimsPrincipal Caller, IDocumentAudienceResolver? Resolver)> CallerAsync(LimitedBy limitedBy, DocumentAudience audience)
+    {
+        return limitedBy switch
+        {
+            LimitedBy.ApiKeyClaim => (Key(audience.ToString()), null),
+            LimitedBy.AdminClaim => (AdminWith(audience.ToString()), null),
+            LimitedBy.MintedBearer => (await RestBearerUserBindingTests.ServiceUserSessionAsync(audience), null),
+            _ => (AdminWith("Project"), TestAudiences.Of(audience))
+        };
+    }
+
+    // The antiforgery token and the trace id of an answer are new on every request.
+    private static string Comparable(string body)
+    {
+        return Regex.Replace(body, "\"(requestToken|token|traceId)\":\"[^\"]+\"", string.Empty, RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1));
+    }
+
+    // Every route a host maps under /beacon/api, those outside the group included.
+    private static void MapEverything(WebApplication app)
+    {
+        app.MapBeaconApi();
+        app.MapLoginEndpoints("/beacon", app.Services.GetRequiredService<BeaconConfiguration>());
+        app.MapSetupEndpoints("/beacon");
+    }
+
+    private static async Task<WebApplication> StartAsync(
+        IMediator mediator,
+        RecordingSecurityAudit audit,
+        ClaimsPrincipal caller,
+        IDocumentAudienceResolver? audiences = null,
+        bool isFirstRun = false)
     {
         var builder = BeaconApiRoutes.CreateBuilder();
         builder.Services.AddSingleton(mediator);
@@ -402,6 +504,9 @@ public class NarrowAudienceRestTests
         builder.Services.AddSingleton(Mock.Of<IBeaconActorAccessor>(x => x.GetCurrentAsync(It.IsAny<CancellationToken>()) == Task.FromResult(admin)));
         builder.Services.AddScoped<DocumentAudienceRefusals>();
         builder.Services.AddSingleton<ISecurityAuditRecorder>(audit);
+        builder.Services.AddSingleton(new LoginRateLimiter());
+        builder.Services.AddSingleton(Mock.Of<IUserManagementService>(x => x.IsFirstRunAsync(It.IsAny<CancellationToken>()) == Task.FromResult(isFirstRun)));
+        builder.Services.AddSingleton(x => new FirstRunSetupToken(x.GetRequiredService<BeaconConfiguration>(), x.GetRequiredService<ILogger<FirstRunSetupToken>>(), TextWriter.Null));
         var app = builder.Build();
         app.Use(async (context, next) =>
         {
@@ -410,7 +515,7 @@ public class NarrowAudienceRestTests
         });
         app.UseRouting();
         app.UseAuthorization();
-        app.MapBeaconApi();
+        MapEverything(app);
         await app.StartAsync();
 
         return app;

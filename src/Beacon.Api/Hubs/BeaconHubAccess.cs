@@ -1,8 +1,8 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Beacon.Api.Authentication;
 using Beacon.Core;
 using Beacon.Core.Authorization;
-using Beacon.Core.HostDocs;
 
 namespace Beacon.Api.Hubs;
 
@@ -31,7 +31,7 @@ internal static class BeaconHubAccess
         }
 
         // A caller served imported documents only hears of nothing else, before the hosts below that admit everyone.
-        if (DocumentAudienceResolver.HighestOf(httpContext.User).DocumentsOnly)
+        if (DocumentAudienceEndpointFilter.IsDocumentsOnly(httpContext))
         {
             return false;
         }

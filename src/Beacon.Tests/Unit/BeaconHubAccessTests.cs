@@ -7,6 +7,8 @@ using Beacon.Core;
 using Beacon.Core.Authorization;
 using Beacon.Core.Configuration;
 using Beacon.Core.Data;
+using Beacon.Core.Data.Enums;
+using Beacon.Core.HostDocs;
 using Beacon.Core.Services;
 using Beacon.Tests.Common;
 using FluentAssertions;
@@ -140,12 +142,27 @@ public class BeaconHubAccessTests
         me.Should().BeEquivalentTo(anonymous);
     }
 
+    // A host's own audience resolver may be the narrower one; the credential alone does not decide.
+    [Test]
+    public async Task ACallerTheAudienceResolverLimits_IsNeverAdmitted_AndIsToldNothing(
+        [Values(DocumentAudience.SignedIn, DocumentAudience.Public)] DocumentAudience audience,
+        [Values] bool enforced)
+    {
+        var httpContext = Context(canRead: true, [BeaconPermissions.Approver], enforced, audiences: TestAudiences.Of(audience));
+        var userContext = new Mock<IBeaconUserContext>();
+        userContext.SetupGet(x => x.IsAuthenticated).Returns(true);
+
+        (await BeaconHubAccess.AllowsAsync(httpContext)).Should().BeFalse();
+        (await AuthEndpoints.GetCurrentUser(userContext.Object, httpContext, new BeaconApiOptions { Realtime = true })).IsAuthenticated.Should().BeFalse();
+    }
+
     private static DefaultHttpContext Context(
         bool canRead,
         string[] permissions,
         bool enforced,
         bool providerAllowsPermissions = true,
-        bool authorizationOnly = false)
+        bool authorizationOnly = false,
+        IDocumentAudienceResolver? audiences = null)
     {
         var configuration = new BeaconConfiguration();
         configuration.UserManagement.Enabled = enforced;
@@ -158,6 +175,10 @@ public class BeaconHubAccessTests
         services.AddSingleton(configuration);
         services.AddSingleton(authorization.Object);
         services.AddSingleton(TestPermissions.Holding(permissions));
+        if (audiences != null)
+        {
+            services.AddSingleton(audiences);
+        }
 
         return new DefaultHttpContext
         {

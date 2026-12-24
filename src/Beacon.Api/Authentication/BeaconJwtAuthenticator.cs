@@ -110,9 +110,9 @@ internal sealed class BeaconJwtAuthenticator(JwtAuthenticationOptions options, I
             var userClaims = BearerUserBinding.ToAuthenticatedUser(binding.User).ToClaims();
             userClaims.Add(new Claim(McpCallerClaimTypes.AuthMethod, McpCallerClaimTypes.JwtAuthMethod));
 
-            // The one highest audience configured for Entra users holds on every route, or the token that is limited on
+            // The highest audience configured for the token holds on every route, or the token that is limited on
             // /beacon/mcp would read everything here.
-            userClaims.Add(new Claim(McpCallerClaimTypes.MaxDocumentAudience, UsersAudience(context).ToString()));
+            userClaims.Add(new Claim(McpCallerClaimTypes.MaxDocumentAudience, RestAudience(context, result.TokenPrincipal).ToString()));
 
             logger.LogDebug("JWT bearer authentication successful for Beacon user {UserId}", binding.User.Id);
 
@@ -173,6 +173,22 @@ internal sealed class BeaconJwtAuthenticator(JwtAuthenticationOptions options, I
     private static DocumentAudience UsersAudience(HttpContext context)
     {
         return context.RequestServices.GetService<IOptions<McpCallerOptions>>()?.Value.Users.MaxDocumentAudience ?? DocumentAudience.Project;
+    }
+
+    // The users' audience, or that of the Systems entry the token belongs to (a service user with a Beacon account) when it
+    // is narrower. The mapper is not asked: it may provision a user or change roles, so what a host's own mapper decides
+    // does not reach a REST session.
+    private static DocumentAudience RestAudience(HttpContext context, ClaimsPrincipal token)
+    {
+        var users = UsersAudience(context);
+        var systems = context.RequestServices.GetService<IOptions<McpCallerOptions>>()?.Value.Systems ?? [];
+        var system = ConfiguredMcpCallerMapper.SystemOf(token, systems);
+        if (system == null)
+        {
+            return users;
+        }
+
+        return DocumentAudienceScope.Of(users).Allows(system.MaxDocumentAudience) ? system.MaxDocumentAudience : users;
     }
 
     private static AuthenticateResult Success(ClaimsPrincipal principal)

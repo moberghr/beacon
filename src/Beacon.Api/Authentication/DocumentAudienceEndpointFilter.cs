@@ -15,7 +15,7 @@ internal sealed class DocumentAudienceEndpointFilter : IEndpointFilter
     {
         var httpContext = context.HttpContext;
         var metadata = httpContext.GetEndpoint()?.Metadata;
-        if (!DocumentAudienceResolver.HighestOf(httpContext.User).DocumentsOnly
+        if (!IsDocumentsOnly(httpContext)
             || metadata?.GetMetadata<IAllowAnonymous>() != null
             || (metadata?.GetMetadata<ServesImportedDocumentsMetadata>() != null
                 && DocumentAudienceResolver.ServesNoMoreThan(httpContext.RequestServices.GetRequiredService<IDocumentAudienceResolver>(), httpContext.User)))
@@ -23,6 +23,18 @@ internal sealed class DocumentAudienceEndpointFilter : IEndpointFilter
             return await next(context);
         }
 
+        return await RefuseAsync(httpContext);
+    }
+
+    /// <summary>Whether the request's caller is served imported documents only, by its credential or by the audience resolver.</summary>
+    internal static bool IsDocumentsOnly(HttpContext httpContext)
+    {
+        return DocumentAudienceResolver.IsDocumentsOnly(httpContext.RequestServices?.GetService<IDocumentAudienceResolver>(), httpContext.User);
+    }
+
+    /// <summary>Records the refusal and gives its answer, for an endpoint outside the group that checks for itself.</summary>
+    internal static async Task<IResult> RefuseAsync(HttpContext httpContext)
+    {
         await httpContext.RequestServices
             .GetRequiredService<DocumentAudienceRefusals>()
             .RefuseAsync("rest_api", httpContext.RequestAborted);

@@ -22,8 +22,7 @@ internal static class McpDocumentAudienceFilter
     /// <summary>Whether <paramref name="user"/>, or the request's caller as the tools resolve it, is served documents only.</summary>
     internal static bool IsDocumentsOnly(ClaimsPrincipal? user, IServiceProvider? services)
     {
-        return DocumentAudienceResolver.HighestOf(user).DocumentsOnly
-            || services?.GetService<IDocumentAudienceResolver>()?.Highest.DocumentsOnly == true;
+        return DocumentAudienceResolver.IsDocumentsOnly(services?.GetService<IDocumentAudienceResolver>(), user);
     }
 
     // The tool a call reaches, not its name. One a list/call handler serves matches no primitive.

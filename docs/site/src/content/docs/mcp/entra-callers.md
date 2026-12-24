@@ -214,8 +214,16 @@ no generated documentation, no saved-query or endpoint tools. It is the same lim
 [API key](/security/api-keys/#keys-that-are-served-documents-only). A value that is none of the three stops the host at
 startup, and nothing in the token can set or widen it.
 
-The value for users holds on the REST API too: a user's bearer token on `/beacon/api` is limited in the same way.
-It also caps what your own `IMcpCallerMapper` or the MCP gateway decides for a user.
+The limit holds on the REST API too. A bearer token on `/beacon/api` gets the value for users, or that of the `Systems`
+entry it matches when that one is narrower: a service user with a Beacon account and an entry limited to `Public` is served
+public documents only on both. The value for users also caps what your own `IMcpCallerMapper` or the MCP gateway decides for
+a user.
+
+:::caution[Your own mapper does not limit the REST API]
+Beacon asks an `IMcpCallerMapper` only on `/beacon/mcp`. If yours returns a narrower `MaxDocumentAudience`, a caller with a
+Beacon account is **not** narrowed by it on `/beacon/api`. Do not rely on your mapper to limit a REST caller: set
+`Users:MaxDocumentAudience` or a `Systems` entry, which hold on both.
+:::
 
 :::caution[Not a limit on browser sessions]
 By design, someone who signs in to Beacon in the browser, with single sign-on or a password, is always served the
@@ -466,6 +474,7 @@ The mapper receives the raw token claims (`oid`, `tid`, `groups`, and so on) and
 `McpCaller.MaxDocumentAudience` is `Project` unless your mapper sets it. For a user, `Users:MaxDocumentAudience` still
 caps it. Nothing caps a system caller of your own mapper, by design: set `MaxDocumentAudience` on each one that should be
 [served documents only](#callers-that-are-served-documents-only). A value that is not a defined audience counts as `Public`.
+What your mapper sets holds on `/beacon/mcp` only, never on `/beacon/api`.
 
 ## Upgrading from 4.5: project access
 
