@@ -312,6 +312,16 @@ internal sealed partial class KnowledgeGraphService
         // (never string-concatenated) and cast to vector(384) so pgvector can use the <=> HNSW index (§1.10).
         var vectorLiteral = "[" + string.Join(",", queryVector.Select(x => x.ToString("R", CultureInfo.InvariantCulture))) + "]";
 
+        if (audience.DocumentsOnly)
+        {
+            if (projectId == null || dataSourceIds.Length > 0)
+            {
+                throw new InvalidOperationException("A search that serves documents only goes by project, not by data source.");
+            }
+
+            return await GetNearestServedChunksAsync(context, vectorLiteral, projectId.Value, audience, limit, ct);
+        }
+
         // Only the EF-mapped columns are selected — the DB-managed `embedding` vector column is left out so
         // Npgsql never has to read the vector type (no Pgvector handler is registered on this data source).
         // ownerTypes and dataSourceIds are our own arrays, each passed as a single parameterized integer[]
@@ -329,7 +339,7 @@ internal sealed partial class KnowledgeGraphService
         // a host document's chunk, or one of a live, enabled knowledge source's live document, whose audience the call
         // serves, or a generated documentation chunk unless the call serves documents only — in the kNN statement itself,
         // before its LIMIT, so a vector the call may not return never takes a top-k place. Other owner types pass the
-        // condition unchanged: a call that serves documents only may not ask for them (EnsureServes).
+        // condition unchanged. A call that serves documents only has its own statement (GetNearestServedChunksAsync).
         var docChunk = (int)McpEmbeddingOwnerType.DocChunk;
         var generatedServed = !audience.DocumentsOnly;
         var audiences = audience.Served
@@ -402,12 +412,50 @@ internal sealed partial class KnowledgeGraphService
         var statement = context.McpEmbeddings
             .FromSqlInterpolated(sql)
             .AsNoTracking();
-        var rows = audience.DocumentsOnly
-            ? await PgvectorIterativeScan.RunAsync(context, x => statement.ToListAsync(x), ct)
-            : await statement.ToListAsync(ct);
+        var rows = await statement.ToListAsync(ct);
 
         return rows
             .Select(x => new EmbeddingHit(x.OwnerType, x.OwnerId))
+            .ToList();
+    }
+
+    // The nearest chunks of the documents a narrow audience is served, by an exact search: the served chunks first, then
+    // their distances. The HNSW index is no use here, as it knows no audience: it stops before it has reached the few served
+    // vectors among many others, and links to none of them when the others are near copies of each other (pages made from one
+    // template), so documents would be missing without a word. "+ 0" keeps the planner off that index whatever its costs say.
+    // The project is stated for the chunks too, and the served ones are a plain EXISTS, so they are joined, not read for
+    // every project. The time grows with the project's chunks; the docs give measured ones.
+    private static async Task<List<EmbeddingHit>> GetNearestServedChunksAsync(
+        BeaconContext context, string vectorLiteral, int projectId, DocumentAudienceScope audience, int limit, CancellationToken ct)
+    {
+        var docChunk = (int)McpEmbeddingOwnerType.DocChunk;
+        var audiences = audience.Served
+            .Select(x => (int)x)
+            .ToArray();
+        FormattableString sql = $@"
+            SELECT owner_id AS ""Value""
+            FROM mcp_embeddings
+            WHERE project_id = {projectId}
+              AND owner_type = {docChunk}
+              AND embedding IS NOT NULL
+              AND EXISTS (
+                  SELECT 1
+                  FROM mcp_doc_chunks c
+                  JOIN project_imported_documents d ON d.id = c.imported_document_id AND d.archived_time IS NULL
+                  LEFT JOIN project_knowledge_sources s ON s.id = d.knowledge_source_id AND s.archived_time IS NULL
+                  WHERE c.id = mcp_embeddings.owner_id
+                    AND c.project_id = {projectId}
+                    AND ((d.knowledge_source_id IS NULL AND d.host_audience = ANY({audiences}))
+                         OR (s.id IS NOT NULL AND s.disabled_time IS NULL AND s.audience = ANY({audiences}))))
+            ORDER BY (embedding <=> {vectorLiteral}::vector(384)) + 0
+            LIMIT {limit}";
+
+        var ownerIds = await context.Database
+            .SqlQuery<int>(sql)
+            .ToListAsync(ct);
+
+        return ownerIds
+            .Select(x => new EmbeddingHit(McpEmbeddingOwnerType.DocChunk, x))
             .ToList();
     }
 
@@ -607,8 +655,7 @@ internal sealed partial class KnowledgeGraphService
     /// keyword-only search did. Mirrors the fail-open discipline of the grounding blocks
     /// (<see cref="BuildGlossaryBlockAsync"/> / <see cref="BuildGoldenExemplarBlockAsync"/>): rethrow OCE
     /// so a shutdown/timeout unwinds; otherwise log identifiers only (§1.11 — never the query text) and
-    /// fall back. The one failure that is not swallowed is <see cref="PgvectorTooOldException"/>: a narrow audience
-    /// gets a clear error, not a short list. Internal so SearchFusionTests exercise the REAL fail-open path.
+    /// fall back. Internal so SearchFusionTests exercise the REAL fail-open path.
     /// </summary>
     internal async Task<List<SearchResult>> ApplyProjectSemanticFusionAsync(
         BeaconContext context,
@@ -646,27 +693,11 @@ internal sealed partial class KnowledgeGraphService
         {
             throw;
         }
-        catch (PgvectorTooOldException ex)
-        {
-            // Not fail-open: keyword results alone would look like a complete answer to a caller who cannot know better.
-            LogPgvectorTooOld(ex, projectId);
-
-            throw;
-        }
         catch (Exception ex)
         {
             logger.LogWarning("Semantic search arm failed for project {ProjectId}; returning keyword-only results ({Failure}).", projectId, FailureCodes.Describe(ex));
             return keywordRanked;
         }
-    }
-
-    private void LogPgvectorTooOld(PgvectorTooOldException ex, int projectId)
-    {
-        logger.LogError(
-            "Vector search for a signed-in or public audience needs pgvector {RequiredVersion} or newer in Beacon's database, which has {InstalledVersion}: the search for project {ProjectId} was refused. Install it and run ALTER EXTENSION vector UPDATE.",
-            PgvectorIterativeScan.RequiredVersion,
-            ex.InstalledVersion,
-            projectId);
     }
 
     // Fuses the keyword-ranked and semantic-ranked arms via RRF, re-weights Relevance with the fused

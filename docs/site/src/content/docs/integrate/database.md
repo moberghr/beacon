@@ -92,9 +92,17 @@ One migration runs `CREATE EXTENSION IF NOT EXISTS vector;` and adds a `vector(3
 - Amazon RDS / Aurora PostgreSQL: pgvector is available on current engine versions.
 - Self-hosted: install the pgvector package for your PostgreSQL major version, then restart.
 
-**pgvector 0.8 or newer** is required as soon as a caller is served a narrower document audience than the project: an [API key](/security/api-keys/#keys-that-are-served-documents-only) or [Entra caller](/mcp/entra-callers/#callers-that-are-served-documents-only) for signed-in or public documents, or a tool call that asks for one. Those searches need its iterative index scan (`hnsw.iterative_scan`), or they would miss documents. On an older version they fail with a message that says so, and the log names the installed version; every other search works as before. After installing the newer package, run `ALTER EXTENSION vector UPDATE;` in Beacon's database (`SELECT extversion FROM pg_extension WHERE extname = 'vector';` shows the version in use). No restart of Beacon is needed.
+**Searches for signed-in or public documents compare every vector they may return.** When a caller is served a narrower [document audience](/mcp/confluence/#audience) than the project, Beacon does not use the HNSW index: the index knows no audience and can leave out documents, most of all on a site of pages made from one template. The search finds every document, and its time grows with the number of text chunks the project's documents have. Measured on PostgreSQL 17 with default settings on a laptop, one search at a time, in a database of 950,000 vectors:
 
-An iterative scan stops after `hnsw.max_scan_tuples` vectors, 20,000 by default. With far more vectors than that in Beacon's database and only a tiny share of them for the audience, a search can still return fewer results than there are. Raise the limit for the database then, at the cost of slower searches: `ALTER DATABASE beacon SET hnsw.max_scan_tuples = 100000;` (new connections pick it up).
+| Chunks the caller may read | Typical search | Without parallel workers |
+|---|---|---|
+| 1,000 | 15 ms | 25 ms |
+| 10,000 | 40 ms | 40 ms |
+| 50,000 | 0.25 s | 0.25 s |
+| 200,000 | 0.3 s | 0.65 s |
+| 500,000 | 0.4 s | 2.6 s |
+
+A chunk is a few sentences. The first search after a restart takes longer, as the vectors are read from disk. Searches at the same time share the server's processors: with 8 at once, 50,000 chunks took 0.2 s each and 200,000 took 1.3 s. For a public assistant with many visitors, keep its project well below 100,000 chunks, or put documents that belong to other readers in a project of their own.
 
 If the extension is installed in `public`, Beacon's search path (`beacon, public`) finds it.
 

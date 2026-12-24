@@ -101,26 +101,6 @@ internal sealed class SqlCapture
     }
 
     /// <summary>
-    /// Answers the next command with no rows of the named <paramref name="columns"/>: an entity read through raw SQL
-    /// (<c>FromSql</c>) looks its columns up by name and throws without them.
-    /// </summary>
-    public SqlCapture ThenNoRowsOf(params string[] columns)
-    {
-        _answers.Enqueue((() =>
-        {
-            var table = new DataTable();
-            foreach (var column in columns)
-            {
-                table.Columns.Add(column);
-            }
-
-            return table.CreateDataReader();
-        }, 0));
-
-        return this;
-    }
-
-    /// <summary>
     /// Answers the next command with one row holding <paramref name="values"/>, in column order; <see cref="DBNull.Value"/>
     /// stands for a null column.
     /// </summary>
