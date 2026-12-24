@@ -6,12 +6,14 @@ using Beacon.Core.Data;
 using Beacon.Core.Data.Entities.Projects;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Handlers.KnowledgeSources;
+using Beacon.Core.Helpers;
 using Beacon.Core.HostDocs;
 using Beacon.Core.Models;
 using Beacon.Core.SecurityAudit;
 using Beacon.Core.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Beacon.Core.KnowledgeSources.Uploads;
@@ -35,7 +37,8 @@ internal sealed class DocumentUploadTaskExecutor(
     IEncryptionService encryption,
     IOptions<KnowledgeSourceOptions> options,
     ISecurityAuditRecorder securityAudit,
-    TimeProvider timeProvider) : IBackgroundTaskExecutor
+    TimeProvider timeProvider,
+    ILogger<DocumentUploadTaskExecutor> logger) : IBackgroundTaskExecutor
 {
     internal const int MaxConcurrentExtractions = 2;
 
@@ -51,21 +54,15 @@ internal sealed class DocumentUploadTaskExecutor(
 
     public async Task<BackgroundTaskOutcome> ExecuteAsync(BackgroundTaskContext task, CancellationToken cancellationToken)
     {
-        await using (var context = await contextFactory.CreateDbContextAsync(cancellationToken))
-        {
-            if (!await OwnFile(context, task.TaskId).AnyAsync(cancellationToken))
-            {
-                return BackgroundTaskOutcome.Skipped(BackgroundTaskFailureCodes.NotFound);
-            }
-        }
-
         try
         {
-            return await RunAsync(task, cancellationToken);
+            return await HasFileAsync(task.TaskId, cancellationToken)
+                ? await RunAsync(task, cancellationToken)
+                : BackgroundTaskOutcome.Skipped(BackgroundTaskFailureCodes.NotFound);
         }
         finally
         {
-            await DiscardAsync(task);
+            await TryDiscardAsync(task);
         }
     }
 
@@ -79,6 +76,26 @@ internal sealed class DocumentUploadTaskExecutor(
     public SecurityAuditEntry? SkippedEvent(BackgroundTaskContext task, string code)
         => FailedEvent(task, code)
             .Ending(SecurityAuditOutcomes.Refused);
+
+    // The task's outcome stands, whatever happens to its file: one left behind goes with the cleanup of left files.
+    private async Task TryDiscardAsync(BackgroundTaskContext task)
+    {
+        try
+        {
+            await DiscardAsync(task);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning("The file of upload task {TaskId} could not be deleted ({Failure}).", task.TaskId, FailureCodes.Describe(ex));
+        }
+    }
+
+    private async Task<bool> HasFileAsync(int taskId, CancellationToken cancellationToken)
+    {
+        await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
+
+        return await OwnFile(context, taskId).AnyAsync(cancellationToken);
+    }
 
     private async Task<BackgroundTaskOutcome> RunAsync(BackgroundTaskContext task, CancellationToken cancellationToken)
     {

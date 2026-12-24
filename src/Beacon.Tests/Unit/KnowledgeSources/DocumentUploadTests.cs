@@ -60,6 +60,8 @@ public class DocumentUploadTests
     private int _taskId;
     private Action? _beforeBind;
     private Action? _beforeWrite;
+    private bool _failDeletes;
+    private bool _failFirstLook;
 
     private List<ProjectDocumentUpload> Waiting => _store.ListFor<ProjectDocumentUpload>();
 
@@ -96,6 +98,8 @@ public class DocumentUploadTests
         _taskId = TaskId;
         _beforeBind = null;
         _beforeWrite = null;
+        _failDeletes = false;
+        _failFirstLook = false;
     }
 
     // ---- creating a source ----
@@ -498,6 +502,46 @@ public class DocumentUploadTests
         _audit.Events.Should().BeEmpty();
     }
 
+    // The document is stored, or the refusal is known: that the file could not be deleted is no news to the uploader.
+    [Test]
+    public async Task AFileThatCannotBeDeleted_DoesNotChangeTheTasksOutcome()
+    {
+        await UploadAsync();
+        _failDeletes = true;
+        (await RunAsync()).SkippedCode.Should().BeNull();
+        _store.Documents.Should().ContainSingle();
+        Waiting.Should().ContainSingle("the cleanup of left files deletes it");
+    }
+
+    [Test]
+    public async Task AFileThatCannotBeDeleted_DoesNotReplaceItsRefusal()
+    {
+        await UploadAsync("a.docx", WordFile.Of("<w:p/>"));
+        _failDeletes = true;
+
+        (await ((Func<Task>)(() => RunAsync())).Should().ThrowAsync<BackgroundTaskFailedException>()).Which.FailureCode.Should().Be(DocumentUploadCodes.NoText);
+    }
+
+    [Test]
+    public async Task ATaskThatCannotLookForItsFile_StillDeletesIt()
+    {
+        await UploadAsync();
+        _failFirstLook = true;
+
+        await ((Func<Task>)(() => RunAsync())).Should().ThrowAsync<TimeoutException>();
+
+        Waiting.Should().BeEmpty();
+    }
+
+    [Test]
+    public async Task Markdown_FrontMatterGivesTheTitleOnly()
+    {
+        await UploadAndRunAsync(file: Encoding.UTF8.GetBytes("---\ntitle: Terms\nspaceKey: ENG\nsources: [a]\n---\nWithin 30 days."));
+
+        var stored = _store.Documents.Should().ContainSingle().Subject;
+        (stored.Title, stored.Content, stored.FrontmatterJson).Should().Be(("Terms", "Within 30 days.", null));
+    }
+
     // As one stored before a file named its audience and its task.
     [Test]
     public async Task AFileInAnOlderForm_IsSkippedAndDeleted()
@@ -664,12 +708,12 @@ public class DocumentUploadTests
     }
 
     private Task<BackgroundTaskOutcome> RunAsync()
-        => Executor().ExecuteAsync(new BackgroundTaskContext(_taskId, SourceId, 3), CancellationToken.None);
+        => Executor().ExecuteAsync(new BackgroundTaskContext(_taskId, SourceId, 3), new CancellationTokenSource().Token);
 
     private DocumentUploadTaskExecutor Executor()
     {
         return new DocumentUploadTaskExecutor(
-            _store.Factory().Object,
+            ExecutorContexts(),
             Writer(),
             Scopes(),
             Mock.Of<IRunAsScope>(x => x.IsSet && x.OwnerUserId == "ext-curator"),
@@ -678,7 +722,26 @@ public class DocumentUploadTests
             _encryptions,
             Options.Create(_options),
             _audit,
-            _time);
+            _time,
+            NullLogger<DocumentUploadTaskExecutor>.Instance);
+    }
+
+    // The executor's first context looks for the file; only the one that deletes it cannot be cancelled.
+    private IDbContextFactory<BeaconContext> ExecutorContexts()
+    {
+        var opened = 0;
+        var factory = new Mock<IDbContextFactory<BeaconContext>>();
+        factory
+            .Setup(x => x.CreateDbContextAsync(It.IsAny<CancellationToken>()))
+            .Returns((CancellationToken x) =>
+            {
+                opened++;
+                var fails = (_failFirstLook && opened == 1) || (_failDeletes && !x.CanBeCanceled);
+
+                return fails ? throw new TimeoutException() : _store.Factory().Object.CreateDbContextAsync(x);
+            });
+
+        return factory.Object;
     }
 
     private Task CreateSourceAsync(string name)

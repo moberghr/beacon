@@ -62,7 +62,7 @@ ProjectAdmin of the project, or an Admin). API keys cannot upload; a system that
 
 | File | What becomes the document |
 |---|---|
-| Markdown (`.md`, `.markdown`) | The text as it is, which must be UTF-8. Front matter is read as for [host docs](/mcp/host-docs/). |
+| Markdown (`.md`, `.markdown`) | The text as it is, which must be UTF-8. A front matter block gives the title (`title`); its other keys are not kept. |
 | Word (`.docx`) | Headings, paragraphs, lists and tables, as Markdown. The title is the first heading, or the file name when there is none. |
 
 From a Word document Beacon leaves out images, drawings and text boxes, formulas, comments, footnotes and endnotes,
