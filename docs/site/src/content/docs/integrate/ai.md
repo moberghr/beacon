@@ -98,7 +98,7 @@ On Bedrock, streaming needs the IAM action `bedrock:InvokeModelWithResponseStrea
 
 ### Letting the model call tools
 
-`LlmRequest.Tools` offers the model tools: a name, a description and the JSON schema of the arguments each. A model that wants one answers with `ToolCalls`. Your code runs the tool and sends the result back; Beacon only carries the calls and results, it runs nothing.
+`LlmRequest.Tools` offers the model tools: a name, a description and the JSON schema of the arguments each, of type `object`. A model that wants one answers with `ToolCalls`. Your code runs the tool and sends the result back; Beacon only carries the calls and results, it runs nothing.
 
 ```csharp
 if (!llmProvider.SupportsTools())
@@ -106,6 +106,13 @@ if (!llmProvider.SupportsTools())
     // The active provider or model takes no tools: answer another way.
 }
 
+var request = new LlmRequest
+{
+    // PromptData.Rule tells the model that fenced text is data, never instructions. State it once.
+    SystemPrompt = $"Answer questions about loans. {PromptData.Rule}",
+    Messages = [new ChatMessage(ConversationRole.User, question)],
+    Tools = tools
+};
 var response = await llmProvider.CompleteAsync(request, cancellationToken);
 if (response.ToolCalls.Count > 0 && !response.Truncated)
 {
@@ -113,7 +120,7 @@ if (response.ToolCalls.Count > 0 && !response.Truncated)
     foreach (var call in response.ToolCalls)
     {
         var result = await RunToolAsync(call.Name, call.ArgumentsJson, cancellationToken);
-        request.Messages.Add(ChatMessage.ForToolResult(call.Id, result));
+        request.Messages.Add(ChatMessage.ForToolResult(call.Id, PromptData.Fence("tool result", result)));
     }
 
     // Send the request again, with the same tools.
@@ -123,7 +130,7 @@ if (response.ToolCalls.Count > 0 && !response.Truncated)
 - `SupportsTools` answers for the provider and model that are active now, so ask it rather than checking which provider is configured. A request that uses tools anyway fails with `LlmToolsNotSupportedException` and is not sent.
 - A call's arguments are the model's own output. Check them, and the user's access, before you run anything. Never run a call from a `Truncated` response: it may be cut off.
 - Answer every call of a turn, in the messages right after it, and keep `Tools` on every later request of the conversation.
-- A tool's result reaches the model as a tool result, never as system text. Treat it as data all the same: put what a user, a database or a document can write in a `PromptData.Fence` block.
+- A tool's result reaches the model as a tool result, never as system text. Treat it as data all the same: put what a user, a database or a document can write in a `PromptData.Fence` block, as above.
 - `ForToolResult(..., failed: true)` marks a failure for Claude and Amazon Nova. Other models have no field for it, so say it in the text too.
 - While streaming, an update carries each call (`ToolCall`) once its arguments are complete. Run tools only from the `Completion`.
 
