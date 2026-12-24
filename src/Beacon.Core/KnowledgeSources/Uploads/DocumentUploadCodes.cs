@@ -32,6 +32,9 @@ public static class DocumentUploadCodes
 
     public const string TooManyChunks = "too_many_chunks";
 
+    /// <summary>The text's search chunks are too large together: they overlap heavily.</summary>
+    public const string ChunksTooLarge = "chunks_too_large";
+
     /// <summary>The source holds its most documents or bytes already.</summary>
     public const string SourceFull = "source_full";
 

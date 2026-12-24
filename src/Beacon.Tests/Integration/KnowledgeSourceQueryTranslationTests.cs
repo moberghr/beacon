@@ -170,6 +170,23 @@ public class KnowledgeSourceQueryTranslationTests : QueryTranslationTestBase
         sql.Should().Contain("arrears", "the search ignores case").And.NotContain("WHERE FALSE");
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public void UploadedDocumentList_Translates_AndServesOnlyALiveEnabledSourcesDocuments(bool sqlServer)
+    {
+        using BeaconContext context = sqlServer ? SqlServerTestContext.Create() : NpgsqlTestContext.Create();
+
+        var sql = GetUploadedDocumentsHandler.ListQuery(context, 7, DocumentAudienceScope.Project)
+            .OrderBy(x => x.FileName)
+            .Take(20)
+            .ToQueryString();
+
+        sql.Should().Contain(sqlServer ? "[Type] = 4" : "type = 4");
+        sql.Should().Contain(sqlServer ? "[DisabledTime] IS NULL" : "disabled_time IS NULL");
+        sql.Should().Contain(sqlServer ? "[ArchivedTime] IS NULL" : "archived_time IS NULL");
+        sql.Should().NotContain(sqlServer ? "[Content]" : "p.content,", "the list never reads the text").And.NotContain("WHERE FALSE");
+    }
+
     // Mirrors QuestionAnswerSource.RequirePairAsync and the names EnsureAsync reads.
     [TestCase(false)]
     [TestCase(true)]

@@ -4,6 +4,7 @@ using Beacon.Api.Endpoints;
 using Beacon.Core;
 using Beacon.Core.Handlers.KnowledgeSources;
 using Beacon.Core.HostDocs;
+using Beacon.Core.KnowledgeSources.Uploads;
 using Beacon.Core.Services;
 using Beacon.Gateway;
 using Beacon.MCP;
@@ -167,7 +168,7 @@ public class BeaconHostChainTests
 
     // A host's writer cannot see the internal parts of a set (access check, limits, wipe, audit), so these never use it.
     [Test]
-    public void AHostsOwnDocumentWriter_IsKept_AndThePushAndPairHandlersStillUseBeacons()
+    public void AHostsOwnDocumentWriter_IsKept_AndPushesPairsAndUploadsStillUseBeacons()
     {
         var services = new ServiceCollection();
         services.AddTransient<IImportedDocumentWriter, HostDocumentWriter>();
@@ -177,13 +178,13 @@ public class BeaconHostChainTests
         ImplementationOf<IImportedDocumentWriter>(services).Should().Be(typeof(HostDocumentWriter));
         ImplementationOf<IKnowledgeDocumentWriter>(services).Should().Be(typeof(ImportedDocumentWriter));
         var writers = typeof(PushDocumentCommand).Assembly.GetTypes()
-            .Where(x => x.Namespace == typeof(PushDocumentCommand).Namespace)
+            .Where(x => x.Namespace == typeof(PushDocumentCommand).Namespace || x == typeof(DocumentUploadTaskExecutor))
             .SelectMany(x => x.GetConstructors())
             .SelectMany(x => x.GetParameters())
             .Select(x => x.ParameterType)
             .Where(x => x.IsAssignableTo(typeof(IImportedDocumentWriter)))
             .ToList();
-        writers.Should().HaveCount(5).And.OnlyContain(x => x == typeof(IKnowledgeDocumentWriter));
+        writers.Should().HaveCount(7).And.OnlyContain(x => x == typeof(IKnowledgeDocumentWriter));
     }
 
     [Test]

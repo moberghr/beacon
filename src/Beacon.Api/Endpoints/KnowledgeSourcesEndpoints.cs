@@ -7,6 +7,7 @@ using Beacon.Core.Data.Enums;
 using Beacon.Core.Handlers.KnowledgeSources;
 using MediatR;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Mvc;
 
 namespace Beacon.Api.Endpoints;
 
@@ -14,13 +15,17 @@ namespace Beacon.Api.Endpoints;
 /// The knowledge-source routes: Confluence sites a project imports pages from, mapped only while
 /// <c>Beacon:KnowledgeSources:Enabled</c> is on, push sources external systems write documents to, mapped only while
 /// <c>Beacon:KnowledgeSources:Push:Enabled</c> is, question-and-answer pairs a project's curators write, mapped only
-/// while <c>Beacon:KnowledgeSources:QuestionAnswers:Enabled</c> is, and the list, disable, audience and remove routes they share. Readers of a
+/// while <c>Beacon:KnowledgeSources:QuestionAnswers:Enabled</c> is, upload sources a DataSourceAdmin uploads files to, mapped
+/// only while <c>Beacon:KnowledgeSources:Upload:Enabled</c> is, and the list, disable, audience and remove routes they share. Readers of a
 /// project list its sources and read a sync's state; managing a source needs the DataSourceAdmin permission here and
 /// Curate in the project in the handler; documents are written only with an API key their push source names. The stored
 /// credentials are never returned.
 /// </summary>
 internal static class KnowledgeSourcesEndpoints
 {
+    // What a multipart body holds besides the file: its boundaries, headers and the replace field.
+    private const int MultipartOverheadBytes = 64 * 1024;
+
     public static RouteGroupBuilder MapKnowledgeSourcesEndpoints(this RouteGroupBuilder group, KnowledgeSourceOptions options)
     {
         if (!options.AnyEnabled)
@@ -69,6 +74,11 @@ internal static class KnowledgeSourcesEndpoints
         if (options.QuestionAnswers.Enabled)
         {
             MapQuestionAnswers(group);
+        }
+
+        if (options.Upload.Enabled)
+        {
+            MapUploads(group, options.Upload);
         }
 
         return group;
@@ -187,6 +197,62 @@ internal static class KnowledgeSourcesEndpoints
             })
             .WithName("DeleteQuestionAnswer");
     }
+
+    // Managed and filled by a signed-in DataSourceAdmin; the documents are listed for readers of the project.
+    private static void MapUploads(RouteGroupBuilder group, KnowledgeSourceUploadOptions options)
+    {
+        group.MapPost("/projects/{projectId:int}/upload-sources", (int projectId, CreateUploadSourceBody body, IMediator m, CancellationToken ct) =>
+                m.Send(new CreateUploadSourceCommand(projectId, body.Name), ct))
+            .WithName("CreateUploadSource")
+            .WithTags("KnowledgeSources")
+            .RequireBeaconPermission(BeaconPermissions.DataSourceAdminPolicy);
+
+        var sources = group.MapGroup("/upload-sources").WithTags("KnowledgeSources");
+
+        // Starts reading the file as a background task: 202 with the task, read below. The whole body is kept in memory, never
+        // in a temporary file, where the text would lie unencrypted. DisableAntiforgery turns off only the framework's own
+        // form check, which reads the token from a form field: the group's AntiforgeryEndpointFilter still requires it.
+        var maxBodyBytes = options.MaxFileBytes + MultipartOverheadBytes;
+        sources.MapPost("/{id:int}/uploads", async (int id, IFormFile file, [FromForm] bool? replace, IMediator m, CancellationToken ct) =>
+            {
+                var ticket = await m.Send(new UploadDocumentCommand(id, file.FileName, await BytesOfAsync(file, ct), replace == true), ct);
+                return TypedResults.Accepted($"/beacon/api/upload-sources/{id}/uploads/{ticket.TaskId}", ticket);
+            })
+            .WithName("UploadDocument")
+            .WithFormOptions(memoryBufferThreshold: maxBodyBytes, multipartBodyLengthLimit: maxBodyBytes, valueCountLimit: 8)
+            .WithBeaconRequestBodyLimit(maxBodyBytes)
+            .DisableAntiforgery()
+            .RequireBeaconPermission(BeaconPermissions.DataSourceAdminPolicy);
+
+        sources.MapGet("/{id:int}/uploads/{taskId:int}", async Task<Results<Ok<BackgroundTaskStatus>, NotFound>> (int id, int taskId, IMediator m, CancellationToken ct) =>
+            {
+                var status = await m.Send(new GetDocumentUploadQuery(id, taskId), ct);
+                return status is null ? TypedResults.NotFound() : TypedResults.Ok(status);
+            })
+            .WithName("GetDocumentUpload");
+
+        sources.MapGet("/{knowledgeSourceId:int}/documents", ([AsParameters] GetUploadedDocumentsQuery query, IMediator m, CancellationToken ct) => m.Send(query, ct))
+            .WithName("GetUploadedDocuments")
+            .ServesImportedDocuments();
+
+        // 204; the document is archived and its text wiped: agents no longer get it.
+        sources.MapDelete("/{id:int}/documents/{documentId:int}", async (int id, int documentId, IMediator m, CancellationToken ct) =>
+            {
+                await m.Send(new DeleteUploadedDocumentCommand(id, documentId), ct);
+                return TypedResults.NoContent();
+            })
+            .WithName("DeleteUploadedDocument")
+            .RequireBeaconPermission(BeaconPermissions.DataSourceAdminPolicy);
+    }
+
+    private static async Task<byte[]> BytesOfAsync(IFormFile file, CancellationToken cancellationToken)
+    {
+        var bytes = new byte[file.Length];
+        await using var stream = file.OpenReadStream();
+        await stream.ReadExactlyAsync(bytes, cancellationToken);
+
+        return bytes;
+    }
 }
 
 /// <summary>A question on one line, its answer (Markdown) and an optional https link to where the answer comes from.</summary>
@@ -200,6 +266,9 @@ internal sealed record QuestionAnswerBody(string Question, string Answer, string
         return true;
     }
 }
+
+/// <summary>A new upload source: its name, unique among the project's live knowledge sources.</summary>
+internal sealed record CreateUploadSourceBody(string Name);
 
 /// <summary>
 /// A new push source: its name, the key that names it in the push routes, and the ids of the API keys that may write to it

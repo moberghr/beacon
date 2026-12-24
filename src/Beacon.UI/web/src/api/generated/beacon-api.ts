@@ -306,6 +306,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/beacon/api/projects/{projectId}/upload-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CreateUploadSource"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/beacon/api/home/trends": {
         parameters: {
             query?: never;
@@ -2354,6 +2370,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/beacon/api/upload-sources/{id}/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["UploadDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/beacon/api/upload-sources/{id}/uploads/{taskId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetDocumentUpload"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/beacon/api/upload-sources/{knowledgeSourceId}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetUploadedDocuments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/beacon/api/upload-sources/{id}/documents/{documentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["DeleteUploadedDocument"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/beacon/api/recipients": {
         parameters: {
             query?: never;
@@ -4145,6 +4225,13 @@ export interface components {
             confirmPassword: string;
             setupToken?: null | string;
         };
+        CreateUploadSourceBody: {
+            name: string;
+        };
+        CreateUploadSourceResult: {
+            /** Format: int32 */
+            knowledgeSourceId: number;
+        };
         CurrentPermissionsResponse: {
             canRead: boolean;
             canWrite: boolean;
@@ -4162,6 +4249,8 @@ export interface components {
             pushSourcesEnabled?: boolean;
             /** @default false */
             questionAnswersEnabled?: boolean;
+            /** @default false */
+            uploadSourcesEnabled?: boolean;
         };
         CurrentUserResponse: {
             userId: null | string;
@@ -5074,6 +5163,8 @@ export interface components {
             tools: components["schemas"]["HostEndpointToolDetail"][];
             notExposed: string[];
         };
+        /** Format: binary */
+        IFormFile: string;
         ImportedDocumentContent: {
             /** Format: int32 */
             id: number;
@@ -5928,6 +6019,13 @@ export interface components {
         };
         PagedListOfTaskEntry: {
             items: components["schemas"]["TaskEntry"][];
+            /** Format: int32 */
+            totalCount: number;
+            /** Format: int32 */
+            pageCount: number;
+        };
+        PagedListOfUploadedDocumentItem: {
+            items: components["schemas"]["UploadedDocumentItem"][];
             /** Format: int32 */
             totalCount: number;
             /** Format: int32 */
@@ -7264,6 +7362,16 @@ export interface components {
             displayName: null | string;
             isEnabled: boolean;
         };
+        UploadedDocumentItem: {
+            /** Format: int32 */
+            id: number;
+            fileName: string;
+            title: string;
+            /** Format: int32 */
+            contentBytes?: null | number;
+            /** Format: date-time */
+            uploadedTime: string;
+        };
         UserEntry: {
             /** Format: int32 */
             id?: number;
@@ -7405,6 +7513,8 @@ export type CreateSubscriptionCommand = components['schemas']['CreateSubscriptio
 export type CreateSubscriptionParameter = components['schemas']['CreateSubscriptionParameter'];
 export type CreateSubscriptionResult = components['schemas']['CreateSubscriptionResult'];
 export type CreateSuperAdminRequest = components['schemas']['CreateSuperAdminRequest'];
+export type CreateUploadSourceBody = components['schemas']['CreateUploadSourceBody'];
+export type CreateUploadSourceResult = components['schemas']['CreateUploadSourceResult'];
 export type CurrentPermissionsResponse = components['schemas']['CurrentPermissionsResponse'];
 export type CurrentUserResponse = components['schemas']['CurrentUserResponse'];
 export type CustomSqlRulesView = components['schemas']['CustomSqlRulesView'];
@@ -7481,6 +7591,7 @@ export type HomePerfBucket = components['schemas']['HomePerfBucket'];
 export type HostEndpointToolArgument = components['schemas']['HostEndpointToolArgument'];
 export type HostEndpointToolDetail = components['schemas']['HostEndpointToolDetail'];
 export type HostEndpointToolInventory = components['schemas']['HostEndpointToolInventory'];
+export type IFormFile = components['schemas']['IFormFile'];
 export type ImportedDocumentContent = components['schemas']['ImportedDocumentContent'];
 export type ImportedDocumentSummary = components['schemas']['ImportedDocumentSummary'];
 export type IndexMetadataDto = components['schemas']['IndexMetadataDto'];
@@ -7559,6 +7670,7 @@ export type PagedListOfSchemaRelationshipItem = components['schemas']['PagedList
 export type PagedListOfSecurityAuditEventItem = components['schemas']['PagedListOfSecurityAuditEventItem'];
 export type PagedListOfSubscriptionEntry = components['schemas']['PagedListOfSubscriptionEntry'];
 export type PagedListOfTaskEntry = components['schemas']['PagedListOfTaskEntry'];
+export type PagedListOfUploadedDocumentItem = components['schemas']['PagedListOfUploadedDocumentItem'];
 export type PagedListOfUserEntry = components['schemas']['PagedListOfUserEntry'];
 export type ParameterValue = components['schemas']['ParameterValue'];
 export type PauseAiActorResult = components['schemas']['PauseAiActorResult'];
@@ -7696,6 +7808,7 @@ export type UpdateRepositoryTokenRequest = components['schemas']['UpdateReposito
 export type UpdateSchemaRelationshipBody = components['schemas']['UpdateSchemaRelationshipBody'];
 export type UpdateSchemaRelationshipResult = components['schemas']['UpdateSchemaRelationshipResult'];
 export type UpdateUserBody = components['schemas']['UpdateUserBody'];
+export type UploadedDocumentItem = components['schemas']['UploadedDocumentItem'];
 export type UserEntry = components['schemas']['UserEntry'];
 export type UserRoleEntry = components['schemas']['UserRoleEntry'];
 export type UserSettingsView = components['schemas']['UserSettingsView'];
@@ -7934,6 +8047,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UpdatePushSourceResult"];
+                };
+            };
+        };
+    };
+    CreateUploadSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateUploadSourceBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateUploadSourceResult"];
                 };
             };
         };
@@ -11714,6 +11853,113 @@ export interface operations {
             };
         };
     };
+    UploadDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    file: components["schemas"]["IFormFile"];
+                } & {
+                    replace?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackgroundTaskTicket"];
+                };
+            };
+        };
+    };
+    GetDocumentUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                taskId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackgroundTaskStatus"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    GetUploadedDocuments: {
+        parameters: {
+            query?: {
+                Page?: number;
+                PageSize?: number;
+                Sort?: string;
+            };
+            header?: never;
+            path: {
+                knowledgeSourceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagedListOfUploadedDocumentItem"];
+                };
+            };
+        };
+    };
+    DeleteUploadedDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                documentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     GetRecipients: {
         parameters: {
             query?: {
@@ -13482,7 +13728,8 @@ export enum HealthStatus {
 export enum KnowledgeSourceType {
     Confluence = 1,
     Push = 2,
-    QuestionAnswers = 3
+    QuestionAnswers = 3,
+    Upload = 4
 }
 export enum McpDescriptionSource {
     Curated = 1,

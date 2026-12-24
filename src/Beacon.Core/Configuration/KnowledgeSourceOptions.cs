@@ -47,8 +47,11 @@ public sealed class KnowledgeSourceOptions
     /// <summary>Question-and-answer pairs curators write for a project (<c>Beacon:KnowledgeSources:QuestionAnswers</c>).</summary>
     public KnowledgeSourceQuestionAnswerOptions QuestionAnswers { get; set; } = new();
 
+    /// <summary>Files a DataSourceAdmin uploads as project documents (<c>Beacon:KnowledgeSources:Upload</c>).</summary>
+    public KnowledgeSourceUploadOptions Upload { get; set; } = new();
+
     /// <summary>Whether any type of knowledge source is on, so the routes they share are mapped.</summary>
-    internal bool AnyEnabled => Enabled || Push.Enabled || QuestionAnswers.Enabled;
+    internal bool AnyEnabled => Enabled || Push.Enabled || QuestionAnswers.Enabled || Upload.Enabled;
 
     /// <summary>Whether the deployment lock of <paramref name="type"/> is on; an unknown type never is.</summary>
     internal bool IsEnabled(KnowledgeSourceType type)
@@ -58,6 +61,7 @@ public sealed class KnowledgeSourceOptions
             KnowledgeSourceType.Confluence => Enabled,
             KnowledgeSourceType.Push => Push.Enabled,
             KnowledgeSourceType.QuestionAnswers => QuestionAnswers.Enabled,
+            KnowledgeSourceType.Upload => Upload.Enabled,
             _ => false
         };
     }
@@ -150,8 +154,61 @@ public sealed class KnowledgeSourceQuestionAnswerOptions
 }
 
 /// <summary>
+/// Uploading Markdown and Word files as project documents. The switch is a deployment lock no Admin setting lifts: while it
+/// is off the routes are not mapped, and no upload source is created and no file uploaded, read or deleted, whoever asks.
+/// The limits bound what one source may store, as for a push source.
+/// </summary>
+public sealed class KnowledgeSourceUploadOptions
+{
+    public const int DefaultMaxFileBytes = 10 * 1024 * 1024;
+
+    /// <summary>The largest <see cref="MaxFileBytes"/> accepted: a file is held in memory while it is stored and read.</summary>
+    public const int MaxAllowedFileBytes = 20 * 1024 * 1024;
+
+    public const int DefaultMaxDocumentBytes = 512 * 1024;
+
+    public const int MaxAllowedDocumentBytes = 4 * 1024 * 1024;
+
+    public const int DefaultMaxChunksPerDocument = 2_000;
+
+    public const int MaxAllowedChunksPerDocument = 50_000;
+
+    public const int DefaultMaxDocumentsPerSource = 2_000;
+
+    public const int MaxAllowedDocumentsPerSource = 100_000;
+
+    public const long DefaultMaxSourceBytes = 50L * 1024 * 1024;
+
+    public const long MaxAllowedSourceBytes = 1024L * 1024 * 1024;
+
+    /// <summary>Maps the upload routes and allows upload sources. Default false.</summary>
+    public bool Enabled { get; set; }
+
+    /// <summary>
+    /// The largest file, in bytes. Default 10 MiB; between 1 and <see cref="MaxAllowedFileBytes"/>. It also raises the
+    /// request body limit of the upload route alone; a lower limit of the host's server still wins.
+    /// </summary>
+    public int MaxFileBytes { get; set; } = DefaultMaxFileBytes;
+
+    /// <summary>The most text read from one file, in UTF-8 bytes. Default 512 KiB; between 1 and <see cref="MaxAllowedDocumentBytes"/>.</summary>
+    public int MaxDocumentBytes { get; set; } = DefaultMaxDocumentBytes;
+
+    /// <summary>The most search chunks one document may make. Default 2,000; between 1 and <see cref="MaxAllowedChunksPerDocument"/>.</summary>
+    public int MaxChunksPerDocument { get; set; } = DefaultMaxChunksPerDocument;
+
+    /// <summary>The most characters one document's chunks hold together: 16 times <see cref="MaxDocumentBytes"/>, as for a push source.</summary>
+    internal long MaxChunkCharactersPerDocument => 16L * MaxDocumentBytes;
+
+    /// <summary>The most live documents one upload source holds. Default 2,000; between 1 and <see cref="MaxAllowedDocumentsPerSource"/>.</summary>
+    public int MaxDocumentsPerSource { get; set; } = DefaultMaxDocumentsPerSource;
+
+    /// <summary>The most text one upload source's live documents hold together, in UTF-8 bytes. Default 50 MiB; between 1 and <see cref="MaxAllowedSourceBytes"/>.</summary>
+    public long MaxSourceBytes { get; set; } = DefaultMaxSourceBytes;
+}
+
+/// <summary>
 /// Refuses at startup an <see cref="KnowledgeSourceOptions.AllowedHosts"/> entry that is not a site host name (named by
-/// its position, never its value) and a <see cref="KnowledgeSourceOptions.MaxPagesPerSync"/> or a push or question-and-answer limit out of range.
+/// its position, never its value) and a <see cref="KnowledgeSourceOptions.MaxPagesPerSync"/> or a push, question-and-answer or upload limit out of range.
 /// </summary>
 internal sealed class KnowledgeSourceOptionsValidator : IValidateOptions<KnowledgeSourceOptions>
 {
@@ -192,6 +249,11 @@ internal sealed class KnowledgeSourceOptionsValidator : IValidateOptions<Knowled
             nameof(KnowledgeSourceQuestionAnswerOptions.MaxPairsPerProject),
             options.QuestionAnswers.MaxPairsPerProject,
             KnowledgeSourceQuestionAnswerOptions.MaxAllowedPairsPerProject);
+        RequireRange(failures, nameof(KnowledgeSourceOptions.Upload), nameof(KnowledgeSourceUploadOptions.MaxFileBytes), options.Upload.MaxFileBytes, KnowledgeSourceUploadOptions.MaxAllowedFileBytes);
+        RequireRange(failures, nameof(KnowledgeSourceOptions.Upload), nameof(KnowledgeSourceUploadOptions.MaxDocumentBytes), options.Upload.MaxDocumentBytes, KnowledgeSourceUploadOptions.MaxAllowedDocumentBytes);
+        RequireRange(failures, nameof(KnowledgeSourceOptions.Upload), nameof(KnowledgeSourceUploadOptions.MaxChunksPerDocument), options.Upload.MaxChunksPerDocument, KnowledgeSourceUploadOptions.MaxAllowedChunksPerDocument);
+        RequireRange(failures, nameof(KnowledgeSourceOptions.Upload), nameof(KnowledgeSourceUploadOptions.MaxDocumentsPerSource), options.Upload.MaxDocumentsPerSource, KnowledgeSourceUploadOptions.MaxAllowedDocumentsPerSource);
+        RequireRange(failures, nameof(KnowledgeSourceOptions.Upload), nameof(KnowledgeSourceUploadOptions.MaxSourceBytes), options.Upload.MaxSourceBytes, KnowledgeSourceUploadOptions.MaxAllowedSourceBytes);
 
         return failures.Count == 0
             ? ValidateOptionsResult.Success

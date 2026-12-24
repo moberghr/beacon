@@ -125,7 +125,10 @@ public class ByIdRouteDenialTests
             "UpdatePushSource",
             "CreateQuestionAnswer",
             "UpdateQuestionAnswer",
-            "DeleteQuestionAnswer");
+            "DeleteQuestionAnswer",
+            "CreateUploadSource",
+            "UploadDocument",
+            "DeleteUploadedDocument");
 
         await using var asEditor = await StartAsync(ResolvedProjectResource.InProject(ReadOnlyProject), Editor);
         var failures = new List<string>();
@@ -181,7 +184,7 @@ public class ByIdRouteDenialTests
             }
         }
 
-        curationRoutes.Should().HaveCount(20);
+        curationRoutes.Should().HaveCount(23);
         failures.Should().BeEmpty();
     }
 
@@ -219,7 +222,9 @@ public class ByIdRouteDenialTests
         using var message = new HttpRequestMessage(new HttpMethod(route.Method), path);
         if (route.Method is "POST" or "PUT")
         {
-            message.Content = new StringContent(Body(route), Encoding.UTF8, "application/json");
+            message.Content = route.Name == "UploadDocument"
+                ? new MultipartFormDataContent { { new StringContent("# t"), "file", "a.md" } }
+                : new StringContent(Body(route), Encoding.UTF8, "application/json");
         }
 
         using var response = await app.GetTestClient().SendAsync(message);
@@ -251,6 +256,7 @@ public class ByIdRouteDenialTests
             "RequestPlanRevision" => """{"feedback":"f"}""",
             "CreateSchemaRelationship" => """{"sourceSchema":"s","sourceTable":"t","sourceColumn":"c","targetSchema":"s","targetTable":"u","targetColumn":"d","cardinality":1}""",
             "CreateKnowledgeSource" or "UpdateKnowledgeSource" => """{"name":"n","baseUrl":"https://example.atlassian.net","spaceKeys":["K"]}""",
+            "CreateUploadSource" => """{"name":"n"}""",
             "CreatePushSource" => """{"name":"n","key":"k"}""",
             "UpdatePushSource" => """{"name":"n","apiKeyIds":[]}""",
             "CreateQuestionAnswer" or "UpdateQuestionAnswer" => """{"question":"q","answer":"a"}""",
@@ -307,7 +313,7 @@ public class ByIdRouteDenialTests
         api.MapSchemaRelationshipsEndpoints();
         api.MapTasksEndpoints();
         api.MapEvalEndpoints();
-        api.MapKnowledgeSourcesEndpoints(new KnowledgeSourceOptions { Enabled = true, Push = { Enabled = true }, QuestionAnswers = { Enabled = true } });
+        api.MapKnowledgeSourcesEndpoints(new KnowledgeSourceOptions { Enabled = true, Push = { Enabled = true }, QuestionAnswers = { Enabled = true }, Upload = { Enabled = true } });
         await app.StartAsync();
 
         return app;

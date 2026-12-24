@@ -8,7 +8,7 @@ namespace Beacon.Api.Endpoints;
 /// exception handling the host adds: <see cref="BeaconForbiddenException"/> → 403 and
 /// <see cref="BeaconNotFoundException"/> → 404, both without the exception's message (a caller cannot tell a resource it
 /// may not see from a missing one); <see cref="BeaconConflictException"/> → 409 and
-/// <see cref="BeaconRateLimitedException"/> → 429 and <see cref="BeaconValidationException"/> → 400 with theirs. Only these Beacon exceptions: any other exception (an
+/// <see cref="BeaconRateLimitedException"/> → 429 and <see cref="BeaconValidationException"/> → 400 with theirs, and the refusal's <c>code</c> when it has one. Only these Beacon exceptions: any other exception (an
 /// <see cref="UnauthorizedAccessException"/> from file access, say) is left to the host's exception handling. Each
 /// mapping is logged with the exception type, the route name and the route's ids (its int-constrained values) only. The outermost filter of the
 /// group, so it also covers the filters after it.
@@ -31,11 +31,11 @@ internal sealed class BeaconAccessExceptionEndpointFilter(ILogger<BeaconAccessEx
         }
         catch (BeaconValidationException ex)
         {
-            return Mapped(context, ex, StatusCodes.Status400BadRequest, ex.Message);
+            return Mapped(context, ex, StatusCodes.Status400BadRequest, ex.Message, ex.Code);
         }
         catch (BeaconConflictException ex)
         {
-            return Mapped(context, ex, StatusCodes.Status409Conflict, ex.Message);
+            return Mapped(context, ex, StatusCodes.Status409Conflict, ex.Message, ex.Code);
         }
         catch (BeaconRateLimitedException ex)
         {
@@ -43,7 +43,7 @@ internal sealed class BeaconAccessExceptionEndpointFilter(ILogger<BeaconAccessEx
         }
     }
 
-    private IResult Mapped(EndpointFilterInvocationContext context, Exception exception, int statusCode, string title)
+    private IResult Mapped(EndpointFilterInvocationContext context, Exception exception, int statusCode, string title, string? code = null)
     {
         var httpContext = context.HttpContext;
         var endpoint = httpContext.GetEndpoint();
@@ -63,6 +63,9 @@ internal sealed class BeaconAccessExceptionEndpointFilter(ILogger<BeaconAccessEx
             routeName ?? "unnamed",
             string.Join(",", routeIds));
 
-        return Results.Problem(title: title, statusCode: statusCode);
+        return Results.Problem(
+            title: title,
+            statusCode: statusCode,
+            extensions: code == null ? null : new Dictionary<string, object?> { ["code"] = code });
     }
 }

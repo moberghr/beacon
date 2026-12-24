@@ -230,6 +230,23 @@ public class KnowledgeSourceHostPolicyTests
     }
 
     [Test]
+    public void Uploads_AreOffByDefault_AndTheirLimitsAreRefusedOutOfRange()
+    {
+        new KnowledgeSourceOptions().Upload.Enabled.Should().BeFalse();
+
+        var result = new KnowledgeSourceOptionsValidator().Validate(null, new KnowledgeSourceOptions
+        {
+            Upload = { MaxFileBytes = 21 * 1024 * 1024, MaxDocumentBytes = 0, MaxChunksPerDocument = 50_001, MaxDocumentsPerSource = 0, MaxSourceBytes = 0 }
+        });
+
+        result.Failed.Should().BeTrue();
+        foreach (var key in new[] { "MaxFileBytes", "MaxDocumentBytes", "MaxChunksPerDocument", "MaxDocumentsPerSource", "MaxSourceBytes" })
+        {
+            result.FailureMessage.Should().Contain($"Beacon:KnowledgeSources:Upload:{key}");
+        }
+    }
+
+    [Test]
     public void ThePushApi_IsOffByDefault_AndItsLimitsAreRefusedOutOfRange()
     {
         var defaults = new KnowledgeSourceOptions();

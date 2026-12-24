@@ -5,6 +5,7 @@ using Beacon.Core.Data.Entities;
 using Beacon.Core.Data.Entities.Projects;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.KnowledgeSources;
+using Beacon.Core.KnowledgeSources.Uploads;
 using Beacon.Core.Models;
 using Beacon.Core.Services;
 using Beacon.Core.Services.Shared;
@@ -168,7 +169,7 @@ public interface IImportedDocumentWriter
 }
 
 /// <summary>
-/// Beacon's own writer, for the push and question-and-answer handlers. A host may replace
+/// Beacon's own writer, for the push, question-and-answer and upload handlers. A host may replace
 /// <see cref="IImportedDocumentWriter"/>, but its writer cannot see what those handlers put on a set (the second access
 /// check, the limits, the wipe on delete, the audit events) and would skip it silently. Internal, so it is never replaced.
 /// </summary>
@@ -549,14 +550,14 @@ internal sealed class ImportedDocumentWriter(
         var documents = kept.Count + writtenHere.Count;
         if (documents > set.Limits.MaxDocuments && documents > live.Count)
         {
-            throw new BeaconValidationException($"This source already holds its {set.Limits.MaxDocuments} documents: delete one first, or ask the operator to raise the limit.");
+            throw new BeaconValidationException($"This source already holds its {set.Limits.MaxDocuments} documents: delete one first, or ask the operator to raise the limit.", DocumentUploadCodes.SourceFull);
         }
 
         var bytesBefore = live.Sum(x => (long)(x.ContentBytes ?? 0));
         var bytes = kept.Sum(x => (long)(x.ContentBytes ?? 0)) + writtenHere.Sum(x => (long)(x.ContentBytes ?? 0));
         if (bytes > set.Limits.MaxBytes && bytes > bytesBefore)
         {
-            throw new BeaconValidationException($"This source would hold more than its {set.Limits.MaxBytes} bytes of content: delete a document first, or ask the operator to raise the limit.");
+            throw new BeaconValidationException($"This source would hold more than its {set.Limits.MaxBytes} bytes of content: delete a document first, or ask the operator to raise the limit.", DocumentUploadCodes.SourceFull);
         }
     }
 
@@ -582,12 +583,12 @@ internal sealed class ImportedDocumentWriter(
         var (count, characters) = DocumentChunker.Measure(document.Content, windowSentences, overlapSentences);
         if (count > maxCount)
         {
-            throw new BeaconValidationException($"The content makes more than the {maxCount} search chunks a document may have: split it into several documents, or ask the operator to raise the limit.");
+            throw new BeaconValidationException($"The content makes more than the {maxCount} search chunks a document may have: split it into several documents, or ask the operator to raise the limit.", DocumentUploadCodes.TooManyChunks);
         }
 
         if (characters > maxCharacters)
         {
-            throw new BeaconValidationException($"The content's search chunks hold more than the {maxCharacters} characters one document's may hold together: split it into several documents, or ask an administrator to lower the chunk overlap.");
+            throw new BeaconValidationException($"The content's search chunks hold more than the {maxCharacters} characters one document's may hold together: split it into several documents, or ask an administrator to lower the chunk overlap.", DocumentUploadCodes.ChunksTooLarge);
         }
     }
 
