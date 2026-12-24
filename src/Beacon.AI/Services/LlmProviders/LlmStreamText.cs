@@ -25,7 +25,13 @@ public sealed class LlmStreamText(long maxBytes, Func<Exception> tooLarge)
     /// <summary>Counts what the answer sends beside its text (a tool call's arguments) against the same bound.</summary>
     public void Count(string part)
     {
-        _bytes += Encoding.UTF8.GetByteCount(part);
+        Count(Encoding.UTF8.GetByteCount(part));
+    }
+
+    /// <summary>Counts <paramref name="bytes"/> the answer makes Beacon hold beside its text.</summary>
+    public void Count(long bytes)
+    {
+        _bytes += bytes;
         if (_bytes > maxBytes)
         {
             throw tooLarge();

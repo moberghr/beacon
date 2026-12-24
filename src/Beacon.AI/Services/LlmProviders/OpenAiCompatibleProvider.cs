@@ -44,6 +44,9 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
     // The reasons a turn ends on its own. After any other (the token limit, a content filter) a tool call may be cut off.
     private static readonly string[] FinishedReasons = ["tool_calls", "stop", "function_call"];
 
+    // What a streamed call counts beside its own text, so that many empty ones do not get past the response limit.
+    private const int CallOverheadBytes = 256;
+
     private static readonly TimeSpan ErrorBodyTimeout = TimeSpan.FromSeconds(10);
 
     private const decimal DefaultInputCostPerMillionTokens = 5.00m;
@@ -746,14 +749,25 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
         {
             call = new ToolCallParts();
             calls.Add(index, call);
+            text.Count(CallOverheadBytes);
         }
 
-        // Counted whole, so neither a call's name nor many small calls get past the cap.
-        text.Count(part.GetRawText());
-        call.Id ??= StringOf(part, "id");
-        call.Name ??= StringOf(FunctionOf(part), "name");
+        // What is kept is counted, not the JSON around it: how the service splits a call never decides whether it fits.
+        if (call.Id is null && StringOf(part, "id") is { } id)
+        {
+            text.Count(id);
+            call.Id = id;
+        }
+
+        if (call.Name is null && StringOf(FunctionOf(part), "name") is { } name)
+        {
+            text.Count(name);
+            call.Name = name;
+        }
+
         if (StringOf(FunctionOf(part), "arguments") is { } arguments)
         {
+            text.Count(arguments);
             call.Arguments.Append(arguments);
         }
     }

@@ -209,6 +209,36 @@ public class LlmToolCallingTests
         }
     }
 
+    // 220 KB sent a character at a time: over 8 MiB with the JSON around every piece.
+    [Test]
+    public async Task OpenAi_ACallSentInTinyParts_IsCountedByItsContent()
+    {
+        const int length = 220 * 1024;
+        var handler = new StubHandler(_ => Sse(Enumerable
+            .Repeat("""{"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"1"}}]}}]}""", length)
+            .Prepend("""{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"a","function":{"name":"now","arguments":""}}]}}]}""")
+            .Append("""{"choices":[{"delta":{},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":3,"completion_tokens":4}}""")
+            .Append("[DONE]")
+            .ToArray()));
+
+        var updates = await LlmProviderStreamTests.ReadAsync(OpenAi(handler, azure: false), null, ToolRequest());
+
+        updates[^1].Completion!.ToolCalls.Single().ArgumentsJson.Should().HaveLength(length);
+    }
+
+    [Test]
+    public async Task OpenAi_ManyEmptyCalls_AreHeldToTheCap()
+    {
+        var handler = new StubHandler(_ => Sse(Enumerable
+            .Range(0, 40)
+            .Select(x => string.Join(',', Enumerable.Range(x * 1000, 1000).Select(y => $"{{\"index\":{y}}}")))
+            .Select(x => $$$"""{"choices":[{"delta":{"tool_calls":[{{{x}}}]}}]}""")
+            .ToArray()));
+
+        await FluentActions.Awaiting(() => LlmProviderStreamTests.ReadAsync(OpenAi(handler, azure: false), null, ToolRequest()))
+            .Should().ThrowExactlyAsync<AiServiceException>().WithMessage("* returned a response larger than *");
+    }
+
     [Test]
     public async Task Claude_ACallThatNeverEnds_IsAStreamCutShort()
     {
