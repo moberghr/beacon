@@ -396,6 +396,23 @@ public class NarrowAudienceRestTests
         audit.Events.Should().BeEmpty();
     }
 
+    // On a host whose resolver and credential disagree, the event names the limit that caused the refusal.
+    [TestCase("Public", DocumentAudience.Project, "Public")]
+    [TestCase("SignedIn", DocumentAudience.Project, "SignedIn")]
+    [TestCase("Project", DocumentAudience.SignedIn, "SignedIn")]
+    [TestCase("SignedIn", DocumentAudience.Public, "Public")]
+    [TestCase("Public", DocumentAudience.SignedIn, "Public")]
+    public async Task ARefusal_RecordsTheNarrowerOfTheCredentialAndTheResolver(string credential, DocumentAudience resolved, string recorded)
+    {
+        var audit = new RecordingSecurityAudit();
+        await using var app = await StartAsync(new Mock<IMediator>(MockBehavior.Strict).Object, audit, Key(credential), TestAudiences.Of(resolved));
+
+        using var response = await app.GetTestClient().GetAsync("/beacon/api/projects");
+
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        audit.Single().DetailsJson.Should().Contain($"\"maxDocumentAudience\":\"{recorded}\"");
+    }
+
     [Test]
     public async Task ARefusal_IsRecorded_EvenWhenTheRequestIsCancelled()
     {
@@ -406,7 +423,7 @@ public class NarrowAudienceRestTests
             .ThrowsAsync(new OperationCanceledException());
         var refusals = new DocumentAudienceRefusals(TestAudiences.Of(DocumentAudience.Public), actors.Object, audit, NullLogger<DocumentAudienceRefusals>.Instance);
 
-        var act = () => refusals.RefuseAsync("rest_api", new CancellationToken(canceled: true));
+        var act = () => refusals.RefuseAsync("rest_api", Key("Public"), new CancellationToken(canceled: true));
 
         await act.Should().ThrowAsync<OperationCanceledException>();
         audit.Single().Action.Should().Be(SecurityAuditActions.DocumentAudienceRefused);

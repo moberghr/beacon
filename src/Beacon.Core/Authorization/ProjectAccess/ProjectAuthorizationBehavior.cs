@@ -25,7 +25,7 @@ internal sealed class ProjectAuthorizationBehavior<TRequest, TResponse>(IService
         {
             throw await services
                 .GetRequiredService<DocumentAudienceRefusals>()
-                .RefuseAsync("request", cancellationToken);
+                .RefuseAsync("request", caller: null, cancellationToken);
         }
 
         if (request is IProjectAuthorizedRequest authorized)

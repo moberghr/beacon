@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.Extensions.Logging;
 using Beacon.Core.Authorization;
 using Beacon.Core.Models;
@@ -25,15 +26,18 @@ internal sealed class DocumentAudienceRefusals(
 
     /// <summary>Records the refusal; the caller throws or answers it.</summary>
     /// <param name="surface">Where it was refused: a short code, never a value of the request.</param>
+    /// <param name="caller">
+    /// The credential that was refused, so the event names the limit that decided; null where only the resolver was asked.
+    /// </param>
     /// <param name="cancellationToken">The request's; the event is written whatever the client does now.</param>
-    public async Task<BeaconForbiddenException> RefuseAsync(string surface, CancellationToken cancellationToken)
+    public async Task<BeaconForbiddenException> RefuseAsync(string surface, ClaimsPrincipal? caller, CancellationToken cancellationToken)
     {
         // The event first: the recorder resolves the actor by itself, so a client that has gone cannot lose it.
         await securityAudit.RecordAsync(
             new SecurityAuditEntry(SecurityAuditActions.DocumentAudienceRefused) { Outcome = SecurityAuditOutcomes.Refused }
                 .With(new SecurityAuditDetails()
                     .AddCode("surface", surface)
-                    .Add("maxDocumentAudience", audience.Highest.Audience)),
+                    .Add("maxDocumentAudience", DocumentAudienceResolver.NarrowerOf(audience, caller).Audience)),
             CancellationToken.None);
         var actor = await actorAccessor.GetCurrentAsync(cancellationToken);
 

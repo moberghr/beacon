@@ -229,7 +229,7 @@ public class NarrowAudienceMcpTests
             var audit = new RecordingSecurityAudit();
             await using var services = new ServiceCollection()
                 .AddLogging()
-                .AddSingleton(TestAudiences.Of(Enum.Parse<DocumentAudience>(audience)))
+                .AddSingleton(TestAudiences.Project)
                 .AddSingleton<ISecurityAuditRecorder>(audit)
                 .AddSingleton(TestProjectAccess.Actors())
                 .AddScoped<DocumentAudienceRefusals>()
@@ -253,6 +253,7 @@ public class NarrowAudienceMcpTests
 
             reached.Should().Be(passes);
             audit.Events.Select(x => x.Action).Should().Equal(passes ? [] : [SecurityAuditActions.DocumentAudienceRefused]);
+            audit.Events.Where(x => !x.DetailsJson!.Contains($"\"maxDocumentAudience\":\"{audience}\"")).Should().BeEmpty("the credential is narrower than the host's resolver says");
         }
     }
 

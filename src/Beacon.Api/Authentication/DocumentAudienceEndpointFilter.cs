@@ -37,7 +37,7 @@ internal sealed class DocumentAudienceEndpointFilter : IEndpointFilter
     {
         await httpContext.RequestServices
             .GetRequiredService<DocumentAudienceRefusals>()
-            .RefuseAsync("rest_api", httpContext.RequestAborted);
+            .RefuseAsync("rest_api", httpContext.User, httpContext.RequestAborted);
 
         return Results.Problem(
             title: "Forbidden",
