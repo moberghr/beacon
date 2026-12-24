@@ -115,6 +115,24 @@ public class LlmStreamQueueTests
         log.Entries.Should().NotContain(x => x.Level == LogLevel.Warning);
     }
 
+    // A prompt served whole from the provider's cache reports no input tokens beside its cached ones: that is its usage.
+    [TestCase(300, 0)]
+    [TestCase(0, 300)]
+    [TestCase(200, 100)]
+    public async Task ACompletedStreamWithAFullyCachedPrompt_SettlesWithEveryReportedCategory(int cacheRead, int cacheWrite)
+    {
+        var queue = CreateQueue(TokensPerMinute(1000));
+        var provider = Streaming("a");
+        provider.Usage = (0, 50);
+        provider.Cached = (cacheRead, cacheWrite);
+
+        var updates = await ReadAsync(queue.EnqueueStreamAsync(provider, Estimated(600)));
+
+        updates[^1].Completion!.InputTokens.Should().Be(0);
+        updates[^1].Completion!.UsageEstimated.Should().BeFalse();
+        await AssertTokensLeftAsync(queue, 650);
+    }
+
     [Test]
     public async Task ACancelledStream_GivesBackWhatItDidNotUse()
     {
@@ -416,6 +434,8 @@ public class LlmStreamQueueTests
 
         public (int Input, int Output) Usage { get; set; }
 
+        public (int Read, int Write) Cached { get; set; }
+
         public bool CutShort { get; set; }
 
         public Func<int, CancellationToken, Task> BeforeUpdate { get; set; } = (_, _) => Task.CompletedTask;
@@ -446,7 +466,14 @@ public class LlmStreamQueueTests
 
                 yield return new LlmStreamUpdate
                 {
-                    Completion = new LlmResponse { Content = string.Concat(deltas), InputTokens = Usage.Input, OutputTokens = Usage.Output }
+                    Completion = new LlmResponse
+                    {
+                        Content = string.Concat(deltas),
+                        InputTokens = Usage.Input,
+                        OutputTokens = Usage.Output,
+                        CacheReadInputTokens = Cached.Read,
+                        CacheWriteInputTokens = Cached.Write
+                    }
                 };
             }
             finally

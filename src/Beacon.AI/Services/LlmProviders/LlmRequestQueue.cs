@@ -23,8 +23,8 @@ namespace Beacon.AI.Services.LlmProviders;
 /// request and its token estimate (<see cref="EstimateTokens"/>) from per-minute buckets before it takes a slot, waiting
 /// for them within its lane's wait limit in arrival order (an interactive request may pass background ones), and holds
 /// that reservation while it waits for a slot; an attempt that is never sent gives it back. A background request leaves a
-/// quarter of each bucket for interactive requests. The tokens are settled with the usage the response reports when it
-/// reports the input tokens; otherwise the estimate stands.
+/// quarter of each bucket for interactive requests. The tokens are settled with everything the response reports (input,
+/// cached and output tokens) when it reports input or cached tokens; otherwise the estimate stands.
 /// A streamed completion (<see cref="EnqueueStreamAsync"/>) follows the same rules, with its slot held until the stream
 /// ends or its reader leaves.
 /// A request that uses tools is refused before it waits when the provider takes none (<see cref="LlmToolsNotSupportedException"/>).
@@ -363,18 +363,25 @@ public class LlmRequestQueue
         return Math.Max(1, maxConcurrent / 2);
     }
 
-    // Every token the provider processed for the attempt; zero, which keeps the estimate, unless the response reports the
-    // input tokens: without them the reported total is short of what the attempt used.
+    // Every token the provider processed for the attempt. Zero, which keeps the estimate, when the response reports no prompt
+    // tokens at all: its total is then short of what the attempt used. A prompt served whole from the provider's cache can
+    // report no input tokens beside its cached ones, and that is usage. An answer whose output tokens are not reported counts
+    // by its length.
     private static int UsedTokens(LlmResponse response)
     {
-        if (response.InputTokens <= 0)
+        var prompt = Reported(response.InputTokens) + Reported(response.CacheReadInputTokens) + Reported(response.CacheWriteInputTokens);
+        if (prompt == 0)
         {
             return 0;
         }
 
-        var used = (long)response.InputTokens + response.OutputTokens + response.CacheReadInputTokens + response.CacheWriteInputTokens;
+        var output = response.OutputTokens > 0
+            ? response.OutputTokens
+            : LlmStreamUsage.TextTokens((response.Content?.Length ?? 0) + LlmStreamUsage.CharactersOf(response.ToolCalls));
 
-        return (int)Math.Clamp(used, 0, int.MaxValue);
+        return (int)Math.Min(prompt + output, int.MaxValue);
+
+        static long Reported(int tokens) => Math.Max(tokens, 0);
     }
 
     // Beacon's providers estimate a missing count themselves, with the cost at their prices. For any other provider the
