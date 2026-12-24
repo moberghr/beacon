@@ -141,10 +141,13 @@ to agents otherwise.
 - **Document text is data.** It comes from outside Beacon. Titles, paths and snippets reach an agent as single lines, and
   a whole document only inside one marked data block. Whoever holds a named API key can still decide what agents read about
   this project, so treat such a key as a write credential.
-- **Paths are not logged.** Beacon logs a push by its route pattern, never with the source key or path. Your own HTTP
-  tracing and a proxy's access log do record the URL: leave these requests out of tracing with
-  `PushedDocumentRequests.IsPushedDocumentRequest` ([Turning tracing on](/mcp/observability-and-audit/#turning-tracing-on);
-  they then have no HTTP span), and keep personal data out of paths.
+- **Keep personal data out of paths.** Beacon's own log messages name a push by its route pattern, never with the source
+  key or path. The URL can still reach your logs and traces in other ways:
+  - **Log scopes.** With `IncludeScopes` on, ASP.NET Core adds the full path to every log line of a request. See
+    [Request paths in log scopes](/mcp/observability-and-audit/#request-paths-in-log-scopes) for how to keep it out.
+  - **HTTP tracing.** Leave these requests out with `PushedDocumentRequests.IsPushedDocumentRequest`
+    ([Turning tracing on](/mcp/observability-and-audit/#turning-tracing-on)). They then have no HTTP span.
+  - **Proxies.** A proxy's access log records the URL.
 - **Source keys are reserved.** Beacon stores pushed documents under `push:{sourceId}`. A host application cannot register
   its own documents under a source key that starts with `push:`.
 - **Audit.** Each action writes one event with ids, counts and codes only, never a name, key, path, title or text:

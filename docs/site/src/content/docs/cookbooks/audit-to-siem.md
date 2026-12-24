@@ -45,6 +45,10 @@ the event id, category, level and trace ids with no OpenTelemetry needed:
 }
 ```
 
+Scopes carry the trace ids, and also the full path of each request (`RequestPath`), which can hold text a caller wrote.
+Drop that field in your log pipeline, or turn its scope off, which also removes `TraceId` and `SpanId` unless
+OpenTelemetry tracing is on: [Request paths in log scopes](/mcp/observability-and-audit/#request-paths-in-log-scopes).
+
 Make sure the log level for the category lets Information through (`"Beacon.Audit": "Information"` under
 `Logging:LogLevel`): the copies of committed events are Information, and a filtered category drops them.
 

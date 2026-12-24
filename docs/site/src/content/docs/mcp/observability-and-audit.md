@@ -336,6 +336,18 @@ including `TraceId`/`SpanId`/`ParentId`, so every log line (including `Beacon.Au
 scopes are on. Ship that JSON stream with `awslogs` (or any agent that reads container stdout) straight into
 CloudWatch Logs; this path needs no OTel exporter at all.
 
+### Request paths in log scopes
+
+With scopes on, ASP.NET Core also adds `RequestPath`, the full path without the query string, to every log line written
+during a request, Beacon's included. A path can hold text a caller wrote, such as a document's path in the
+[push API](/mcp/push-api/). There are two ways to keep it out of your logs:
+
+- **Drop the field in your log pipeline.** Remove `RequestPath`, and the scope's `Message` that repeats it, before the
+  logs are stored. The trace ids stay.
+- **Turn the scope off** with `"Microsoft.AspNetCore.Hosting.Diagnostics": "None"` under `Logging:LogLevel`. This also
+  removes `RequestId`, ASP.NET Core's own request start and finish messages, and, unless OpenTelemetry tracing is on,
+  `TraceId` and `SpanId`.
+
 **An ADOT collector**, receiving OTLP from Beacon and exporting to X-Ray/CloudWatch (or to Phoenix for local/dev
 tracing), looks like:
 

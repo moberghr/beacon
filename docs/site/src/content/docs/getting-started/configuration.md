@@ -171,7 +171,7 @@ builder.Services.AddBeaconServices(builder.Configuration, options =>
 | `Beacon:ForwardedHeaders:Enabled` | bool | `false` | Sample host: apply `X-Forwarded-For` and `X-Forwarded-Proto` from known proxies |
 | `Beacon:ForwardedHeaders:KnownProxies` | string[] | empty | Sample host: proxy IP addresses to trust; entries that are not IP addresses are skipped, and an empty list trusts none |
 | `AllowedHosts` | string | None | Standard ASP.NET Core host filtering |
-| `Logging:*` | n/a | n/a | Standard logging. For JSON console logs with trace ids: `Logging:Console:FormatterName=json`, `Logging:Console:FormatterOptions:IncludeScopes=true` |
+| `Logging:*` | n/a | n/a | Standard logging. For JSON console logs with trace ids: `Logging:Console:FormatterName=json`, `Logging:Console:FormatterOptions:IncludeScopes=true`. Scopes also add each request's full path; dropping `RequestPath` in the log pipeline keeps the trace ids, turning its scope off removes `TraceId` and `SpanId` unless OpenTelemetry tracing is on: [Request paths in log scopes](/mcp/observability-and-audit/#request-paths-in-log-scopes) |
 
 ```json
 {
