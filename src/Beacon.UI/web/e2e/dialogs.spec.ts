@@ -68,12 +68,14 @@ test.describe('dialog', () => {
       .filter({ has: page.getByTitle('Move to folder') })
       .first()
       .getByTitle('Move to folder');
-    const opacity = () => opener.evaluate(element => getComputedStyle(element.parentElement!).opacity);
+    // Waited for, never read once: with reduced motion every change of style is a very short transition, which starts at
+    // the old value.
+    const actions = opener.locator('..');
 
-    expect(await opacity()).toBe('0');
+    await expect(actions).toHaveCSS('opacity', '0');
     await opener.focus();
     await expect(opener).toBeFocused();
-    expect(await opacity()).toBe('1');
+    await expect(actions).toHaveCSS('opacity', '1');
 
     await page.keyboard.press('Enter');
     const dialog = page.getByRole('dialog', { name: 'Move query to folder' });
