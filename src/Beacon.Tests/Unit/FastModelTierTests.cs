@@ -446,6 +446,91 @@ public class FastModelTierTests
         registration.Main.Requests.Should().BeEmpty();
     }
 
+    // A host's own provider may answer per tier: what it is asked is what the queue then checks.
+    [TestCase(LlmTier.Default, false)]
+    [TestCase(LlmTier.Fast, true)]
+    public async Task TheMainModel_IsAskedForTheRequestedTier(LlmTier takes, bool served)
+    {
+        var registration = new FakeRegistration
+        {
+            MainSetup = x =>
+            {
+                x.TakesTools = true;
+                x.OnlyTier = takes;
+            }
+        };
+        var delegating = NewDelegating(registration, Config(fastModel: null));
+
+        delegating.SupportsTools(LlmTier.Fast).Should().Be(served);
+        var send = () => delegating.CompleteAsync(LlmProviders.LlmToolCallingTests.ToolRequest() with { Tier = LlmTier.Fast });
+        if (served)
+        {
+            (await send()).Content.Should().Be("main");
+
+            return;
+        }
+
+        await send.Should().ThrowExactlyAsync<LlmToolsNotSupportedException>();
+    }
+
+    [Test]
+    public async Task AReplacedFastModel_HandsItsUnsentRequestToTheNewOne([Values] bool tools)
+    {
+        var gate = new TaskCompletionSource();
+        var built = 0;
+        var registration = new FakeRegistration
+        {
+            FastSetup = x =>
+            {
+                x.TakesTools = true;
+                if (built++ == 0)
+                {
+                    x.Gate = gate.Task;
+                    x.Failure = new LlmProviderRetiredException("replaced");
+                }
+            }
+        };
+        var manager = NewManager(registration, Config("small"));
+        var delegating = new DelegatingLlmProvider(manager, new LlmRequestQueue(1, 1));
+        var request = (tools ? LlmProviders.LlmToolCallingTests.ToolRequest() : new LlmRequest()) with { Tier = LlmTier.Fast };
+
+        var call = delegating.CompleteAsync(request);
+        manager.UpdateConfiguration(Settings(fastModel: "small", apiKey: TestCredentials.ProviderSecretKey + "2"));
+        gate.SetResult();
+
+        (await call).Content.Should().Be("fast");
+        registration.Fast.Requests.Should().ContainSingle();
+        registration.Main.Requests.Should().BeEmpty();
+    }
+
+    // The replacement is tried once; without one the main model serves the request, as after any other failure.
+    [TestCase("small", 2)]
+    [TestCase(null, 1)]
+    public async Task AFastModelThatStaysReplaced_FallsBackOnTheMainModel(string? newFastModel, int fastBuilt)
+    {
+        var gate = new TaskCompletionSource();
+        var built = 0;
+        var registration = new FakeRegistration
+        {
+            FastSetup = x =>
+            {
+                built++;
+                x.Gate = gate.Task;
+                x.Failure = new LlmProviderRetiredException("replaced");
+            }
+        };
+        var manager = NewManager(registration, Config("small"));
+        var delegating = new DelegatingLlmProvider(manager, new LlmRequestQueue(1, 1));
+
+        var call = delegating.CompleteAsync(new LlmRequest { Tier = LlmTier.Fast });
+        manager.UpdateConfiguration(Settings(newFastModel, apiKey: TestCredentials.ProviderSecretKey + "2"));
+        gate.SetResult();
+
+        (await call).Content.Should().Be("main");
+        built.Should().Be(fastBuilt);
+        registration.Main.Requests.Should().ContainSingle();
+    }
+
     private static Task<List<LlmStreamUpdate>> ReadFastStreamAsync(ILlmProvider provider, List<LlmStreamUpdate>? into = null)
     {
         return LlmProviders.LlmProviderStreamTests.ReadAsync(provider, into, new LlmRequest { Tier = LlmTier.Fast });
@@ -457,9 +542,11 @@ public class FastModelTierTests
 
         public bool TakesTools { get; set; }
 
+        public LlmTier? OnlyTier { get; set; }
+
         public bool SupportsTools(LlmTier tier = LlmTier.Default)
         {
-            return TakesTools;
+            return TakesTools && (OnlyTier ?? tier) == tier;
         }
 
         public async IAsyncEnumerable<LlmStreamUpdate> StreamAsync(

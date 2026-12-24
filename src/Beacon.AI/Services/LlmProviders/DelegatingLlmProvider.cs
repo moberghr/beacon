@@ -84,7 +84,7 @@ public class DelegatingLlmProvider : ILlmProvider
     {
         var (main, fast, _) = _manager.ActiveSnapshot();
 
-        return main?.SupportsTools() == true
+        return main?.SupportsTools(tier) == true
             || (main is not null && tier == LlmTier.Fast && fast?.SupportsTools(LlmTier.Fast) == true);
     }
 
@@ -110,7 +110,7 @@ public class DelegatingLlmProvider : ILlmProvider
         {
             try
             {
-                return await SendAsync(fast, configuration, configuration.FastModel, send);
+                return await SendToFastAsync(fast, configuration, request, send);
             }
             catch (Exception ex) when (!(ex is OperationCanceledException && cancellationToken.IsCancellationRequested)
                 && MainTakes(request))
@@ -144,7 +144,7 @@ public class DelegatingLlmProvider : ILlmProvider
     }
 
     // A main provider replaced while the request waited for a slot or a retry refuses it unsent: the request goes once to
-    // the provider that is active now. A fast provider's refusal already falls back to the active main provider.
+    // the provider that is active now.
     private async Task<T> SendToMainAsync<T>(
         ILlmProvider main,
         LlmConfiguration configuration,
@@ -166,6 +166,31 @@ public class DelegatingLlmProvider : ILlmProvider
             _logger?.LogInformation("The LLM provider was replaced while a request waited; the request goes to the new one.");
 
             return await SendAsync(currentMain, current.Configuration, current.Configuration.Model, send);
+        }
+    }
+
+    // The same for a fast provider. Without another one that takes the request, its refusal is a failure as any other.
+    private async Task<T> SendToFastAsync<T>(
+        ILlmProvider fast,
+        LlmConfiguration configuration,
+        LlmRequest request,
+        Func<ILlmProvider, LlmConfiguration, string?, Task<T>> send)
+    {
+        try
+        {
+            return await SendAsync(fast, configuration, configuration.FastModel, send);
+        }
+        catch (LlmProviderRetiredException)
+        {
+            var (_, currentFast, currentConfiguration) = _manager.ActiveSnapshot();
+            if (currentFast is null || ReferenceEquals(currentFast, fast) || !Takes(currentFast, request))
+            {
+                throw;
+            }
+
+            _logger?.LogInformation("The fast LLM provider was replaced while a request waited; the request goes to the new one.");
+
+            return await SendAsync(currentFast, currentConfiguration, currentConfiguration.FastModel, send);
         }
     }
 
