@@ -627,6 +627,13 @@ public class UploadedDocumentExtractorTests
     }
 
     [Test]
+    public void Word_AnIndentAfterALineBreak_IsKept_ButNeverMakesCode()
+    {
+        ContentOf(WordFile.P("if (a) {</w:t><w:br/><w:t xml:space=\"preserve\">    b();</w:t><w:br/><w:br/><w:t xml:space=\"preserve\">      c();"))
+            .Should().Be("if (a) {\n    b();\n\n   c();");
+    }
+
+    [Test]
     public void Word_ACheckBoxInAListAndNumberSignsAfterAHeading_StayText()
     {
         ContentOf(WordFile.P("[x] done", "<w:numPr><w:numId w:val=\"3\"/></w:numPr>")).Should().Be("1. \\[x] done");

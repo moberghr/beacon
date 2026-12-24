@@ -65,6 +65,10 @@ ProjectAdmin of the project, or an Admin). API keys cannot upload; a system that
 | Markdown (`.md`, `.markdown`) | The text as it is, which must be UTF-8. A front matter block gives the title (`title`); its other keys are not kept. |
 | Word (`.docx`) | Headings, paragraphs, lists and tables, as Markdown. The title is the first heading, or the file name when there is none. |
 
+What someone typed in a Word document stays text: characters that mean something in Markdown or HTML, such as `<b>`,
+`![...](...)` or `3.` at the start of a paragraph, are stored with a backslash before them (`\<b>`), so they never turn into
+formatting, a link or an image.
+
 From a Word document Beacon leaves out images, drawings and text boxes, formulas, comments, footnotes and endnotes,
 embedded files, ink, hidden text, the text of cells merged into another one, and text deleted or moved away with tracked
 changes, and says how many such parts there were. It also leaves out and counts:
@@ -170,7 +174,7 @@ the [shared knowledge source routes](/mcp/push-api/#routes).
 - **The waiting file is encrypted.** From the upload until its task ends, the file is stored in the database encrypted with
   `Beacon:EncryptionKey`. No route returns it and nothing logs it. It is deleted when the task ends, whatever the outcome.
   If a server stops before the task starts, the file stays until someone uploads to the source, reads the upload's state
-  or opens the source's **Files** (from five minutes after the upload), until the source is removed, or until the
+  or opens the source's **Files** (from five minutes after the upload, and never while its task can still run), until the source is removed, or until the
   scheduled run described below.
 - **Schedule the cleanup.** The nightly knowledge source run deletes waiting files older than a day, even while every kind
   of knowledge source is off. The sample host schedules it. A host of your own must schedule

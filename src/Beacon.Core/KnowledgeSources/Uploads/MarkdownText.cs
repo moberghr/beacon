@@ -12,10 +12,23 @@ internal static class MarkdownText
     // The longest name of an HTML entity, with room to spare.
     private const int MaxEntity = 34;
 
-    /// <summary>The lines of a paragraph.</summary>
+    // One more opens a block of code.
+    private const int MaxIndent = 3;
+
+    /// <summary>The lines of a paragraph. They keep their indent, unless it would make them code: deep, after an empty line.</summary>
     public static string Paragraph(string text)
     {
-        return string.Join('\n', text.Split('\n').Select(x => Line(x.TrimStart())));
+        var lines = text.Split('\n');
+        var afterEmpty = true;
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var line = lines[i].TrimStart();
+            var indent = lines[i].Length - line.Length;
+            lines[i] = new string(' ', afterEmpty ? Math.Min(indent, MaxIndent) : indent) + Line(line);
+            afterEmpty = line.Length == 0;
+        }
+
+        return string.Join('\n', lines);
     }
 
     /// <summary>One line after a list marker, where a block may start again and brackets make a check box.</summary>
