@@ -67,8 +67,8 @@ A key carries the highest **document audience** it may be served (`maxDocumentAu
 
 A key narrower than `Project` gets those documents and **nothing else**, whatever its scopes:
 
-- **MCP** (needs `Execute`, like every key): `tools/list` shows `search`, `get_documentation` and `get_context`, and each returns documents only. Every other tool, saved-query and endpoint tools included, is refused and audited. So are MCP resources, prompts and completions a host adds.
-- **REST:** the project's imported documents (`GET .../projects/{id}/imported-documents`, with or without a document id) and its question-and-answer pairs (`GET .../projects/{projectId}/question-answers`). Every other `/beacon/api` route answers `403`, and the refusal is recorded as `access.document_audience_refused`.
+- **MCP** (needs `Execute`, like every key): `tools/list` shows `search`, `get_documentation` and `get_context`, and each returns documents only. Every other tool, saved-query and endpoint tools included, is refused and audited. MCP resources, prompts and completions a host adds are refused too, and recorded as `access.document_audience_refused`.
+- **REST:** the project's imported documents (`GET .../projects/{id}/imported-documents`, with or without a document id) and its question-and-answer pairs (`GET .../projects/{projectId}/question-answers`). Every other `/beacon/api` route and the realtime hub answer `403`, and the refusal is recorded as `access.document_audience_refused`.
 - **Push:** it cannot be named as a key of a push source.
 
 The limit covers Beacon's own routes. A route of your application that you let Beacon keys reach through `Beacon:Authentication:AdditionalPaths` checks for itself: the principal carries the claim `max_document_audience`.

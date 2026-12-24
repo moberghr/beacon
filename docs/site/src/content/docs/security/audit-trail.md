@@ -119,8 +119,9 @@ Every action belongs to one category, the part of its name before the dot.
 **Project access** (`access`): `access.project_created`, `access.member_added`, `access.member_role_changed`,
 `access.member_removed`, `access.access_mode_changed` (a project opened or restricted), `access.data_sources_linked`,
 `access.data_source_unlinked`, `access.repository_token_changed` (whether a token is now set, never the token),
-`access.document_audience_refused` (a caller served imported documents only asked for anything else over REST; the
-refused MCP calls are in the MCP audit), `access.repository_scan_requested`, `access.repository_scan_ran` (a background scan ended: its task, the ids of the
+`access.document_audience_refused` (a caller served imported documents only asked for anything else over REST, for the
+realtime hub, or for something over MCP that is not a tool call, such as resources or prompts; its refused tool calls are
+in the MCP audit), `access.repository_scan_requested`, `access.repository_scan_ran` (a background scan ended: its task, the ids of the
 repositories it scanned and how many failed, were partial or were not scanned; `refused` with the reason when the task
 was skipped). Events recorded before dashboards were removed keep their
 `access.dashboard_shared` and `access.dashboard_share_revoked` actions and the `dashboard` resource type, and the page

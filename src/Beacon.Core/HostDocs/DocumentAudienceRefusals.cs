@@ -28,13 +28,14 @@ internal sealed class DocumentAudienceRefusals(
     /// <param name="cancellationToken">The request's; the event is written whatever the client does now.</param>
     public async Task<BeaconForbiddenException> RefuseAsync(string surface, CancellationToken cancellationToken)
     {
-        var actor = await actorAccessor.GetCurrentAsync(cancellationToken);
+        // The event first: the recorder resolves the actor by itself, so a client that has gone cannot lose it.
         await securityAudit.RecordAsync(
             new SecurityAuditEntry(SecurityAuditActions.DocumentAudienceRefused) { Outcome = SecurityAuditOutcomes.Refused }
                 .With(new SecurityAuditDetails()
                     .AddCode("surface", surface)
                     .Add("maxDocumentAudience", audience.Highest.Audience)),
             CancellationToken.None);
+        var actor = await actorAccessor.GetCurrentAsync(cancellationToken);
 
         return AccessRefusal.Of(logger, actor, surface, null, DocumentsOnlyMessage);
     }

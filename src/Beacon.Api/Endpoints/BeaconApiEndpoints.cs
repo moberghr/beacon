@@ -42,7 +42,7 @@ public static class BeaconApiEndpoints
     /// </summary>
     internal static AuthorizationPolicy HubAccessPolicy { get; } = new AuthorizationPolicyBuilder()
         .RequireAuthenticatedUser()
-        .RequireAssertion(async x => x.Resource is HttpContext httpContext && await BeaconHubAccess.AllowsAsync(httpContext))
+        .RequireAssertion(async x => x.Resource is HttpContext httpContext && await BeaconHubAccess.AdmitsAsync(httpContext))
         .Build();
 
     public static IServiceCollection AddBeaconApiAuthorization(this IServiceCollection services)

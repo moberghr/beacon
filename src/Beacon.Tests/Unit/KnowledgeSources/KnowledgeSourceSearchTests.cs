@@ -72,6 +72,22 @@ public class KnowledgeSourceSearchTests
         hit.Description.Should().Be("Refunds take two days.");
     }
 
+    // Documents are all such a caller gets, so they fill its page; next to tables and columns they get half of it.
+    [TestCase(DocumentAudience.Public, 20)]
+    [TestCase(DocumentAudience.SignedIn, 20)]
+    [TestCase(DocumentAudience.Project, 10)]
+    public async Task KeywordArm_FillsThePageOfACallerServedDocumentsOnly(DocumentAudience audience, int expected)
+    {
+        for (var i = 0; i < 30; i++)
+        {
+            AddDocumentWithChunk(100 + i, $"guide-{i:00}.md", "Invoices are sent monthly.", DocumentAudience.Public, 200 + i);
+        }
+
+        var results = await Service(semantic: false).SearchProjectAsync("invoices", ProjectId, DocumentAudienceScope.Of(audience), 20, CancellationToken.None);
+
+        results.Should().HaveCount(expected).And.AllBeOfType<ImportedDocumentSearchResult>();
+    }
+
     [Test]
     public async Task KeywordArm_AHostDocument_CarriesNoSourceColumns()
     {

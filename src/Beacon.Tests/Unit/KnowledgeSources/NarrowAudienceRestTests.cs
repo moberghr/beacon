@@ -29,6 +29,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using NUnit.Framework;
 
@@ -393,6 +394,22 @@ public class NarrowAudienceRestTests
 
         answer.Should().Be("documents");
         audit.Events.Should().BeEmpty();
+    }
+
+    [Test]
+    public async Task ARefusal_IsRecorded_EvenWhenTheRequestIsCancelled()
+    {
+        var audit = new RecordingSecurityAudit();
+        var actors = new Mock<IBeaconActorAccessor>();
+        actors
+            .Setup(x => x.GetCurrentAsync(It.Is<CancellationToken>(y => y.IsCancellationRequested)))
+            .ThrowsAsync(new OperationCanceledException());
+        var refusals = new DocumentAudienceRefusals(TestAudiences.Of(DocumentAudience.Public), actors.Object, audit, NullLogger<DocumentAudienceRefusals>.Instance);
+
+        var act = () => refusals.RefuseAsync("rest_api", new CancellationToken(canceled: true));
+
+        await act.Should().ThrowAsync<OperationCanceledException>();
+        audit.Single().Action.Should().Be(SecurityAuditActions.DocumentAudienceRefused);
     }
 
     [Test]

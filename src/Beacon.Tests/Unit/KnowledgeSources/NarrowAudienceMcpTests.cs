@@ -8,6 +8,7 @@ using Beacon.Core.Data.Enums;
 using Beacon.Core.HostDocs;
 using Beacon.Core.HostEndpoints;
 using Beacon.Core.Mcp;
+using Beacon.Core.SecurityAudit;
 using Beacon.MCP;
 using Beacon.MCP.HostEndpoints;
 using Beacon.MCP.Services;
@@ -225,9 +226,17 @@ public class NarrowAudienceMcpTests
 
                 return Task.CompletedTask;
             });
+            var audit = new RecordingSecurityAudit();
+            await using var services = new ServiceCollection()
+                .AddLogging()
+                .AddSingleton(TestAudiences.Of(Enum.Parse<DocumentAudience>(audience)))
+                .AddSingleton<ISecurityAuditRecorder>(audit)
+                .AddSingleton(TestProjectAccess.Actors())
+                .AddScoped<DocumentAudienceRefusals>()
+                .BuildServiceProvider();
             var context = new MessageContext(Mock.Of<McpServer>(), new JsonRpcRequest { Method = method })
             {
-                Services = new ServiceCollection().AddLogging().BuildServiceProvider(),
+                Services = services,
                 User = Caller(audience)
             };
 
@@ -243,6 +252,7 @@ public class NarrowAudienceMcpTests
             }
 
             reached.Should().Be(passes);
+            audit.Events.Select(x => x.Action).Should().Equal(passes ? [] : [SecurityAuditActions.DocumentAudienceRefused]);
         }
     }
 

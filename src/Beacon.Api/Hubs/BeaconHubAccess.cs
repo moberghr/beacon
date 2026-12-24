@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Beacon.Api.Authentication;
 using Beacon.Core;
 using Beacon.Core.Authorization;
+using Beacon.Core.HostDocs;
 
 namespace Beacon.Api.Hubs;
 
@@ -20,6 +21,24 @@ internal static class BeaconHubAccess
 {
     // The functional permissions whose pages listen to hub events.
     private static readonly string[] HubPermissions = [BeaconPermissions.Approver, BeaconPermissions.MigrationOperator];
+
+    /// <summary>
+    /// <see cref="AllowsAsync"/> for a request to the hub itself: a caller refused because it is served imported documents
+    /// only is recorded. <c>/auth/me</c> only asks, so it records nothing.
+    /// </summary>
+    public static async Task<bool> AdmitsAsync(HttpContext httpContext)
+    {
+        if (httpContext.User.Identity?.IsAuthenticated == true && DocumentAudienceEndpointFilter.IsDocumentsOnly(httpContext))
+        {
+            await httpContext.RequestServices
+                .GetRequiredService<DocumentAudienceRefusals>()
+                .RefuseAsync("hub", httpContext.RequestAborted);
+
+            return false;
+        }
+
+        return await AllowsAsync(httpContext);
+    }
 
     public static async Task<bool> AllowsAsync(HttpContext httpContext)
     {

@@ -14,6 +14,8 @@ internal sealed class McpPlaygroundService(IServiceProvider serviceProvider, Bea
 {
     internal const string NoRequestMessage = "Access denied: the playground runs only for a signed-in request.";
 
+    private static readonly TimeSpan RefusedCallerTimeout = TimeSpan.FromSeconds(5);
+
     // The built-in tools this host serves (BeaconMcpOptions.BuiltInTools), in the catalog's order: one the host left out
     // (the MCP gateway's SQL tools) is not registered with the MCP server, so it is not listed here either.
     public IReadOnlyList<string> ToolNames { get; } = McpToolCatalog.Names
@@ -43,8 +45,7 @@ internal sealed class McpPlaygroundService(IServiceProvider serviceProvider, Bea
         // The playground is not one of the surfaces that serve a caller limited to imported documents.
         if (McpDocumentAudienceFilter.IsDocumentsOnly(httpUser, sp))
         {
-            var limitedCaller = await sp.GetRequiredService<IBeaconActorAccessor>().GetCurrentAsync(ct);
-            await AuditRefusalAsync(sp, toolName, limitedCaller.BeaconUserId, McpDocumentAudienceFilter.RefusalMessage);
+            await AuditRefusalAsync(sp, toolName, await RefusedCallerIdAsync(sp), McpDocumentAudienceFilter.RefusalMessage);
             return new McpPlaygroundResult(McpDocumentAudienceFilter.RefusalMessage, true);
         }
 
@@ -53,8 +54,7 @@ internal sealed class McpPlaygroundService(IServiceProvider serviceProvider, Bea
         if (!ToolNames.Contains(toolName))
         {
             var unknown = $"Unknown tool: {toolName}";
-            var unknownCaller = await sp.GetRequiredService<IBeaconActorAccessor>().GetCurrentAsync(ct);
-            await AuditRefusalAsync(sp, toolName, unknownCaller.BeaconUserId, unknown);
+            await AuditRefusalAsync(sp, toolName, await RefusedCallerIdAsync(sp), unknown);
             return new McpPlaygroundResult(unknown, true);
         }
 
@@ -65,8 +65,7 @@ internal sealed class McpPlaygroundService(IServiceProvider serviceProvider, Bea
         if (!access.Allows(projectId, McpToolProjectAction.Of(toolName)))
         {
             var refusal = $"Access denied: you do not have access to project {projectId}.";
-            var refusedCaller = await sp.GetRequiredService<IBeaconActorAccessor>().GetCurrentAsync(ct);
-            await AuditRefusalAsync(sp, toolName, refusedCaller.BeaconUserId, refusal);
+            await AuditRefusalAsync(sp, toolName, await RefusedCallerIdAsync(sp), refusal);
             return new McpPlaygroundResult(refusal, true);
         }
 
@@ -162,6 +161,23 @@ internal sealed class McpPlaygroundService(IServiceProvider serviceProvider, Bea
         {
             // §1.11 — same caller-safe mapping as the MCP transport path; raw ex.Message may quote user input.
             return new McpPlaygroundResult(ToolHelper.CallerSafeMessage(ex, toolName), true);
+        }
+    }
+
+    // Not with the request's token: the refusal is decided, and its audit row must not be lost because the browser left.
+    // A lookup that takes too long leaves the row without its user.
+    private static async Task<int?> RefusedCallerIdAsync(IServiceProvider sp)
+    {
+        using var timeout = new CancellationTokenSource(RefusedCallerTimeout);
+        try
+        {
+            var actor = await sp.GetRequiredService<IBeaconActorAccessor>().GetCurrentAsync(timeout.Token);
+
+            return actor.BeaconUserId;
+        }
+        catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+        {
+            return null;
         }
     }
 

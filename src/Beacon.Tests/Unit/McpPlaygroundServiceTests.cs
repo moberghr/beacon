@@ -239,6 +239,31 @@ public class McpPlaygroundServiceTests
         _recorded.OfType<McpAuditLog>().Should().ContainSingle("a decided refusal is written whatever the browser does");
     }
 
+    // Limited to documents, an unknown tool, a project out of reach: each names its caller, and the lookup of the caller
+    // must not fail with the request.
+    [TestCase("dry_run", "Public")]
+    [TestCase("no_such_tool", null)]
+    [TestCase("dry_run", null)]
+    public async Task ARefusalOfASignedInCaller_IsAuditedWithItsUser_EvenWhenTheRequestIsCancelled(string tool, string? audience)
+    {
+        var actor = await TestProjectAccess.Actors(beaconUserId: 5, externalId: "5").GetCurrentAsync(CancellationToken.None);
+        var actors = new Mock<IBeaconActorAccessor>();
+        actors
+            .Setup(x => x.GetCurrentAsync(It.IsAny<CancellationToken>()))
+            .Returns<CancellationToken>(x => x.IsCancellationRequested ? Task.FromCanceled<BeaconActor>(x) : Task.FromResult(actor));
+        var caller = new ClaimsPrincipal(new ClaimsIdentity(
+            [new Claim(ClaimTypes.NameIdentifier, "5"), new Claim(McpCallerClaimTypes.MaxDocumentAudience, audience ?? "Project")],
+            "Bearer"));
+        var access = TestProjectAccess.Scope(new Dictionary<int, ProjectRole> { [ProjectId + 1] = ProjectRole.Editor }, includesOpen: false, notOpen: []);
+        var service = new McpPlaygroundService(BuildServiceProvider(access: access, caller: caller, actors: actors.Object), new BeaconMcpOptions());
+
+        var result = await service.ExecuteToolAsync(tool, new Dictionary<string, object?>(), ProjectId, new CancellationToken(canceled: true));
+
+        result.IsError.Should().BeTrue();
+        _recorded.OfType<McpAuditLog>().Should().ContainSingle()
+            .Which.Should().Match<McpAuditLog>(x => x.UserId == 5 && x.ErrorMessage == result.Text);
+    }
+
     [Test]
     public async Task Playground_UsesTheCallersProjectAccess_NonMemberOfARestrictedProjectIsDenied()
     {

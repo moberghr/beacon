@@ -569,7 +569,9 @@ internal sealed partial class KnowledgeGraphService
         }
 
         // Search host-imported documents (ExposeDocs) — title/path, or any of their chunks. Works with no embedder.
-        var importedDocs = await BuildImportedDocsQuery(context, projectId, terms, audience, maxResults / 2)
+        // Half the results leaves room for the other kinds; a caller served documents only gets no other kind.
+        var maxImportedDocs = audience.DocumentsOnly ? maxResults : maxResults / 2;
+        var importedDocs = await BuildImportedDocsQuery(context, projectId, terms, audience, maxImportedDocs)
             .ToListAsync(ct);
 
         foreach (var doc in importedDocs)
