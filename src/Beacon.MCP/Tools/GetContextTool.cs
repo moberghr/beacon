@@ -35,6 +35,7 @@ internal sealed class GetContextTool(
             : "read the catalog and documentation, and run the saved-query tools (`q_*`) offered to you. Ad-hoc SQL (`ask`, `query`, `dry_run`) is not allowed for you in this project; a project admin grants it.";
     }
 
+    [ServesImportedDocuments]
     [McpServerTool(Name = "get_context", Title = "Project Overview", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false)]
     [Description("Get an overview of the project: its data sources, schemas, tables, quality scores and documentation status, the host application tools it serves and its imported documents. This is the starting point for understanding what the project offers. format='agents_md' returns a project brief in markdown for an agent workspace's AGENTS.md instead.")]
     public async Task<CallToolResult> ExecuteAsync(

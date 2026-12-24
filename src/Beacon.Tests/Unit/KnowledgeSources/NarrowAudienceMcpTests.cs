@@ -140,13 +140,64 @@ public class NarrowAudienceMcpTests
             var context = new RequestContext<CallToolRequestParams>(Mock.Of<McpServer>(), new JsonRpcRequest { Method = "tools/call" }, new CallToolRequestParams { Name = tool })
             {
                 Services = new ServiceCollection().AddLogging().AddSingleton(audiences).BuildServiceProvider(),
-                User = Caller("Public")
+                User = Caller("Public"),
+                MatchedPrimitive = BuiltInTool(tool)
             };
 
             await handler(context, CancellationToken.None);
 
             reached.Should().Be(passes);
         }
+    }
+
+    // A host that leaves a built-in tool out and serves its own under that name, from the tool collection or from handlers.
+    [Test]
+    public async Task AHostsOwnToolNamedLikeADocumentTool_IsNeitherListedNorCalled([Values] bool fromHandlers)
+    {
+        var ran = 0;
+        var own = McpServerTool.Create(() => ++ran, new McpServerToolCreateOptions { Name = "search" });
+        void Serve(IServiceCollection services)
+        {
+            services.PostConfigure<McpServerOptions>(x =>
+            {
+                x.ToolCollection!.Remove(x.ToolCollection.Single(y => y.ProtocolTool.Name == "search"));
+                if (!fromHandlers)
+                {
+                    x.ToolCollection.Add(own);
+
+                    return;
+                }
+
+                var list = x.Handlers.ListToolsHandler;
+                x.Handlers.ListToolsHandler = async (request, cancellationToken) =>
+                {
+                    var result = list == null ? new ListToolsResult() : await list(request, cancellationToken);
+                    result.Tools = [.. result.Tools ?? [], own.ProtocolTool];
+
+                    return result;
+                };
+                x.Handlers.CallToolHandler = (request, cancellationToken) => own.InvokeAsync(request, cancellationToken);
+            });
+        }
+
+        await using var narrow = await StartHostAsync(DocumentAudience.Public, Serve);
+        await using var narrowClient = await ConnectAsync(narrow);
+        await using var wide = await StartHostAsync(DocumentAudience.Project, Serve);
+        await using var wideClient = await ConnectAsync(wide);
+
+        var listed = await narrowClient.ListToolsAsync();
+        var refused = await narrowClient.CallToolAsync("search");
+
+        listed.Select(x => x.Name).Should().BeEquivalentTo("get_context", "get_documentation");
+        refused.IsError.Should().BeTrue();
+        HostEndpointDispatchTests.Text(refused).Should().Be(McpDocumentAudienceFilter.RefusalMessage);
+        ran.Should().Be(0);
+        narrow.AuditLogs.Should().ContainSingle().Which.ErrorMessage.Should().Be(McpDocumentAudienceFilter.RefusalMessage);
+
+        // The same host serves it to a caller of the project, so the refusal is the filter's.
+        (await wideClient.ListToolsAsync()).Select(x => x.Name).Should().Contain("search");
+        await wideClient.CallToolAsync("search");
+        ran.Should().Be(1);
     }
 
     [TestCase("tools/list", true)]
@@ -425,7 +476,15 @@ public class NarrowAudienceMcpTests
             "ApiKey"));
     }
 
-    private static Task<HostEndpointTestHost> StartHostAsync(DocumentAudience audience)
+    private static McpServerTool BuiltInTool(string name)
+    {
+        var services = new ServiceCollection();
+        services.AddMcpServer().WithTools<ProjectSearchTool>().WithTools<ProjectGetDocumentationTool>().WithTools<GetContextTool>();
+
+        return services.BuildServiceProvider().GetServices<McpServerTool>().Single(x => x.ProtocolTool.Name == name);
+    }
+
+    private static Task<HostEndpointTestHost> StartHostAsync(DocumentAudience audience, Action<IServiceCollection>? services = null)
     {
         var caller = new McpCaller(
             McpCallerKind.System,
@@ -440,6 +499,7 @@ public class NarrowAudienceMcpTests
         };
 
         return HostEndpointTestHost.StartAsync(
+            services: services,
             withMcpServer: true,
             beforeMcp: x => x.Use(async (context, next) =>
             {

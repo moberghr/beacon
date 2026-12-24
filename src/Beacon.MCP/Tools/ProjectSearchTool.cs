@@ -15,6 +15,7 @@ internal sealed class ProjectSearchTool(
     IDocumentAudienceResolver audiences,
     McpToolCallRecorder recorder)
 {
+    [ServesImportedDocuments]
     [McpServerTool(Name = "search", Title = "Search Catalog", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false)]
     [Description("Search tables, columns, and documentation across all data sources in the project by keyword and, when embeddings are enabled, semantic similarity. Host-imported documents appear as IMPORTED_DOC with their path (fetch one with get_documentation document=<path>). Returns matching items with descriptions, ordered by relevance. Page through large result sets with max_results and offset.")]
     public async Task<CallToolResult> ExecuteAsync(

@@ -37,6 +37,7 @@ internal sealed class ProjectGetDocumentationTool(
 
     private const string PageTextDoesNotFitNotice = "_The page text does not fit the result size limit._\n";
 
+    [ServesImportedDocuments]
     [McpServerTool(Name = "get_documentation", Title = "Get Documentation", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false)]
     [Description("Get documentation for the project, a specific data source, a specific table/endpoint, or a host-imported document. Includes schema details, relationships, code references, quality scores, and lineage. The project-level response also lists the documents the host application ships (title + path); pass document=<path> to read one.")]
     public async Task<CallToolResult> ExecuteAsync(
