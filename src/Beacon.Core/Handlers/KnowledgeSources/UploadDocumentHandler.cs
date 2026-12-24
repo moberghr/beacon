@@ -36,6 +36,8 @@ internal sealed class UploadDocumentHandler(
 
     internal const string AudienceMessage = "Who can read this source changed: check who will read the file, then upload it again.";
 
+    internal const string TookTooLongMessage = "The upload took too long to start: upload the file again.";
+
     internal const string UnknownAudienceMessage = "The expected audience is not one Beacon knows.";
 
     internal const int MaxConcurrentEncryptions = 2;
@@ -95,7 +97,7 @@ internal sealed class UploadDocumentHandler(
                         .Add("bytes", request.File.Length)
                         .AddCode("permissionSource", grant?.Source)),
                 grant,
-                (context, taskId, token) => BindAsync(context, uploadId, taskId, token),
+                (context, taskId, token) => BindAsync(context, request.KnowledgeSourceId, uploadId, taskId, token),
                 cancellationToken);
         }
         finally
@@ -128,20 +130,19 @@ internal sealed class UploadDocumentHandler(
         await Encryptions.WaitAsync(cancellationToken);
         try
         {
-            var orphanedBefore = timeProvider.GetUtcNow().UtcDateTime - WaitingUploadCleanup.OrphanedAfter;
             await using (var context = await contextFactory.CreateDbContextAsync(cancellationToken))
             {
-                var waits = await context.ProjectDocumentUploads
+                var waiting = await context.ProjectDocumentUploads
                     .Where(x => x.KnowledgeSourceId == knowledgeSourceId)
-                    .Where(x => x.CreatedTime >= orphanedBefore)
-                    .AnyAsync(cancellationToken);
-                if (waits)
+                    .CountAsync(cancellationToken);
+                var left = await WaitingUploadCleanup.OrphansOf(context, knowledgeSourceId, timeProvider).CountAsync(cancellationToken);
+                if (waiting > left)
                 {
                     throw new BeaconRateLimitedException(BusyMessage);
                 }
             }
 
-            return await StoreAsync(knowledgeSourceId, upload.Protect(encryption), orphanedBefore, cancellationToken);
+            return await StoreAsync(knowledgeSourceId, upload.Protect(encryption), cancellationToken);
         }
         finally
         {
@@ -150,7 +151,7 @@ internal sealed class UploadDocumentHandler(
     }
 
     // The source's row is taken first, as a removal takes it: a removed source gets no waiting file.
-    private async Task<int> StoreAsync(int knowledgeSourceId, string payload, DateTime orphanedBefore, CancellationToken cancellationToken)
+    private async Task<int> StoreAsync(int knowledgeSourceId, string payload, CancellationToken cancellationToken)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
         var strategy = context.Database.CreateExecutionStrategy();
@@ -167,10 +168,8 @@ internal sealed class UploadDocumentHandler(
                     throw new BeaconNotFoundException(UploadSource.SourceNotFoundMessage);
                 }
 
-                await context.ProjectDocumentUploads
-                    .Where(x => x.KnowledgeSourceId == knowledgeSourceId)
-                    .Where(x => x.CreatedTime < orphanedBefore)
-                    .ExecuteDeleteAsync(cancellationToken);
+                // A file that is still needed stays, and the unique index then refuses this one.
+                await WaitingUploadCleanup.OrphansOf(context, knowledgeSourceId, timeProvider).ExecuteDeleteAsync(cancellationToken);
 
                 var upload = new ProjectDocumentUpload
                 {
@@ -193,7 +192,7 @@ internal sealed class UploadDocumentHandler(
     }
 
     // The file is this task's from here on, whatever happens to the source's other tasks and files.
-    private static async Task BindAsync(BeaconContext context, int uploadId, int taskId, CancellationToken cancellationToken)
+    private static async Task BindAsync(BeaconContext context, int knowledgeSourceId, int uploadId, int taskId, CancellationToken cancellationToken)
     {
         var bound = await context.ProjectDocumentUploads
             .Where(x => x.Id == uploadId)
@@ -201,8 +200,9 @@ internal sealed class UploadDocumentHandler(
             .ExecuteUpdateAsync(x => x.SetProperty(y => y.TaskId, taskId), cancellationToken);
         if (bound == 0)
         {
-            // Only removing the source deletes a file that has just been stored.
-            throw new BeaconNotFoundException(UploadSource.SourceNotFoundMessage);
+            // Its source was removed, or it waited so long for this that it was cleaned up: no task without its file.
+            await UploadSource.RequireLiveAsync(context, knowledgeSourceId, cancellationToken);
+            throw new BeaconConflictException(TookTooLongMessage);
         }
     }
 

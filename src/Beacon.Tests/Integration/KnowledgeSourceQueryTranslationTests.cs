@@ -5,6 +5,7 @@ using Beacon.Core.Data;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Handlers.KnowledgeSources;
 using Beacon.Core.HostDocs;
+using Beacon.Core.KnowledgeSources.Uploads;
 using Beacon.Tests.Common;
 
 namespace Beacon.Tests.Integration;
@@ -185,6 +186,20 @@ public class KnowledgeSourceQueryTranslationTests : QueryTranslationTestBase
         sql.Should().Contain(sqlServer ? "[DisabledTime] IS NULL" : "disabled_time IS NULL");
         sql.Should().Contain(sqlServer ? "[ArchivedTime] IS NULL" : "archived_time IS NULL");
         sql.Should().NotContain(sqlServer ? "[Content]" : "p.content,", "the list never reads the text").And.NotContain("WHERE FALSE");
+    }
+
+    // Only a task seen to have ended frees its file: one the statement cannot see yet is not taken for none.
+    [TestCase(false)]
+    [TestCase(true)]
+    public void LeftUploads_Translate_AndNeedATaskThatEnded(bool sqlServer)
+    {
+        using BeaconContext context = sqlServer ? SqlServerTestContext.Create() : NpgsqlTestContext.Create();
+
+        var sql = WaitingUploadCleanup.OrphansOf(context, 7, TimeProvider.System).ToQueryString();
+
+        sql.Should().Contain(sqlServer ? "[TaskId] IS NULL OR EXISTS (" : "task_id IS NULL OR EXISTS (").And.NotContain("NOT EXISTS");
+        sql.Should().Contain(sqlServer ? "[State] NOT IN (0, 1)" : "state NOT IN (0, 1)");
+        sql.Should().Contain(sqlServer ? "[CreatedTime] <" : "created_time <");
     }
 
     // Mirrors QuestionAnswerSource.RequirePairAsync and the names EnsureAsync reads.
