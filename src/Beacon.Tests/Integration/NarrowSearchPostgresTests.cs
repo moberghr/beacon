@@ -137,6 +137,10 @@ public class NarrowSearchPostgresTests
         }
 
         await WriteEmbeddingBytesAsync(context);
+        var nearest = await context.Database
+            .SqlQueryRaw<int>("SELECT owner_id AS \"Value\" FROM mcp_embeddings WHERE owner_type = 3 AND embedding IS NOT NULL ORDER BY embedding <=> ('[1' || repeat(',0', 383) || ']')::vector(384) LIMIT 2")
+            .ToListAsync();
+        nearest.Should().Equal([1, 2], "without the condition the chunk naming both would take the place");
 
         var hits = await NearestAsync(context, byDataSource ? [7] : [], [McpEmbeddingOwnerType.DocChunk], DocumentAudienceScope.Project, byProject ? ProjectId : null, limit: 1);
 
