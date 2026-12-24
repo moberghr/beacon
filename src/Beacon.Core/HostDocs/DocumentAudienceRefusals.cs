@@ -27,7 +27,7 @@ internal sealed class DocumentAudienceRefusals(
     /// <summary>Records the refusal; the caller throws or answers it.</summary>
     /// <param name="surface">Where it was refused: a short code, never a value of the request.</param>
     /// <param name="caller">
-    /// The credential that was refused, so the event names the limit that decided; null where only the resolver was asked.
+    /// The credential that was refused, so the event names the limit that decided; null when the request has no caller.
     /// </param>
     /// <param name="cancellationToken">The request's; the event is written whatever the client does now.</param>
     public async Task<BeaconForbiddenException> RefuseAsync(string surface, ClaimsPrincipal? caller, CancellationToken cancellationToken)

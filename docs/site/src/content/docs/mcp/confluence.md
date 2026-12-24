@@ -140,6 +140,8 @@ nothing is changed.
   that has no page restriction, including pages in spaces only some groups may read.** Beacon checks the restrictions of a
   page and of the pages above it, not the permissions of its space. Before you make a source public, check its spaces and
   labels, or make a separate source for the public ones with an account that reads only those.
+- A search for signed-in or public documents compares every chunk it may return, so none is left out. Its time grows with
+  the size of the project: see [Metadata database](/integrate/database/#pgvector-on-postgresql) for measured times.
 - An audience stays in force when the kind of source is turned off on the server, and cannot be changed until it is on again.
   Take a source back to `Project` first.
 

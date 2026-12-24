@@ -18,9 +18,12 @@ internal static class TestAudiences
         return new DocumentAudienceResolver(new Caller(new ClaimsPrincipal(identity)));
     }
 
-    private sealed class Caller(ClaimsPrincipal user) : IBeaconRequestPrincipal
+    /// <summary>The request's caller as Core reads it: <paramref name="user"/>, or no request at all when null.</summary>
+    public static IBeaconRequestPrincipal Request(ClaimsPrincipal? user) => new Caller(user);
+
+    private sealed class Caller(ClaimsPrincipal? user) : IBeaconRequestPrincipal
     {
-        public bool HasRequest => true;
+        public bool HasRequest => user != null;
 
         public ClaimsPrincipal? User => user;
     }

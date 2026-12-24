@@ -112,7 +112,7 @@ The **API Keys** page (`/beacon/api-keys`) lists your keys with:
 | **Name** | The label you gave the key |
 | **Prefix** | The first 16 characters (e.g. `sk-sem_AbCd12345…`), enough to identify a key without exposing it |
 | **Scopes** | The scopes the key grants (`Read`, `Execute`) |
-| **Projects** | The projects the key is restricted to, or an empty value for a key created before project lists were required; a key served documents only is marked with whose |
+| **Projects** | The projects the key is restricted to, or an empty value for a key created before project lists were required; a key served documents only is marked with the audience it serves (`Signed-in documents` or `Public documents`) |
 | **Created** | Creation timestamp |
 | **Last used** | Timestamp of the most recent authenticated request, or `Never` |
 | **Expires** | The expiration date, `Never` (keys created before expiry became mandatory), or an `Expired` badge |

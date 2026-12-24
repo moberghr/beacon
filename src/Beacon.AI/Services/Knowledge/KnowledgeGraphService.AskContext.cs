@@ -714,12 +714,6 @@ internal sealed partial class KnowledgeGraphService
         {
             throw;
         }
-        catch (PgvectorTooOldException ex)
-        {
-            LogPgvectorTooOld(ex, projectId);
-
-            throw;
-        }
         catch (Exception ex)
         {
             logger.LogWarning("Dense doc-chunk retrieval failed for project {ProjectId}; falling back to char-truncated documentation ({Failure}).", projectId, FailureCodes.Describe(ex));

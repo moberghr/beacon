@@ -1,4 +1,6 @@
 using System.Net;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Security.Claims;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -300,6 +302,31 @@ public class NarrowAudienceRestTests
         refusal.Outcome.Should().Be(SecurityAuditOutcomes.Refused);
     }
 
+    // No endpoint filter runs for a request the host's own code sends: the pipeline alone holds the credential's limit there,
+    // whatever the host's resolver answers. The document reads are refused too, as they would filter by the wider answer.
+    [Test]
+    public async Task EveryMediatRRequest_IsRefusedInThePipeline_WhenTheHostsResolverIsWiderThanTheCredential(
+        [Values(DocumentAudience.SignedIn, DocumentAudience.Public)] DocumentAudience credential)
+    {
+        var requests = BeaconApiRoutes.RequestTypes().Where(x => !x.ContainsGenericParameters).ToList();
+        requests.Should().HaveCountGreaterThan(200).And.Contain(typeof(GetImportedDocumentsQuery));
+        var audit = new RecordingSecurityAudit();
+        await using var provider = Pipeline(TestAudiences.Project, Key(credential.ToString()), audit);
+        var passed = new List<string>();
+
+        foreach (var request in requests)
+        {
+            if (await PassesThePipelineAsync(request, provider))
+            {
+                passed.Add(request.Name);
+            }
+        }
+
+        passed.Should().BeEmpty();
+        audit.Events.Should().HaveCount(requests.Count);
+        audit.Events.Where(x => !x.DetailsJson!.Contains($"\"maxDocumentAudience\":\"{credential}\"", StringComparison.Ordinal)).Should().BeEmpty("the credential's limit decided");
+    }
+
     // The document reads, for a host document of each audience.
     [TestCase(DocumentAudience.Project, new[] { 10, 11, 12 })]
     [TestCase(DocumentAudience.SignedIn, new[] { 11, 12 })]
@@ -470,11 +497,55 @@ public class NarrowAudienceRestTests
 
     private sealed record UncheckedDocumentRead : IServesImportedDocuments;
 
+    private static Task<bool> PassesThePipelineAsync(Type request, IServiceProvider services)
+    {
+        var response = request.GetInterfaces()
+            .Where(x => x.IsGenericType && x.GetGenericTypeDefinition() == typeof(IRequest<>))
+            .Select(x => x.GetGenericArguments()[0])
+            .FirstOrDefault(typeof(MediatR.Unit));
+
+        return (Task<bool>)typeof(NarrowAudienceRestTests)
+            .GetMethod(nameof(PassesAsync), BindingFlags.NonPublic | BindingFlags.Static)!
+            .MakeGenericMethod(request, response)
+            .Invoke(null, [services])!;
+    }
+
+    // The request is never read: it is refused before its project checks.
+    private static async Task<bool> PassesAsync<TRequest, TResponse>(IServiceProvider services)
+        where TRequest : notnull
+    {
+        var reached = false;
+        try
+        {
+            await new ProjectAuthorizationBehavior<TRequest, TResponse>(services).Handle(
+                (TRequest)RuntimeHelpers.GetUninitializedObject(typeof(TRequest)),
+                _ =>
+                {
+                    reached = true;
+
+                    return Task.FromResult(default(TResponse)!);
+                },
+                CancellationToken.None);
+        }
+        catch (BeaconForbiddenException ex) when (ex.Message == DocumentAudienceRefusals.DocumentsOnlyMessage)
+        {
+            return reached;
+        }
+
+        return true;
+    }
+
     private static ServiceProvider Pipeline(DocumentAudience audience, RecordingSecurityAudit audit)
+    {
+        return Pipeline(TestAudiences.Of(audience), Key(audience.ToString()), audit);
+    }
+
+    private static ServiceProvider Pipeline(IDocumentAudienceResolver audiences, ClaimsPrincipal caller, RecordingSecurityAudit audit)
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddSingleton(TestAudiences.Of(audience));
+        services.AddSingleton(audiences);
+        services.AddSingleton(TestAudiences.Request(caller));
         services.AddSingleton<ISecurityAuditRecorder>(audit);
         services.AddSingleton(TestProjectAccess.Actors());
         services.AddScoped<DocumentAudienceRefusals>();
@@ -518,7 +589,10 @@ public class NarrowAudienceRestTests
         MintedBearer,
 
         /// <summary>The host's audience resolver only: the credential itself serves the project.</summary>
-        Resolver
+        Resolver,
+
+        /// <summary>The credential only: the host's audience resolver answers the project for everyone.</summary>
+        CredentialUnderAWiderResolver
     }
 
     private static async Task<(ClaimsPrincipal Caller, IDocumentAudienceResolver? Resolver)> CallerAsync(LimitedBy limitedBy, DocumentAudience audience)
@@ -528,7 +602,9 @@ public class NarrowAudienceRestTests
             LimitedBy.ApiKeyClaim => (Key(audience.ToString()), null),
             LimitedBy.AdminClaim => (AdminWith(audience.ToString()), null),
             LimitedBy.MintedBearer => (await RestBearerUserBindingTests.ServiceUserSessionAsync(audience), null),
-            _ => (AdminWith("Project"), TestAudiences.Of(audience))
+            LimitedBy.CredentialUnderAWiderResolver => (AdminWith(audience.ToString()), TestAudiences.Project),
+            LimitedBy.Resolver => (AdminWith("Project"), TestAudiences.Of(audience)),
+            _ => throw new ArgumentOutOfRangeException(nameof(limitedBy))
         };
     }
 

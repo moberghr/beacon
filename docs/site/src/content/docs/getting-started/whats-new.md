@@ -381,9 +381,6 @@ When you upgrade:
 - [ ] **A custom `IImportedDocumentWriter`:** store `ImportedDocumentInput.HostAudience` on
       `ProjectImportedDocument.HostAudience`, also for a document whose content did not change. A writer that does not
       leaves a document's audience as it was.
-- [ ] **PostgreSQL, before you issue the first key or configure the first caller below `Project`:** pgvector 0.8 or newer
-      in Beacon's database (see [Metadata database](/integrate/database/#pgvector-on-postgresql)). On an older version
-      those searches fail with a clear message; nothing else changes.
 
 ## Release notes
 
