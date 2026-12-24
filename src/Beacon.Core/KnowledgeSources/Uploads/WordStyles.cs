@@ -7,7 +7,7 @@ namespace Beacon.Core.KnowledgeSources.Uploads;
 /// What a Word document's styles and numbering say about a paragraph's place: its heading level, whether its text is hidden,
 /// and the list it belongs to. Styles inherit (<c>basedOn</c>); every style of a loop inherits from all of it. Hiding fails closed: how Word combines the
 /// levels is not read the same way everywhere, so text counts as hidden when the document defaults or any style that applies
-/// to it, or that such a style is based on, turns hiding on, whatever a nearer one says.
+/// to it, or that such a style is based on, turns hiding on, whatever a nearer one, or another definition of it, says.
 /// </summary>
 internal sealed class WordStyles
 {
@@ -16,7 +16,8 @@ internal sealed class WordStyles
     private readonly Dictionary<string, Style> _styles = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _listOfNumber = new(StringComparer.Ordinal);
     private readonly HashSet<(string List, int Level)> _bullets = [];
-    private readonly Dictionary<string, bool> _hides = new(StringComparer.Ordinal);
+    private readonly List<(string Id, Style Style)> _definitions = [];
+    private readonly HashSet<string> _hiding = new(StringComparer.Ordinal);
     private readonly Dictionary<WordStyleType, string> _defaults = [];
     private bool _documentHides;
     private WordFonts _documentFonts;
@@ -29,6 +30,7 @@ internal sealed class WordStyles
             if (reader != null)
             {
                 styles.ReadStyles(package, reader, cancellationToken);
+                styles.FindHidingStyles();
             }
         }
 
@@ -62,7 +64,7 @@ internal sealed class WordStyles
     {
         var id = Applied(styleId, type);
 
-        return _documentHides || (id != null && ChainHides(id));
+        return _documentHides || (id != null && _hiding.Contains(id));
     }
 
     /// <summary>The fonts of a run that names none itself: its character style's, else its paragraph's, else the document's.</summary>
@@ -134,6 +136,7 @@ internal sealed class WordStyles
             if (reader.GetAttribute("styleId", reader.NamespaceURI) is { } id)
             {
                 _styles.TryAdd(id, style);
+                _definitions.Add((id, style));
                 if (TypeOf(reader) is { } type && reader.GetAttribute("default", reader.NamespaceURI) is "1" or "true" or "on")
                 {
                     _defaults[type] = id;
@@ -241,39 +244,28 @@ internal sealed class WordStyles
         };
     }
 
-    // The whole chain, however long: a style past a limit could be the one that hides. Each style is looked at once.
-    private bool ChainHides(string styleId)
+    // Every definition of an id counts, and every style based on one that hides, however far: one that is passed over could
+    // be the one Word goes by.
+    private void FindHidingStyles()
     {
-        var chain = new List<string>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        var hides = false;
-        for (var id = styleId; id != null && _styles.TryGetValue(id, out var style); id = style.BasedOn)
+        var derived = _definitions
+            .Where(x => x.Style.BasedOn != null)
+            .ToLookup(x => x.Style.BasedOn!, x => x.Id, StringComparer.Ordinal);
+        var next = new Queue<string>(_definitions
+            .Where(x => x.Style.Hides)
+            .Select(x => x.Id));
+        while (next.TryDequeue(out var id))
         {
-            if (_hides.TryGetValue(id, out var known))
+            if (!_hiding.Add(id))
             {
-                hides |= known;
-                break;
+                continue;
             }
 
-            if (!seen.Add(id))
+            foreach (var style in derived[id])
             {
-                // A loop: each of its styles inherits from all the others.
-                hides = chain
-                    .Skip(chain.IndexOf(id))
-                    .Any(x => _styles[x].Hides);
-                break;
+                next.Enqueue(style);
             }
-
-            chain.Add(id);
         }
-
-        for (var i = chain.Count - 1; i >= 0; i--)
-        {
-            hides |= _styles[chain[i]].Hides;
-            _hides[chain[i]] = hides;
-        }
-
-        return hides;
     }
 
     private string? Applied(string? styleId, WordStyleType type)

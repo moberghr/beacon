@@ -550,6 +550,9 @@ public class UploadedDocumentExtractorTests
             Style("paragraph", "B", Vanish) + Style("character", "C", "<w:rPr><w:vanish w:val=\"false\"/></w:rPr>"));
         yield return Hidden("a style that hides after its former formatting", WordFile.P("SENTINEL", "<w:pStyle w:val=\"D\"/>"), 1,
             Style("paragraph", "D", $"<w:rPr><w:rPrChange {Tracked}><w:rPr/></w:rPrChange><w:vanish/></w:rPr>"));
+        yield return Hidden("a style defined twice, the second time hiding", WordFile.P("SENTINEL", "<w:pStyle w:val=\"D\"/>"), 1, Style("paragraph", "D", "") + Style("paragraph", "D", Vanish));
+        yield return Hidden("a style defined twice, the second time on a base that hides", WordFile.P("SENTINEL", "<w:pStyle w:val=\"E\"/>"), 1,
+            Style("paragraph", "D", "") + Style("paragraph", "E", "<w:basedOn w:val=\"D\"/>") + Style("paragraph", "D", "<w:basedOn w:val=\"B\"/>") + Style("paragraph", "B", Vanish));
         yield return Hidden("a table style that hides", Table(Row(Cell("SENTINEL")), "<w:tblStyle w:val=\"T\"/>"), 1, Style("table", "T", Vanish));
         yield return Hidden("a table style that hides its first row", Table(Row(Cell("SENTINEL")), "<w:tblStyle w:val=\"T\"/>"), 1, Style("table", "T", $"<w:tblStylePr w:type=\"firstRow\">{Vanish}</w:tblStylePr>"));
         yield return Hidden("the default table style", Table(Row(Cell("SENTINEL"))), 1, Style("table", "TableNormal", Vanish, true));
