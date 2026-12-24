@@ -181,6 +181,29 @@ public class KnowledgeAnswerTopKTests
         documentation.Verify(x => x.ExportLatestToMarkdownAsync(ProjectId, It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    // A chunk whose section is not found in the project has no section type, so it may list values: it stays out of the
+    // prompt under the row-data lock, and a prompt that carries it is logged. An imported document's chunk is neither.
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task AnswerAsync_AChunkWhoseSectionIsNotInTheProject_IsTreatedAsListingValues(bool forbidRowData)
+    {
+        var log = new LogRecorder();
+        var service = BuildService(
+            [
+                new DocChunkHit("CHUNK_UNKNOWN status values: open, shipped", null) { FromSection = true },
+                new DocChunkHit("CHUNK_IMPORTED the shop sells books", null) { DocumentTitle = "Readme" }
+            ],
+            out var llm,
+            egress: TestRowDataEgress.Logging(log.For<LlmRowDataEgress>()),
+            forbidRowData: forbidRowData);
+
+        var answer = await service.AnswerAsync(llm, ProjectId, Question, new McpSettingsData(), CancellationToken.None);
+
+        answer.Should().Contain("CHUNK_IMPORTED");
+        answer.Contains("CHUNK_UNKNOWN").Should().Be(!forbidRowData);
+        log.Entries.Should().HaveCount(forbidRowData ? 0 : 1);
+    }
+
     private static KnowledgeAnswerService BuildService(
         IReadOnlyList<DocChunkHit> chunks,
         out ILlmProvider llmProvider,
