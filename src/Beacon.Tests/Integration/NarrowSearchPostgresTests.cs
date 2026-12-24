@@ -14,16 +14,27 @@ namespace Beacon.Tests.Integration;
 /// <summary>
 /// The nearest-neighbour statement of a narrow audience on a real pgvector: a few public chunks among 5,000 nearly identical
 /// ones that are nearer the question and for the project only, as a site of pages made from one template has. An HNSW index
-/// scan returns none of the public ones, and an iterative one can miss some or all of them. Temporary tables with the columns the statement reads stand in for Beacon's, so the
-/// database needs no migration and nothing is left behind.
+/// scan, in any mode, can miss some or all of the public ones. Temporary tables with the columns the statement reads stand in
+/// for Beacon's, so the database needs no migration. All of it, an extension created here included, is in a transaction that
+/// is rolled back: the test finds the database as any other left it, and leaves it so.
 /// </summary>
 [TestFixture]
 public class NarrowSearchPostgresTests
 {
     private const int ProjectId = 4;
 
-    private const string Tables = """
+    // The extension is where the database has it: Beacon's migration puts it into its own schema, an administrator often into
+    // public. The statement names its type and operator without a schema, as all of Beacon's do, and finds them through the
+    // search path Beacon gives its connections (beacon, public); this connection has none of that, so it is told.
+    private const string Extension = """
         CREATE EXTENSION IF NOT EXISTS vector;
+        SELECT set_config('search_path', quote_ident(n.nspname), true)
+        FROM pg_extension e
+        JOIN pg_namespace n ON n.oid = e.extnamespace
+        WHERE e.extname = 'vector';
+        """;
+
+    private const string Tables = """
         CREATE TEMP TABLE project_knowledge_sources (id int PRIMARY KEY, audience int NOT NULL, disabled_time timestamptz, archived_time timestamptz);
         CREATE TEMP TABLE project_imported_documents (id int PRIMARY KEY, knowledge_source_id int, host_audience int NOT NULL, archived_time timestamptz);
         CREATE TEMP TABLE mcp_doc_chunks (id int PRIMARY KEY, project_id int NOT NULL, imported_document_id int);
@@ -61,7 +72,8 @@ public class NarrowSearchPostgresTests
     public async Task ANarrowSearch_FindsItsDocuments_Among5000NearCopies(DocumentAudience audience, int[] expected)
     {
         await using var context = await ConnectAsync();
-        foreach (var sql in new[] { Tables, Rows, FavourTheIndex })
+        await using var transaction = await context.Database.BeginTransactionAsync();
+        foreach (var sql in new[] { Extension, Tables, Rows, FavourTheIndex })
         {
             await context.Database.ExecuteSqlRawAsync(sql);
         }
@@ -89,7 +101,7 @@ public class NarrowSearchPostgresTests
             Assert.Inconclusive($"Needs a PostgreSQL with pgvector in {BeaconWebApplicationFactory.TestConnectionStringEnvVar}.");
         }
 
-        // Unpooled and held open: the temporary tables and the settings are this connection's, and end with it.
+        // Unpooled: the settings are this connection's, and end with it.
         var context = new NpgsqlTestContext(new DbContextOptionsBuilder<NpgsqlTestContext>()
             .UseNpgsql(connectionString + ";Pooling=false")
             .UseSnakeCaseNamingConvention()
