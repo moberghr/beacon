@@ -143,6 +143,8 @@ to agents otherwise.
   this project, so treat such a key as a write credential.
 - **Keep personal data out of paths.** Beacon's own log messages name a push by its route pattern, never with the source
   key or path. The URL can still reach your logs and traces in other ways:
+  - **ASP.NET Core's request messages.** At `Information`, the level when you configure none, they contain the full URL.
+    Set `Microsoft.AspNetCore` to `Warning`.
   - **Log scopes.** With `IncludeScopes` on, ASP.NET Core adds the full path to every log line of a request. See
     [Request paths in log scopes](/mcp/observability-and-audit/#request-paths-in-log-scopes) for how to keep it out.
   - **HTTP tracing.** Leave these requests out with `PushedDocumentRequests.IsPushedDocumentRequest`
