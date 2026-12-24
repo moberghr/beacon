@@ -92,6 +92,10 @@ One migration runs `CREATE EXTENSION IF NOT EXISTS vector;` and adds a `vector(3
 - Amazon RDS / Aurora PostgreSQL: pgvector is available on current engine versions.
 - Self-hosted: install the pgvector package for your PostgreSQL major version, then restart.
 
+**pgvector 0.8 or newer** is required as soon as a caller is served a narrower document audience than the project: an [API key](/security/api-keys/#keys-that-are-served-documents-only) or [Entra caller](/mcp/entra-callers/#callers-that-are-served-documents-only) for signed-in or public documents, or a tool call that asks for one. Those searches need its iterative index scan (`hnsw.iterative_scan`), or they would miss documents. On an older version they fail with a message that says so, and the log names the installed version; every other search works as before. After installing the newer package, run `ALTER EXTENSION vector UPDATE;` in Beacon's database (`SELECT extversion FROM pg_extension WHERE extname = 'vector';` shows the version in use). No restart of Beacon is needed.
+
+An iterative scan stops after `hnsw.max_scan_tuples` vectors, 20,000 by default. With far more vectors than that in Beacon's database and only a tiny share of them for the audience, a search can still return fewer results than there are. Raise the limit for the database then, at the cost of slower searches: `ALTER DATABASE beacon SET hnsw.max_scan_tuples = 100000;` (new connections pick it up).
+
 If the extension is installed in `public`, Beacon's search path (`beacon, public`) finds it.
 
 ### Generating SQL instead of migrating at runtime

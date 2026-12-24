@@ -46,7 +46,7 @@ The **key** is part of the address documents are pushed to, for example `crm-han
 letters, digits, dots, hyphens and underscores, and cannot be changed later.
 
 Only the API keys the source names may write to it. No other key can, whatever its scope or projects, and no signed-in
-person can, an Admin included. A key that is revoked, expired, without the Execute scope, or not limited to exactly this
+person can, an Admin included. A key that is revoked, expired, without the Execute scope, [served documents only](/security/api-keys/#keys-that-are-served-documents-only), or not limited to exactly this
 project cannot be named. To stop a key from writing, take it off the source or revoke it. A key can also do no more than its owner:
 when the owner may only read, in Beacon or in this project (a Viewer member), pushing and deleting are refused with `403`. A source may name up to 20 keys,
 or none, and then nothing can write to it.
