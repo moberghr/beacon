@@ -5,6 +5,7 @@ using Beacon.Core.Configuration;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Entities.Projects;
 using Beacon.Core.Data.Enums;
+using Beacon.Core.Handlers.KnowledgeSources;
 using Beacon.Core.HostDocs;
 using Beacon.Core.Models;
 using Beacon.Core.SecurityAudit;
@@ -192,7 +193,7 @@ internal sealed class DocumentUploadTaskExecutor(
     }
 
     // The path a pushed document takes: one document of a partial set, checked again once the source's row is taken.
-    private Task<ImportedDocumentWriteResult> WriteAsync(
+    private async Task<ImportedDocumentWriteResult> WriteAsync(
         BackgroundTaskContext task,
         int projectId,
         ReadUpload file,
@@ -222,7 +223,32 @@ internal sealed class DocumentUploadTaskExecutor(
                 token)
         };
 
-        return writer.WriteAsync(projectId, [set], cancellationToken);
+        try
+        {
+            return await writer.WriteAsync(projectId, [set], cancellationToken);
+        }
+        catch (DbUpdateException ex) when (DbUniqueViolation.IsUniqueViolation(ex))
+        {
+            if (!await DatabaseHoldsAsync(set.SourceKey, projectId, file.FileName, cancellationToken))
+            {
+                throw;
+            }
+
+            throw new BeaconValidationException("The database takes the file name for that of another document.", DocumentUploadCodes.FileNameConflict);
+        }
+    }
+
+    // Asked of the database, since its own comparison refused the name; deleted documents keep theirs.
+    private async Task<bool> DatabaseHoldsAsync(string sourceKey, int projectId, string fileName, CancellationToken cancellationToken)
+    {
+        await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
+
+        return await context.ProjectImportedDocuments
+            .IgnoreQueryFilters()
+            .Where(x => x.ProjectId == projectId)
+            .Where(x => x.SourceKey == sourceKey)
+            .Where(x => x.Path == fileName)
+            .AnyAsync(cancellationToken);
     }
 
     // Under the source's row, which the writer has taken. The writer may have waited for it: whatever was true before is
@@ -249,27 +275,14 @@ internal sealed class DocumentUploadTaskExecutor(
             throw new BeaconValidationException("The user may no longer upload to the source.", BackgroundTaskFailureCodes.Forbidden);
         }
 
-        if (!file.Replace)
+        if (!file.Replace && await UploadSource.HoldsAsync(context, task.SubjectId, file.FileName, cancellationToken))
         {
-            await RequireNewAsync(context, task.SubjectId, file.FileName, cancellationToken);
+            throw new BeaconValidationException("The source already holds a document with this file name.", DocumentUploadCodes.DocumentExists);
         }
 
         if (!await heartbeat.BeatAsync(context, task.TaskId, cancellationToken))
         {
             throw new BeaconValidationException("The upload was given up.", BackgroundTaskFailureCodes.Abandoned);
-        }
-    }
-
-    private static async Task RequireNewAsync(BeaconContext context, int knowledgeSourceId, string fileName, CancellationToken cancellationToken)
-    {
-        // Matched here, not in SQL: the writer compares paths ignoring case, which lower() may not do for every letter.
-        var paths = await context.ProjectImportedDocuments
-            .Where(x => x.KnowledgeSourceId == knowledgeSourceId)
-            .Select(x => x.Path)
-            .ToListAsync(cancellationToken);
-        if (paths.Contains(fileName, StringComparer.OrdinalIgnoreCase))
-        {
-            throw new BeaconValidationException("The source already holds a document with this file name.", DocumentUploadCodes.DocumentExists);
         }
     }
 

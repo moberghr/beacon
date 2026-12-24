@@ -24,6 +24,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Moq;
+using Npgsql;
 using NUnit.Framework;
 
 namespace Beacon.Tests.Unit.KnowledgeSources;
@@ -300,6 +301,59 @@ public class DocumentUploadTests
 
         await UploadAndRunAsync(replace: true);
         _store.Documents.Should().ContainSingle().Which.Content.Should().Contain("Within 30 days.");
+    }
+
+    // SQL Server takes full-width letters for half-width ones; the document it collides with may be a deleted one.
+    [TestCase(true, DocumentUploadCodes.FileNameConflict)]
+    [TestCase(false, BackgroundTaskFailureCodes.Failed)]
+    public async Task ANameOnlyTheDatabaseTakesForAnother_FailsWithItsOwnCode(bool isTheName, string code)
+    {
+        await UploadAsync("\uff54erms.md");
+        _store.FailNextSave = new DbUpdateException("save failed", new PostgresException("duplicate key", "ERROR", "ERROR", "23505"));
+        _store.OnFailedSave = () =>
+        {
+            _store.Documents.Clear();
+            if (isTheName)
+            {
+                _store.Documents.Add(new ProjectImportedDocument
+                {
+                    Id = 5,
+                    ProjectId = ProjectId,
+                    KnowledgeSourceId = SourceId,
+                    SourceKey = KnowledgeSourceKeys.Of(KnowledgeSourceType.Upload, SourceId),
+                    Path = "\uff54erms.md",
+                    Title = "",
+                    ContentHash = "",
+                    Content = "",
+                    ArchivedTime = Now.UtcDateTime
+                });
+            }
+        };
+
+        var run = () => RunAsync();
+
+        if (isTheName)
+        {
+            (await run.Should().ThrowAsync<BackgroundTaskFailedException>()).Which.FailureCode.Should().Be(code);
+        }
+        else
+        {
+            await run.Should().ThrowAsync<DbUpdateException>();
+        }
+
+        _audit.Of(SecurityAuditActions.DocumentUploadFailed).Should().ContainSingle().Which.DetailsJson.Should().Contain($"\"reason\":\"{code}\"");
+        Waiting.Should().BeEmpty();
+    }
+
+    // The two names differ to the writer, so the first answer must not offer a replacement that would fail.
+    [Test]
+    public async Task ANameThatDiffersInMoreThanCase_IsNoConflictAtTheUpload()
+    {
+        await UploadAndRunAsync("terms.md");
+
+        await UploadAsync("\uff54erms.md");
+
+        await ((Func<Task>)(() => SaveWaitingAsAsync(() => UploadAsync("TERMS.md")))).Should().ThrowAsync<BeaconConflictException>();
     }
 
     [Test]

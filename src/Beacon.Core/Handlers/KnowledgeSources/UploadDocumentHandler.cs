@@ -52,9 +52,11 @@ internal sealed class UploadDocumentHandler(
         await using (var context = await contextFactory.CreateDbContextAsync(cancellationToken))
         {
             projectId = await UploadSource.RequireWritableAsync(context, request.KnowledgeSourceId, cancellationToken);
-            if (!request.Replace)
+
+            // An early answer only: the write asks again, once the source's row is taken.
+            if (!request.Replace && await UploadSource.HoldsAsync(context, request.KnowledgeSourceId, fileName, cancellationToken))
             {
-                await RequireNewAsync(context, request.KnowledgeSourceId, fileName, cancellationToken);
+                throw new BeaconConflictException(ExistsMessage, DocumentUploadCodes.DocumentExists);
             }
         }
 
@@ -104,21 +106,6 @@ internal sealed class UploadDocumentHandler(
         if (file.Length > limits.MaxFileBytes)
         {
             throw new BeaconValidationException($"The file may be at most {limits.MaxFileBytes} bytes.", DocumentUploadCodes.FileTooLarge);
-        }
-    }
-
-    // An early answer only: the write itself refuses to replace a document the upload did not ask to (the source's row is
-    // taken there, and the paths are compared as the writer compares them).
-    private static async Task RequireNewAsync(BeaconContext context, int knowledgeSourceId, string fileName, CancellationToken cancellationToken)
-    {
-        var lowered = fileName.ToLowerInvariant();
-        var exists = await context.ProjectImportedDocuments
-            .Where(x => x.KnowledgeSourceId == knowledgeSourceId)
-            .Where(x => x.Path.ToLower() == lowered)
-            .AnyAsync(cancellationToken);
-        if (exists)
-        {
-            throw new BeaconConflictException(ExistsMessage, DocumentUploadCodes.DocumentExists);
         }
     }
 

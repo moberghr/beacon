@@ -188,6 +188,18 @@ describe('upload sources', () => {
     expect(await within(dialog).findByText(/The file holds no text to read/)).toBeInTheDocument();
   });
 
+  it('asks for another file name, not for a replacement, when the database refuses the name', async () => {
+    acceptUploads();
+    mswServer.use(http.get(`${UPLOADS}/77`, () => HttpResponse.json(task(FAILED, { failureCode: 'file_name_conflict' }))));
+    renderTab();
+    const dialog = await openFiles();
+    choose(dialog);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Upload' }));
+
+    expect(await within(dialog).findByText(/Rename the file and upload it again/)).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Replace' })).not.toBeInTheDocument();
+  });
+
   it('says who will read the file, by the audience of the source', async () => {
     mswServer.use(http.get(LIST, () => HttpResponse.json(page([source({ audience: 2 })]))));
     renderTab();

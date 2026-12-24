@@ -41,6 +41,12 @@ public static class DocumentUploadCodes
     /// <summary>The source holds a document with this file name, and the upload did not ask to replace it.</summary>
     public const string DocumentExists = "document_exists";
 
+    /// <summary>
+    /// The database takes the file name for that of another document of the source, deleted ones included, though they
+    /// differ (SQL Server ignores more than case): replacing would not help, only another name does.
+    /// </summary>
+    public const string FileNameConflict = "file_name_conflict";
+
     /// <summary>The source was disabled or removed, or uploads were switched off, before the file was read.</summary>
     public const string SourceUnavailable = "source_unavailable";
 

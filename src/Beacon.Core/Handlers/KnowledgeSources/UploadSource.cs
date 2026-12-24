@@ -61,6 +61,20 @@ internal static class UploadSource
         return new UploadedDocumentPath(projectId, path);
     }
 
+    /// <summary>
+    /// Whether the source holds a live document with this file name, compared as the writer compares paths. Matched here, not
+    /// in SQL, whose collation may take different names for the same one, or miss a letter's other case.
+    /// </summary>
+    public static async Task<bool> HoldsAsync(BeaconContext context, int knowledgeSourceId, string fileName, CancellationToken cancellationToken)
+    {
+        var paths = await context.ProjectImportedDocuments
+            .Where(x => x.KnowledgeSourceId == knowledgeSourceId)
+            .Select(x => x.Path)
+            .ToListAsync(cancellationToken);
+
+        return paths.Contains(fileName, StringComparer.OrdinalIgnoreCase);
+    }
+
     /// <summary>The file's name as its document's path: the rules of a pushed path, and no folder.</summary>
     public static string FileName(string? fileName)
     {

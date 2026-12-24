@@ -53,6 +53,8 @@ export function describeUploadFailure(status: Pick<BackgroundTaskStatus, 'failur
       return 'The source is full. Delete documents you no longer need, or ask an administrator to raise its limits.';
     case 'document_exists':
       return 'The source already holds a document with this file name.';
+    case 'file_name_conflict':
+      return 'This file name is too close to that of another document in the source, or of one deleted from it. Rename the file and upload it again.';
     case 'source_unavailable':
       return 'The source was disabled or removed meanwhile, or uploads were turned off.';
     case 'extraction_timeout':
