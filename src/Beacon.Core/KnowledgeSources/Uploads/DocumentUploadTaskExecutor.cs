@@ -56,9 +56,7 @@ internal sealed class DocumentUploadTaskExecutor(
     {
         try
         {
-            return await HasFileAsync(task.TaskId, cancellationToken)
-                ? await RunAsync(task, cancellationToken)
-                : BackgroundTaskOutcome.Skipped(BackgroundTaskFailureCodes.NotFound);
+            return await RunAsync(task, cancellationToken);
         }
         finally
         {
@@ -74,8 +72,13 @@ internal sealed class DocumentUploadTaskExecutor(
 
     /// <summary>An upload the task refused before reading the file, on record with the task and the reason's code.</summary>
     public SecurityAuditEntry? SkippedEvent(BackgroundTaskContext task, string code)
-        => FailedEvent(task, code)
+        => Event(task, code)
             .Ending(SecurityAuditOutcomes.Refused);
+
+    /// <summary>An upload whose task failed before it ran: the job runner did not take it, or its user could not be read.</summary>
+    public SecurityAuditEntry? FailedEvent(BackgroundTaskContext task, string code)
+        => Event(task, code)
+            .Ending(SecurityAuditOutcomes.Failure);
 
     // The task's outcome stands, whatever happens to its file: one left behind goes with the cleanup of left files.
     private async Task TryDiscardAsync(BackgroundTaskContext task)
@@ -99,14 +102,20 @@ internal sealed class DocumentUploadTaskExecutor(
 
     private async Task<BackgroundTaskOutcome> RunAsync(BackgroundTaskContext task, CancellationToken cancellationToken)
     {
-        var projectId = await ProjectAsync(task.SubjectId, cancellationToken);
-        if (projectId == null)
-        {
-            return BackgroundTaskOutcome.Skipped(DocumentUploadCodes.SourceUnavailable);
-        }
-
+        int? projectId = null;
         try
         {
+            if (!await HasFileAsync(task.TaskId, cancellationToken))
+            {
+                return BackgroundTaskOutcome.Skipped(BackgroundTaskFailureCodes.NotFound);
+            }
+
+            projectId = await ProjectAsync(task.SubjectId, cancellationToken);
+            if (projectId == null)
+            {
+                return BackgroundTaskOutcome.Skipped(DocumentUploadCodes.SourceUnavailable);
+            }
+
             var (file, refused) = await ReadAsync(task, projectId.Value, cancellationToken);
             if (file == null || refused != null)
             {
@@ -128,8 +137,8 @@ internal sealed class DocumentUploadTaskExecutor(
             // The message of a refusal names a rule and its limit; the task keeps only the code.
             var code = ex is BeaconValidationException { Code: { } reason } ? reason : BackgroundTaskFailureCodes.Of(ex);
             await securityAudit.RecordAsync(
-                FailedEvent(task, code)
-                    .InProject(projectId.Value)
+                Event(task, code)
+                    .InProject(projectId)
                     .Ending(SecurityAuditOutcomes.Failure),
                 CancellationToken.None);
 
@@ -347,7 +356,7 @@ internal sealed class DocumentUploadTaskExecutor(
             ?? string.Empty;
     }
 
-    private static SecurityAuditEntry FailedEvent(BackgroundTaskContext task, string code)
+    private static SecurityAuditEntry Event(BackgroundTaskContext task, string code)
         => new SecurityAuditEntry(SecurityAuditActions.DocumentUploadFailed)
             .On(SecurityAuditResources.KnowledgeSource, task.SubjectId)
             .With(new SecurityAuditDetails()

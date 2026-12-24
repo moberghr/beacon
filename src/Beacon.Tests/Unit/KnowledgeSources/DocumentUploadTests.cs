@@ -396,6 +396,8 @@ public class DocumentUploadTests
         var skipped = Executor().SkippedEvent(new BackgroundTaskContext(TaskId, SourceId, 3), BackgroundTaskFailureCodes.Forbidden)!;
         skipped.Action.Should().Be(SecurityAuditActions.DocumentUploadFailed);
         skipped.Outcome.Should().Be(SecurityAuditOutcomes.Refused);
+        var failed = Executor().FailedEvent(new BackgroundTaskContext(TaskId, SourceId, 3), BackgroundTaskFailureCodes.EnqueueFailed)!;
+        (failed.Action, failed.Outcome).Should().Be((SecurityAuditActions.DocumentUploadFailed, SecurityAuditOutcomes.Failure));
     }
 
     // The task waited for its turn, or read a long file: what was true at its start is asked again right before the write.
@@ -531,7 +533,7 @@ public class DocumentUploadTests
     }
 
     [Test]
-    public async Task ATaskThatCannotLookForItsFile_StillDeletesIt()
+    public async Task ATaskThatCannotLookForItsFile_StillDeletesIt_AndIsOnRecordOnce()
     {
         await UploadAsync();
         _failFirstLook = true;
@@ -539,6 +541,9 @@ public class DocumentUploadTests
         await ((Func<Task>)(() => RunAsync())).Should().ThrowAsync<TimeoutException>();
 
         Waiting.Should().BeEmpty();
+        var failed = _audit.Of(SecurityAuditActions.DocumentUploadFailed).Should().ContainSingle().Subject;
+        failed.Outcome.Should().Be(SecurityAuditOutcomes.Failure);
+        failed.DetailsJson.Should().Contain("\"taskId\":51").And.Contain("\"reason\":");
     }
 
     [Test]

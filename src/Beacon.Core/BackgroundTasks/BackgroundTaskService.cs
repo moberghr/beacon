@@ -90,7 +90,7 @@ internal sealed class BackgroundTaskService(
         catch (Exception ex)
         {
             logger.LogError("Background task {TaskId} ({Kind}) could not be handed to the job runner ({Failure}).", task.Id, kind, FailureCodes.Describe(ex));
-            await FinishAsync(task.Id, BackgroundTaskState.Queued, BackgroundTaskState.Failed, BackgroundTaskFailureCodes.EnqueueFailed, null);
+            await FailAsync(executor, new BackgroundTaskContext(task.Id, subjectId, task.RequestedByUserId), BackgroundTaskState.Queued, BackgroundTaskFailureCodes.EnqueueFailed);
             throw;
         }
 
@@ -168,7 +168,7 @@ internal sealed class BackgroundTaskService(
             var code = BackgroundTaskFailureCodes.Of(ex);
             logger.LogWarning("Background task {TaskId} ({Kind}) failed before it ran: {FailureCode} ({Failure}).", taskId, kind, code, FailureCodes.Describe(ex));
             await DiscardAsync(executor, task);
-            await FinishAsync(taskId, BackgroundTaskState.Running, BackgroundTaskState.Failed, code, null);
+            await FailAsync(executor, task, BackgroundTaskState.Running, code);
             throw;
         }
 
@@ -480,15 +480,26 @@ internal sealed class BackgroundTaskService(
         }
     }
 
+    // Records a task that failed before its executor ran, and its kind's security event for that. A task that left the state
+    // meanwhile (the job runner had taken it after all) has its own outcome, and event.
+    private async Task FailAsync(IBackgroundTaskExecutor executor, BackgroundTaskContext task, BackgroundTaskState from, string code)
+    {
+        if (await FinishAsync(task.TaskId, from, BackgroundTaskState.Failed, code, null)
+            && executor.FailedEvent(task, code) is { } failed)
+        {
+            await securityAudit.RecordAsync(failed, CancellationToken.None);
+        }
+    }
+
     // Written whether or not the caller was cancelled: a task must not stay running because its run was. A running task's
     // own outcome also replaces an abandoned verdict given while it still ran (a stalled write, a reconciliation that came
     // too early): what the work did is what the task reads.
-    private async Task FinishAsync(int taskId, BackgroundTaskState from, BackgroundTaskState to, string? failureCode, int? warningCount)
+    private async Task<bool> FinishAsync(int taskId, BackgroundTaskState from, BackgroundTaskState to, string? failureCode, int? warningCount)
     {
         var now = timeProvider.GetUtcNow().UtcDateTime;
         var overridesAbandoned = from == BackgroundTaskState.Running;
         await using var context = await contextFactory.CreateDbContextAsync(CancellationToken.None);
-        await context.BackgroundTasks
+        var finished = await context.BackgroundTasks
             .Where(x => x.Id == taskId)
             .Where(x => x.State == from
                 || (overridesAbandoned && x.State == BackgroundTaskState.Failed && x.FailureCode == BackgroundTaskFailureCodes.Abandoned))
@@ -499,5 +510,7 @@ internal sealed class BackgroundTaskService(
                     .SetProperty(y => y.FailureCode, failureCode)
                     .SetProperty(y => y.WarningCount, warningCount),
                 CancellationToken.None);
+
+        return finished > 0;
     }
 }

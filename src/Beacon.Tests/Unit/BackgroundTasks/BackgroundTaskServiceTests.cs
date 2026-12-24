@@ -119,6 +119,47 @@ public class BackgroundTaskServiceTests
             [BackgroundTaskFailureCodes.EnqueueFailed, (int)BackgroundTaskState.Queued, (int)BackgroundTaskState.Failed]);
     }
 
+    // One the job runner took all the same has its own outcome, and its own event.
+    [TestCase(1, 1)]
+    [TestCase(0, 0)]
+    public async Task Start_ThatTheJobRunnerRefuses_RecordsItsKindsFailedEvent_OnlyWhenItFailedTheTask(int failed, int events)
+    {
+        var capture = SqlCapture.OnSqlServer()
+            .ThenRowsAffected(0)
+            .ThenRow(TaskId)
+            .ThenRowsAffected(failed);
+        var scheduler = new Mock<IBeaconScheduler>();
+        scheduler.Setup(x => x.EnqueueBackgroundTask(TaskId, CallerHubId)).ThrowsAsync(new InvalidOperationException("runner down"));
+        var setup = new Setup();
+
+        var start = () => Service(capture, scheduler.Object, setup, new FakeExecutor { RecordsFailures = true }).StartAsync(BackgroundTaskKind.MetadataRefresh, SubjectId, null, CancellationToken.None);
+
+        await start.Should().ThrowAsync<InvalidOperationException>();
+        setup.Audit.Of(SecurityAuditActions.MetadataRefreshed)
+            .Select(x => x.DetailsJson)
+            .Should().Equal(Enumerable.Repeat("{\"taskId\":42,\"reason\":\"enqueue_failed\"}", events));
+    }
+
+    // What fails inside the executor is the executor's to record.
+    [TestCase(true, 1)]
+    [TestCase(false, 0)]
+    public async Task Execute_ATaskThatFailsBeforeItsExecutor_RecordsItsKindsFailedEvent(bool before, int events)
+    {
+        var capture = new SqlCapture()
+            .ThenRow((int)BackgroundTaskKind.MetadataRefresh, SubjectId, RequestedBy, RequesterExternalId)
+            .ThenRowsAffected(1)
+            .ThenRowsAffected(1);
+        var failure = new InvalidOperationException("user store at host-a unreachable");
+        var setup = new Setup { HasRequest = false, ActorFailure = before ? failure : null };
+
+        var act = () => Service(capture, new Mock<IBeaconScheduler>().Object, setup, new FakeExecutor { RecordsFailures = true, Failure = failure }).ExecuteAsync(TaskId, CancellationToken.None);
+
+        await act.Should().ThrowAsync<InvalidOperationException>();
+        setup.Audit.Of(SecurityAuditActions.MetadataRefreshed)
+            .Select(x => x.DetailsJson)
+            .Should().Equal(Enumerable.Repeat("{\"taskId\":42,\"reason\":\"failed\"}", events));
+    }
+
     [Test]
     public async Task Start_OnAHostWithoutAJobRunner_RunsTheTaskInTheRequest_AndAnswersHowItFinished()
     {
@@ -774,17 +815,17 @@ public class BackgroundTaskServiceTests
 
         public bool RecordsSkips { get; init; }
 
+        public bool RecordsFailures { get; init; }
+
         public BackgroundTaskKind Kind => BackgroundTaskKind.MetadataRefresh;
 
         public TimeSpan AbandonAfter => Limit;
 
         public SecurityAuditEntry? SkippedEvent(BackgroundTaskContext task, string code)
-            => RecordsSkips
-                ? new SecurityAuditEntry(SecurityAuditActions.MetadataRefreshed)
-                    .On(SecurityAuditResources.DataSource, task.SubjectId)
-                    .Ending(SecurityAuditOutcomes.Refused)
-                    .With(new SecurityAuditDetails().Add("taskId", task.TaskId).AddCode("reason", code))
-                : null;
+            => RecordsSkips ? Event(task, code) : null;
+
+        public SecurityAuditEntry? FailedEvent(BackgroundTaskContext task, string code)
+            => RecordsFailures ? Event(task, code) : null;
 
         public Task<BackgroundTaskOutcome> ExecuteAsync(BackgroundTaskContext task, CancellationToken cancellationToken)
         {
@@ -800,6 +841,12 @@ public class BackgroundTaskServiceTests
 
             return Task.FromException(new InvalidOperationException("not deleted"));
         }
+
+        private static SecurityAuditEntry Event(BackgroundTaskContext task, string code)
+            => new SecurityAuditEntry(SecurityAuditActions.MetadataRefreshed)
+                .On(SecurityAuditResources.DataSource, task.SubjectId)
+                .Ending(SecurityAuditOutcomes.Refused)
+                .With(new SecurityAuditDetails().Add("taskId", task.TaskId).AddCode("reason", code));
     }
 
     private sealed class ReconcilingExecutor : IReconcilingBackgroundTaskExecutor

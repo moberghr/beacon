@@ -31,6 +31,13 @@ public interface IBackgroundTaskExecutor
     SecurityAuditEntry? SkippedEvent(BackgroundTaskContext task, string code) => null;
 
     /// <summary>
+    /// The security event recorded when a task of this kind failed before <see cref="ExecuteAsync"/> was called (the job
+    /// runner did not take it, or its requester could not be resolved), ids and codes only; null records none (the default).
+    /// What fails inside <see cref="ExecuteAsync"/> is the executor's to record.
+    /// </summary>
+    SecurityAuditEntry? FailedEvent(BackgroundTaskContext task, string code) => null;
+
+    /// <summary>
     /// Deletes what the start left for a task that ended before <see cref="ExecuteAsync"/> was called (its requester is
     /// gone, or could not be resolved). The default has nothing to delete. A failure is logged and changes nothing.
     /// </summary>
