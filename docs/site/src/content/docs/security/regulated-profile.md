@@ -45,7 +45,7 @@ When `Beacon:Profile` is `Regulated` and the configuration key below is **not pr
 | Key | Filled value | Meaning |
 |---|---|---|
 | `Beacon:Mcp:Audit:Required` | `true` | An MCP tool result whose audit row cannot be written is withheld. |
-| `Beacon:Mcp:ForbidRowDataToLlm` | `true` | No value read from a data source goes to the LLM provider. See [LLM and prompt safety](/security/llm-data-safety/). |
+| `Beacon:Mcp:ForbidRowDataToLlm` | `true` | No result rows, sample values or value matches go to the LLM provider. Stored SQL and learned patterns, which can hold literal values, still do: see [What the lock does not cover](/security/llm-data-safety/#what-the-lock-does-not-cover). |
 | `Beacon:Retention:Locked` | `true` | No retention window may keep data forever. See [Data retention](/security/data-retention/). |
 | `Beacon:Mcp:Ceilings:MaxRowLimit` | `1000` | An Admin cannot raise the MCP row limit above the built-in default. |
 | `Beacon:Mcp:Ceilings:StatementTimeoutSeconds` | `30` | Same, for the statement timeout in seconds. |

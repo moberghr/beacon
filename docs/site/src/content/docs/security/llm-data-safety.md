@@ -112,7 +112,7 @@ Beacon__Mcp__DataNotice=false
 
 ## Keeping row values away from the LLM provider
 
-Some features send values read from your data sources to the provider. The `ForbidRowDataToLlm` lock turns all of them off together.
+Some features send values read from your data sources to the provider. The `ForbidRowDataToLlm` lock turns them off together. Stored SQL and learned patterns are not covered: see [What the lock does not cover](#what-the-lock-does-not-cover).
 
 ### `Beacon:Mcp:ForbidRowDataToLlm`
 
@@ -136,6 +136,16 @@ Beacon__Mcp__ForbidRowDataToLlm=true
 
 The three settings default to `false` in the stored MCP settings (`EnableSampleValueCollection`, `EnableValueGrounding` and `EnableEvalJudge`), and a project may override each one. The lock overrides every project.
 
+### What the lock does not cover
+
+Stored SQL and learned patterns are sent with their literals. A literal can be a value read from a data source, or one a person typed in a question or a query; the stored text does not say which. With the lock on, they still go into:
+
+- the `ask` prompt, for one data source and across sources: approved learned patterns (their text, example question and example SQL) and verified examples (their question and SQL),
+- the replay check of a candidate learned pattern,
+- lesson extraction: the question, the failed SQL and the corrected SQL.
+
+The egress log below does not record this content. Reviewing learned patterns does not close the gap: lesson extraction runs before a review, and the replay check can approve a pattern without one. A question is always sent as the person wrote it.
+
 ### What counts as row-derived data
 
 When row-derived data can reach the provider, Beacon names its kind in the log. These are the categories:
@@ -151,7 +161,7 @@ When row-derived data can reach the provider, Beacon names its kind in the log. 
 
 ### The egress log: event 7123
 
-Every LLM request that carries row-derived data writes one Information record under event `7123` (`RowDataSentToLlm`). It names the kind of data, the data sources, the project and the caller. It never contains a value or prompt text.
+Every LLM request that carries row-derived data of these categories writes one Information record under event `7123` (`RowDataSentToLlm`). It names the kind of data, the data sources, the project and the caller. It never contains a value or prompt text.
 
 ```text
 An LLM request carrying sample-values, value-matches read from data sources 3, 5 of project 12 was handed to the provider for caller <caller id>

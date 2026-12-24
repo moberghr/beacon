@@ -154,8 +154,9 @@ A prompt carries the question, schema (table and column names, types, descriptio
 knowledge (documentation, glossary, verified examples, learned patterns). Row data (sample values, value matches,
 discovered column values, eval-judge rows, database errors) is off by default or screened, and every prompt that
 carries it is logged as event `7123` (`RowDataSentToLlm`, category `Beacon.AI.Services.LlmProviders.LlmRowDataEgress`)
-with identifiers only. The full table, and the lock `Beacon:Mcp:ForbidRowDataToLlm` that keeps all row data from the
-provider, are in [What reaches the LLM provider](/mcp/server/#what-reaches-the-llm-provider).
+with identifiers only. The full table, and the lock `Beacon:Mcp:ForbidRowDataToLlm` that keeps these kinds
+from the provider, are in [What reaches the LLM provider](/mcp/server/#what-reaches-the-llm-provider). Verified examples
+and learned patterns can hold literal values, and the lock does not cover them.
 
 Everything Beacon sends about a data source is read through the caller's authorized project: schema context,
 documentation, code references, glossary, golden examples, learned patterns and value matches. The AI services take
