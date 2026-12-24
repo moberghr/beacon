@@ -11,7 +11,9 @@ using Beacon.Core.Data;
 using Beacon.Core.Data.Entities;
 using Beacon.Core.Data.Entities.Projects;
 using Beacon.Core.Data.Enums;
+using Beacon.Core.Handlers.KnowledgeSources;
 using Beacon.Tests.Common;
+using Beacon.Tests.Unit.HostDocs;
 using FluentAssertions;
 using MediatR;
 using Microsoft.AspNetCore.Builder;
@@ -283,6 +285,11 @@ public class ByIdRouteDenialTests
             x.AddOpenBehavior(typeof(ProjectAuthorizationBehavior<,>));
         });
         builder.Services.AddScoped(_ => TestProjectAccess.Authorizer(scope ?? Viewer, new FixedResolver(resolved), new SqlCapture().Factory()));
+
+        // The upload route also looks for its source before it reads the file: a live one, so only the project check refuses.
+        var uploads = new DocsStore();
+        uploads.ListFor<ProjectKnowledgeSource>().Add(new ProjectKnowledgeSource { Id = 5, ProjectId = ReadOnlyProject, Type = KnowledgeSourceType.Upload, Name = "Files" });
+        builder.Services.AddScoped(x => new UploadRequestCheck(x.GetRequiredService<ProjectRequestAuthorizer>(), uploads.Factory().Object));
         builder.Services.AddSingleton(TestAudiences.Project);
         builder.Services.AddSingleton(Mock.Of<IActorUserResolver>());
         builder.Services.AddSingleton(Mock.Of<IBeaconUserContext>());
