@@ -126,14 +126,18 @@ the project and query its data sources (a live Admin may), and is skipped (`forb
 project is queued or running at a time (`429` otherwise). A host whose scheduler implements `EnqueueBackgroundTask` runs it
 in its job runner; without one it runs in the request.
 
-**Curated sections.** A section a person changed, by editing it or by applying a documentation patch to it, records who
-changed it (`Users.Id`) and when (`editedTime` in the API) and is marked **Curated** in the UI. Regenerating keeps it:
-the new documentation takes the latest documentation's curated sections in place of what the run generated for their
-type, still marked curated, so regeneration never replaces curated text with fresh LLM output. The exception is the
-row-data lock (`Beacon:Mcp:ForbidRowDataToLlm`): while it is on, a curated section that may list values (business
-domains, data model, glossary, or an unknown type) is not carried over. A section that failed to generate holds a fixed
-"Generation failed for this section" text, never the provider's error. Each finished generation is recorded in the
-security audit as `curation.documentation_generated`.
+**Curated sections.** A section a person edited records who changed it (`Users.Id`) and when (`editedTime` in the API)
+and is marked **Curated** in the UI. Applying a documentation patch marks a section the same way, except one that may list
+values (business domains, data model, glossary, or an unknown type): there the patch only adds its text, whether the
+row-data lock is on or off. Regenerating keeps curated sections: the new documentation takes the latest documentation's
+curated sections in place of what the run generated for their type, still marked curated. It does not keep:
+
+- the text a patch added to a section that is not marked curated, which lasts until the next regeneration. To keep it,
+  edit the section by hand;
+- while the row-data lock (`Beacon:Mcp:ForbidRowDataToLlm`) is on, a curated section that may list values.
+
+A section that failed to generate holds a fixed "Generation failed for this section" text, never the provider's error.
+Each finished generation is recorded in the security audit as `curation.documentation_generated`.
 
 The documentation is also grounding: it is chunked, optionally embedded, and retrieved when an agent asks a question
 over MCP, so a better table description improves generated SQL (see
