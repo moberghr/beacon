@@ -15,7 +15,8 @@ internal static class WordFile
         return Zip(
         [
             ("[Content_Types].xml", ContentTypes("document.main+xml")),
-            ("word/document.xml", $"<w:document xmlns:w=\"{ns}\" xmlns:m=\"urn:m\" xmlns:mc=\"urn:mc\"><w:body>{body}</w:body></w:document>"),
+            .. Relationships(),
+            ("word/document.xml", $"<w:document xmlns:w=\"{ns}\" xmlns:m=\"urn:m\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\"><w:body>{body}</w:body></w:document>"),
             ("word/styles.xml", $"<w:styles xmlns:w=\"{ns}\">{styles}</w:styles>"),
             ("word/numbering.xml", $"<w:numbering xmlns:w=\"{ns}\">{numbering}</w:numbering>")
         ]);
@@ -32,6 +33,19 @@ internal static class WordFile
             + extra
             + "</Types>";
     }
+
+    /// <summary>How a package names its parts: the document, then the document's styles and numbering.</summary>
+    public static (string Name, string Content)[] Relationships(string styles = "styles.xml", string numbering = "numbering.xml", string document = "word/document.xml", string extra = "") =>
+    [
+        ("_rels/.rels", Relationships(Relationship("officeDocument", document))),
+        ("word/_rels/document.xml.rels", Relationships(Relationship("styles", styles) + Relationship("numbering", numbering) + extra))
+    ];
+
+    public static string Relationship(string type, string target, string mode = "")
+        => $"<Relationship Id=\"r{Guid.NewGuid():N}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/{type}\" Target=\"{target}\"{mode}/>";
+
+    public static string Relationships(string relationships)
+        => $"<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">{relationships}</Relationships>";
 
     public static byte[] Zip(IEnumerable<(string Name, string Content)> parts)
     {

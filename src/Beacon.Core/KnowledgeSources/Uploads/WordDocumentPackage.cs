@@ -5,8 +5,11 @@ using Beacon.Core.Models;
 namespace Beacon.Core.KnowledgeSources.Uploads;
 
 /// <summary>
-/// The parts of a Word document (<c>.docx</c>) Beacon reads: the body, the styles and the list numbering, found by their
-/// content type. Relationships are never read, so no link, linked image, template or embedded file is ever followed. Every
+/// The parts of a Word document (<c>.docx</c>) Beacon reads: the body, the styles and the list numbering. They are found as
+/// Word finds them, by the relationships of the package and of the document: a content type alone also fits the parts of a
+/// glossary, whose styles are not the document's. Only relationships of these three types are followed, and only to a part of
+/// the file, so no link, linked image, template or embedded file ever is. A file that leaves in doubt which part is meant is
+/// refused, since the styles say which text is hidden. Every
 /// byte unpacked counts against one budget as it is read (a size the archive declares is not trusted), and the XML is read
 /// forward only, without a DTD or a resolver, with a bound on its nesting and on one node's size.
 /// </summary>
@@ -29,10 +32,20 @@ internal sealed class WordDocumentPackage : IDisposable
 
     private const string ContentTypesPart = "[Content_Types].xml";
 
-    private const string WordType = "application/vnd.openxmlformats-officedocument.wordprocessingml.";
+    private const string BodyType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml";
+
+    private const string TransitionalRelationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/";
+
+    private const string StrictRelationships = "http://purl.oclc.org/ooxml/officeDocument/relationships/";
+
+    // Any host will do: it only shows whether a target leaves the file.
+    private static readonly Uri PackageRoot = new("http://package/");
 
     private readonly ZipArchive _archive;
-    private readonly Dictionary<string, string> _partsByType = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _typesByPart = new(StringComparer.OrdinalIgnoreCase);
+    private string? _body;
+    private string? _styles;
+    private string? _numbering;
     private long _unpacked;
     private long _unpackedBeforeNode;
 
@@ -53,6 +66,7 @@ internal sealed class WordDocumentPackage : IDisposable
         try
         {
             package.ReadContentTypes(cancellationToken);
+            package.FindParts(cancellationToken);
 
             return package;
         }
@@ -65,12 +79,13 @@ internal sealed class WordDocumentPackage : IDisposable
 
     public XmlReader Body()
     {
-        return Part("document.main+xml") ?? throw UploadedDocumentExtractor.Unreadable();
+        return Part(_body) ?? throw UploadedDocumentExtractor.Unreadable();
     }
 
-    public XmlReader? Styles() => Part("styles+xml");
+    /// <summary>The document's own styles; null when it names none.</summary>
+    public XmlReader? Styles() => Part(_styles);
 
-    public XmlReader? Numbering() => Part("numbering+xml");
+    public XmlReader? Numbering() => Part(_numbering);
 
     /// <summary>Moves to the next node, within the bounds; false at the end of the part. Every read goes through it.</summary>
     public bool Read(XmlReader reader, CancellationToken cancellationToken)
@@ -128,31 +143,87 @@ internal sealed class WordDocumentPackage : IDisposable
 
             if (reader.GetAttribute("PartName") is { } part)
             {
-                _partsByType.TryAdd(type, part.TrimStart('/'));
+                _typesByPart.TryAdd(part.TrimStart('/'), type);
             }
         }
     }
 
-    private XmlReader? Part(string type)
+    private void FindParts(CancellationToken cancellationToken)
     {
-        return _partsByType.TryGetValue(WordType + type, out var name) ? Open(name) : null;
+        _body = Related(string.Empty, ["officeDocument"], cancellationToken).GetValueOrDefault("officeDocument");
+        if (_body == null || !BodyType.Equals(_typesByPart.GetValueOrDefault(_body), StringComparison.OrdinalIgnoreCase))
+        {
+            throw UploadedDocumentExtractor.Unreadable();
+        }
+
+        var related = Related(_body, ["styles", "numbering"], cancellationToken);
+        _styles = related.GetValueOrDefault("styles");
+        _numbering = related.GetValueOrDefault("numbering");
+    }
+
+    // The parts that a part (the package itself for an empty name) names by a relationship of one of the types.
+    private Dictionary<string, string> Related(string part, string[] types, CancellationToken cancellationToken)
+    {
+        var related = new Dictionary<string, string>(StringComparer.Ordinal);
+        var name = part.LastIndexOf('/') + 1;
+        using var reader = Open($"{part[..name]}_rels/{part[name..]}.rels");
+        while (reader != null && Read(reader, cancellationToken))
+        {
+            if (reader.NodeType != XmlNodeType.Element
+                || reader.LocalName != "Relationship"
+                || TypeOf(reader.GetAttribute("Type")) is not { } type
+                || !types.Contains(type, StringComparer.Ordinal))
+            {
+                continue;
+            }
+
+            if (reader.GetAttribute("TargetMode") is not (null or "Internal")
+                || !Uri.TryCreate(new Uri(PackageRoot, part), reader.GetAttribute("Target"), out var target)
+                || target.GetLeftPart(UriPartial.Authority) != PackageRoot.GetLeftPart(UriPartial.Authority)
+                || !related.TryAdd(type, target.AbsolutePath.TrimStart('/')))
+            {
+                throw UploadedDocumentExtractor.Unreadable();
+            }
+        }
+
+        return related;
+    }
+
+    private static string? TypeOf(string? relationship)
+    {
+        return new[] { TransitionalRelationships, StrictRelationships }
+            .Where(x => relationship?.StartsWith(x, StringComparison.Ordinal) == true)
+            .Select(x => relationship![x.Length..])
+            .FirstOrDefault();
+    }
+
+    private XmlReader? Part(string? name)
+    {
+        return name == null ? null : Open(name) ?? throw UploadedDocumentExtractor.Unreadable();
     }
 
     private XmlReader? Open(string name)
     {
-        var entry = _archive.Entries
+        var entries = _archive.Entries
             .Where(x => x.FullName.Equals(name, StringComparison.OrdinalIgnoreCase))
-            .FirstOrDefault();
-        if (entry == null)
+            .Take(2)
+            .ToList();
+        if (entries.Count == 0)
         {
             return null;
+        }
+
+        // Another reader may take the other one.
+        if (entries.Count > 1)
+        {
+            throw UploadedDocumentExtractor.Unreadable();
         }
 
         // Creating the reader already reads the part's first bytes.
         _unpackedBeforeNode = _unpacked;
 
         return XmlReader.Create(
-            new BudgetedStream(entry.Open(), this),
+            new BudgetedStream(entries[0].Open(), this),
             new XmlReaderSettings
             {
                 DtdProcessing = DtdProcessing.Prohibit,

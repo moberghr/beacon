@@ -180,7 +180,7 @@ public class UploadedDocumentExtractorTests
         try
         {
             var document = $"<!DOCTYPE d [<!ENTITY e SYSTEM \"{new Uri(secret)}\">]><w:document xmlns:w=\"{WordFile.W}\"><w:body><w:p><w:r><w:t>&e;</w:t></w:r></w:p></w:body></w:document>";
-            var file = WordFile.Zip([("[Content_Types].xml", WordFile.ContentTypes("document.main+xml")), ("word/document.xml", document)]);
+            var file = WordFile.Zip([("[Content_Types].xml", WordFile.ContentTypes("document.main+xml")), ("_rels/.rels", WordFile.Relationships(WordFile.Relationship("officeDocument", "word/document.xml"))), ("word/document.xml", document)]);
 
             CodeOf("a.docx", file).Should().Be(DocumentUploadCodes.FileUnreadable);
         }
@@ -190,17 +190,90 @@ public class UploadedDocumentExtractorTests
         }
     }
 
-    // Links, linked images and a remote template live in relationships, which are never opened: a broken part shows it.
+    // Links, linked images and a remote template are named by relationships of other types: none is followed, no other part
+    // is opened. A broken part shows it.
     [Test]
-    public void Word_RelationshipsAndOtherParts_AreNeverRead()
+    public void Word_OtherRelationshipsAndParts_AreNeverFollowed()
+    {
+        const string external = " TargetMode=\"External\"";
+        var others = WordFile.Relationship("hyperlink", "https://example.com/x", external)
+            + WordFile.Relationship("attachedTemplate", "file:///etc/hosts", external)
+            + WordFile.Relationship("header", "header1.xml")
+            + WordFile.Relationship("glossaryDocument", "glossary/document.xml");
+        var file = WordFile.Zip(
+        [
+            ("[Content_Types].xml", WordFile.ContentTypes("document.main+xml")),
+            .. WordFile.Relationships(extra: others),
+            ("word/document.xml", Document(WordFile.P("Kept"))),
+            ("word/styles.xml", Styles("")),
+            ("word/numbering.xml", Styles("")),
+            ("word/header1.xml", "not xml <"),
+            ("word/glossary/document.xml", "not xml <"),
+            ("../../escape.txt", "x")
+        ]);
+
+        Extract("a.docx", file).Content.Should().Be("Kept");
+    }
+
+    // A glossary (building blocks) has styles and numbering of its own, of the same content types: the document's are the
+    // ones its relationships name, wherever they lie.
+    [TestCase("word/styles.xml", "styles.xml", "word/numbering.xml", "numbering.xml")]
+    [TestCase("word/Other%20styles.xml", "/word/Other%20styles.xml", "lists/numbering.xml", "../lists/numbering.xml")]
+    public void Word_StylesAndNumbering_AreTheDocumentsOwn_NotTheGlossarys(string styles, string stylesTarget, string numbering, string numberingTarget)
+    {
+        const string type = "application/vnd.openxmlformats-officedocument.wordprocessingml.";
+        var types = "<Types>"
+            + $"<Override PartName=\"/word/glossary/styles.xml\" ContentType=\"{type}styles+xml\"/>"
+            + $"<Override PartName=\"/word/glossary/numbering.xml\" ContentType=\"{type}numbering+xml\"/>"
+            + $"<Override PartName=\"/word/document.xml\" ContentType=\"{type}document.main+xml\"/>"
+            + $"<Override PartName=\"/{styles}\" ContentType=\"{type}styles+xml\"/>"
+            + $"<Override PartName=\"/{numbering}\" ContentType=\"{type}numbering+xml\"/>"
+            + "</Types>";
+        var file = WordFile.Zip(
+        [
+            ("[Content_Types].xml", types),
+            .. WordFile.Relationships(stylesTarget, numberingTarget),
+            ("word/glossary/styles.xml", Styles(Style("paragraph", "S", ""))),
+            ("word/glossary/numbering.xml", Styles("")),
+            ("word/document.xml", Document(WordFile.P("SENTINEL", "<w:pStyle w:val=\"S\"/>") + WordFile.P("Item", "<w:numPr><w:numId w:val=\"1\"/></w:numPr>"))),
+            (styles, Styles(Style("paragraph", "S", Vanish))),
+            (numbering, Styles("<w:abstractNum w:abstractNumId=\"0\"><w:lvl w:ilvl=\"0\"><w:numFmt w:val=\"bullet\"/></w:lvl></w:abstractNum><w:num w:numId=\"1\"><w:abstractNumId w:val=\"0\"/></w:num>"))
+        ]);
+
+        var read = Extract("a.docx", file);
+
+        read.Content.Should().Be("- Item");
+        read.LeftOut.Should().Be(1);
+    }
+
+    // Whatever leaves in doubt which styles hide text refuses the file.
+    [TestCaseSource(nameof(DoubtfulPackages))]
+    public void Word_WhoseStylesCannotBeTold_IsRefused(string documentRelationships, string packageRelationships, bool stylesTwice)
+    {
+        var parts = new List<(string Name, string Content)>
+        {
+            ("[Content_Types].xml", WordFile.ContentTypes("document.main+xml")),
+            ("_rels/.rels", packageRelationships),
+            ("word/_rels/document.xml.rels", documentRelationships),
+            ("word/document.xml", Document(WordFile.P("Kept"))),
+            ("word/styles.xml", Styles(""))
+        };
+        if (stylesTwice)
+        {
+            parts.Add(("word/Styles.xml", Styles("")));
+        }
+
+        CodeOf("a.docx", WordFile.Zip(parts)).Should().Be(DocumentUploadCodes.FileUnreadable);
+    }
+
+    [Test]
+    public void Word_WithoutStyles_IsRead()
     {
         var file = WordFile.Zip(
         [
             ("[Content_Types].xml", WordFile.ContentTypes("document.main+xml")),
-            ("word/document.xml", $"<w:document xmlns:w=\"{WordFile.W}\"><w:body>{WordFile.P("Kept")}</w:body></w:document>"),
-            ("word/_rels/document.xml.rels", "not xml <"),
-            ("word/header1.xml", "not xml <"),
-            ("../../escape.txt", "x")
+            ("_rels/.rels", WordFile.Relationships(WordFile.Relationship("officeDocument", "/word/document.xml"))),
+            ("word/document.xml", Document(WordFile.P("Kept")))
         ]);
 
         Extract("a.docx", file).Content.Should().Be("Kept");
@@ -403,11 +476,33 @@ public class UploadedDocumentExtractorTests
 
     private static string Field(string type) => $"<w:r><w:fldChar w:fldCharType=\"{type}\"/></w:r>";
 
+    private static string Document(string body) => $"<w:document xmlns:w=\"{WordFile.W}\"><w:body>{body}</w:body></w:document>";
+
+    private static string Styles(string content) => $"<w:styles xmlns:w=\"{WordFile.W}\">{content}</w:styles>";
+
+    private static IEnumerable<TestCaseData> DoubtfulPackages()
+    {
+        const string external = " TargetMode=\"External\"";
+        var styles = WordFile.Relationship("styles", "styles.xml");
+        var package = WordFile.Relationships(WordFile.Relationship("officeDocument", "word/document.xml"));
+        yield return Doubtful("two styles parts", styles + styles, package);
+        yield return Doubtful("styles outside the file", WordFile.Relationship("styles", "https://example.com/styles.xml", external), package);
+        yield return Doubtful("styles outside the file that do not say so", WordFile.Relationship("styles", "https://example.com/word/styles.xml"), package);
+        yield return Doubtful("styles that are not there", WordFile.Relationship("styles", "gone.xml"), package);
+        yield return Doubtful("two parts under the styles' name", styles, package, true);
+        yield return Doubtful("no document", styles, WordFile.Relationships(""));
+        yield return Doubtful("a document of another type", styles, WordFile.Relationships(WordFile.Relationship("officeDocument", "word/styles.xml")));
+    }
+
+    private static TestCaseData Doubtful(string name, string document, string package, bool stylesTwice = false)
+        => new TestCaseData(WordFile.Relationships(document), package, stylesTwice).SetArgDisplayNames(name);
+
     private static byte[] Bomb(Action<Stream> body)
     {
         return WordFile.Zip(
         [
             ("[Content_Types].xml", x => x.Write(Encoding.UTF8.GetBytes(WordFile.ContentTypes("document.main+xml")))),
+            ("_rels/.rels", x => x.Write(Encoding.UTF8.GetBytes(WordFile.Relationships(WordFile.Relationship("officeDocument", "word/document.xml"))))),
             ("word/document.xml", x =>
             {
                 x.Write(Encoding.UTF8.GetBytes($"<w:document xmlns:w=\"{WordFile.W}\"><w:body>"));
