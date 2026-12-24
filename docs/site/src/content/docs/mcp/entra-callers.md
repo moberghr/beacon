@@ -215,8 +215,13 @@ no generated documentation, no saved-query or endpoint tools. It is the same lim
 startup, and nothing in the token can set or widen it.
 
 The value for users holds on the REST API too: a user's bearer token on `/beacon/api` is limited in the same way.
-It also caps what your own `IMcpCallerMapper` or the MCP gateway decides for a user. It does not limit a browser session: someone who signs in to Beacon with single sign-on keeps what their roles and
-projects allow.
+It also caps what your own `IMcpCallerMapper` or the MCP gateway decides for a user.
+
+:::caution[Not a limit on browser sessions]
+By design, someone who signs in to Beacon in the browser, with single sign-on or a password, is always served the
+whole project, within what their roles and projects allow. An Entra user limited to `Public` with a token still reads
+everything their Beacon user may read there. To keep a person out of a project, use roles and project membership.
+:::
 
 ## Roles and project membership from Entra
 
@@ -457,6 +462,10 @@ builder.Services.AddScoped<IMcpCallerMapper, AcmeMcpCallerMapper>();
 ```
 
 The mapper receives the raw token claims (`oid`, `tid`, `groups`, and so on) and returns an `McpCaller`, or `null` to reject the caller. `ConfiguredMcpCallerMapper` is public, so a custom mapper can delegate to it and adjust the result. Inject `McpCallerSubjectHasher`, which `AddBeaconServices` registers as a singleton, to produce the same audit hash.
+
+`McpCaller.MaxDocumentAudience` is `Project` unless your mapper sets it. For a user, `Users:MaxDocumentAudience` still
+caps it. Nothing caps a system caller of your own mapper, by design: set `MaxDocumentAudience` on each one that should be
+[served documents only](#callers-that-are-served-documents-only). A value that is not a defined audience counts as `Public`.
 
 ## Upgrading from 4.5: project access
 
