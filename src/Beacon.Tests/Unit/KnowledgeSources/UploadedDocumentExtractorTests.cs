@@ -350,6 +350,20 @@ public class UploadedDocumentExtractorTests
         Extract("a.docx", WordFile.Of(WordFile.P("Kept", "<w:pStyle w:val=\"A\"/>"), styles)).Content.Should().Be("Kept");
     }
 
+    // Whichever style of the loop, or leading into it, is asked for first.
+    [Test]
+    public void Word_AHiddenStyleInALoop_HidesEveryStyleOfIt([Values("A", "B", "C", "D")] string first)
+    {
+        var styles = Style("paragraph", "A", "<w:basedOn w:val=\"B\"/>") + Style("paragraph", "B", "<w:basedOn w:val=\"C\"/>" + Vanish)
+            + Style("paragraph", "C", "<w:basedOn w:val=\"A\"/>") + Style("paragraph", "D", "<w:basedOn w:val=\"C\"/>");
+        var body = string.Concat(new[] { first, "A", "B", "C", "D" }.Select(x => WordFile.P("SENTINEL", $"<w:pStyle w:val=\"{x}\"/>")));
+
+        var read = Extract("a.docx", WordFile.Of(WordFile.P("Kept") + body, styles));
+
+        read.Content.Should().Be("Kept");
+        read.LeftOut.Should().Be(5);
+    }
+
     // One wide row and many short ones would fill the table's empty cells far beyond the file's own size.
     [Test]
     public void Word_ATableThatWritesMoreThanItHolds_StopsAtTheTextLimit()
@@ -434,8 +448,25 @@ public class UploadedDocumentExtractorTests
         yield return Hidden("a table in a deleted cell", Table(Row(Cell("b") + Cell("SENTINEL", $"<w:cellDel {Tracked}/>", Table(Row(Cell("SENTINEL")))))), 1);
         yield return Hidden("text in a field's code", $"<w:p>{Field("begin")}<w:r><w:instrText> IF </w:instrText></w:r>{Field("begin")}<w:r><w:instrText> MERGEFIELD Rate </w:instrText></w:r>{Field("separate")}<w:r><w:t>SENTINEL</w:t></w:r>{Field("end")}<w:r><w:instrText> = 1 \"a\" \"b\" </w:instrText></w:r>{Field("separate")}<w:r><w:t>shown</w:t></w:r>{Field("end")}</w:p>", 1);
         yield return Hidden("a phonetic guide in a hidden run", $"<w:p><w:r>{Vanish}<w:ruby><w:rt><w:r><w:t>SENTINEL</w:t></w:r></w:rt><w:rubyBase><w:r><w:t>SENTINEL</w:t></w:r></w:rubyBase></w:ruby><w:t>SENTINEL</w:t></w:r></w:p>", 3);
-        yield return Hidden("a text box", "<w:p><w:r><mc:AlternateContent><mc:Choice><w:drawing><w:txbxContent><w:p><w:r><w:t>SENTINEL</w:t></w:r></w:p></w:txbxContent></w:drawing></mc:Choice><mc:Fallback><w:pict><w:txbxContent><w:p><w:r><w:t>SENTINEL</w:t></w:r></w:p></w:txbxContent></w:pict></mc:Fallback></mc:AlternateContent></w:r></w:p>", 1);
+        yield return Hidden("a text box", "<w:p><w:r><mc:AlternateContent><mc:Choice Requires=\"wps\"><w:drawing><w:txbxContent><w:p><w:r><w:t>SENTINEL</w:t></w:r></w:p></w:txbxContent></w:drawing></mc:Choice><mc:Fallback><w:pict><w:txbxContent><w:p><w:r><w:t>SENTINEL</w:t></w:r></w:p></w:txbxContent></w:pict></mc:Fallback></mc:AlternateContent></w:r></w:p>", 1);
         yield return Hidden("a comment, a footnote and an endnote", "<w:p><w:commentRangeStart w:id=\"0\"/><w:r><w:t>shown</w:t></w:r><w:commentRangeEnd w:id=\"0\"/><w:r><w:commentReference w:id=\"0\"/></w:r><w:r><w:footnoteReference w:id=\"2\"/></w:r><w:r><w:endnoteReference w:id=\"2\"/></w:r></w:p>", 3);
+
+        yield return Hidden("a content control's prompt", "<w:sdt><w:sdtPr><w:showingPlcHdr/></w:sdtPr><w:sdtContent><w:p><w:r><w:t>SENTINEL</w:t></w:r><w:r><w:t>SENTINEL</w:t></w:r></w:p></w:sdtContent></w:sdt>", 1);
+        yield return Hidden("a prompt inside a filled content control", "<w:p><w:sdt><w:sdtPr/><w:sdtContent><w:sdt><w:sdtPr><w:showingPlcHdr/></w:sdtPr><w:sdtContent><w:r><w:t>SENTINEL</w:t></w:r></w:sdtContent></w:sdt><w:r><w:t>Filled</w:t></w:r></w:sdtContent></w:sdt></w:p>", 1);
+        foreach (var name in new[] { "SET", "ASK", "TC", "XE", "RD", "TA", "PRIVATE", "NEXT", "NEXTIF", "SKIPIF", "ADVANCE", "PRINT" })
+        {
+            yield return Hidden($"the result of a {name} field", ComplexField($" {name} Rate \"5\" ", "SENTINEL"), 1);
+        }
+
+        yield return Hidden("a SET field in small letters, its code in two runs", $"<w:p>{Field("begin")}<w:r><w:instrText> s</w:instrText></w:r><w:r><w:instrText>et Rate 5</w:instrText></w:r>{Field("separate")}<w:r><w:t>SENTINEL</w:t></w:r>{Field("separate")}<w:r><w:t>SENTINEL</w:t></w:r>{Field("end")}</w:p>", 2);
+        yield return Hidden("a SET field whose code is part ordinary text, with its space in a run of its own", $"<w:p>{Field("begin")}<w:r><w:t>SET</w:t></w:r><w:r><w:instrText xml:space=\"preserve\"> </w:instrText></w:r><w:r><w:instrText>Rate</w:instrText></w:r>{Field("separate")}<w:r><w:t>SENTINEL</w:t></w:r>{Field("end")}</w:p>", 2);
+        yield return Hidden("a field inside a SET field's result", $"<w:p>{Field("begin")}<w:r><w:instrText>SET a</w:instrText></w:r>{Field("separate")}{Field("begin")}<w:r><w:instrText>DATE</w:instrText></w:r>{Field("separate")}<w:r><w:t>SENTINEL</w:t></w:r>{Field("end")}{Field("end")}<w:r><w:t>shown</w:t></w:r></w:p>", 1);
+        yield return Hidden("a simple SET field", "<w:p><w:fldSimple w:instr=\" SET Rate 5 \"><w:r><w:t>SENTINEL</w:t></w:r></w:fldSimple><w:r><w:t>shown</w:t></w:r></w:p>", 1);
+        yield return Hidden("the button of a MACROBUTTON field, which is its code", $"<w:p>{Field("begin")}<w:r><w:instrText>MACROBUTTON M SENTINEL</w:instrText></w:r>{Field("end")}</w:p>", 1);
+        yield return Hidden("a symbol", "<w:p><w:r><w:t>a</w:t></w:r><w:r><w:sym w:font=\"Symbol\" w:char=\"F061\"/></w:r></w:p>", 1);
+        yield return Hidden("symbols in a hidden run", $"<w:p><w:r>{Vanish}<w:sym w:font=\"Symbol\" w:char=\"F061\"/><w:t>SENTINEL</w:t></w:r></w:p>", 1);
+        yield return Hidden("a legacy drop-down and check box", $"<w:p><w:r><w:fldChar w:fldCharType=\"begin\"><w:ffData><w:ddList><w:listEntry w:val=\"SENTINEL\"/></w:ddList></w:ffData></w:fldChar></w:r><w:r><w:instrText>FORMDROPDOWN</w:instrText></w:r>{Field("end")}<w:r><w:fldChar w:fldCharType=\"begin\"><w:ffData><w:checkBox><w:default w:val=\"0\"/></w:checkBox></w:ffData></w:fldChar></w:r>{Field("end")}</w:p>", 2);
+        yield return Hidden("ink", "<w:p><w:r><w:contentPart/></w:r></w:p>", 1);
 
         // These hide everything that does not show itself.
         const string shown = "<w:p><w:r><w:rPr><w:vanish w:val=\"0\"/></w:rPr><w:t>Kept before Kept after</w:t></w:r></w:p>";
@@ -453,7 +484,14 @@ public class UploadedDocumentExtractorTests
         yield return Shown("a field that has no code of its own to open", $"<w:p>{Field("separate")}{Field("end")}<w:r><w:t>Shown</w:t></w:r></w:p>", "Shown");
         yield return Shown("a simple field's result", "<w:p><w:fldSimple w:instr=\" DATE CODE \"><w:r><w:t>Shown</w:t></w:r></w:fldSimple></w:p>", "Shown");
         yield return Shown("a heading that runs into its paragraph: only its mark is hidden", "<w:p><w:pPr><w:rPr><w:vanish/><w:specVanish/></w:rPr></w:pPr><w:r><w:t>Shown</w:t></w:r></w:p>", "Shown");
-        yield return Shown("a content control and its placeholder", "<w:sdt><w:sdtPr><w:showingPlcHdr/></w:sdtPr><w:sdtContent><w:p><w:r><w:t>Click to enter text.</w:t></w:r></w:p></w:sdtContent></w:sdt>", "Click to enter text.");
+        yield return Shown("a filled content control", "<w:sdt><w:sdtPr><w:showingPlcHdr w:val=\"0\"/><w:placeholder><w:docPart w:val=\"CODE\"/></w:placeholder></w:sdtPr><w:sdtContent><w:p><w:r><w:t>Shown</w:t></w:r></w:p></w:sdtContent></w:sdt>", "Shown");
+        yield return Shown("a field whose name only starts like a hidden one", ComplexField(" SETTINGS CODE ", "Shown"), "Shown");
+        yield return Shown("a field after a hidden one", "<w:p><w:fldSimple w:instr=\"SET a\"/><w:r><w:t>Shown</w:t></w:r></w:p>", "Shown");
+        yield return Shown("the first alternative only", Alternatives("<mc:Choice Requires=\"w14\"><w:t>Shown</w:t></mc:Choice><mc:Choice Requires=\"w15\"><w:t>CODE</w:t></mc:Choice><mc:Fallback><w:t>CODE</w:t></mc:Fallback>"), "Shown");
+        yield return Shown("the fallback of no alternative", Alternatives("<mc:Fallback><w:t>Shown</w:t></mc:Fallback>"), "Shown");
+        yield return Shown("alternatives inside an alternative", Alternatives($"<mc:Choice Requires=\"w14\"><mc:AlternateContent><mc:Choice Requires=\"w14\"><w:t>Shown</w:t></mc:Choice><mc:Fallback><w:t>CODE</w:t></mc:Fallback></mc:AlternateContent></mc:Choice><mc:Fallback><w:t>CODE</w:t></mc:Fallback>"), "Shown");
+        yield return Shown("a tab to a set position", "<w:p><w:r><w:t>Shown</w:t><w:ptab w:alignment=\"right\" w:relativeTo=\"margin\" w:leader=\"none\"/><w:t>here</w:t></w:r></w:p>", "Shown here");
+        yield return Shown("text under a collapsed heading", "<w:p><w:pPr><w:outlineLvl w:val=\"0\"/><w15:collapsed xmlns:w15=\"http://schemas.microsoft.com/office/word/2012/wordml\"/></w:pPr><w:r><w:t>Heading</w:t></w:r></w:p>" + WordFile.P("Shown"), "Shown");
         yield return Shown("inserted and moved text", $"<w:p><w:ins {Tracked}><w:r><w:t>Shown</w:t></w:r></w:ins><w:moveTo {Tracked}><w:r><w:t> here</w:t></w:r></w:moveTo></w:p>", "Shown here");
         yield return Shown("a cell others are merged into", Table(Row(Cell("Shown", "<w:vMerge w:val=\"restart\"/>")) + Row(Cell("", "<w:vMerge/>"))), "Shown");
         yield return Shown("what a property was before a change", "<w:p><w:r><w:rPr><w:rPrChange><w:rPr><w:vanish/></w:rPr></w:rPrChange></w:rPr><w:t>Shown</w:t></w:r></w:p>", "Shown");
@@ -475,6 +513,11 @@ public class UploadedDocumentExtractorTests
     private static string Cell(string text, string properties = "", string inner = "") => $"<w:tc><w:tcPr><w:tcW w:w=\"100\" w:type=\"dxa\"/>{properties}</w:tcPr>{inner}{WordFile.P(text)}</w:tc>";
 
     private static string Field(string type) => $"<w:r><w:fldChar w:fldCharType=\"{type}\"/></w:r>";
+
+    private static string ComplexField(string code, string result)
+        => $"<w:p>{Field("begin")}<w:r><w:instrText>{code}</w:instrText></w:r>{Field("separate")}<w:r><w:t>{result}</w:t></w:r>{Field("end")}</w:p>";
+
+    private static string Alternatives(string alternatives) => $"<w:p><w:r><mc:AlternateContent>{alternatives}</mc:AlternateContent></w:r></w:p>";
 
     private static string Document(string body) => $"<w:document xmlns:w=\"{WordFile.W}\"><w:body>{body}</w:body></w:document>";
 

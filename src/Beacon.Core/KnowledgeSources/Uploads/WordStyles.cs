@@ -5,7 +5,7 @@ namespace Beacon.Core.KnowledgeSources.Uploads;
 
 /// <summary>
 /// What a Word document's styles and numbering say about a paragraph's place: its heading level, whether its text is hidden,
-/// and the list it belongs to. Styles inherit (<c>basedOn</c>); a loop ends. Hiding fails closed: how Word combines the
+/// and the list it belongs to. Styles inherit (<c>basedOn</c>); every style of a loop inherits from all of it. Hiding fails closed: how Word combines the
 /// levels is not read the same way everywhere, so text counts as hidden when the document defaults or any style that applies
 /// to it, or that such a style is based on, turns hiding on, whatever a nearer one says.
 /// </summary>
@@ -210,6 +210,7 @@ internal sealed class WordStyles
     private bool ChainHides(string styleId)
     {
         var chain = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         var hides = false;
         for (var id = styleId; id != null && _styles.TryGetValue(id, out var style); id = style.BasedOn)
         {
@@ -219,8 +220,15 @@ internal sealed class WordStyles
                 break;
             }
 
-            // Marked now, so that a loop ends here.
-            _hides[id] = style.Hides;
+            if (!seen.Add(id))
+            {
+                // A loop: each of its styles inherits from all the others.
+                hides = chain
+                    .Skip(chain.IndexOf(id))
+                    .Any(x => _styles[x].Hides);
+                break;
+            }
+
             chain.Add(id);
         }
 

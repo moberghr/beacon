@@ -6,8 +6,10 @@ namespace Beacon.Core.KnowledgeSources.Uploads;
 /// <summary>
 /// Turns the body of a Word document into Markdown: headings, paragraphs, lists (nested, numbered or not) and tables (first
 /// row as header; a table inside a table becomes text of its cell). Left out and counted: deleted and hidden text, also in
-/// deleted, hidden and merged-away rows and cells at any depth and in a field's code; images and other drawings, formulas,
-/// comments, foot- and endnotes and embedded documents. Text a style may hide is left out (<see cref="WordStyles"/>), unless
+/// deleted, hidden and merged-away rows and cells at any depth, in a field's code and in the result of a field that shows
+/// none; a content control's prompt; images and other drawings, ink, symbols of a symbol font, formulas, old form fields'
+/// lists and check boxes, comments, foot- and endnotes and embedded documents. Of alternative content only the first
+/// alternative is read, or the fallback without one. Text a style may hide is left out (<see cref="WordStyles"/>), unless
 /// the run's own formatting shows it. Page headers and footers are not read.
 /// The markup is read once, forward only and without recursion, within the bounds of <see cref="WordDocumentPackage"/> and
 /// one on the text produced.
@@ -15,6 +17,21 @@ namespace Beacon.Core.KnowledgeSources.Uploads;
 internal sealed class WordDocumentConverter
 {
     private const int MaxListLevel = 8;
+
+    private const string Compatibility = "http://schemas.openxmlformats.org/markup-compatibility/2006";
+
+    // Fields whose value is "None" in the specification (ECMA-376 part 1, 17.16.5), and PRIVATE: what one stores as its
+    // result, such as a bookmark's text, is not on the page.
+    private static readonly HashSet<string> FieldsWithoutResult = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "ADVANCE", "ASK", "NEXT", "NEXTIF", "PRINT", "PRIVATE", "RD", "SET", "SKIPIF", "TA", "TC", "XE"
+    };
+
+    // Fields that show a part of their code, which is not read.
+    private static readonly HashSet<string> FieldsShowingCode = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "EQ", "GOTOBUTTON", "MACROBUTTON", "SYMBOL"
+    };
 
     private const string Transitional = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 
@@ -43,8 +60,15 @@ internal sealed class WordDocumentConverter
     private bool _inRunProperties;
     private bool _inText;
 
-    // The fields being read, innermost on top: true in a field's code, which Word shows only as the field's result.
-    private readonly Stack<bool> _fields = new();
+    // The fields being read, innermost on top, and how many of them hide what they hold now. A simple field is one element.
+    private readonly Stack<Field> _fields = new();
+    private readonly Stack<bool> _simpleFields = new();
+    private int _hidingFields;
+    private bool _inFieldCode;
+
+    // The content controls being read, and for each alternative content whether one of its alternatives was read.
+    private readonly Stack<Place> _controls = new();
+    private readonly Stack<bool> _alternatives = new();
 
     // The tables being read, outermost first. Only the outermost becomes a table.
     private readonly List<Table> _tables = [];
@@ -105,6 +129,15 @@ internal sealed class WordDocumentConverter
                 case XmlNodeType.EndElement when IsWord(reader):
                     End(reader.LocalName);
                     break;
+                case XmlNodeType.Element when IsAlternativeContent(reader) && !reader.IsEmptyElement:
+                    _alternatives.Push(false);
+                    break;
+                case XmlNodeType.EndElement when IsAlternativeContent(reader):
+                    _alternatives.Pop();
+                    break;
+                case XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace when _inFieldCode && _fields.TryPeek(out var field):
+                    field.AddCode(reader.Value);
+                    break;
                 case XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace when _inText:
                     // A line break inside text is a space, as in Word: only a break element ends a line.
                     AppendText(reader.Value.Replace('\r', ' ').Replace('\n', ' '));
@@ -121,14 +154,15 @@ internal sealed class WordDocumentConverter
     {
         if (!IsWord(reader))
         {
-            // A fallback repeats its alternative for older versions of Word.
-            return reader.LocalName == "Fallback" || Counted(reader.LocalName is "oMath" or "oMathPara");
+            return reader.NamespaceURI == Compatibility
+                ? reader.LocalName is "Choice" or "Fallback" && !TakeAlternative()
+                : Counted(reader.LocalName is "oMath" or "oMathPara" or "contentPart");
         }
 
         switch (reader.LocalName)
         {
-            // What a property was before a tracked change, and a field's instruction (its result is ordinary text).
-            case "pPrChange" or "rPrChange" or "tblPrChange" or "trPrChange" or "tcPrChange" or "sectPrChange" or "instrText" or "delInstrText":
+            // What a property was before a tracked change, and a deleted field's instruction.
+            case "pPrChange" or "rPrChange" or "tblPrChange" or "trPrChange" or "tcPrChange" or "sectPrChange" or "delInstrText":
                 return true;
             case "del" or "moveFrom" when _inRowProperties:
                 _tables[^1].Row.LeaveOut();
@@ -141,11 +175,24 @@ internal sealed class WordDocumentConverter
             // The paragraph's mark only: its deleted text says so itself.
             case "del" or "moveFrom" when _inParagraphProperties:
                 return true;
-            case "del" or "moveFrom" or "delText" or "drawing" or "pict" or "object" or "altChunk" or "subDoc" or "commentReference" or "footnoteReference" or "endnoteReference":
+            case "del" or "moveFrom" or "delText" or "drawing" or "pict" or "object" or "altChunk" or "subDoc" or "contentPart" or "ddList" or "checkBox" or "commentReference" or "footnoteReference" or "endnoteReference":
                 return Counted(true);
             default:
                 return false;
         }
+    }
+
+    // The alternatives repeat each other: the first one is read, and the fallback only without any.
+    private bool TakeAlternative()
+    {
+        if (!_alternatives.TryPop(out var taken))
+        {
+            return true;
+        }
+
+        _alternatives.Push(true);
+
+        return !taken;
     }
 
     private bool Counted(bool leftOut)
@@ -194,10 +241,28 @@ internal sealed class WordDocumentConverter
             case "fldChar":
                 ReadField(reader.GetAttribute("fldCharType", reader.NamespaceURI));
                 break;
+            case "instrText":
+                _inFieldCode = true;
+                break;
+            case "fldSimple":
+                var simple = new Field();
+                simple.AddCode(reader.GetAttribute("instr", reader.NamespaceURI) ?? string.Empty);
+                _simpleFields.Push(simple.HasNoResult);
+                _hidingFields += simple.HasNoResult ? 1 : 0;
+                break;
+            case "sdt":
+                _controls.Push(new Place());
+                break;
+            case "showingPlcHdr" when _controls.Count > 0 && WordStyles.IsOn(reader):
+                _controls.Peek().LeaveOut();
+                break;
+            case "sym" when _run != null:
+                LeaveOutSymbol();
+                break;
             case "t" when _run != null:
                 _inText = true;
                 break;
-            case "tab" when _run != null && !_inRunProperties:
+            case "tab" or "ptab" when _run != null && !_inRunProperties:
                 AppendText(" ");
                 break;
             case "br" or "cr" when _run != null:
@@ -265,6 +330,15 @@ internal sealed class WordDocumentConverter
             case "t":
                 _inText = false;
                 break;
+            case "instrText":
+                _inFieldCode = false;
+                break;
+            case "fldSimple":
+                _hidingFields -= _simpleFields.Pop() ? 1 : 0;
+                break;
+            case "sdt":
+                _controls.Pop();
+                break;
             case "trPr":
                 _inRowProperties = false;
                 break;
@@ -290,15 +364,13 @@ internal sealed class WordDocumentConverter
 
     private void AppendText(string text)
     {
-        var place = _tables
-            .SelectMany(x => new[] { x.Row, x.Cell })
-            .Append(_run!.Place)
-            .FirstOrDefault(x => x.IsLeftOut);
-        if (place == null && (IsHidden(_run) || _fields.Contains(true)))
+        // Ordinary text in a field's code is part of it.
+        if (_fields.TryPeek(out var field))
         {
-            place = _run.Place;
+            field.AddCode(text);
         }
 
+        var place = HidingPlace(_run!);
         if (place == null)
         {
             _paragraph.Append(text);
@@ -314,6 +386,32 @@ internal sealed class WordDocumentConverter
         }
     }
 
+    // Its font decides what a symbol looks like, so there is no text to keep.
+    private void LeaveOutSymbol()
+    {
+        var place = HidingPlace(_run!);
+        if (place is { IsCounted: true })
+        {
+            return;
+        }
+
+        Counted(true);
+        if (place != null)
+        {
+            place.IsCounted = true;
+        }
+    }
+
+    // The row, cell, content control or run that keeps the run's text off the page; null when it is shown.
+    private Place? HidingPlace(Run run)
+    {
+        return _tables
+            .SelectMany(x => new[] { x.Row, x.Cell })
+            .Concat(_controls)
+            .FirstOrDefault(x => x.IsLeftOut)
+            ?? (_hidingFields > 0 || IsHidden(run) ? run.Place : null);
+    }
+
     private bool IsHidden(Run run)
     {
         var hidden = run.IsDeleted
@@ -325,19 +423,33 @@ internal sealed class WordDocumentConverter
         return hidden || (run.Outer != null && IsHidden(run.Outer));
     }
 
-    // From its begin to its separator a field holds its code; then, to its end, the result Word shows.
+    // From its begin to its separator a field holds its code; then, to its end, the result, which Word shows for most.
     private void ReadField(string? type)
     {
         if (type == "begin")
         {
-            _fields.Push(true);
+            _fields.Push(new Field());
+            _hidingFields++;
 
             return;
         }
 
-        if (type is "separate" or "end" && _fields.TryPop(out _) && type == "separate")
+        if (!_fields.TryPeek(out var field))
         {
-            _fields.Push(false);
+            return;
+        }
+
+        if (type == "separate" && field.InCode)
+        {
+            field.InCode = false;
+            _hidingFields -= field.HasNoResult ? 0 : 1;
+        }
+
+        if (type == "end")
+        {
+            _fields.Pop();
+            _hidingFields -= field.InCode || field.HasNoResult ? 1 : 0;
+            Counted(field.InCode && field.ShowsItsCode);
         }
     }
 
@@ -474,6 +586,41 @@ internal sealed class WordDocumentConverter
 
     private static bool IsWord(XmlReader reader) => reader.NamespaceURI is Transitional or Strict;
 
+    private static bool IsAlternativeContent(XmlReader reader) => reader.LocalName == "AlternateContent" && reader.NamespaceURI == Compatibility;
+
+    // A field, known by the first word of its code, which may be spread over several runs.
+    private sealed class Field
+    {
+        private const int MaxName = 32;
+
+        private readonly StringBuilder _name = new();
+        private bool _isWhole;
+
+        public bool InCode { get; set; } = true;
+
+        public bool HasNoResult => FieldsWithoutResult.Contains(_name.ToString());
+
+        public bool ShowsItsCode => FieldsShowingCode.Contains(_name.ToString());
+
+        public void AddCode(string code)
+        {
+            foreach (var character in code)
+            {
+                if (_isWhole || !InCode)
+                {
+                    return;
+                }
+
+                if (!char.IsWhiteSpace(character))
+                {
+                    _name.Append(character);
+                }
+
+                _isWhole = _name.Length > MaxName || (_name.Length > 0 && char.IsWhiteSpace(character));
+            }
+        }
+    }
+
     private sealed class Run(Run? outer)
     {
         public Run? Outer { get; } = outer;
@@ -497,7 +644,7 @@ internal sealed class WordDocumentConverter
         public Place Cell { get; set; } = new();
     }
 
-    // A row, a cell or a run: whether its text is left out, and whether that was counted.
+    // A row, a cell, a content control or a run: whether its text is left out, and whether that was counted.
     private sealed class Place
     {
         public bool IsLeftOut { get; private set; }
