@@ -17,8 +17,10 @@ internal sealed class WordStyles
     private readonly Dictionary<string, string> _listOfNumber = new(StringComparer.Ordinal);
     private readonly HashSet<(string List, int Level)> _bullets = [];
     private readonly List<(string Id, Style Style)> _definitions = [];
-    private readonly HashSet<string> _hiding = new(StringComparer.Ordinal);
     private readonly List<(WordStyleType Type, string Id)> _defaults = [];
+    private Dictionary<string, bool> _hiding = [];
+    private Dictionary<string, string> _asciiSymbols = [];
+    private Dictionary<string, string> _highAnsiSymbols = [];
     private bool _documentHides;
     private WordFonts _documentFonts;
 
@@ -30,7 +32,9 @@ internal sealed class WordStyles
             if (reader != null)
             {
                 styles.ReadStyles(package, reader, cancellationToken);
-                styles.FindHidingStyles();
+                styles._hiding = styles.Inherited(styles._definitions.Where(x => x.Style.Hides).Select(x => (x.Id, true)), _ => true);
+                styles._asciiSymbols = styles.InSymbolFont(x => x.Ascii);
+                styles._highAnsiSymbols = styles.InSymbolFont(x => x.HighAnsi);
             }
         }
 
@@ -62,15 +66,17 @@ internal sealed class WordStyles
     /// </summary>
     public bool Hides(string? styleId, WordStyleType type)
     {
-        return _documentHides || Applied(styleId, type).Any(_hiding.Contains);
+        return _documentHides || Applied(styleId, type).Any(_hiding.ContainsKey);
     }
 
-    /// <summary>The fonts of a run that names none itself: its character style's, else its paragraph's, else the document's.</summary>
+    /// <summary>
+    /// The fonts of a run that names none itself: its character style's, else its paragraph's, else the document's. Where a
+    /// style is defined more than once, a symbol font in any of its definitions counts.
+    /// </summary>
     public WordFonts FontsOf(string? characterStyleId, string? paragraphStyleId)
     {
-        return Chain(characterStyleId, WordStyleType.Character)
-            .Concat(Chain(paragraphStyleId))
-            .Aggregate(default(WordFonts), (x, y) => x.Over(y.Fonts))
+        return FontsOf(characterStyleId, WordStyleType.Character)
+            .Over(FontsOf(paragraphStyleId, WordStyleType.Paragraph))
             .Over(_documentFonts);
     }
 
@@ -242,28 +248,58 @@ internal sealed class WordStyles
         };
     }
 
-    // Every definition of an id counts, and every style based on one that hides, however far: one that is passed over could
-    // be the one Word goes by.
-    private void FindHidingStyles()
+    private WordFonts FontsOf(string? styleId, WordStyleType type)
+    {
+        var applied = Applied(styleId, type).ToList();
+
+        return new WordFonts(Symbols(_asciiSymbols), Symbols(_highAnsiSymbols))
+            .Over(Chain(styleId, type).Aggregate(default(WordFonts), (x, y) => x.Over(y.Fonts)));
+
+        string? Symbols(Dictionary<string, string> symbols)
+            => applied
+                .Select(symbols.GetValueOrDefault)
+                .FirstOrDefault(x => x != null);
+    }
+
+    // What styles say, and every style based on them that says nothing of it itself, however far. Every definition of an id
+    // counts: one that is passed over could be the one Word goes by. Of two values the first in the list stays.
+    private Dictionary<string, T> Inherited<T>(IEnumerable<(string Id, T Value)> said, Func<Style, bool> inherits)
     {
         var derived = _definitions
             .Where(x => x.Style.BasedOn != null)
+            .Where(x => inherits(x.Style))
             .ToLookup(x => x.Style.BasedOn!, x => x.Id, StringComparer.Ordinal);
-        var next = new Queue<string>(_definitions
-            .Where(x => x.Style.Hides)
-            .Select(x => x.Id));
-        while (next.TryDequeue(out var id))
+        var found = new Dictionary<string, T>(StringComparer.Ordinal);
+        foreach (var (first, value) in said)
         {
-            if (!_hiding.Add(id))
+            var next = new Stack<string>([first]);
+            while (next.TryPop(out var id))
             {
-                continue;
-            }
+                if (!found.TryAdd(id, value))
+                {
+                    continue;
+                }
 
-            foreach (var style in derived[id])
-            {
-                next.Enqueue(style);
+                foreach (var style in derived[id])
+                {
+                    next.Push(style);
+                }
             }
         }
+
+        return found;
+    }
+
+    // The styles whose text a symbol font shows, with the font: one of pictures before Symbol, which changes less.
+    private Dictionary<string, string> InSymbolFont(Func<WordFonts, string?> fontOf)
+    {
+        var said = _definitions
+            .Select(x => (x.Id, Font: fontOf(x.Style.Fonts)))
+            .Where(x => WordFonts.IsSymbolFont(x.Font))
+            .OrderBy(x => WordFonts.IsPictureFont(x.Font) ? 0 : 1)
+            .Select(x => (x.Id, x.Font!));
+
+        return Inherited(said, x => fontOf(x.Fonts) == null);
     }
 
     // One style, unless the document names several default ones: the last of them first.

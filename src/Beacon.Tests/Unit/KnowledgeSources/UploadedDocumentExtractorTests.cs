@@ -157,12 +157,20 @@ public class UploadedDocumentExtractorTests
     [TestCase("<w:rFonts w:ascii=\"Segoe UI Symbol\" w:cs=\"Wingdings\"/>", "J", "J", 0)]
     [TestCase("<w:rFonts w:ascii=\"Wingdings\"/>", " ", "", 0)]
     [TestCase("", "J", "", 1, "<w:pStyle w:val=\"Icons\"/>")]
+    [TestCase("<w:rStyle w:val=\"Twice\"/>", "J", "")]
+    [TestCase("<w:rStyle w:val=\"OnTwice\"/>", "J", "")]
+    [TestCase("<w:rStyle w:val=\"TwiceByBase\"/>", "J 5", "")]
+    [TestCase("<w:rStyle w:val=\"OwnOnTwice\"/>", "J", "J", 0)]
     [TestCase("<w:rStyle w:val=\"Plain\"/>", "J", "J", 0, "<w:pStyle w:val=\"Icons\"/>")]
     public void Word_OrdinaryLettersInASymbolFont_AreLeftOutAndCounted(string run, string text, string expected, int leftOut = 1, string paragraph = "")
     {
         const string icons = "<w:rPr><w:rFonts w:ascii=\"Wingdings\" w:hAnsi=\"Wingdings\"/></w:rPr>";
         var styles = Style("paragraph", "Icons", icons) + Style("character", "IconBase", icons) + Style("character", "Icon", "<w:basedOn w:val=\"IconBase\"/>")
-            + Style("character", "Plain", "<w:rPr><w:rFonts w:ascii=\"Arial\"/></w:rPr>");
+            + Style("character", "Plain", "<w:rPr><w:rFonts w:ascii=\"Arial\"/></w:rPr>")
+            + Style("character", "Twice", "<w:rPr><w:rFonts w:ascii=\"Arial\"/></w:rPr>") + Style("character", "Twice", icons)
+            + Style("character", "OnTwice", "<w:basedOn w:val=\"Twice\"/>")
+            + Style("character", "OwnOnTwice", "<w:basedOn w:val=\"Twice\"/><w:rPr><w:rFonts w:ascii=\"Arial\"/></w:rPr>")
+            + Style("character", "TwiceByBase", "<w:rPr><w:rFonts w:ascii=\"Symbol\"/></w:rPr>") + Style("character", "TwiceByBase", "<w:basedOn w:val=\"IconBase\"/>");
         var body = $"<w:p><w:r><w:t>Kept</w:t></w:r></w:p><w:p><w:pPr>{paragraph}</w:pPr><w:r><w:rPr>{run}</w:rPr><w:t>{text}</w:t></w:r></w:p>";
 
         var read = Extract("a.docx", WordFile.Of(body, styles));

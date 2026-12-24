@@ -27,6 +27,10 @@ internal readonly record struct WordFonts(string? Ascii, string? HighAnsi)
             => reader.GetAttribute($"{name}Theme", reader.NamespaceURI) == null ? reader.GetAttribute(name, reader.NamespaceURI) : string.Empty;
     }
 
+    public static bool IsPictureFont(string? font) => font != null && Pictures.Contains(font);
+
+    public static bool IsSymbolFont(string? font) => IsPictureFont(font) || Symbol.Equals(font, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>These fonts, and the other's where these name none.</summary>
     public WordFonts Over(WordFonts other) => new(Ascii ?? other.Ascii, HighAnsi ?? other.HighAnsi);
 
@@ -39,8 +43,8 @@ internal readonly record struct WordFonts(string? Ascii, string? HighAnsi)
             return false;
         }
 
-        return Pictures.Contains(font)
-            || (font.Equals(Symbol, StringComparison.OrdinalIgnoreCase)
+        return IsPictureFont(font)
+            || (IsSymbolFont(font)
                 && (char.IsAsciiLetter(character) || character >= '\u0080' || character is '"' or '$' or '\'' or '@' or '\\' or '^' or '`'));
     }
 }
