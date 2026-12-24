@@ -123,7 +123,8 @@ Beacon registers no exporter. Reference the OpenTelemetry packages your platform
 builder.Services.AddOpenTelemetry()
     .ConfigureResource(x => x.AddService(serviceName: "your-app"))
     .WithTracing(x => x
-        .AddAspNetCoreInstrumentation()
+        // No HTTP span for pushed documents: their URLs hold the document's path (Beacon.Api.Telemetry).
+        .AddAspNetCoreInstrumentation(y => y.Filter = z => !PushedDocumentRequests.IsPushedDocumentRequest(z.Request))
         .AddBeaconInstrumentation()      // source: "Beacon"
         .AddBeaconMcpSdkTracing()        // source: "Experimental.ModelContextProtocol", status descriptions cleared
         .AddOtlpExporter())

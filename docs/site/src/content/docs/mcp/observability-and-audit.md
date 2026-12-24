@@ -286,7 +286,9 @@ if (!string.IsNullOrWhiteSpace(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOIN
     builder.Services.AddOpenTelemetry()
         .ConfigureResource(x => x.AddService(serviceName: builder.Configuration["OTEL_SERVICE_NAME"] ?? "beacon"))
         .WithTracing(x => x
-            .AddAspNetCoreInstrumentation(y => y.Filter = z => !z.Request.Path.StartsWithSegments("/beacon/api/health"))
+            // A pushed document's URL holds its path, text the caller wrote.
+            .AddAspNetCoreInstrumentation(y => y.Filter = z =>
+                !z.Request.Path.StartsWithSegments("/beacon/api/health") && !PushedDocumentRequests.IsPushedDocumentRequest(z.Request))
             .AddHttpClientInstrumentation()
             .AddBeaconInstrumentation()
             .AddBeaconMcpSdkTracing()
@@ -298,6 +300,10 @@ if (!string.IsNullOrWhiteSpace(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOIN
             .AddOtlpExporter());
 }
 ```
+
+`PushedDocumentRequests.IsPushedDocumentRequest` (`Beacon.Api.Telemetry`) recognises requests that push or delete a document
+through the [push API](/mcp/push-api/), so that their document paths do not reach your tracing backend. The trade-off: these
+requests have no HTTP span at all. Their HTTP metrics stay, with the route pattern instead of the path.
 
 With no `OTEL_EXPORTER_OTLP_ENDPOINT`, none of this runs: there is no OpenTelemetry registration at all. Everything else is driven by the standard `OTEL_*` environment variables Beacon never reads
 itself: `OTEL_SERVICE_NAME`, `OTEL_TRACES_SAMPLER`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, and
