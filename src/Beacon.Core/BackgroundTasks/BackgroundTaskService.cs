@@ -158,12 +158,14 @@ internal sealed class BackgroundTaskService(
         {
             var code = BackgroundTaskFailureCodes.Of(ex);
             logger.LogWarning("Background task {TaskId} ({Kind}) failed before it ran: {FailureCode} ({Failure}).", taskId, kind, code, FailureCodes.Describe(ex));
+            await DiscardAsync(executor, task);
             await FinishAsync(taskId, BackgroundTaskState.Running, BackgroundTaskState.Failed, code, null);
             throw;
         }
 
         if (!runsAsRequester)
         {
+            await DiscardAsync(executor, task);
             await SkipAsync(executor, task, BackgroundTaskFailureCodes.Forbidden);
             return;
         }
@@ -418,6 +420,19 @@ internal sealed class BackgroundTaskService(
                 cancellationToken);
 
         return claimed == 1;
+    }
+
+    // While the task still holds its subject, so what it deletes is this task's own.
+    private async Task DiscardAsync(IBackgroundTaskExecutor executor, BackgroundTaskContext task)
+    {
+        try
+        {
+            await executor.DiscardAsync(task);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning("What background task {TaskId} ({Kind}) left could not be deleted ({Failure}).", task.TaskId, executor.Kind, FailureCodes.Describe(ex));
+        }
     }
 
     // Records a task that ran nothing, and its kind's security event for that (ids and codes only).

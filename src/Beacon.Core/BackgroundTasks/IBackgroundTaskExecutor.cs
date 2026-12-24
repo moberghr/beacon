@@ -29,6 +29,12 @@ public interface IBackgroundTaskExecutor
     /// that refused it recorded its own).
     /// </summary>
     SecurityAuditEntry? SkippedEvent(BackgroundTaskContext task, string code) => null;
+
+    /// <summary>
+    /// Deletes what the start left for a task that ended before <see cref="ExecuteAsync"/> was called (its requester is
+    /// gone, or could not be resolved). The default has nothing to delete. A failure is logged and changes nothing.
+    /// </summary>
+    Task DiscardAsync(BackgroundTaskContext task) => Task.CompletedTask;
 }
 
 /// <summary>

@@ -426,6 +426,7 @@ public class BackgroundTaskServiceTests
 
         setup.RunAs.Verify(x => x.RunAs(RequesterExternalId), Times.Once);
         executor.Runs.Should().ContainSingle();
+        executor.Discarded.Should().BeEmpty("the executor cleans up after itself");
         capture.Commands[0].Should().Contain("FROM beacon.users");
     }
 
@@ -456,6 +457,7 @@ public class BackgroundTaskServiceTests
         await Service(capture, new Mock<IBeaconScheduler>().Object, setup, executor).ExecuteAsync(TaskId, CancellationToken.None);
 
         executor.Runs.Should().BeEmpty();
+        executor.Discarded.Should().Equal(TaskId);
         setup.RunAs.Verify(x => x.RunAs(It.IsAny<string?>()), Times.Never);
         capture.CommandParameters[2].Values.Should().Contain(
             [BackgroundTaskFailureCodes.Forbidden, (int)BackgroundTaskState.Running, (int)BackgroundTaskState.Skipped]);
@@ -714,6 +716,8 @@ public class BackgroundTaskServiceTests
 
         public List<BackgroundTaskContext> Runs { get; } = [];
 
+        public List<int> Discarded { get; } = [];
+
         public BackgroundTaskOutcome Outcome { get; init; } = new();
 
         public Exception? Failure { get; init; }
@@ -737,6 +741,14 @@ public class BackgroundTaskServiceTests
             Runs.Add(task);
 
             return Failure == null ? Task.FromResult(Outcome) : Task.FromException<BackgroundTaskOutcome>(Failure);
+        }
+
+        // Its failure must not keep the task from being closed.
+        public Task DiscardAsync(BackgroundTaskContext task)
+        {
+            Discarded.Add(task.TaskId);
+
+            return Task.FromException(new InvalidOperationException("not deleted"));
         }
     }
 
