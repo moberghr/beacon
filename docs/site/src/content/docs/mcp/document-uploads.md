@@ -66,9 +66,17 @@ ProjectAdmin of the project, or an Admin). API keys cannot upload; a system that
 | Word (`.docx`) | Headings, paragraphs, lists and tables, as Markdown. The title is the first heading, or the file name when there is none. |
 
 From a Word document Beacon leaves out images, drawings and text boxes, formulas, comments, footnotes and endnotes,
-embedded files, hidden text, the text of cells merged into another one, and text deleted or moved away with tracked
-changes, and says how many such parts there were. Page headers and footers are not read. A scanned page is an image, so it
-holds no text.
+embedded files, ink, hidden text, the text of cells merged into another one, and text deleted or moved away with tracked
+changes, and says how many such parts there were. It also leaves out and counts:
+
+- the prompt of a content control nobody filled in, such as "Click or tap here to enter text";
+- what a field that shows nothing stores as its result, such as the value of a `SET` or `ASK` field;
+- symbols inserted from a symbol font, equations and buttons made with a field, and the choice shown by an old
+  drop-down or check box form field.
+
+Not counted: page headers and footers, which are not read; the code of a field; and the other versions of a part that Word
+stores more than once for older programs, of which Beacon reads the first. Text under a collapsed heading is kept. A
+scanned page is an image, so it holds no text.
 
 **Some visible text may be left out too.** Text can be hidden by the run itself, by a paragraph, character or table style,
 by a style that one is based on, or by the document's defaults, and one level can undo another. Beacon does not work out
@@ -176,7 +184,9 @@ the [shared knowledge source routes](/mcp/push-api/#routes).
 - **Access is checked three times**: at the upload, before the file is decrypted, and when the text is written. The last
   check happens once no one else can change the source, and a task that was given up meanwhile writes nothing.
 - **Refused requests are not read.** Beacon reads an upload's body only after the sign-in, permission, rate limit and
-  antiforgery checks, and from at most four requests at a time on each instance.
+  antiforgery checks, and once the source is known to exist, to be enabled and to be the user's to change. It reads at most
+  four at a time on each instance. A file that has not arrived within 5 minutes is given up and the connection closed, also
+  when `Beacon:RequestLimits:ApiTimeoutSeconds` is `0`; a shorter request timeout ends it earlier.
 - **Audit.** Each step writes one event with ids, counts and codes only, never a file name, title or text:
 
 | Action | When |
