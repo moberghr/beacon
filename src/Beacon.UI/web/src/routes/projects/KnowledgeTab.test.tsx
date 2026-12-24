@@ -333,6 +333,34 @@ describe('questions and answers', () => {
     expect(screen.getByText(/Only a project admin of this project/)).toBeInTheDocument();
   });
 
+  it('lets a reader expand an answer that is cut off, and offers nothing on one that fits', async () => {
+    // jsdom lays nothing out: the long answer is given a taller content than its box.
+    const long = 'First line.\nSecond line.\nThird line.\nFourth line.';
+    const height = vi
+      .spyOn(Element.prototype, 'scrollHeight', 'get')
+      .mockImplementation(function (this: Element) {
+        return this.textContent === long ? 80 : 0;
+      });
+    mswServer.use(
+      http.get(LIST, () => HttpResponse.json(page([]))),
+      http.get(PAIRS, () => HttpResponse.json(page([pair({ answer: long }), pair({ id: 71, question: 'Short?' })]))),
+    );
+
+    renderPairs(false);
+
+    const expand = await screen.findByRole('button', { name: 'Show full answer: What is an arrear?' });
+    expect(screen.queryByRole('button', { name: 'Show full answer: Short?' })).not.toBeInTheDocument();
+    const answer = screen.getByText(/Fourth line/);
+    expect(answer).toHaveClass('line-clamp-3');
+    expect(expand).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.click(expand);
+    expect(answer).not.toHaveClass('line-clamp-3');
+    fireEvent.click(screen.getByRole('button', { name: 'Show less: What is an arrear?' }));
+    expect(answer).toHaveClass('line-clamp-3');
+    height.mockRestore();
+  });
+
   it('adds a pair after checking it, trimmed and without an empty link', async () => {
     let sent: unknown = null;
     mswServer.use(

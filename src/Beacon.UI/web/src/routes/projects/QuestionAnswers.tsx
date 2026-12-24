@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { AlertTriangle, ExternalLink, MessageCircleQuestion, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Banner, Button, CardBody, Field, Input, Textarea } from '@/components/beacon';
@@ -22,6 +22,50 @@ const MAX_QUESTION_LENGTH = 500;
 
 /** Who may change the pairs, said to everyone else. */
 export const QUESTION_ANSWER_CURATORS_NOTE = 'Only a project admin of this project (or an Admin) changes questions and answers.';
+
+/** An answer cut at three lines, with a control to read the rest when (and only when) something is cut off. */
+function AnswerText({ question, answer }: { question: string; answer: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [cut, setCut] = useState(false);
+
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (element == null || expanded) {
+      return undefined;
+    }
+    const measure = () => setCut(element.scrollHeight > element.clientHeight);
+    measure();
+    if (typeof ResizeObserver === 'undefined') {
+      return undefined;
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [answer, expanded]);
+
+  const label = expanded ? 'Show less' : 'Show full answer';
+
+  return (
+    <>
+      <div ref={ref} className={expanded ? 'whitespace-pre-line' : 'line-clamp-3 whitespace-pre-line'}>
+        {answer}
+      </div>
+      {cut && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="mt-1"
+          aria-expanded={expanded}
+          aria-label={`${label}: ${question}`}
+          onClick={() => setExpanded(!expanded)}
+        >
+          {label}
+        </Button>
+      )}
+    </>
+  );
+}
 
 /**
  * A project's question-and-answer pairs. Everyone who reads the project sees them; `canCurate` (its project admin, or an
@@ -59,7 +103,7 @@ export function QuestionAnswers({ projectId, canCurate }: { projectId: number; c
       header: 'Answer',
       render: (r) => (
         <div className="min-w-0">
-          <span className="line-clamp-3 whitespace-pre-line">{r.answer}</span>
+          <AnswerText question={r.question} answer={r.answer} />
           {r.link != null && (
             <a
               href={r.link}
