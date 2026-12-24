@@ -184,6 +184,10 @@ internal static class ToolHelper
     /// <summary>What a tool answers when a call served documents only asks it for anything else.</summary>
     public const string DocumentsOnlyMessage = "This audience is served imported documents only: this option is not available for it.";
 
+    /// <summary>What a tool answers when the host's resolver gave a wider audience than the call named.</summary>
+    public const string WiderThanRequestedMessage =
+        "The server resolved a wider audience than this call asked for, so nothing was returned. Ask your Beacon administrator.";
+
     /// <summary>
     /// The audience a call serves: the one it names, or the caller's highest when it names none. Returns the error of an
     /// unknown name or of an audience wider than the caller may have (refused, never lowered), and the scope otherwise.
@@ -210,12 +214,17 @@ internal static class ToolHelper
 
         try
         {
-            // McpDocumentAudienceFilter lets a call through by the resolver's highest audience: a host's own resolver may not
-            // answer a wider one here.
+            // A host's own resolver may narrow, never widen: McpDocumentAudienceFilter compared its highest audience with the
+            // credential, so nothing wider than that, and nothing wider than the audience the answer is asked for.
             var resolved = audiences.Resolve(requested);
             if (!audiences.Highest.Allows(resolved.Audience))
             {
                 return DocumentAudienceResolver.WiderThanAllowedMessage;
+            }
+
+            if (requested != null && !DocumentAudienceScope.Of(requested.Value).Allows(resolved.Audience))
+            {
+                return WiderThanRequestedMessage;
             }
 
             served = resolved;
