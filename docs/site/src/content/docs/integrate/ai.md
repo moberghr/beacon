@@ -130,9 +130,11 @@ if (response.ToolCalls.Count > 0 && !response.Truncated)
 | Provider | Tools |
 |---|---|
 | Claude, also on Bedrock | Claude 3 and later |
-| OpenAI | GPT-3.5 to GPT-5.6, o1, o3 and o4 models, `gpt-6-sol`, `gpt-6-luna`, `gpt-6.1-terra`. From GPT-5.4 on, Beacon turns the model's reasoning off (`reasoning_effort: none`) for a request with tools, as the Chat Completions API requires. Not `gpt-6-astra`, `gpt-6.1-sol`, GPT-6.2 or GPT-6.3: they take tools only on OpenAI's Responses API, which Beacon does not use |
-| Azure OpenAI | The same models, told by the deployment's name; reasoning is turned off only for GPT-6. A name that does not say its model counts as supported, so name a GPT-6 deployment after its model |
+| OpenAI | GPT-3.5 to GPT-5.6, o1, o3 and o4 models, `gpt-6-sol`, `gpt-6-luna`. From GPT-5.4 on, Beacon turns the model's reasoning off (`reasoning_effort: none`) for a request with tools, as the Chat Completions API requires. Not `gpt-6-astra`, GPT-6.1, GPT-6.2 or GPT-6.3, and not the `pro`, `codex` and `deep-research` models: they take tools only on OpenAI's Responses API, which Beacon does not use. Not the `search-preview` models either |
+| Azure OpenAI | The same models, told by the deployment's name, and `gpt-6.1-terra`; reasoning is turned off only for GPT-6. A name that does not say its model counts as supported, so name a GPT-6 deployment after its model |
 | Bedrock, other models | The models AWS documents: Amazon Nova, DeepSeek V3, Mistral Large and Small, Qwen3, gpt-oss and others. Not Llama, and not an application inference profile whose ARN does not name its model |
+
+`gpt-6.1-terra` follows the vendors' documentation and was not called live: OpenAI's says its tools need the Responses API, Microsoft's that they work without reasoning.
 
 ## Local embeddings (optional)
 

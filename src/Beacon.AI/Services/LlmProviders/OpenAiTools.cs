@@ -15,8 +15,9 @@ internal enum OpenAiToolMode
 
 /// <summary>
 /// Which OpenAI models take tools on the Chat Completions API, the one Beacon uses. From GPT-5.4 on OpenAI takes them there
-/// only without reasoning, and GPT-6 Astra, GPT-6.1 Sol, GPT-6.2 and GPT-6.3 only on the Responses API. A model that is
-/// not known to take tools is reported as taking none. An Azure deployment has a free name: one that does not say its model
+/// only without reasoning, and GPT-6 Astra, GPT-6.1, GPT-6.2 and GPT-6.3 only on the Responses API; Azure takes them for
+/// GPT-6.1 Terra too, without reasoning. The pro, codex and deep research models answer on the Responses API alone, and the
+/// search preview models take no tools. A model that is not known to take tools is reported as taking none. An Azure deployment has a free name: one that does not say its model
 /// is taken to support tools.
 /// </summary>
 internal static class OpenAiTools
@@ -43,22 +44,32 @@ internal static class OpenAiTools
         {
             if (ReasoningModels.Contains(parts[i]))
             {
-                var withoutTools = parts[i] == "o1" && parts.Skip(i + 1).FirstOrDefault() is "mini" or "preview";
+                var variant = parts[(i + 1)..];
+                var withoutTools = IsResponsesOnly(variant)
+                    || (parts[i] == "o1" && variant.FirstOrDefault() is "mini" or "preview");
 
                 return withoutTools ? OpenAiToolMode.None : OpenAiToolMode.Supported;
             }
 
             if (VersionAt(parts, i) is { } version)
             {
-                return ModeOf(version.Major, version.Minor, parts, isAzure);
+                // What stands before the model in a deployment's name says nothing about it.
+                var variant = parts[(parts[i] == "gpt" ? i + 2 : i + 1)..];
+
+                return ModeOf(version.Major, version.Minor, variant, isAzure);
             }
         }
 
         return isAzure ? OpenAiToolMode.Supported : OpenAiToolMode.None;
     }
 
-    private static OpenAiToolMode ModeOf(int major, int minor, string[] parts, bool isAzure)
+    private static OpenAiToolMode ModeOf(int major, int minor, string[] variant, bool isAzure)
     {
+        if (Follows(variant, "search", "preview") || (major >= 5 && IsResponsesOnly(variant)))
+        {
+            return OpenAiToolMode.None;
+        }
+
         if (major < 5 || (major == 5 && minor < 4))
         {
             return OpenAiToolMode.Supported;
@@ -72,12 +83,25 @@ internal static class OpenAiTools
 
         var withoutReasoning = (major, minor) switch
         {
-            (6, 0) => parts.Contains("sol") || parts.Contains("luna"),
-            (6, 1) => parts.Contains("terra"),
+            (6, 0) => variant.Contains("sol") || variant.Contains("luna"),
+            (6, 1) => isAzure && variant.Contains("terra"),
             _ => false
         };
 
         return withoutReasoning ? OpenAiToolMode.WithoutReasoning : OpenAiToolMode.None;
+    }
+
+    // "pro" and "codex" only right after the version: later in a deployment's name they can be a word of its own.
+    private static bool IsResponsesOnly(string[] variant)
+    {
+        return variant.FirstOrDefault() is "pro" or "codex" || Follows(variant, "deep", "research");
+    }
+
+    private static bool Follows(string[] parts, string first, string second)
+    {
+        return parts
+            .Zip(parts.Skip(1))
+            .Contains((first, second));
     }
 
     // "gpt-6.2-sol", "gpt6.2-sol", "gpt-4o", and Azure's "gpt-35-turbo".
