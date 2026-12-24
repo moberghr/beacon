@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using Amazon.BedrockRuntime;
 using Amazon.BedrockRuntime.Model;
+using Amazon.Runtime.Documents;
 using Beacon.AI.Services.LlmProviders;
 using Beacon.Core.Exceptions;
 using Beacon.Core.Models.Ai;
@@ -260,6 +261,61 @@ public class BedrockToolCallingTests
         client.Verify(x => x.ConverseStreamAsync(It.IsAny<ConverseStreamRequest>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    [Test]
+    public async Task AWholeAnswerWithoutUsage_IsEstimatedAndPriced_WhenItIsStreamed()
+    {
+        var client = new Mock<IAmazonBedrockRuntime>();
+        client
+            .Setup(x => x.ConverseAsync(It.IsAny<ConverseRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() =>
+            {
+                var response = CallResponse(StopReason.Tool_use);
+                response.Usage = null;
+
+                return response;
+            });
+        var provider = new BedrockProvider(client.Object, "mistral.mistral-large-2402-v1:0");
+
+        var completion = (await LlmProviderStreamTests.ReadAsync(provider, null, LlmToolCallingTests.ToolRequest()))[^1].Completion!;
+
+        completion.UsageEstimated.Should().BeTrue();
+        completion.InputTokens.Should().BePositive();
+        completion.OutputTokens.Should().Be(6, "the call is 24 characters");
+        completion.Cost.Should().BePositive();
+        completion.ToolCalls.Should().Equal(Call);
+        completion.Truncated.Should().BeFalse();
+    }
+
+    // 6 MiB of arguments: with 1 Mi characters of three bytes each the answer passes 8 MiB, though not 8 Mi characters.
+    [TestCase(1, false)]
+    [TestCase(1024 * 1024, true)]
+    public async Task Converse_AnAnswerIsHeldToTheCap_InBytes(int characters, bool refused)
+    {
+        var client = AnsweringClient(new string('中', characters), new Document(new Dictionary<string, Document> { ["a"] = new(new string('x', 6 * 1024 * 1024)) }));
+
+        var answer = () => new BedrockProvider(client.Object, DeepSeek).CompleteAsync(LlmToolCallingTests.ToolRequest());
+
+        if (refused)
+        {
+            await answer.Should().ThrowExactlyAsync<AiServiceException>().WithMessage("*larger than*");
+
+            return;
+        }
+
+        (await answer()).ToolCalls.Should().ContainSingle();
+    }
+
+    [Test]
+    public void ArgumentsPastTheirLimit_StopBeforeTheyAreWrittenWhole()
+    {
+        var item = new Document(new string('x', 100));
+        var document = new Document(Enumerable.Repeat(item, 1000).ToList());
+
+        FluentActions.Invoking(() => BedrockTools.ToJson(document, 1000, () => new AiServiceException("limit")))
+            .Should().ThrowExactly<AiServiceException>().WithMessage("limit");
+        BedrockTools.ToJson(document, 200_000, () => new AiServiceException("limit")).Length.Should().Be(103_001);
+    }
+
     [TestCase(Llama)]
     [TestCase("anthropic.claude-v2:1")]
     [TestCase("anthropic.claude-instant-v1")]
@@ -348,6 +404,23 @@ public class BedrockToolCallingTests
             StopReason = stopReason,
             Usage = new TokenUsage { InputTokens = 3, OutputTokens = 4, TotalTokens = 7 }
         };
+    }
+
+    private static Mock<IAmazonBedrockRuntime> AnsweringClient(string text, Document input)
+    {
+        var client = new Mock<IAmazonBedrockRuntime>();
+        client
+            .Setup(x => x.ConverseAsync(It.IsAny<ConverseRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() =>
+            {
+                var response = CallResponse(StopReason.Tool_use);
+                response.Output.Message.Content[0].ToolUse.Input = input;
+                response.Output.Message.Content.Insert(0, new ContentBlock { Text = text });
+
+                return response;
+            });
+
+        return client;
     }
 
     private static Mock<IAmazonBedrockRuntime> ConverseClient(Action<ConverseRequest> capture, StopReason stopReason)

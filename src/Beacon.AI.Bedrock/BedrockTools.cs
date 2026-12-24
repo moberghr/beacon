@@ -137,10 +137,19 @@ internal static class BedrockTools
 
     public static string ToJson(Document document)
     {
+        return ToJson(document, long.MaxValue, () => new InvalidOperationException());
+    }
+
+    /// <summary>
+    /// <paramref name="document"/> as JSON of at most about <paramref name="maxBytes"/>: a value that would pass them fails
+    /// with <paramref name="tooLarge"/> before it is written.
+    /// </summary>
+    public static string ToJson(Document document, long maxBytes, Func<Exception> tooLarge)
+    {
         using var buffer = new MemoryStream();
         using (var writer = new Utf8JsonWriter(buffer))
         {
-            Write(writer, document);
+            Write(writer, document, new Limit(maxBytes, tooLarge));
         }
 
         return System.Text.Encoding.UTF8.GetString(buffer.ToArray());
@@ -223,15 +232,18 @@ internal static class BedrockTools
         return result;
     }
 
-    private static void Write(Utf8JsonWriter writer, Document document)
+    private static void Write(Utf8JsonWriter writer, Document document, Limit limit)
     {
+        limit.Require(writer, 0);
+
         if (document.IsDictionary())
         {
             writer.WriteStartObject();
             foreach (var (name, value) in document.AsDictionary())
             {
+                limit.Require(writer, name.Length);
                 writer.WritePropertyName(name);
-                Write(writer, value);
+                Write(writer, value, limit);
             }
 
             writer.WriteEndObject();
@@ -241,14 +253,16 @@ internal static class BedrockTools
             writer.WriteStartArray();
             foreach (var value in document.AsList())
             {
-                Write(writer, value);
+                Write(writer, value, limit);
             }
 
             writer.WriteEndArray();
         }
         else if (document.IsString())
         {
-            writer.WriteStringValue(document.AsString());
+            var text = document.AsString();
+            limit.Require(writer, text.Length);
+            writer.WriteStringValue(text);
         }
         else if (document.IsBool())
         {
@@ -269,6 +283,17 @@ internal static class BedrockTools
         else
         {
             writer.WriteNullValue();
+        }
+    }
+
+    private sealed record Limit(long MaxBytes, Func<Exception> TooLarge)
+    {
+        public void Require(Utf8JsonWriter writer, int next)
+        {
+            if (writer.BytesCommitted + writer.BytesPending + next > MaxBytes)
+            {
+                throw TooLarge();
+            }
         }
     }
 }

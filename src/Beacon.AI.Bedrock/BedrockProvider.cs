@@ -455,7 +455,23 @@ public class BedrockProvider : ILlmProvider, IDisposable
             yield return new LlmStreamUpdate { ToolCall = call };
         }
 
-        yield return new LlmStreamUpdate { Completion = response };
+        // A count Converse left out is estimated and priced, as on the other streams.
+        var usage = LlmStreamUsage.OrEstimated(
+            request,
+            response.Content.Length + LlmStreamUsage.CharactersOf(response.ToolCalls),
+            response.InputTokens,
+            response.OutputTokens);
+
+        yield return new LlmStreamUpdate
+        {
+            Completion = response with
+            {
+                InputTokens = usage.InputTokens,
+                OutputTokens = usage.OutputTokens,
+                Cost = Response(response.Content, usage.InputTokens, usage.OutputTokens, response.Truncated).Cost,
+                UsageEstimated = usage.Estimated
+            }
+        };
     }
 
     private async IAsyncEnumerable<LlmStreamUpdate> ConverseStreamAsync(
@@ -795,22 +811,27 @@ public class BedrockProvider : ILlmProvider, IDisposable
 
         var response = await _client.ConverseAsync(converseRequest, cancellationToken);
 
-        // The answer is the text blocks; a reasoning block before them is not part of it.
-        var texts = (response.Output?.Message?.Content ?? [])
-            .Where(x => x.Text != null)
-            .Select(x => x.Text);
-        var content = string.Concat(texts);
-        var calls = (response.Output?.Message?.Content ?? [])
-            .Where(x => x.ToolUse != null)
-            .Select(x => BedrockTools.Call(x.ToolUse.ToolUseId, x.ToolUse.Name, BedrockTools.ToJson(x.ToolUse.Input)))
-            .ToList();
-        if (content.Length + LlmStreamUsage.CharactersOf(calls) > MaxResponseBytes)
+        // The answer is the text blocks and the calls; a reasoning block before them is not part of it.
+        var text = new LlmStreamText(MaxResponseBytes, TooLarge);
+        var calls = new List<LlmToolCall>();
+        foreach (var block in response.Output?.Message?.Content ?? [])
         {
-            throw TooLarge();
+            if (block.Text is not null)
+            {
+                text.Append(block.Text);
+            }
+
+            if (block.ToolUse is { } toolUse)
+            {
+                text.Count(toolUse.ToolUseId + toolUse.Name);
+                var arguments = BedrockTools.ToJson(toolUse.Input, text.Remaining, TooLarge);
+                text.Count(arguments);
+                calls.Add(BedrockTools.Call(toolUse.ToolUseId, toolUse.Name, arguments));
+            }
         }
 
         return BedrockTools.WithCalls(
-            Response(content, response.Usage?.InputTokens ?? 0, response.Usage?.OutputTokens ?? 0, response.StopReason == StopReason.Max_tokens),
+            Response(text.ToString(), response.Usage?.InputTokens ?? 0, response.Usage?.OutputTokens ?? 0, response.StopReason == StopReason.Max_tokens),
             calls,
             response.StopReason);
     }

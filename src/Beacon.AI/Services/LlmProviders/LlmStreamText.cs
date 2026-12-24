@@ -3,8 +3,8 @@ using System.Text;
 namespace Beacon.AI.Services.LlmProviders;
 
 /// <summary>
-/// The text a streamed answer has sent so far, held to <paramref name="maxBytes"/> of UTF-8: a delta that passes it fails
-/// the stream with <paramref name="tooLarge"/>.
+/// The text an answer has sent so far, held to <paramref name="maxBytes"/> of UTF-8: a delta that passes it fails
+/// the answer with <paramref name="tooLarge"/>.
 /// </summary>
 public sealed class LlmStreamText(long maxBytes, Func<Exception> tooLarge)
 {
@@ -12,6 +12,9 @@ public sealed class LlmStreamText(long maxBytes, Func<Exception> tooLarge)
     private long _bytes;
 
     public int Length => _text.Length;
+
+    /// <summary>The bytes left under the bound.</summary>
+    public long Remaining => maxBytes - _bytes;
 
     public void Append(string delta)
     {
