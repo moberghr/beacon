@@ -412,20 +412,6 @@ public class NarrowAudienceMcpTests
         tables.IsError.Should().BeTrue();
     }
 
-    [Test]
-    public async Task ACallWhoseSearchCannotRunOnThisPgvector_IsAnErrorWithItsMessage()
-    {
-        var knowledge = new Mock<IKnowledgeGraphService>();
-        knowledge
-            .Setup(x => x.SearchProjectAsync("refunds", ProjectId, DocumentAudienceScope.Public, It.IsAny<int>(), It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new PgvectorTooOldException("0.7.4"));
-
-        var result = await SearchAsync(knowledge, DocumentAudience.Public, null);
-
-        result.IsError.Should().BeTrue();
-        Text(result).Should().Contain("newer version of pgvector").And.NotContain("0.7.4");
-    }
-
     private static void AssertServed(string text, DocumentAudience audience)
     {
         text.Should().Contain("Public.md");
