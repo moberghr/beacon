@@ -1127,8 +1127,9 @@ internal sealed record DocChunkHitRow(
     string? ImportedSourceUrl,
     string? ImportedSourceVersion);
 
-// An ask path hit's chunk (BuildAskDocChunksQuery); SourceSectionId is 0 for an imported document's chunk.
-internal sealed record AskDocChunkRow(int Id, string ChunkText, string? ContextualBlurb, int SourceSectionId);
+// An ask path hit's chunk (BuildAskDocChunksQuery); SourceSectionId is 0 for an imported document's chunk, and
+// ImportedDocumentId is null for a chunk of generated documentation.
+internal sealed record AskDocChunkRow(int Id, string ChunkText, string? ContextualBlurb, int SourceSectionId, int? ImportedDocumentId);
 
 // The type of the documentation section a retrieved chunk was cut from (BuildDocChunkSectionTypesQuery).
 internal sealed record DocChunkSectionTypeRow(int Id, ProjectDocSectionType SectionType);

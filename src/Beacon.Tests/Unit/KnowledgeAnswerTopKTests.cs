@@ -233,17 +233,20 @@ public class KnowledgeAnswerTopKTests
         log.Entries.Should().HaveCount(forbidRowData ? 0 : 1);
     }
 
-    // A chunk whose section is not found in the project has no section type, so it may list values: it stays out of the
-    // prompt under the row-data lock, and a prompt that carries it is logged. An imported document's chunk is neither.
-    [TestCase(true)]
-    [TestCase(false)]
-    public async Task AnswerAsync_AChunkWhoseSectionIsNotInTheProject_IsTreatedAsListingValues(bool forbidRowData)
+    // A chunk without a section type may list values, whether its section is not found in the project or it does not say
+    // where it comes from (a host's own service that sets no metadata): it stays out of the prompt under the row-data lock,
+    // and a prompt that carries it is logged. A chunk marked as an imported document's is neither.
+    [TestCase(true, true)]
+    [TestCase(true, false)]
+    [TestCase(false, true)]
+    [TestCase(false, false)]
+    public async Task AnswerAsync_AChunkWithoutASectionType_IsTreatedAsListingValues_UnlessMarkedAsImported(bool namesASection, bool forbidRowData)
     {
         var log = new LogRecorder();
         var service = BuildService(
             [
-                new DocChunkHit("CHUNK_UNKNOWN status values: open, shipped", null) { FromSection = true },
-                new DocChunkHit("CHUNK_IMPORTED the shop sells books", null)
+                new DocChunkHit("CHUNK_UNKNOWN status values: open, shipped", null) { FromSection = namesASection },
+                new DocChunkHit("CHUNK_IMPORTED the shop sells books", null) { FromImportedDocument = true }
             ],
             out var llm,
             egress: TestRowDataEgress.Logging(log.For<LlmRowDataEgress>()),

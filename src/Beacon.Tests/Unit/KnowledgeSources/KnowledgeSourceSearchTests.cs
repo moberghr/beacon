@@ -173,6 +173,23 @@ public class KnowledgeSourceSearchTests
         chunks.Should().ContainSingle().Which.ChunkText.Should().Be("Consumer financing overview.");
     }
 
+    // Beacon's own hits say they come from an imported document, a host's or a knowledge source's: a hit that did not would
+    // stay out of every prompt under the row-data lock.
+    [Test]
+    public async Task ChunkRetrieval_MarksEveryImportedDocumentsChunk_AndNoOther()
+    {
+        await SeedNearerProjectDocumentAndPublicOneAsync();
+        _store.Chunks.Add(new McpDocChunk { Id = 50, ProjectId = ProjectId, SourceSectionId = 1, ChunkText = "generated: the payouts table", SortOrder = 0 });
+        AddEmbedding(50, ProjectId, await new FakeEmbeddingService().EmbedAsync("reimbursement", CancellationToken.None));
+        _store.Documents.Where(x => x.Id is 1 or 11).Select(x => x.KnowledgeSourceId == null).Should().BeEquivalentTo([true, false], "one is the host's, one a source's");
+
+        var hits = await Service(semantic: true).GetRelevantDocChunksAsync(ProjectId, "reimbursement", DocumentAudienceScope.Project, topK: 10, CancellationToken.None);
+
+        hits.Should().HaveCount(3);
+        hits.Where(x => x.ChunkId != 50).Should().OnlyContain(x => x.FromImportedDocument && !x.MayListValues);
+        hits.Single(x => x.ChunkId == 50).FromImportedDocument.Should().BeFalse();
+    }
+
     [Test]
     public async Task ASignedInCall_ReturnsSignedInAndPublicDocuments_AndNoProjectOne_OnBothArms()
     {

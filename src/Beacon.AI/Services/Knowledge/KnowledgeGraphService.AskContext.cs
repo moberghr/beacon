@@ -689,7 +689,8 @@ internal sealed partial class KnowledgeGraphService
                     {
                         ChunkId = chunk.Id,
                         SectionType = sectionTypes.TryGetValue(chunk.SourceSectionId, out var sectionType) ? sectionType : null,
-                        FromSection = chunk.SourceSectionId != 0
+                        FromSection = chunk.SourceSectionId != 0,
+                        FromImportedDocument = chunk.ImportedDocumentId != null
                     });
                 }
             }
@@ -720,7 +721,8 @@ internal sealed partial class KnowledgeGraphService
                     x.Id,
                     x.ChunkText,
                     x.ContextualBlurb,
-                    x.SourceSectionId));
+                    x.SourceSectionId,
+                    x.ImportedDocumentId));
     }
 
     /// <summary>
