@@ -115,14 +115,15 @@ public record DocChunkHit(string ChunkText, string? ContextualBlurb)
     /// <summary>
     /// Whether the chunk was cut from an imported document, which lists no values Beacon read from the data. A service that
     /// returns such a chunk sets it: without it, and without a <see cref="SectionType"/>, the chunk's origin is not known, so
-    /// it counts as one that may list values (<see cref="MayListValues"/>).
+    /// it counts as one that may list values (<see cref="MayListValues"/>). A chunk that also names a section
+    /// (<see cref="FromSection"/>) is judged by the section.
     /// </summary>
     public bool FromImportedDocument { get; init; }
 
     /// <summary>
     /// Whether the chunk may list values found in the data, which makes its text row data
     /// (<c>Beacon:Mcp:ForbidRowDataToLlm</c>): cut from a section that can list them, or without a section type unless it is
-    /// marked as an imported document's (<see cref="FromImportedDocument"/>).
+    /// marked as an imported document's (<see cref="FromImportedDocument"/>) and names no section.
     /// </summary>
-    public bool MayListValues => SectionType?.ListsValues() ?? !FromImportedDocument;
+    public bool MayListValues => SectionType?.ListsValues() ?? (FromSection || !FromImportedDocument);
 }

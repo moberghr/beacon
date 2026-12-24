@@ -111,6 +111,31 @@ public class KnowledgeAnswerSearchResultTests
         AssertTreatedAsListingValues(answer, log, forbidRowData);
     }
 
+    // A stored chunk that names a section and an imported document is judged by its section, by the semantic search and by
+    // the chunk retrieval: one that is gone, or another project's, may list values.
+    [TestCase(false, false, true)]
+    [TestCase(false, false, false)]
+    [TestCase(false, true, true)]
+    [TestCase(false, true, false)]
+    [TestCase(true, false, true)]
+    [TestCase(true, false, false)]
+    [TestCase(true, true, true)]
+    [TestCase(true, true, false)]
+    public async Task AChunkNamingASectionAndAnImportedDocument_IsJudgedByItsSection(bool fromChunks, bool sectionOfAnotherProject, bool forbidRowData)
+    {
+        var log = new LogRecorder();
+        var otherProject = new ProjectDocumentation { ProjectId = ProjectId + 1, Project = new Project { Id = ProjectId + 1, Name = "Other" } };
+        var world = World(
+            OverviewSection(),
+            sectionOfAnotherProject ? Section(UnknownSectionId, ProjectDocSectionType.ProjectOverview, "Another project's overview.", otherProject) : null,
+            secondAlsoImported: true);
+        var (service, llm) = Build(semantic: true, forbidRowData, log, world, fromChunks);
+
+        var answer = await service.AnswerAsync(llm, ProjectId, SemanticQuestion, new McpSettingsData(), CancellationToken.None);
+
+        AssertTreatedAsListingValues(answer, log, forbidRowData);
+    }
+
     // A stored section type this version does not know (a newer version wrote it) may list values.
     [TestCase(false, true)]
     [TestCase(false, false)]
@@ -233,9 +258,12 @@ public class KnowledgeAnswerSearchResultTests
     }
 
     // A project with an overview section and a second one written before the lock (null: it is gone), one chunk of each in
-    // the project, and the chunks' vectors.
-    private static IDbContextFactory<BeaconContext> World(ProjectDocumentationSection overview, ProjectDocumentationSection? second)
+    // the project, and the chunks' vectors. With secondAlsoImported the second chunk names an imported document as well.
+    private static IDbContextFactory<BeaconContext> World(ProjectDocumentationSection overview, ProjectDocumentationSection? second, bool secondAlsoImported = false)
     {
+        var imported = secondAlsoImported
+            ? new ProjectImportedDocument { Id = 5, ProjectId = ProjectId, SourceKey = "docs", Path = "guide.md", Title = "Guide", Content = "", ContentHash = "hash" }
+            : null;
         var project = new Project { Id = ProjectId, Name = "Finance" };
         var sections = new List<ProjectDocumentationSection> { overview };
         if (second != null)
@@ -255,7 +283,7 @@ public class KnowledgeAnswerSearchResultTests
             [typeof(McpDocChunk)] = RecordingBeaconContext.MemorySet(
                 [
                     new McpDocChunk { Id = 10, ProjectId = ProjectId, SourceSectionId = OverviewSectionId, ChunkText = "ledger overview: the shop books its sales" },
-                    new McpDocChunk { Id = 11, ProjectId = ProjectId, SourceSectionId = second?.Id ?? UnknownSectionId, ChunkText = $"customer_email lists {RowValue}" }
+                    new McpDocChunk { Id = 11, ProjectId = ProjectId, SourceSectionId = second?.Id ?? UnknownSectionId, ImportedDocumentId = imported?.Id, ImportedDocument = imported, ChunkText = $"customer_email lists {RowValue}" }
                 ],
                 saved),
             [typeof(McpEmbedding)] = RecordingBeaconContext.MemorySet(

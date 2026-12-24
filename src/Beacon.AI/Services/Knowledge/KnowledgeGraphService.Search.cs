@@ -806,8 +806,9 @@ internal sealed partial class KnowledgeGraphService
                 continue;
             }
 
-            // A host-imported document chunk: identity is the document, so both arms fuse per document.
-            if (chunk.ImportedDocumentId != null)
+            // A host-imported document chunk: identity is the document, so both arms fuse per document. One that names a
+            // section as well is judged by the section, below.
+            if (chunk.ImportedDocumentId != null && chunk.SourceSectionId == 0)
             {
                 if (chunk.ImportedPath != null)
                 {

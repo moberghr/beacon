@@ -235,17 +235,20 @@ public class KnowledgeAnswerTopKTests
 
     // A chunk without a section type may list values, whether its section is not found in the project or it does not say
     // where it comes from (a host's own service that sets no metadata): it stays out of the prompt under the row-data lock,
-    // and a prompt that carries it is logged. A chunk marked as an imported document's is neither.
-    [TestCase(true, true)]
-    [TestCase(true, false)]
-    [TestCase(false, true)]
-    [TestCase(false, false)]
-    public async Task AnswerAsync_AChunkWithoutASectionType_IsTreatedAsListingValues_UnlessMarkedAsImported(bool namesASection, bool forbidRowData)
+    // and a prompt that carries it is logged. A chunk marked as an imported document's is neither, unless it names a section
+    // as well: then the section decides.
+    [TestCase(true, false, true)]
+    [TestCase(true, false, false)]
+    [TestCase(true, true, true)]
+    [TestCase(true, true, false)]
+    [TestCase(false, false, true)]
+    [TestCase(false, false, false)]
+    public async Task AnswerAsync_AChunkWithoutASectionType_IsTreatedAsListingValues_UnlessMarkedAsImported(bool namesASection, bool markedAsImported, bool forbidRowData)
     {
         var log = new LogRecorder();
         var service = BuildService(
             [
-                new DocChunkHit("CHUNK_UNKNOWN status values: open, shipped", null) { FromSection = namesASection },
+                new DocChunkHit("CHUNK_UNKNOWN status values: open, shipped", null) { FromSection = namesASection, FromImportedDocument = markedAsImported },
                 new DocChunkHit("CHUNK_IMPORTED the shop sells books", null) { FromImportedDocument = true }
             ],
             out var llm,
