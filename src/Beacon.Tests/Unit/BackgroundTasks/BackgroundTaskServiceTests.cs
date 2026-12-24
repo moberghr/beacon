@@ -160,6 +160,26 @@ public class BackgroundTaskServiceTests
             .Should().Equal(Enumerable.Repeat("{\"taskId\":42,\"reason\":\"failed\"}", events));
     }
 
+    // The event names the project its kind tells; one that cannot be told never costs the event.
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task Execute_ATaskThatFailsBeforeItsExecutor_NamesItsProject(bool unreadable)
+    {
+        var capture = new SqlCapture()
+            .ThenRow((int)BackgroundTaskKind.MetadataRefresh, SubjectId, RequestedBy, RequesterExternalId)
+            .ThenRowsAffected(1)
+            .ThenRowsAffected(1);
+        var setup = new Setup { HasRequest = false, ActorFailure = new InvalidOperationException("user store unreachable") };
+        var executor = new FakeExecutor { RecordsFailures = true, Project = () => unreadable ? throw new InvalidOperationException("no database") : 7 };
+
+        var act = () => Service(capture, new Mock<IBeaconScheduler>().Object, setup, executor).ExecuteAsync(TaskId, CancellationToken.None);
+
+        await act.Should().ThrowAsync<InvalidOperationException>();
+        setup.Audit.Of(SecurityAuditActions.MetadataRefreshed)
+            .Select(x => x.ProjectId)
+            .Should().Equal(unreadable ? null : 7);
+    }
+
     [Test]
     public async Task Start_OnAHostWithoutAJobRunner_RunsTheTaskInTheRequest_AndAnswersHowItFinished()
     {
@@ -817,9 +837,13 @@ public class BackgroundTaskServiceTests
 
         public bool RecordsFailures { get; init; }
 
+        public Func<int?> Project { get; init; } = () => null;
+
         public BackgroundTaskKind Kind => BackgroundTaskKind.MetadataRefresh;
 
         public TimeSpan AbandonAfter => Limit;
+
+        public Task<int?> ProjectOfAsync(BackgroundTaskContext task) => Task.FromResult(Project());
 
         public SecurityAuditEntry? SkippedEvent(BackgroundTaskContext task, string code)
             => RecordsSkips ? Event(task, code) : null;

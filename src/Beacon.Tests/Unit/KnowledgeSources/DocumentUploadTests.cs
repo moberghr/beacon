@@ -398,6 +398,8 @@ public class DocumentUploadTests
         skipped.Outcome.Should().Be(SecurityAuditOutcomes.Refused);
         var failed = Executor().FailedEvent(new BackgroundTaskContext(TaskId, SourceId, 3), BackgroundTaskFailureCodes.EnqueueFailed)!;
         (failed.Action, failed.Outcome).Should().Be((SecurityAuditActions.DocumentUploadFailed, SecurityAuditOutcomes.Failure));
+        (await Executor().ProjectOfAsync(new BackgroundTaskContext(TaskId, SourceId, 3))).Should().Be(ProjectId);
+        (await Executor().ProjectOfAsync(new BackgroundTaskContext(TaskId, SourceId + 1, 3))).Should().BeNull();
     }
 
     // The heartbeat is the first thing a task does once its turn has come.

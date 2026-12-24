@@ -38,6 +38,12 @@ public interface IBackgroundTaskExecutor
     SecurityAuditEntry? FailedEvent(BackgroundTaskContext task, string code) => null;
 
     /// <summary>
+    /// The project a task of this kind belongs to, for the event of <see cref="SkippedEvent"/> or <see cref="FailedEvent"/>
+    /// when that names none; null (the default) when its kind does not tell. A failure is logged and leaves the project out.
+    /// </summary>
+    Task<int?> ProjectOfAsync(BackgroundTaskContext task) => Task.FromResult<int?>(null);
+
+    /// <summary>
     /// Deletes what the start left for a task that ended before <see cref="ExecuteAsync"/> was called (its requester is
     /// gone, or could not be resolved). The default has nothing to delete. A failure is logged and changes nothing.
     /// </summary>

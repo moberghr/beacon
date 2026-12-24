@@ -476,7 +476,7 @@ internal sealed class BackgroundTaskService(
         var skipped = executor.SkippedEvent(task, code);
         if (skipped != null)
         {
-            await securityAudit.RecordAsync(skipped, CancellationToken.None);
+            await securityAudit.RecordAsync(await InProjectAsync(executor, task, skipped), CancellationToken.None);
         }
     }
 
@@ -487,7 +487,27 @@ internal sealed class BackgroundTaskService(
         if (await FinishAsync(task.TaskId, from, BackgroundTaskState.Failed, code, null)
             && executor.FailedEvent(task, code) is { } failed)
         {
-            await securityAudit.RecordAsync(failed, CancellationToken.None);
+            await securityAudit.RecordAsync(await InProjectAsync(executor, task, failed), CancellationToken.None);
+        }
+    }
+
+    // The event matters more than its project: one that cannot be read is left out.
+    private async Task<SecurityAuditEntry> InProjectAsync(IBackgroundTaskExecutor executor, BackgroundTaskContext task, SecurityAuditEntry entry)
+    {
+        if (entry.ProjectId != null)
+        {
+            return entry;
+        }
+
+        try
+        {
+            return entry.InProject(await executor.ProjectOfAsync(task));
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning("The project of background task {TaskId} ({Kind}) could not be read ({Failure}).", task.TaskId, executor.Kind, FailureCodes.Describe(ex));
+
+            return entry;
         }
     }
 

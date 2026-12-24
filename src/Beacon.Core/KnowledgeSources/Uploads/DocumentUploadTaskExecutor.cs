@@ -80,6 +80,18 @@ internal sealed class DocumentUploadTaskExecutor(
         => Event(task, code)
             .Ending(SecurityAuditOutcomes.Failure);
 
+    /// <summary>The source's project, also once the source is disabled or removed.</summary>
+    public async Task<int?> ProjectOfAsync(BackgroundTaskContext task)
+    {
+        await using var context = await contextFactory.CreateDbContextAsync(CancellationToken.None);
+
+        return await context.ProjectKnowledgeSources
+            .IgnoreQueryFilters()
+            .Where(x => x.Id == task.SubjectId)
+            .Select(x => (int?)x.ProjectId)
+            .FirstOrDefaultAsync(CancellationToken.None);
+    }
+
     // The task's outcome stands, whatever happens to its file: one left behind goes with the cleanup of left files.
     private async Task TryDiscardAsync(BackgroundTaskContext task)
     {
