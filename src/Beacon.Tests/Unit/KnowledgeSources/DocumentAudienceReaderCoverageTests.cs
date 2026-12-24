@@ -22,6 +22,7 @@ public class DocumentAudienceReaderCoverageTests
         ["src/Beacon.Core/Handlers/Projects/GetImportedDocumentHandler.cs"] = "behind ProjectAuthorizationBehavior",
         ["src/Beacon.Core/Handlers/Projects/GetImportedDocumentsHandler.cs"] = "behind ProjectAuthorizationBehavior",
         ["src/Beacon.Core/Handlers/KnowledgeSources/GetQuestionAnswersHandler.cs"] = "behind ProjectAuthorizationBehavior",
+        ["src/Beacon.Core/Handlers/KnowledgeSources/GetUploadedDocumentsHandler.cs"] = "behind ProjectAuthorizationBehavior",
         ["src/Beacon.Api/Authentication/DocumentAudienceEndpointFilter.cs"] = "caps every REST route, and the hub through it",
         ["src/Beacon.MCP/Services/McpDocumentAudienceFilter.cs"] = "caps every tool call and list",
         ["src/Beacon.MCP/Tools/ToolHelper.cs"] = "behind McpDocumentAudienceFilter; refuses an answer wider than the resolver's highest",
