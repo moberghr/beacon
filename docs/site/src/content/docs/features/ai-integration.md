@@ -129,9 +129,11 @@ in its job runner; without one it runs in the request.
 **Curated sections.** A section a person changed, by editing it or by applying a documentation patch to it, records who
 changed it (`Users.Id`) and when (`editedTime` in the API) and is marked **Curated** in the UI. Regenerating keeps it:
 the new documentation takes the latest documentation's curated sections in place of what the run generated for their
-type, still marked curated, so regeneration never replaces curated text with fresh LLM output. A section that failed to
-generate holds a fixed "Generation failed for this section" text, never the provider's error. Each finished generation
-is recorded in the security audit as `curation.documentation_generated`.
+type, still marked curated, so regeneration never replaces curated text with fresh LLM output. The exception is the
+row-data lock (`Beacon:Mcp:ForbidRowDataToLlm`): while it is on, a curated section that may list values (business
+domains, data model, glossary, or an unknown type) is not carried over. A section that failed to generate holds a fixed
+"Generation failed for this section" text, never the provider's error. Each finished generation is recorded in the
+security audit as `curation.documentation_generated`.
 
 The documentation is also grounding: it is chunked, optionally embedded, and retrieved when an agent asks a question
 over MCP, so a better table description improves generated SQL (see

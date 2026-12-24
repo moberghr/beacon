@@ -575,9 +575,11 @@ or screened, and each is logged:
   request that would turn one of the three settings on answers `409`, and a project override of one is refused even when
   it agrees with the lock; a save under the lock keeps the values stored before it (globally and per project), so
   lifting the lock restores them. After startup the host logs one warning listing the stored rows the lock overrides
-  (global row and project ids), and one naming the projects whose stored documentation still has value-listing sections;
-  values discovered before the lock stay in that documentation until it is regenerated (a curated section, one a
-  person edited, is kept by regeneration: edit it to remove them).
+  (global row and project ids), and one naming the projects whose stored documentation has value-listing sections or
+  sections of an unknown type, in any stored version. Regenerating under the lock writes a new latest version without
+  the values discovered before it. A curated section (one a person edited) that may list values is not copied into that
+  version, so save the edits you need first. Older versions stay stored with their values, and the warning goes by
+  section type, not content, so it repeats after regenerating.
 - **Egress log.** Every request whose prompt carries row data is logged at Information with event id `7123`
   (`RowDataSentToLlm`) as it is handed to the provider. The data may leave even when the provider then fails, so a
   failure adds a Warning under the same event with the failure's type and code. Each record names the categories, the

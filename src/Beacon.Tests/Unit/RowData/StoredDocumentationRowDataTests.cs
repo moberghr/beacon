@@ -21,7 +21,7 @@ namespace Beacon.Tests.Unit.RowData;
 /// Stored documentation of the sections that can list values discovered in the data (business domains, data model,
 /// glossary) is row data: editing such a section through the LLM provider is logged by the row-data egress log and
 /// refused under the deployment lock <c>Beacon:Mcp:ForbidRowDataToLlm</c>; other sections are neither; and under the lock
-/// the projects that still store such sections are named at startup, with the advice to regenerate.
+/// the projects that still store such sections are named at startup, with what regenerating does and does not remove.
 /// </summary>
 [TestFixture]
 public class StoredDocumentationRowDataTests
@@ -132,7 +132,9 @@ public class StoredDocumentationRowDataTests
         }
 
         var warning = logs.Entries.Should().ContainSingle(x => x.Level == LogLevel.Warning).Subject;
-        warning.Message.Should().Contain("ForbidRowDataToLlm").And.Contain("projects 7").And.Contain("regenerate the documentation");
+        warning.Message.Should().Contain("ForbidRowDataToLlm").And.Contain("projects 7")
+            .And.Contain("does not copy hand edits of such sections")
+            .And.Contain("Older versions stay stored");
         warning.Message.Should().NotContain("8");
     }
 
