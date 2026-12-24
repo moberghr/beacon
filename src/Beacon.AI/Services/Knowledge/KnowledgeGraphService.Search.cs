@@ -319,7 +319,7 @@ internal sealed partial class KnowledgeGraphService
                 throw new InvalidOperationException("A search that serves documents only goes by project, not by data source.");
             }
 
-            return await GetNearestServedChunksAsync(context, vectorLiteral, projectId.Value, audience, limit, ct);
+            return await ReadHitsAsync(context, NearestServedChunksStatement(vectorLiteral, projectId.Value, audience, limit), queryVector, ct);
         }
 
         // Only the EF-mapped columns are selected — the DB-managed `embedding` vector column is left out so
@@ -334,13 +334,13 @@ internal sealed partial class KnowledgeGraphService
         // - BOTH: exemplar retrieval (R5/C1) — data_source_id AND project_id, so a shared data source
         //   never surfaces another project's exemplar vectors in the top-k.
         // All branches stay fully parameterized and select every mapped McpEmbedding column
-        // (project_id added in B1) so FromSqlInterpolated can materialize the entity.
+        // (EF refuses a raw result without one; RawEmbeddingStatementColumnTests) so FromSqlInterpolated can materialize the entity.
         // Every branch also serves a doc-chunk vector only as ImportedDocumentServing.WhereServed serves its chunk (§1.12):
         // a host document's chunk, or one of a live, enabled knowledge source's live document, whose audience the call
         // serves, or a generated documentation chunk unless the call serves documents only — in the kNN statement itself,
         // before its LIMIT, so a vector the call may not return never takes a top-k place. Other owner types pass the
         // condition unchanged. A chunk that names a section and a document is no valid chunk and is never served. A call that
-        // serves documents only has its own statement (GetNearestServedChunksAsync).
+        // serves documents only has its own statement (NearestServedChunksStatement).
         var docChunk = (int)McpEmbeddingOwnerType.DocChunk;
         var generatedServed = !audience.DocumentsOnly;
         var audiences = audience.Served
@@ -350,7 +350,7 @@ internal sealed partial class KnowledgeGraphService
         if (projectId.HasValue && dataSourceIds.Length > 0)
         {
             sql = $@"
-                SELECT id, data_source_id, project_id, owner_type, owner_id, embedding_bytes, model, dimensions, embedding_version, created_time
+                SELECT id, data_source_id, project_id, owner_type, owner_id, embedding_bytes, model, dimensions, embedding_version, content_hash, created_time
                 FROM mcp_embeddings
                 WHERE data_source_id = ANY({dataSourceIds})
                   AND project_id = {projectId.Value}
@@ -372,7 +372,7 @@ internal sealed partial class KnowledgeGraphService
         else if (projectId.HasValue)
         {
             sql = $@"
-                SELECT id, data_source_id, project_id, owner_type, owner_id, embedding_bytes, model, dimensions, embedding_version, created_time
+                SELECT id, data_source_id, project_id, owner_type, owner_id, embedding_bytes, model, dimensions, embedding_version, content_hash, created_time
                 FROM mcp_embeddings
                 WHERE project_id = {projectId.Value}
                   AND owner_type = ANY({ownerTypes})
@@ -393,7 +393,7 @@ internal sealed partial class KnowledgeGraphService
         else
         {
             sql = $@"
-                SELECT id, data_source_id, project_id, owner_type, owner_id, embedding_bytes, model, dimensions, embedding_version, created_time
+                SELECT id, data_source_id, project_id, owner_type, owner_id, embedding_bytes, model, dimensions, embedding_version, content_hash, created_time
                 FROM mcp_embeddings
                 WHERE data_source_id = ANY({dataSourceIds})
                   AND owner_type = ANY({ownerTypes})
@@ -412,14 +412,20 @@ internal sealed partial class KnowledgeGraphService
                 LIMIT {limit}";
         }
 
+        return await ReadHitsAsync(context, sql, queryVector, ct);
+    }
+
+    // Every statement selects every mapped McpEmbedding column, content_hash included: EF refuses a raw result without one.
+    private static async Task<List<EmbeddingHit>> ReadHitsAsync(BeaconContext context, FormattableString sql, float[] queryVector, CancellationToken ct)
+    {
         // No LINQ composition on top of FromSqlInterpolated so the raw ORDER BY / LIMIT run verbatim.
-        var statement = context.McpEmbeddings
+        var rows = await context.McpEmbeddings
             .FromSqlInterpolated(sql)
-            .AsNoTracking();
-        var rows = await statement.ToListAsync(ct);
+            .AsNoTracking()
+            .ToListAsync(ct);
 
         return rows
-            .Select(x => new EmbeddingHit(x.OwnerType, x.OwnerId))
+            .Select(x => new EmbeddingHit(x.OwnerType, x.OwnerId, SimilarityOf(queryVector, x.EmbeddingBytes)))
             .ToList();
     }
 
@@ -429,15 +435,15 @@ internal sealed partial class KnowledgeGraphService
     // template), so documents would be missing without a word. "+ 0" keeps the planner off that index whatever its costs say.
     // The project is stated for the chunks too, and the served ones are a plain EXISTS, so they are joined, not read for
     // every project. The time grows with the project's chunks; the docs give measured ones.
-    private static async Task<List<EmbeddingHit>> GetNearestServedChunksAsync(
-        BeaconContext context, string vectorLiteral, int projectId, DocumentAudienceScope audience, int limit, CancellationToken ct)
+    private static FormattableString NearestServedChunksStatement(string vectorLiteral, int projectId, DocumentAudienceScope audience, int limit)
     {
         var docChunk = (int)McpEmbeddingOwnerType.DocChunk;
         var audiences = audience.Served
             .Select(x => (int)x)
             .ToArray();
-        FormattableString sql = $@"
-            SELECT owner_id AS ""Value""
+
+        return $@"
+            SELECT id, data_source_id, project_id, owner_type, owner_id, embedding_bytes, model, dimensions, embedding_version, content_hash, created_time
             FROM mcp_embeddings
             WHERE project_id = {projectId}
               AND owner_type = {docChunk}
@@ -454,14 +460,6 @@ internal sealed partial class KnowledgeGraphService
                          OR (s.id IS NOT NULL AND s.disabled_time IS NULL AND s.audience = ANY({audiences}))))
             ORDER BY (embedding <=> {vectorLiteral}::vector(384)) + 0
             LIMIT {limit}";
-
-        var ownerIds = await context.Database
-            .SqlQuery<int>(sql)
-            .ToListAsync(ct);
-
-        return ownerIds
-            .Select(x => new EmbeddingHit(McpEmbeddingOwnerType.DocChunk, x))
-            .ToList();
     }
 
     // Only a doc-chunk vector carries an audience, so a call that serves documents only may search nothing else: the
@@ -529,11 +527,34 @@ internal sealed partial class KnowledgeGraphService
         var nearest = await NearestEmbeddingSelector.TopKAsync(rows, x => x.EmbeddingBytes, queryVector, limit, ct);
 
         return nearest
-            .Select(x => new EmbeddingHit(x.OwnerType, x.OwnerId))
+            .Select(x => new EmbeddingHit(x.OwnerType, x.OwnerId, SimilarityOf(queryVector, x.EmbeddingBytes)))
             .ToList();
     }
 
-    private readonly record struct EmbeddingHit(McpEmbeddingOwnerType OwnerType, int OwnerId);
+    // The cosine similarity of a hit's stored vector to the query's, computed the same way on every provider; it only
+    // describes the hit, the search has already ranked it. Null when it is undefined: the stored
+    // bytes have another length, or either vector is all zeros, for which Cosine answers 0 like for an orthogonal one.
+    private static double? SimilarityOf(float[] queryVector, byte[] storedVector)
+    {
+        if (storedVector.Length != queryVector.Length * sizeof(float))
+        {
+            return null;
+        }
+
+        var similarity = EmbeddingCodec.Cosine(queryVector, storedVector);
+
+        if (double.IsNaN(similarity))
+        {
+            return null;
+        }
+
+        var undefined = similarity == 0
+            && (queryVector.All(x => x == 0) || EmbeddingCodec.FromBytes(storedVector).All(x => x == 0));
+
+        return undefined ? null : similarity;
+    }
+
+    private readonly record struct EmbeddingHit(McpEmbeddingOwnerType OwnerType, int OwnerId, double? Similarity);
 
     public async Task<List<SearchResult>> SearchProjectAsync(string query, int projectId, DocumentAudienceScope audience, int maxResults = 20, CancellationToken ct = default)
     {
@@ -798,10 +819,10 @@ internal sealed partial class KnowledgeGraphService
             .Where(x => x != 0)
             .Distinct()
             .ToList();
-        var sectionTypes = sectionIds.Count == 0
-            ? new Dictionary<int, ProjectDocSectionType>()
-            : await BuildDocChunkSectionTypesQuery(context, projectId, sectionIds)
-                .ToDictionaryAsync(x => x.Id, x => x.SectionType, ct);
+        var sectionsById = sectionIds.Count == 0
+            ? new Dictionary<int, DocChunkSectionRow>()
+            : await BuildDocChunkSectionsQuery(context, projectId, sectionIds)
+                .ToDictionaryAsync(x => x.Id, ct);
 
         var results = new List<SearchResult>();
         foreach (var hit in hits)
@@ -845,24 +866,11 @@ internal sealed partial class KnowledgeGraphService
                 Description = TruncateContent(chunk.ChunkText, 200),
                 Relevance = 0,
                 DocIdentity = $"docsection:{chunk.SourceSectionId}",
-                SectionType = sectionTypes.TryGetValue(chunk.SourceSectionId, out var sectionType) ? sectionType : null
+                SectionType = sectionsById.GetValueOrDefault(chunk.SourceSectionId)?.SectionType
             });
         }
 
         return results;
-    }
-
-    // The types of the sections retrieved chunks were cut from, inside the caller's project (§1.12). Internal
-    // for translation tests.
-    internal static IQueryable<DocChunkSectionTypeRow> BuildDocChunkSectionTypesQuery(BeaconContext context, int projectId, List<int> sectionIds)
-    {
-        return context.ProjectDocumentationSections
-            .Where(x => x.Documentation.ProjectId == projectId)
-            .Where(x => sectionIds.Contains(x.Id))
-            .Select(x =>
-                new DocChunkSectionTypeRow(
-                    x.Id,
-                    x.SectionType));
     }
 
     // The doc chunks a semantic search hit, inside the caller's project (§1.12), with their imported document's path,
@@ -1134,12 +1142,21 @@ internal sealed record DocChunkHitRow(
     string? ImportedSourceUrl,
     string? ImportedSourceVersion);
 
-// An ask path hit's chunk (BuildAskDocChunksQuery); SourceSectionId is 0 for an imported document's chunk, and
-// ImportedDocumentId is null for a chunk of generated documentation.
-internal sealed record AskDocChunkRow(int Id, string ChunkText, string? ContextualBlurb, int SourceSectionId, int? ImportedDocumentId);
+// An ask path hit's chunk (BuildAskDocChunksQuery); SourceSectionId is 0 for an imported document's chunk, and the
+// Imported* columns are null for a chunk of generated documentation.
+internal sealed record AskDocChunkRow(
+    int Id,
+    string ChunkText,
+    string? ContextualBlurb,
+    int SourceSectionId,
+    string? ImportedTitle,
+    string? ImportedPath,
+    string? ImportedSourceKey,
+    string? ImportedSourceUrl,
+    int? ImportedDocumentId);
 
-// The type of the documentation section a retrieved chunk was cut from (BuildDocChunkSectionTypesQuery).
-internal sealed record DocChunkSectionTypeRow(int Id, ProjectDocSectionType SectionType);
+// The documentation section a hit's chunk was cut from (BuildDocChunkSectionsQuery).
+internal sealed record DocChunkSectionRow(int Id, string Title, ProjectDocSectionType SectionType);
 
 /// <summary>
 /// An "imported_doc" <see cref="SearchResult"/> with the page it came from: the knowledge source, the page link as stored

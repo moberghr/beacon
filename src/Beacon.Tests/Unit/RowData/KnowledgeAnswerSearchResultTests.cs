@@ -160,14 +160,14 @@ public class KnowledgeAnswerSearchResultTests
         ]);
     }
 
-    // The section types of a project search's semantic documentation hits, read inside the caller's project.
+    // The sections of a project search's semantic documentation hits, and of retrieved chunks, read inside the caller's project.
     [TestCase(false)]
     [TestCase(true)]
-    public void SearchDocChunkSectionTypes_AreReadInsideTheProject_Translates(bool sqlServer)
+    public void DocChunkSections_AreReadInsideTheProject_Translates(bool sqlServer)
     {
         using var context = sqlServer ? (BeaconContext)SqlServerTestContext.Create() : NpgsqlTestContext.Create();
 
-        var sql = KnowledgeGraphService.BuildDocChunkSectionTypesQuery(context, ProjectId, [1, 2]).ToQueryString();
+        var sql = KnowledgeGraphService.BuildDocChunkSectionsQuery(context, ProjectId, [1, 2]).ToQueryString();
 
         sql.Should().Contain(sqlServer ? "[ProjectId] = @" : "project_id = @");
     }

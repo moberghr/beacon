@@ -220,6 +220,57 @@ public class GroundingProjectFilterTests
             .And.Contain("[ImportedDocumentId] IS NULL");
     }
 
+    // The kNN statement's answer is read by column name: without one of McpEmbedding's mapped columns in its SELECT list the
+    // search fails closed and returns nothing. The rows carry the columns the statement itself selects.
+    [Test]
+    public async Task OnPostgreSql_AHit_CarriesItsDocumentAndScore_AndEveryQueryKeepsTheProjectAndServedFilters([Values] DocumentAudience audience)
+    {
+        var scope = DocumentAudienceScope.Of(audience);
+        var vector = await new FakeEmbeddingService().EmbedAsync(ChunkQuestion, CancellationToken.None);
+        var opposite = vector
+            .Select(x => -x)
+            .ToArray();
+        var probe = new SqlCapture();
+        await Service(new FakeEmbeddingService(), probe.Factory()).GetRelevantDocChunksAsync(CallerProjectId, ChunkQuestion, scope, topK: 3);
+        var columns = SelectedColumns(probe.Commands[0]);
+        var capture = new SqlCapture()
+            .ThenNamedRows(columns, VectorRow(columns, 6, opposite), VectorRow(columns, 5, vector))
+            .ThenRows(
+                [5, "Refunds take two days.", DBNull.Value, 0, "Quarterly runbook", "123456", "confluence:3", "https://example.atlassian.net/wiki/123456", 7],
+                [6, "Unrelated.", DBNull.Value, 0, "Notes", "notes.md", "docs:dir:docs", DBNull.Value, 8]);
+        var service = Service(new FakeEmbeddingService(), capture.Factory());
+
+        var hits = await service.GetRelevantDocChunksAsync(CallerProjectId, ChunkQuestion, scope, topK: 3);
+
+        hits.Select(x => x.ChunkId).Should().Equal([6, 5], "the database's order is kept, the score only describes a hit");
+        hits[0].Score.Should().BeApproximately(-1, 1e-6);
+        hits[0].MatchedBy.Should().Be(DocChunkMatch.Vector);
+        hits[0].SourceLink.Should().BeNull();
+        hits[1].Score.Should().BeApproximately(1, 1e-6);
+        hits[1].MatchedBy.Should().Be(DocChunkMatch.Both, "the document's title holds a search term");
+        hits[1].DocumentTitle.Should().Be("Quarterly runbook");
+        hits[1].DocumentPath.Should().Be("123456");
+        hits[1].SourceKey.Should().Be("confluence:3");
+        hits[1].SourceLink.Should().Be("https://example.atlassian.net/wiki/123456");
+        capture.Commands.Should().HaveCount(2);
+        AssertProjectScopedVectorQuery(capture, 0);
+        capture.Commands[0].Should().Contain("s.disabled_time IS NULL");
+        capture.Commands[1].Should().Contain("FROM beacon.mcp_doc_chunks").And.Contain("project_id = @").And.Contain("disabled_time IS NULL");
+        capture.CommandParameters[1].Values.Should().Contain(CallerProjectId);
+    }
+
+    [Test]
+    public async Task OnSqlServer_TheDocumentationChunkVectorScan_IsFilteredByTheCallersProject()
+    {
+        var capture = SqlCapture.OnSqlServer();
+        var service = Service(new FakeEmbeddingService(), capture.Factory());
+
+        await service.GetRelevantDocChunksAsync(CallerProjectId, ChunkQuestion, DocumentAudienceScope.Project, topK: 3);
+
+        capture.Commands.Should().ContainSingle().Which.Should().Contain("[ProjectId] = @");
+        capture.CommandParameters[0].Values.Should().Contain(CallerProjectId);
+    }
+
     [Test]
     public async Task OnPostgreSql_TheGlossaryVectorQuery_IsFilteredByTheCallersProject()
     {
@@ -230,6 +281,33 @@ public class GroundingProjectFilterTests
 
         capture.Commands.Should().ContainSingle();
         AssertProjectScopedVectorQuery(capture, 0);
+    }
+
+    private static string[] SelectedColumns(string sql)
+    {
+        var start = sql.IndexOf("SELECT ", StringComparison.Ordinal) + "SELECT ".Length;
+        var end = sql.IndexOf("FROM mcp_embeddings", StringComparison.Ordinal);
+
+        return sql[start..end].Split(',', StringSplitOptions.TrimEntries);
+    }
+
+    private static object[] VectorRow(string[] columns, int chunkId, float[] vector)
+    {
+        return columns
+            .Select(x => (object)(x switch
+            {
+                "id" => 100 + chunkId,
+                "project_id" => CallerProjectId,
+                "owner_type" => (int)McpEmbeddingOwnerType.DocChunk,
+                "owner_id" => chunkId,
+                "embedding_bytes" => EmbeddingCodec.ToBytes(vector),
+                "model" => "bge-small-en-v1.5",
+                "dimensions" => 384,
+                "embedding_version" => 1,
+                "created_time" => DateTime.UtcNow,
+                _ => DBNull.Value
+            }))
+            .ToArray();
     }
 
     // The vector query keeps the project predicate, and binds the caller's project.

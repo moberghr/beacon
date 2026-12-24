@@ -21,7 +21,7 @@ public class ImportedDocumentReadPathTests
         ["src/Beacon.Core/HostDocs/ProjectBriefService.cs"] = (1, 0, 1, "the brief's document count; its list is the shared one"),
         ["src/Beacon.Core/Handlers/KnowledgeSources/GetQuestionAnswersHandler.cs"] = (1, 0, 1, "the question-and-answer list"),
         ["src/Beacon.MCP/Tools/GetContextTool.cs"] = (1, 0, 1, "get_context's document count; its list is the shared one"),
-        ["src/Beacon.AI/Services/Knowledge/KnowledgeGraphService.AskContext.cs"] = (1, 0, 1, "the ask context's chunks"),
+        ["src/Beacon.AI/Services/Knowledge/KnowledgeGraphService.AskContext.cs"] = (1, 8, 1, "the ask context's chunks, filtered, each with its document's title, path, source key and link"),
         ["src/Beacon.AI/Services/Knowledge/KnowledgeGraphService.Search.cs"] = (13, 10, 3, "the in-memory vector scan, the semantic hits and the keyword search are filtered; the keyword search reads chunks twice more, of a document it already filtered; the eight others are the joins of the four pgvector statements, which carry the filter (DocumentAudienceTests)"),
         ["src/Beacon.AI/Services/Knowledge/DocChunkIndexingService.cs"] = (8, 4, 0, "indexing: writes chunks, embeds their text and finds vectors without one, answers no caller"),
         ["src/Beacon.Core/HostDocs/ImportedDocumentWriter.cs"] = (5, 0, 0, "the writer of documents and chunks"),
