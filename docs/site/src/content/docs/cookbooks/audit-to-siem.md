@@ -40,10 +40,13 @@ the event id, category, level and trace ids with no OpenTelemetry needed:
     "Console": {
       "FormatterName": "json",
       "FormatterOptions": { "IncludeScopes": true }
-    }
+    },
+    "LogLevel": { "Microsoft.AspNetCore": "Warning" }
   }
 }
 ```
+
+The `Warning` level keeps out ASP.NET Core's own request messages, which contain the full URL of each request.
 
 Scopes carry the trace ids, and also the full path of each request (`RequestPath`), which can hold text a caller wrote.
 Drop that field in your log pipeline, or turn its scope off, which also removes `TraceId` and `SpanId` unless

@@ -338,12 +338,20 @@ CloudWatch Logs; this path needs no OTel exporter at all.
 
 ### Request paths in log scopes
 
-With scopes on, ASP.NET Core also adds `RequestPath`, the full path without the query string, to every log line written
-during a request, Beacon's included. A path can hold text a caller wrote, such as a document's path in the
-[push API](/mcp/push-api/). There are two ways to keep it out of your logs:
+ASP.NET Core writes request URLs to your logs in two ways, and a path can hold text a caller wrote, such as a document's
+path in the [push API](/mcp/push-api/).
+
+**Its own request messages, with or without scopes.** At `Information`, the level when you configure none,
+`Microsoft.AspNetCore.Hosting.Diagnostics` logs the full URL, query string included, when a request starts and finishes.
+Set `"Microsoft.AspNetCore": "Warning"` under `Logging:LogLevel`, as the sample hosts do, or redact these messages in your
+log pipeline. This level keeps the trace ids.
+
+**The request scope.** With scopes on, ASP.NET Core also adds `RequestPath`, the full path without the query string, to every log line written
+during a request, Beacon's included. There are two ways to keep it out of your logs:
 
 - **Drop the field in your log pipeline.** Remove `RequestPath`, and the scope's `Message` that repeats it, before the
-  logs are stored. The trace ids stay.
+  logs are stored. The trace ids stay. This does not touch the request messages above: they need the `Warning` level or
+  redaction as well.
 - **Turn the scope off** with `"Microsoft.AspNetCore.Hosting.Diagnostics": "None"` under `Logging:LogLevel`. This also
   removes `RequestId`, ASP.NET Core's own request start and finish messages, and, unless OpenTelemetry tracing is on,
   `TraceId` and `SpanId`.

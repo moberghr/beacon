@@ -105,7 +105,7 @@ the audit event keeps the id only.
 
 | Status | Meaning |
 |---|---|
-| `400` | The path, title, content or link breaks a rule, the document makes too many search chunks, or the source would grow past its limit. The message names the rule. |
+| `400` | The path, title, content or link breaks a rule, the document makes too many search chunks or they are too large together (more than 16 times `MaxDocumentBytes`), or the source would grow past its limit. The message names the rule. |
 | `401` | The API key is missing, revoked or expired. |
 | `403` | The key may not write to this source, lacks the Execute scope, or its owner may not write in the project. |
 | `404` | The project or source does not exist, the key cannot reach the project, or (on delete) there is no such document. |
@@ -149,6 +149,8 @@ to agents otherwise.
   this project, so treat such a key as a write credential.
 - **Keep personal data out of paths.** Beacon's own log messages name a push by its route pattern, never with the source
   key or path. The URL can still reach your logs and traces in other ways:
+  - **ASP.NET Core's request messages.** At `Information`, the level when you configure none, they contain the full URL.
+    Set `Microsoft.AspNetCore` to `Warning`.
   - **Log scopes.** With `IncludeScopes` on, ASP.NET Core adds the full path to every log line of a request. See
     [Request paths in log scopes](/mcp/observability-and-audit/#request-paths-in-log-scopes) for how to keep it out.
   - **HTTP tracing.** Leave these requests out with `PushedDocumentRequests.IsPushedDocumentRequest`

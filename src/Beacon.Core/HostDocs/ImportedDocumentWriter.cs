@@ -95,9 +95,10 @@ public sealed record ImportedDocumentSet(
 /// The most live documents and UTF-8 content bytes a source key may hold. A write that grows either past its limit is
 /// refused; one that does not grow it is accepted, so a source over a limit that was lowered can still shrink.
 /// <paramref name="MaxChunksPerDocument"/> bounds each document the write adds or rewrites, whose chunks are embedded one by
-/// one: a small body of very short sentences makes many. Null sets no such limit.
+/// one: a small body of very short sentences makes many. <paramref name="MaxChunkCharactersPerDocument"/> bounds what those
+/// chunks hold together: few chunks that overlap heavily can be large. Null sets no such limit.
 /// </summary>
-internal sealed record ImportedDocumentLimits(int MaxDocuments, long MaxBytes, int? MaxChunksPerDocument = null);
+internal sealed record ImportedDocumentLimits(int MaxDocuments, long MaxBytes, int? MaxChunksPerDocument = null, long? MaxChunkCharactersPerDocument = null);
 
 internal enum ImportedDocumentOutcome
 {
@@ -471,7 +472,7 @@ internal sealed class ImportedDocumentWriter(
         var chunks = new List<McpDocChunk>();
         foreach (var document in rechunk)
         {
-            RequireWithinChunkLimit(sets, document, windowSentences, overlapSentences);
+            RequireWithinChunkLimits(sets, document, windowSentences, overlapSentences);
             var texts = DocumentChunker.Chunk(document.Content, windowSentences, overlapSentences);
             for (var i = 0; i < texts.Count; i++)
             {
@@ -559,20 +560,34 @@ internal sealed class ImportedDocumentWriter(
         }
     }
 
-    // Counted before a chunk is built: under a large overlap the chunks of one permitted document can take gigabytes.
-    private static void RequireWithinChunkLimit(
+    // Measured before a chunk is built: under a large overlap the chunks of one permitted document can take gigabytes, also
+    // when they are few enough.
+    private static void RequireWithinChunkLimits(
         IReadOnlyList<ImportedDocumentSet> sets,
         ProjectImportedDocument document,
         int windowSentences,
         int overlapSentences)
     {
-        var limit = sets
+        var limits = sets
             .Where(x => StringComparer.OrdinalIgnoreCase.Equals(x.SourceKey, document.SourceKey))
-            .Select(x => x.Limits?.MaxChunksPerDocument)
-            .Min();
-        if (limit != null && DocumentChunker.Count(document.Content, windowSentences, overlapSentences) > limit)
+            .Select(x => x.Limits)
+            .ToList();
+        var maxCount = limits.Min(x => x?.MaxChunksPerDocument);
+        var maxCharacters = limits.Min(x => x?.MaxChunkCharactersPerDocument);
+        if (maxCount == null && maxCharacters == null)
         {
-            throw new BeaconValidationException($"The content makes more than the {limit} search chunks a document may have: split it into several documents, or ask the operator to raise the limit.");
+            return;
+        }
+
+        var (count, characters) = DocumentChunker.Measure(document.Content, windowSentences, overlapSentences);
+        if (count > maxCount)
+        {
+            throw new BeaconValidationException($"The content makes more than the {maxCount} search chunks a document may have: split it into several documents, or ask the operator to raise the limit.");
+        }
+
+        if (characters > maxCharacters)
+        {
+            throw new BeaconValidationException($"The content's search chunks hold more than the {maxCharacters} characters one document's may hold together: split it into several documents, or ask an administrator to lower the chunk overlap.");
         }
     }
 

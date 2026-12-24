@@ -54,30 +54,46 @@ public static class DocumentChunker
     }
 
     /// <summary>
-    /// How many chunks <see cref="Chunk"/> makes of the content, without building one: with a large overlap the chunks
-    /// together take many times the content's size.
+    /// How many chunks <see cref="Chunk"/> makes of the content and how many characters they hold together, without building
+    /// one: with a large overlap the chunks together take many times the content's size.
     /// </summary>
-    public static int Count(string content, int windowSentences, int overlapSentences)
+    public static (int Count, long Characters) Measure(string content, int windowSentences, int overlapSentences)
     {
         if (string.IsNullOrWhiteSpace(content))
         {
-            return 0;
+            return (0, 0);
         }
 
-        var sentences = SplitSentences(content).Count;
-        if (sentences == 0)
+        var sentences = SplitSentences(content);
+        if (sentences.Count == 0)
         {
-            return 0;
+            return (0, 0);
+        }
+
+        // The characters of the sentences before each one, so a window's are one subtraction.
+        var before = new long[sentences.Count + 1];
+        for (var i = 0; i < sentences.Count; i++)
+        {
+            before[i + 1] = before[i] + sentences[i].Length;
         }
 
         var (window, step) = WindowAndStep(windowSentences, overlapSentences);
-        if (sentences <= window)
+        var count = 0;
+        var characters = 0L;
+        var start = 0;
+        while (true)
         {
-            return 1;
-        }
+            // The same windows as Chunk's, each joined with one space between its sentences.
+            var take = Math.Min(window, sentences.Count - start);
+            count++;
+            characters += before[start + take] - before[start] + take - 1;
+            if (take == sentences.Count - start)
+            {
+                return (count, characters);
+            }
 
-        // The first window, and one more for every step the rest needs.
-        return 1 + (sentences - window - 1) / step + 1;
+            start += step;
+        }
     }
 
     // Clamped so the window is always at least one sentence and the step is always positive: overlap is forced below the

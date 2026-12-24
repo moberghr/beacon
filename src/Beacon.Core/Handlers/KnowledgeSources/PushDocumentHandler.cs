@@ -42,7 +42,7 @@ internal sealed class PushDocumentHandler(
         };
         var set = new ImportedDocumentSet(KnowledgeSourceKeys.Of(KnowledgeSourceType.Push, sourceId), [document], ImportedDocumentRemoval.PartialSet)
         {
-            Limits = new ImportedDocumentLimits(limits.MaxDocumentsPerSource, limits.MaxSourceBytes, limits.MaxChunksPerDocument),
+            Limits = new ImportedDocumentLimits(limits.MaxDocumentsPerSource, limits.MaxSourceBytes, limits.MaxChunksPerDocument, limits.MaxChunkCharactersPerDocument),
             Precondition = (context, token) => PushSourceAccess.RequireWritableAsync(context, actor, request.ProjectId, request.SourceKey, logger, token),
             SaveAsync = (context, changes, token) => securityAudit.SaveWithEventsAsync(
                 context,
