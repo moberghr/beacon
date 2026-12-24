@@ -337,46 +337,27 @@ public class DocumentUploadTests
         _store.Documents.Should().ContainSingle();
     }
 
-    // SQL Server takes full-width letters for half-width ones; the document it collides with may be a deleted one.
-    [TestCase(true, DocumentUploadCodes.FileNameConflict)]
-    [TestCase(false, BackgroundTaskFailureCodes.Failed)]
-    public async Task ANameOnlyTheDatabaseTakesForAnother_FailsWithItsOwnCode(bool isTheName, string code)
+    // SQL Server takes full-width letters for half-width ones. The name itself, also a deleted document's, is updated.
+    [TestCase(true, "terms.md")]
+    [TestCase(false, "\uff54erms.md")]
+    [TestCase(false, "\uff34ERMS.md")]
+    [TestCase(false)]
+    public void ADuplicate_IsANameConflict_OnlyWhenTheDatabaseTakesTheNameForAnother(bool expected, params string[] matches)
     {
-        await UploadAsync("\uff54erms.md");
+        DocumentUploadTaskExecutor.TakesForAnother(matches, "\uff54erms.md").Should().Be(expected);
+    }
+
+    // A replacement keeps its own name, so a duplicate the database reports is of something else.
+    [Test]
+    public async Task AReplacementThatFailsOnAnotherKey_IsNoNameConflict()
+    {
+        await UploadAndRunAsync();
+        await UploadAsync(replace: true, file: Encoding.UTF8.GetBytes("# Other"));
         _store.FailNextSave = new DbUpdateException("save failed", new PostgresException("duplicate key", "ERROR", "ERROR", "23505"));
-        _store.OnFailedSave = () =>
-        {
-            _store.Documents.Clear();
-            if (isTheName)
-            {
-                _store.Documents.Add(new ProjectImportedDocument
-                {
-                    Id = 5,
-                    ProjectId = ProjectId,
-                    KnowledgeSourceId = SourceId,
-                    SourceKey = KnowledgeSourceKeys.Of(KnowledgeSourceType.Upload, SourceId),
-                    Path = "\uff54erms.md",
-                    Title = "",
-                    ContentHash = "",
-                    Content = "",
-                    ArchivedTime = Now.UtcDateTime
-                });
-            }
-        };
 
-        var run = () => RunAsync();
+        await ((Func<Task>)(() => RunAsync())).Should().ThrowAsync<DbUpdateException>();
 
-        if (isTheName)
-        {
-            (await run.Should().ThrowAsync<BackgroundTaskFailedException>()).Which.FailureCode.Should().Be(code);
-        }
-        else
-        {
-            await run.Should().ThrowAsync<DbUpdateException>();
-        }
-
-        _audit.Of(SecurityAuditActions.DocumentUploadFailed).Should().ContainSingle().Which.DetailsJson.Should().Contain($"\"reason\":\"{code}\"");
-        Waiting.Should().BeEmpty();
+        _audit.Of(SecurityAuditActions.DocumentUploadFailed).Should().ContainSingle().Which.DetailsJson.Should().Contain($"\"reason\":\"{BackgroundTaskFailureCodes.Failed}\"");
     }
 
     // The two names differ to the writer, so the first answer must not offer a replacement that would fail.
@@ -515,6 +496,20 @@ public class DocumentUploadTests
         await ((Func<Task>)(() => UploadAsync())).Should().ThrowAsync<BeaconNotFoundException>();
 
         _audit.Events.Should().BeEmpty();
+    }
+
+    // As one stored before a file named its audience and its task.
+    [Test]
+    public async Task AFileInAnOlderForm_IsSkippedAndDeleted()
+    {
+        await UploadAsync();
+        var older = $"\n{FileName}\n{Convert.ToBase64String(Encoding.UTF8.GetBytes(Text))}";
+        Waiting.Single().Payload = ProjectDocumentUpload.EncryptedPrefix + _encryptions.Encrypt(older);
+
+        (await RunAsync()).SkippedCode.Should().Be(BackgroundTaskFailureCodes.NotFound);
+
+        Waiting.Should().BeEmpty();
+        _store.Documents.Should().BeEmpty();
     }
 
     [TestCase(true)]

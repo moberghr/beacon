@@ -50,13 +50,17 @@ internal sealed class AntiforgeryEndpointFilter(
 
         CopySpaHeaderToConfiguredHeader(httpContext.Request);
 
-        // Without the header the framework would look for the token in the form, and read the whole body for it, an uploaded
-        // file included. Beacon's clients send the header only.
-        if (httpContext.Request.HasFormContentType
-            && antiforgeryOptions.Value.HeaderName is { } headerName
-            && !httpContext.Request.Headers.ContainsKey(headerName))
+        // Without the header, or on a host that names none, the framework would look for the token in the form, and read the
+        // whole body for it, an uploaded file included. Beacon's clients send the header only.
+        var headerName = antiforgeryOptions.Value.HeaderName;
+        if (httpContext.Request.HasFormContentType && (headerName == null || !httpContext.Request.Headers.ContainsKey(headerName)))
         {
-            return Refused(httpContext, "no token header", $"The required antiforgery header value \"{headerName}\" is not present.");
+            return Refused(
+                httpContext,
+                "no token header",
+                headerName == null
+                    ? "The host's antiforgery options name no header, and Beacon takes the token from a header only."
+                    : $"The required antiforgery header value \"{headerName}\" is not present.");
         }
 
         try

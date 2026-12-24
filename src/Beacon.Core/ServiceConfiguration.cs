@@ -738,6 +738,7 @@ public static class ServiceConfiguration
         services.TryAddScoped<IProjectAccessEvaluator, Authorization.ProjectAccess.ProjectAccessEvaluator>();
         services.TryAddScoped<Authorization.ProjectAccess.IProjectResourceResolver, Authorization.ProjectAccess.ProjectResourceResolver>();
         services.TryAddScoped<Authorization.ProjectAccess.ProjectRequestAuthorizer>();
+        services.TryAddScoped<Handlers.KnowledgeSources.UploadRequestCheck>();
         services.TryAddScoped<IExecutionAccessCheck, Authorization.ProjectAccess.ExecutionAccessCheck>();
 
         // Row-level security (Beacon:RowSecurity): the lock is off by default, and ValidateOnStart refuses it while row

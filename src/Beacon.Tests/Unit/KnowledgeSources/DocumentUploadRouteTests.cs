@@ -5,13 +5,16 @@ using System.Text.Json;
 using Beacon.Api.Authentication;
 using Beacon.Api.Endpoints;
 using Beacon.Core.Authorization;
+using Beacon.Core.Authorization.ProjectAccess;
 using Beacon.Core.BackgroundTasks;
 using Beacon.Core.Configuration;
+using Beacon.Core.Data.Entities.Projects;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Handlers.KnowledgeSources;
 using Beacon.Core.KnowledgeSources.Uploads;
 using Beacon.Core.Models;
 using Beacon.Tests.Common;
+using Beacon.Tests.Unit.HostDocs;
 using FluentAssertions;
 using MediatR;
 using Microsoft.AspNetCore.Antiforgery;
@@ -21,6 +24,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Time.Testing;
 using Moq;
 using NUnit.Framework;
 
@@ -37,12 +41,19 @@ public class DocumentUploadRouteTests
     private const string Route = "/beacon/api/upload-sources/3/uploads";
 
     private Mock<IMediator> _mediator = null!;
+    private DocsStore _store = null!;
+    private FakeTimeProvider _time = null!;
+    private ProjectAccessScope _scope = null!;
     private int _bodiesRead;
 
     [SetUp]
     public void SetUp()
     {
         _bodiesRead = 0;
+        _store = new DocsStore();
+        _store.ListFor<ProjectKnowledgeSource>().Add(Source(KnowledgeSourceType.Upload));
+        _time = new FakeTimeProvider();
+        _scope = ScopeAs(ProjectRole.ProjectAdmin);
         _mediator = new Mock<IMediator>();
         _mediator
             .Setup(x => x.Send(It.IsAny<UploadDocumentCommand>(), It.IsAny<CancellationToken>()))
@@ -179,6 +190,51 @@ public class DocumentUploadRouteTests
         }
     }
 
+    // Asked before the file is read and before a slot is taken: a refused request holds neither.
+    [TestCase(null, false, false, HttpStatusCode.NotFound)]
+    [TestCase(KnowledgeSourceType.Push, false, false, HttpStatusCode.NotFound)]
+    [TestCase(KnowledgeSourceType.Upload, true, false, HttpStatusCode.Conflict)]
+    [TestCase(KnowledgeSourceType.Upload, false, true, HttpStatusCode.Forbidden)]
+    public async Task ASourceTheCallerCannotUploadTo_IsRefusedUnread(KnowledgeSourceType? type, bool disabled, bool asEditor, HttpStatusCode expected)
+    {
+        var sources = _store.ListFor<ProjectKnowledgeSource>();
+        sources.Clear();
+        if (type != null)
+        {
+            sources.Add(Source(type.Value, disabled));
+        }
+
+        _scope = ScopeAs(asEditor ? ProjectRole.Editor : ProjectRole.ProjectAdmin);
+        await using var app = await StartAsync();
+
+        using var response = await SendAsync(app, Form("a.md", "text"));
+
+        response.StatusCode.Should().Be(expected);
+        _bodiesRead.Should().Be(0);
+        _mediator.Invocations.Should().BeEmpty();
+    }
+
+    // Whatever the host's request timeout, 0 (none) included.
+    [Test]
+    public async Task ABodyThatNeverEnds_IsGivenUp_AndItsSlotIsFreeAgain()
+    {
+        await using var app = await StartAsync();
+        var stalled = Enumerable.Range(0, DocumentUploadForm.MaxConcurrentUploads)
+            .Select(_ => SendAsync(app, new StalledForm()))
+            .ToList();
+        await WaitUntilAsync(() => _bodiesRead == DocumentUploadForm.MaxConcurrentUploads);
+
+        _time.Advance(DocumentUploadForm.ReadTimeout + TimeSpan.FromSeconds(1));
+
+        foreach (var request in stalled)
+        {
+            await ((Func<Task>)(() => request.WaitAsync(TimeSpan.FromSeconds(30)))).Should().ThrowAsync<OperationCanceledException>("the connection is closed");
+        }
+
+        using var next = await SendAsync(app, Form("a.md", "text"));
+        next.StatusCode.Should().Be(HttpStatusCode.Accepted);
+    }
+
     [Test]
     public async Task ABodyThatIsNoUpload_IsRefused()
     {
@@ -194,6 +250,22 @@ public class DocumentUploadRouteTests
         badAudience.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         badFlag.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         _mediator.Invocations.Should().BeEmpty();
+    }
+
+    private static ProjectKnowledgeSource Source(KnowledgeSourceType type, bool disabled = false)
+        => new() { Id = 3, ProjectId = 7, Type = type, Name = "Files", DisabledTime = disabled ? DateTime.UtcNow : null };
+
+    private static ProjectAccessScope ScopeAs(ProjectRole role)
+        => TestProjectAccess.Scope(new Dictionary<int, ProjectRole> { [7] = role }, includesOpen: false, notOpen: []);
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        for (var i = 0; i < 3000 && !condition(); i++)
+        {
+            await Task.Delay(10);
+        }
+
+        condition().Should().BeTrue();
     }
 
     private static MultipartFormDataContent Form(string fileName, string text, string? replace = null, string? audience = null)
@@ -238,6 +310,8 @@ public class DocumentUploadRouteTests
         builder.Services.AddSingleton<IBeaconRequestPrincipal>(x => TestRequestPrincipal.Of(x.GetRequiredService<IHttpContextAccessor>()));
         builder.Services.AddSingleton(_mediator.Object);
         builder.Services.AddSingleton(TestPermissions.Holding(BeaconPermissions.DataSourceAdmin));
+        builder.Services.AddSingleton<TimeProvider>(_time);
+        builder.Services.AddScoped(_ => new UploadRequestCheck(TestProjectAccess.Authorizer(_scope, factory: _store.Factory().Object), _store.Factory().Object));
         var app = builder.Build();
         app.Use(async (context, next) =>
         {
@@ -257,6 +331,31 @@ public class DocumentUploadRouteTests
         await app.StartAsync();
 
         return app;
+    }
+
+    // A form whose sender stops in the middle and keeps the connection.
+    private sealed class StalledForm : HttpContent
+    {
+        public StalledForm()
+        {
+            Headers.TryAddWithoutValidation("Content-Type", "multipart/form-data; boundary=x");
+        }
+
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) => SerializeToStreamAsync(stream, context, CancellationToken.None);
+
+        protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context, CancellationToken cancellationToken)
+        {
+            await stream.WriteAsync("--x\r\n"u8.ToArray(), cancellationToken);
+            await stream.FlushAsync(cancellationToken);
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+        }
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+
+            return false;
+        }
     }
 
     // Says once that something started to read the request's body.

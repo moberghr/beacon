@@ -210,10 +210,13 @@ internal static class KnowledgeSourcesEndpoints
         var sources = group.MapGroup("/upload-sources").WithTags("KnowledgeSources");
 
         // Starts reading the file as a background task: 202 with the task, read below. The form is no parameter, so its body is
-        // read only after the group's filters, the antiforgery check among them, and only by a few requests at a time.
+        // read only after the group's filters, the antiforgery check among them, and the source's own check, and only by a few
+        // requests at a time.
         var maxBodyBytes = options.MaxFileBytes + MultipartOverheadBytes;
         sources.MapPost("/{id:int}/uploads", async Task<Results<Accepted<BackgroundTaskTicket>, StatusCodeHttpResult>> (int id, HttpRequest request, IMediator m, CancellationToken ct) =>
             {
+                await request.HttpContext.RequestServices.GetRequiredService<UploadRequestCheck>().DemandAsync(id, ct);
+                using var slot = DocumentUploadForm.TakeSlot();
                 var (form, refused) = await DocumentUploadForm.ReadAsync(request, maxBodyBytes, ct);
                 if (form == null)
                 {

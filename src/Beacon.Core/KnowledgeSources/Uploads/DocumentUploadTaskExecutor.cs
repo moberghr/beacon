@@ -229,7 +229,7 @@ internal sealed class DocumentUploadTaskExecutor(
         }
         catch (DbUpdateException ex) when (DbUniqueViolation.IsUniqueViolation(ex))
         {
-            if (!await DatabaseHoldsAsync(set.SourceKey, projectId, file.FileName, cancellationToken))
+            if (!TakesForAnother(await DatabaseMatchesAsync(set.SourceKey, projectId, file.FileName, cancellationToken), file.FileName))
             {
                 throw;
             }
@@ -238,8 +238,15 @@ internal sealed class DocumentUploadTaskExecutor(
         }
     }
 
+    /// <summary>
+    /// Whether one of the paths the database takes for the file's name is a different one to the writer. The same name, also a
+    /// deleted document's, is updated and never inserted, so a duplicate then has another cause.
+    /// </summary>
+    internal static bool TakesForAnother(IEnumerable<string> matches, string fileName)
+        => matches.Any(x => !x.Equals(fileName, StringComparison.OrdinalIgnoreCase));
+
     // Asked of the database, since its own comparison refused the name; deleted documents keep theirs.
-    private async Task<bool> DatabaseHoldsAsync(string sourceKey, int projectId, string fileName, CancellationToken cancellationToken)
+    private async Task<List<string>> DatabaseMatchesAsync(string sourceKey, int projectId, string fileName, CancellationToken cancellationToken)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 
@@ -248,7 +255,8 @@ internal sealed class DocumentUploadTaskExecutor(
             .Where(x => x.ProjectId == projectId)
             .Where(x => x.SourceKey == sourceKey)
             .Where(x => x.Path == fileName)
-            .AnyAsync(cancellationToken);
+            .Select(x => x.Path)
+            .ToListAsync(cancellationToken);
     }
 
     // Under the source's row, which the writer has taken. The writer may have waited for it: whatever was true before is
