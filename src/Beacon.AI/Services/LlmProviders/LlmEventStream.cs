@@ -32,6 +32,7 @@ internal static class LlmEventStream
         private long _eventBytes;
         private bool _lineIsEmpty = true;
         private bool _afterCarriageReturn;
+        private bool _eventEnded;
 
         public override bool CanRead => true;
 
@@ -72,16 +73,18 @@ internal static class LlmEventStream
 
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 
-        // A line ends with CR LF, LF or CR.
+        // A line ends with CR LF, LF or CR. The count restarts at the first byte after an event, not at its blank line: the LF
+        // of that line's CR LF is still the event's own.
         private void Measure(ReadOnlySpan<byte> bytes)
         {
             foreach (var value in bytes)
             {
                 var endsCrLf = value == '\n' && _afterCarriageReturn;
                 _afterCarriageReturn = value == '\r';
-                if (endsCrLf)
+                if (_eventEnded && !endsCrLf)
                 {
-                    continue;
+                    _eventBytes = 0;
+                    _eventEnded = false;
                 }
 
                 _eventBytes++;
@@ -90,17 +93,18 @@ internal static class LlmEventStream
                     throw tooLarge();
                 }
 
+                if (endsCrLf)
+                {
+                    continue;
+                }
+
                 if (value is not ((byte)'\n' or (byte)'\r'))
                 {
                     _lineIsEmpty = false;
                     continue;
                 }
 
-                if (_lineIsEmpty)
-                {
-                    _eventBytes = 0;
-                }
-
+                _eventEnded = _lineIsEmpty;
                 _lineIsEmpty = true;
             }
         }

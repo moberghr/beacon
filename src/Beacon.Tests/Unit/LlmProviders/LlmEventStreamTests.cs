@@ -51,6 +51,21 @@ public class LlmEventStreamTests
         refused.Should().BeTrue();
     }
 
+    // Every byte counts, the line ends too: 125 lines of 8 bytes and a blank line of 2.
+    [TestCase(1000, true)]
+    [TestCase(1001, true)]
+    [TestCase(1002, false)]
+    public async Task BothBytesOfACrLf_AreCounted(int maxEventBytes, bool expectRefused)
+    {
+        var lines = string.Concat(Enumerable.Repeat("data:x\r\n", 125)) + "\r\n";
+        lines.Length.Should().Be(1002);
+
+        var (sizes, refused) = await ReadAsync(maxEventBytes, lines + lines);
+
+        refused.Should().Be(expectRefused);
+        sizes.Should().HaveCount(expectRefused ? 0 : 2);
+    }
+
     // Keep-alive comments deliver no event, and each ends with a blank line of its own.
     [Test]
     public async Task KeepAliveComments_AreNotCountedTogether()
