@@ -17,9 +17,9 @@ namespace Beacon.Core.KnowledgeSources.Uploads;
 
 /// <summary>
 /// Runs a <see cref="BackgroundTaskKind.DocumentUpload"/> task: reads the text of the file waiting in an upload source (the
-/// subject) and writes it as one of its documents, as the user who uploaded it. Before the file is decrypted, and again
-/// right before the write, it checks that the task was not given up meanwhile, and that the user may still manage the
-/// project and still holds <see cref="BeaconPermissions.DataSourceAdmin"/>. The file is loaded, decrypted and read within
+/// subject) and writes it as one of its documents, as the user who uploaded it. Before the file is decrypted, and again in
+/// the write's transaction once the source's row is taken, it checks that the task was not given up meanwhile, and that the
+/// user is still a ProjectAdmin of the project (or an Admin) and still holds <see cref="BeaconPermissions.DataSourceAdmin"/>. The file is loaded, decrypted and read within
 /// <see cref="ExtractionTimeout"/>, at most <see cref="MaxConcurrentExtractions"/> at a time in this process. A file that is refused fails the task with its <see cref="DocumentUploadCodes"/> code. The waiting file is deleted however
 /// the task ends. On record: <c>knowledge_sources.document_uploaded</c> with the write, or
 /// <c>knowledge_sources.upload_failed</c> with the reason's code; ids, counts and codes only.
@@ -90,7 +90,6 @@ internal sealed class DocumentUploadTaskExecutor(
         try
         {
             var (file, refused) = await ReadAsync(task, projectId.Value, cancellationToken);
-            refused ??= await RefusalAsync(task, projectId.Value, cancellationToken);
             if (file == null || refused != null)
             {
                 return BackgroundTaskOutcome.Skipped(refused ?? BackgroundTaskFailureCodes.NotFound);
@@ -102,7 +101,7 @@ internal sealed class DocumentUploadTaskExecutor(
                 ? BackgroundTaskOutcome.Skipped(DocumentUploadCodes.SourceUnavailable)
                 : new BackgroundTaskOutcome(file.Text.LeftOut);
         }
-        catch (BeaconValidationException ex) when (ex.Code is DocumentUploadCodes.SourceUnavailable or BackgroundTaskFailureCodes.Abandoned)
+        catch (BeaconValidationException ex) when (ex.Code is DocumentUploadCodes.SourceUnavailable or BackgroundTaskFailureCodes.Abandoned or BackgroundTaskFailureCodes.Forbidden)
         {
             return BackgroundTaskOutcome.Skipped(ex.Code);
         }
@@ -131,10 +130,15 @@ internal sealed class DocumentUploadTaskExecutor(
         await Extractions.WaitAsync(cancellationToken);
         try
         {
-            var refused = await RefusalAsync(task, projectId, cancellationToken);
-            if (refused != null)
+            // Given up: another upload may have started.
+            if (!await heartbeat.BeatAsync(task.TaskId, cancellationToken))
             {
-                return (null, refused);
+                return (null, BackgroundTaskFailureCodes.Abandoned);
+            }
+
+            if (!await MayUploadAsync(task, projectId, cancellationToken))
+            {
+                return (null, BackgroundTaskFailureCodes.Forbidden);
             }
 
             var upload = WaitingUpload.Read(await PayloadAsync(task.TaskId, cancellationToken), encryption);
@@ -162,16 +166,12 @@ internal sealed class DocumentUploadTaskExecutor(
         }
     }
 
-    // Why the task may not go on: it was given up (another upload may have started), or its user lost access. The user is
-    // resolved in a scope of its own: this one keeps the access it first read, and a task may wait long for its turn.
-    // Curate is an interactive action, checked at the upload; Manage is the strongest one a job's scope can hold.
-    private async Task<string?> RefusalAsync(BackgroundTaskContext task, int projectId, CancellationToken cancellationToken)
+    // Whether the task's user may still upload to the project. The user is resolved in a scope of its own: this one keeps
+    // the access it first read, and a task may wait long for its turn. Curate, checked at the upload, is an interactive
+    // action a job's scope never holds; the role that gives it is checked instead, since Manage alone also comes with an
+    // Editor's access to an open project.
+    private async Task<bool> MayUploadAsync(BackgroundTaskContext task, int projectId, CancellationToken cancellationToken)
     {
-        if (!await heartbeat.BeatAsync(task.TaskId, cancellationToken))
-        {
-            return BackgroundTaskFailureCodes.Abandoned;
-        }
-
         await using var scope = scopeFactory.CreateAsyncScope();
         var services = scope.ServiceProvider;
         if (systemWork.IsSystemWork)
@@ -185,10 +185,10 @@ internal sealed class DocumentUploadTaskExecutor(
         }
 
         var access = await services.GetRequiredService<IProjectAccessEvaluator>().GetScopeAsync(cancellationToken);
-        var allowed = access.Allows(projectId, ProjectAction.Manage)
-            && await services.GetRequiredService<BackgroundTaskRequesterPermissions>().HoldsAsync(BeaconPermissions.DataSourceAdmin, task.TaskId, cancellationToken);
 
-        return allowed ? null : BackgroundTaskFailureCodes.Forbidden;
+        return access.Allows(projectId, ProjectAction.Manage)
+            && access.RoleIn(projectId) == ProjectRole.ProjectAdmin
+            && await services.GetRequiredService<BackgroundTaskRequesterPermissions>().HoldsAsync(BeaconPermissions.DataSourceAdmin, task.TaskId, cancellationToken);
     }
 
     // The path a pushed document takes: one document of a partial set, checked again once the source's row is taken.
@@ -206,7 +206,7 @@ internal sealed class DocumentUploadTaskExecutor(
         var set = new ImportedDocumentSet(KnowledgeSourceKeys.Of(KnowledgeSourceType.Upload, task.SubjectId), [document], ImportedDocumentRemoval.PartialSet)
         {
             Limits = new ImportedDocumentLimits(limits.MaxDocumentsPerSource, limits.MaxSourceBytes, limits.MaxChunksPerDocument, limits.MaxChunkCharactersPerDocument),
-            Precondition = (context, token) => RequireWritableAsync(context, task, file, token),
+            Precondition = (context, token) => RequireWritableAsync(context, task, projectId, file, token),
             SaveAsync = (context, changes, token) => securityAudit.SaveWithEventsAsync(
                 context,
                 () => changes
@@ -225,7 +225,9 @@ internal sealed class DocumentUploadTaskExecutor(
         return writer.WriteAsync(projectId, [set], cancellationToken);
     }
 
-    private static async Task RequireWritableAsync(BeaconContext context, BackgroundTaskContext task, ReadUpload file, CancellationToken cancellationToken)
+    // Under the source's row, which the writer has taken. The writer may have waited for it: whatever was true before is
+    // asked again. The access is read on another connection, so before the task's row is taken, last, until the commit.
+    private async Task RequireWritableAsync(BeaconContext context, BackgroundTaskContext task, int projectId, ReadUpload file, CancellationToken cancellationToken)
     {
         var writable = await context.ProjectKnowledgeSources
             .Where(x => x.Id == task.SubjectId)
@@ -242,17 +244,30 @@ internal sealed class DocumentUploadTaskExecutor(
             throw new BeaconValidationException("The upload was given up.", BackgroundTaskFailureCodes.Abandoned);
         }
 
-        if (file.Replace)
+        if (!await MayUploadAsync(task, projectId, cancellationToken))
         {
-            return;
+            throw new BeaconValidationException("The user may no longer upload to the source.", BackgroundTaskFailureCodes.Forbidden);
         }
 
+        if (!file.Replace)
+        {
+            await RequireNewAsync(context, task.SubjectId, file.FileName, cancellationToken);
+        }
+
+        if (!await heartbeat.BeatAsync(context, task.TaskId, cancellationToken))
+        {
+            throw new BeaconValidationException("The upload was given up.", BackgroundTaskFailureCodes.Abandoned);
+        }
+    }
+
+    private static async Task RequireNewAsync(BeaconContext context, int knowledgeSourceId, string fileName, CancellationToken cancellationToken)
+    {
         // Matched here, not in SQL: the writer compares paths ignoring case, which lower() may not do for every letter.
         var paths = await context.ProjectImportedDocuments
-            .Where(x => x.KnowledgeSourceId == task.SubjectId)
+            .Where(x => x.KnowledgeSourceId == knowledgeSourceId)
             .Select(x => x.Path)
             .ToListAsync(cancellationToken);
-        if (paths.Contains(file.FileName, StringComparer.OrdinalIgnoreCase))
+        if (paths.Contains(fileName, StringComparer.OrdinalIgnoreCase))
         {
             throw new BeaconValidationException("The source already holds a document with this file name.", DocumentUploadCodes.DocumentExists);
         }

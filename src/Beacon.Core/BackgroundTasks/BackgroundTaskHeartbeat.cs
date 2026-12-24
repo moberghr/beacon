@@ -13,6 +13,12 @@ public interface IBackgroundTaskHeartbeat
 {
     /// <summary>Records that task <paramref name="taskId"/> is still going; false when it is no longer running.</summary>
     Task<bool> BeatAsync(int taskId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// <see cref="BeatAsync(int, CancellationToken)"/> in the transaction of <paramref name="context"/>: when it answers
+    /// true, the task cannot be given up until that transaction ends, so what it writes is this task's.
+    /// </summary>
+    Task<bool> BeatAsync(BeaconContext context, int taskId, CancellationToken cancellationToken);
 }
 
 internal sealed class BackgroundTaskHeartbeat(IDbContextFactory<BeaconContext> contextFactory, TimeProvider timeProvider)
@@ -20,8 +26,14 @@ internal sealed class BackgroundTaskHeartbeat(IDbContextFactory<BeaconContext> c
 {
     public async Task<bool> BeatAsync(int taskId, CancellationToken cancellationToken)
     {
-        var now = timeProvider.GetUtcNow().UtcDateTime;
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
+
+        return await BeatAsync(context, taskId, cancellationToken);
+    }
+
+    public async Task<bool> BeatAsync(BeaconContext context, int taskId, CancellationToken cancellationToken)
+    {
+        var now = timeProvider.GetUtcNow().UtcDateTime;
         var beaten = await context.BackgroundTasks
             .Where(x => x.Id == taskId)
             .Where(x => x.State == BackgroundTaskState.Running)

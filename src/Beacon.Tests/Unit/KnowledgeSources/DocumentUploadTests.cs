@@ -58,6 +58,7 @@ public class DocumentUploadTests
     private List<string?> _ranAs = null!;
     private int _taskId;
     private Action? _beforeBind;
+    private Action? _beforeWrite;
 
     private List<ProjectDocumentUpload> Waiting => _store.ListFor<ProjectDocumentUpload>();
 
@@ -83,7 +84,7 @@ public class DocumentUploadTests
                 return new BackgroundTaskTicket(_taskId, "job-51", BackgroundTaskState.Queued);
             });
         _heartbeat = new Mock<IBackgroundTaskHeartbeat>();
-        _heartbeat.Setup(x => x.BeatAsync(It.IsAny<int>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        Beats(true);
         _encryption = new EncryptionService(TestEncryptionKey.Value);
         _permissions = new BeaconPermissionSet(false, new HashSet<string> { BeaconPermissions.DataSourceAdmin });
         _scope = ScopeAs(ProjectRole.ProjectAdmin);
@@ -93,6 +94,7 @@ public class DocumentUploadTests
         _ranAs = [];
         _taskId = TaskId;
         _beforeBind = null;
+        _beforeWrite = null;
     }
 
     // ---- creating a source ----
@@ -311,7 +313,7 @@ public class DocumentUploadTests
         Source.DisabledTime = null;
         await SkippedAsync(() => _options.Upload.Enabled = false, DocumentUploadCodes.SourceUnavailable);
         _options.Upload.Enabled = true;
-        await SkippedAsync(() => _heartbeat.Setup(x => x.BeatAsync(It.IsAny<int>(), It.IsAny<CancellationToken>())).ReturnsAsync(false), BackgroundTaskFailureCodes.Abandoned);
+        await SkippedAsync(() => Beats(false), BackgroundTaskFailureCodes.Abandoned);
 
         (await RunAsync()).SkippedCode.Should().Be(BackgroundTaskFailureCodes.NotFound, "no file waits");
         _store.Documents.Should().BeEmpty();
@@ -329,13 +331,41 @@ public class DocumentUploadTests
         await SkippedWhileReadingAsync(() => _scope = ScopeAs(ProjectRole.Editor), BackgroundTaskFailureCodes.Forbidden);
         _scope = ScopeAs(ProjectRole.ProjectAdmin);
         await SkippedWhileReadingAsync(() => Waiting.Clear(), BackgroundTaskFailureCodes.Abandoned);
-        await SkippedWhileReadingAsync(
-            () => _heartbeat.Setup(x => x.BeatAsync(It.IsAny<int>(), It.IsAny<CancellationToken>())).ReturnsAsync(false),
-            BackgroundTaskFailureCodes.Abandoned);
+        await SkippedWhileReadingAsync(() => Beats(false), BackgroundTaskFailureCodes.Abandoned);
 
         _store.Documents.Should().BeEmpty();
         _ranAs.Should().HaveCount(7, "a task that was given up is not asked for its access")
             .And.OnlyContain(x => x == "ext-curator", "each check runs as the uploader");
+    }
+
+    // The writer may wait for its settings or for the source's row: nothing asked before that counts.
+    [Test]
+    public async Task ATaskThatLostItsAccessOrItsTurnWhileTheWriterWaits_WritesNothing()
+    {
+        await SkippedWhileWritingAsync(() => _permissions = BeaconPermissionSet.None, BackgroundTaskFailureCodes.Forbidden);
+        _permissions = BeaconPermissionSet.Admin;
+        await SkippedWhileWritingAsync(() => _scope = ProjectAccessScope.None, BackgroundTaskFailureCodes.Forbidden);
+        _scope = ScopeAs(ProjectRole.ProjectAdmin);
+        await SkippedWhileWritingAsync(() => Source.DisabledTime = Now.UtcDateTime, DocumentUploadCodes.SourceUnavailable);
+        Source.DisabledTime = null;
+        await SkippedWhileWritingAsync(() => Beats(false), BackgroundTaskFailureCodes.Abandoned);
+
+        _store.Documents.Should().BeEmpty();
+    }
+
+    // In an open project an Editor may manage, which the upload itself never accepted.
+    [Test]
+    public async Task AnUploaderLeftWithAnOpenProjectsAccess_IsRefused()
+    {
+        var actions = new HashSet<ProjectAction> { ProjectAction.Read, ProjectAction.Run, ProjectAction.Query, ProjectAction.Write, ProjectAction.Manage };
+        var editor = new ProjectAccessScope(false, new Dictionary<ProjectAction, ProjectSet>(), new Dictionary<int, ProjectGrant> { [ProjectId] = new(ProjectRole.Editor, actions) });
+
+        await SkippedAsync(() => _scope = editor, BackgroundTaskFailureCodes.Forbidden);
+        _scope = ScopeAs(ProjectRole.ProjectAdmin);
+        await SkippedWhileWritingAsync(() => _scope = editor, BackgroundTaskFailureCodes.Forbidden);
+        _scope = ProjectAccessScope.Unrestricted;
+        _beforeWrite = null;
+        (await UploadAndRunAsync()).SkippedCode.Should().BeNull("an Admin acts as a ProjectAdmin everywhere");
     }
 
     [Test]
@@ -488,6 +518,22 @@ public class DocumentUploadTests
         Waiting.Should().BeEmpty();
     }
 
+    private async Task SkippedWhileWritingAsync(Action change, string code)
+    {
+        await UploadAsync();
+        _beforeWrite = change;
+
+        (await RunAsync()).SkippedCode.Should().Be(code);
+        _beforeWrite = null;
+        Waiting.Should().BeEmpty();
+    }
+
+    private void Beats(bool running)
+    {
+        _heartbeat.Setup(x => x.BeatAsync(It.IsAny<int>(), It.IsAny<CancellationToken>())).ReturnsAsync(running);
+        _heartbeat.Setup(x => x.BeatAsync(It.IsAny<BeaconContext>(), It.IsAny<int>(), It.IsAny<CancellationToken>())).ReturnsAsync(running);
+    }
+
     private async Task ReadAsync(bool status)
     {
         if (status)
@@ -584,6 +630,7 @@ public class DocumentUploadTests
         var settings = SettingsProviderMock.Create();
         settings
             .Setup(x => x.GetEffectiveSettingsAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .Callback(() => _beforeWrite?.Invoke())
             .ReturnsAsync(() => _chunking);
 
         return new ImportedDocumentWriter(
