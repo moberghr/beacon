@@ -71,6 +71,8 @@ A key narrower than `Project` gets those documents and **nothing else**, whateve
 - **REST:** the project's imported documents (`GET .../projects/{id}/imported-documents`, with or without a document id) and its question-and-answer pairs (`GET .../projects/{projectId}/question-answers`). Every other `/beacon/api` route and the realtime hub answer `403`, and the refusal is recorded as `access.document_audience_refused`.
 - **Push:** it cannot be named as a key of a push source.
 
+**Revoke these keys before you go back to an earlier Beacon version.** A version without document audiences ignores the limit and serves such a key with its full scopes in its projects.
+
 The limit covers Beacon's own routes. A route of your application that you let Beacon keys reach through `Beacon:Authentication:AdditionalPaths` checks for itself: the principal carries the claim `max_document_audience`.
 
 :::note

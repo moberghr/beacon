@@ -136,6 +136,11 @@ A Beacon version without the push API cannot read push sources or the
 Remove these sources in every project first, while the newer version still runs with both features on. Their documents and
 pairs are deleted, so keep a copy of what you need.
 
+An earlier version also does not know that a credential is
+[served documents only](/security/api-keys/#keys-that-are-served-documents-only). It serves an API key or an Entra caller
+limited to `SignedIn` or `Public` with its **full scopes in its projects**, data included. Before you go back, revoke those
+keys and disable [those callers](/mcp/entra-callers/#callers-that-are-served-documents-only).
+
 ## Routes
 
 | Route | Use |
