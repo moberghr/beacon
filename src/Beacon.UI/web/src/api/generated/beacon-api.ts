@@ -4545,6 +4545,7 @@ export interface components {
         DocumentUploadForm: {
             file: components["schemas"]["IFormFile"];
             replace?: null | boolean;
+            expectedAudience?: null | components["schemas"]["DocumentAudience"];
         };
         EmbedGrantListItem: {
             /** Format: int32 */

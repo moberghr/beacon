@@ -14761,6 +14761,16 @@
               "null",
               "boolean"
             ]
+          },
+          "expectedAudience": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DocumentAudience"
+              }
+            ]
           }
         }
       },

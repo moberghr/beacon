@@ -49,18 +49,18 @@ public class DocumentUploadRouteTests
             .ReturnsAsync(new BackgroundTaskTicket(51, "job-51", BackgroundTaskState.Queued));
     }
 
-    [TestCase(null, false)]
-    [TestCase("true", true)]
-    public async Task AMultipartForm_BecomesOneRequest_AndAnswersWithItsTask(string? replace, bool expected)
+    [TestCase(null, null, false, null)]
+    [TestCase("true", "2", true, DocumentAudience.Public)]
+    public async Task AMultipartForm_BecomesOneRequest_AndAnswersWithItsTask(string? replace, string? audience, bool expected, DocumentAudience? expectedAudience)
     {
         await using var app = await StartAsync();
 
-        using var response = await SendAsync(app, Form("terms.md", "# Terms", replace));
+        using var response = await SendAsync(app, Form("terms.md", "# Terms", replace, audience));
 
         response.StatusCode.Should().Be(HttpStatusCode.Accepted);
         response.Headers.Location!.ToString().Should().Be($"{Route}/51");
         var sent = _mediator.Invocations.Select(x => x.Arguments[0]).OfType<UploadDocumentCommand>().Should().ContainSingle().Subject;
-        (sent.KnowledgeSourceId, sent.FileName, Encoding.UTF8.GetString(sent.File), sent.Replace).Should().Be((3, "terms.md", "# Terms", expected));
+        (sent.KnowledgeSourceId, sent.FileName, Encoding.UTF8.GetString(sent.File), sent.Replace, sent.ExpectedAudience).Should().Be((3, "terms.md", "# Terms", expected, expectedAudience));
     }
 
     [Test]
@@ -186,20 +186,27 @@ public class DocumentUploadRouteTests
 
         using var json = await SendAsync(app, new StringContent("{}", Encoding.UTF8, "application/json"));
         using var noFile = await SendAsync(app, new MultipartFormDataContent { { new StringContent("true"), "replace" } });
+        using var badAudience = await SendAsync(app, Form("a.md", "text", audience: "everyone"));
         using var badFlag = await SendAsync(app, Form("a.md", "text", "maybe"));
 
         json.StatusCode.Should().Be(HttpStatusCode.UnsupportedMediaType);
         noFile.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        badAudience.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         badFlag.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         _mediator.Invocations.Should().BeEmpty();
     }
 
-    private static MultipartFormDataContent Form(string fileName, string text, string? replace = null)
+    private static MultipartFormDataContent Form(string fileName, string text, string? replace = null, string? audience = null)
     {
         var form = new MultipartFormDataContent { { new ByteArrayContent(Encoding.UTF8.GetBytes(text)), "file", fileName } };
         if (replace != null)
         {
             form.Add(new StringContent(replace), "replace");
+        }
+
+        if (audience != null)
+        {
+            form.Add(new StringContent(audience), "expectedAudience");
         }
 
         return form;

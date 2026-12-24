@@ -303,6 +303,40 @@ public class DocumentUploadTests
         _store.Documents.Should().ContainSingle().Which.Content.Should().Contain("Within 30 days.");
     }
 
+    // The uploader confirmed who will read the file; a file never reaches others than those without another yes.
+    [Test]
+    public async Task AnAudienceThatChanged_RefusesTheFile_AtTheUploadAndAtTheWrite()
+    {
+        Source.Audience = DocumentAudience.Public;
+        var upload = () => UploadAsync(expectedAudience: DocumentAudience.Project);
+        (await upload.Should().ThrowAsync<BeaconConflictException>()).Which.Code.Should().Be(DocumentUploadCodes.AudienceChanged);
+        Waiting.Should().BeEmpty();
+
+        Source.Audience = DocumentAudience.Project;
+        await UploadAsync(expectedAudience: DocumentAudience.Project);
+        _beforeWrite = () => Source.Audience = DocumentAudience.SignedIn;
+        var run = () => RunAsync();
+        (await run.Should().ThrowAsync<BackgroundTaskFailedException>()).Which.FailureCode.Should().Be(DocumentUploadCodes.AudienceChanged);
+        _store.Documents.Should().BeEmpty();
+        Waiting.Should().BeEmpty();
+
+        _beforeWrite = null;
+        await UploadAsync(expectedAudience: DocumentAudience.SignedIn);
+        (await RunAsync()).SkippedCode.Should().BeNull();
+        _store.Documents.Should().ContainSingle();
+        await ((Func<Task>)(() => UploadAsync("b.md", expectedAudience: (DocumentAudience)9))).Should().ThrowAsync<BeaconValidationException>();
+    }
+
+    [Test]
+    public async Task AnUploadThatNamesNoAudience_TakesTheSourcesOwn()
+    {
+        await UploadAsync();
+        Source.Audience = DocumentAudience.Public;
+
+        (await RunAsync()).SkippedCode.Should().BeNull();
+        _store.Documents.Should().ContainSingle();
+    }
+
     // SQL Server takes full-width letters for half-width ones; the document it collides with may be a deleted one.
     [TestCase(true, DocumentUploadCodes.FileNameConflict)]
     [TestCase(false, BackgroundTaskFailureCodes.Failed)]
@@ -618,7 +652,7 @@ public class DocumentUploadTests
         return await RunAsync();
     }
 
-    private Task<BackgroundTaskTicket> UploadAsync(string fileName = FileName, byte[]? file = null, bool replace = false)
+    private Task<BackgroundTaskTicket> UploadAsync(string fileName = FileName, byte[]? file = null, bool replace = false, DocumentAudience? expectedAudience = null)
     {
         var handler = new UploadDocumentHandler(
             _store.Factory().Object,
@@ -631,7 +665,7 @@ public class DocumentUploadTests
             _time,
             NullLogger<UploadDocumentHandler>.Instance);
 
-        return handler.Handle(new UploadDocumentCommand(SourceId, fileName, file ?? Encoding.UTF8.GetBytes(Text), replace), CancellationToken.None);
+        return handler.Handle(new UploadDocumentCommand(SourceId, fileName, file ?? Encoding.UTF8.GetBytes(Text), replace, expectedAudience), CancellationToken.None);
     }
 
     private Task<BackgroundTaskOutcome> RunAsync()

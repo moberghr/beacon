@@ -220,7 +220,7 @@ internal static class KnowledgeSourcesEndpoints
                     return TypedResults.StatusCode(refused);
                 }
 
-                var ticket = await m.Send(new UploadDocumentCommand(id, form.File.FileName, await form.BytesAsync(ct), form.Replace == true), ct);
+                var ticket = await m.Send(new UploadDocumentCommand(id, form.File.FileName, await form.BytesAsync(ct), form.Replace == true, form.ExpectedAudience), ct);
                 return TypedResults.Accepted($"/beacon/api/upload-sources/{id}/uploads/{ticket.TaskId}", ticket);
             })
             .WithName("UploadDocument")

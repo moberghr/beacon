@@ -154,7 +154,7 @@ internal sealed class DocumentUploadTaskExecutor(
             {
                 var text = UploadedDocumentExtractor.Extract(upload.FileName, upload.File, options.Value.Upload.MaxDocumentBytes, bounded.Token);
 
-                return (new ReadUpload(upload.FileName, upload.Replace, text), null);
+                return (new ReadUpload(upload.FileName, upload.Replace, upload.ExpectedAudience, text), null);
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
@@ -255,13 +255,17 @@ internal sealed class DocumentUploadTaskExecutor(
     // asked again. The access is read on another connection, so before the task's row is taken, last, until the commit.
     private async Task RequireWritableAsync(BeaconContext context, BackgroundTaskContext task, int projectId, ReadUpload file, CancellationToken cancellationToken)
     {
-        var writable = await context.ProjectKnowledgeSources
+        var audience = await context.ProjectKnowledgeSources
             .Where(x => x.Id == task.SubjectId)
             .Where(x => x.DisabledTime == null)
-            .AnyAsync(cancellationToken);
-        if (!writable)
+            .Select(x => (DocumentAudience?)x.Audience)
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw new BeaconValidationException("The source is disabled.", DocumentUploadCodes.SourceUnavailable);
+
+        // A change of audience writes the source's row too: it came before this, or waits until the document is stored.
+        if (file.ExpectedAudience != null && file.ExpectedAudience != audience)
         {
-            throw new BeaconValidationException("The source is disabled.", DocumentUploadCodes.SourceUnavailable);
+            throw new BeaconValidationException("The source's audience changed.", DocumentUploadCodes.AudienceChanged);
         }
 
         // A later upload deletes a given-up task's file under the same row lock: a task without its file has lost its turn.
@@ -325,7 +329,7 @@ internal sealed class DocumentUploadTaskExecutor(
                 .Add("taskId", task.TaskId)
                 .AddCode("reason", code));
 
-    private sealed record ReadUpload(string FileName, bool Replace, ExtractedDocument Text)
+    private sealed record ReadUpload(string FileName, bool Replace, DocumentAudience? ExpectedAudience, ExtractedDocument Text)
     {
         public override string ToString() => $"{nameof(ReadUpload)} {{ {RedactedPrint.Mask} }}";
     }

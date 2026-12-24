@@ -752,10 +752,11 @@ export function useUploadedDocuments(projectId: number, knowledgeSourceId: numbe
  */
 export function useUploadDocument(knowledgeSourceId: number) {
   return useMutation({
-    mutationFn: async ({ file, replace }: { file: File; replace: boolean }) => {
+    mutationFn: async ({ file, replace, expectedAudience }: { file: File; replace: boolean; expectedAudience: DocumentAudience }) => {
       const form = new FormData();
       form.append('file', file, file.name);
       form.append('replace', String(replace));
+      form.append('expectedAudience', String(expectedAudience));
       const response = await beaconFetch(`/beacon/api/upload-sources/${knowledgeSourceId}/uploads`, { method: 'POST', body: form });
       const body = await response.text();
       if (!response.ok) {

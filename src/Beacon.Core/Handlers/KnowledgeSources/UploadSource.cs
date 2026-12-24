@@ -20,6 +20,12 @@ internal static class UploadSource
     /// <summary>The project of a live, enabled upload source: 404 without one, 409 while it is disabled.</summary>
     public static async Task<int> RequireWritableAsync(BeaconContext context, int knowledgeSourceId, CancellationToken cancellationToken)
     {
+        return (await RequireLiveAsync(context, knowledgeSourceId, cancellationToken)).ProjectId;
+    }
+
+    /// <summary>As <see cref="RequireWritableAsync"/>, with whom the source's documents are for now.</summary>
+    public static async Task<(int ProjectId, DocumentAudience Audience)> RequireLiveAsync(BeaconContext context, int knowledgeSourceId, CancellationToken cancellationToken)
+    {
         var source = await context.ProjectKnowledgeSources
             .Where(x => x.Id == knowledgeSourceId)
             .Where(x => x.Type == KnowledgeSourceType.Upload)
@@ -27,6 +33,7 @@ internal static class UploadSource
                 new
                 {
                     x.ProjectId,
+                    x.Audience,
                     x.DisabledTime
                 })
             .FirstOrDefaultAsync(cancellationToken)
@@ -36,7 +43,7 @@ internal static class UploadSource
             throw new BeaconConflictException(DisabledMessage, DocumentUploadCodes.SourceUnavailable);
         }
 
-        return source.ProjectId;
+        return (source.ProjectId, source.Audience);
     }
 
     /// <summary>

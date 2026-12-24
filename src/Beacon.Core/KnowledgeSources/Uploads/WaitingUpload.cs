@@ -1,11 +1,16 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using Beacon.Core.Data.Entities.Projects;
+using Beacon.Core.Data.Enums;
 using Beacon.Core.Services;
 
 namespace Beacon.Core.KnowledgeSources.Uploads;
 
-/// <summary>An uploaded file as it waits in <see cref="ProjectDocumentUpload"/>: name, bytes and whether it may replace a document.</summary>
-internal sealed record WaitingUpload(string FileName, byte[] File, bool Replace)
+/// <summary>
+/// An uploaded file as it waits in <see cref="ProjectDocumentUpload"/>: name, bytes, whether it may replace a document, and
+/// the audience the uploader confirmed, when they said one.
+/// </summary>
+internal sealed record WaitingUpload(string FileName, byte[] File, bool Replace, DocumentAudience? ExpectedAudience = null)
 {
     private const string ReplaceFlag = "replace";
 
@@ -16,7 +21,7 @@ internal sealed record WaitingUpload(string FileName, byte[] File, bool Replace)
     public string Protect(IEncryptionService encryption)
     {
         // Written in place: the file as text is several times its size, so it is built once.
-        var header = $"{(Replace ? ReplaceFlag : string.Empty)}\n{FileName}\n";
+        var header = $"{(Replace ? ReplaceFlag : string.Empty)}\n{(int?)ExpectedAudience}\n{FileName}\n";
         var length = header.Length + ((File.Length + 2) / 3 * 4);
         var plain = string.Create(length, (Header: header, File), static (span, x) =>
         {
@@ -37,10 +42,14 @@ internal sealed record WaitingUpload(string FileName, byte[] File, bool Replace)
 
         try
         {
-            var parts = encryption.Decrypt(payload[ProjectDocumentUpload.EncryptedPrefix.Length..]).Split('\n', 3);
+            var parts = encryption.Decrypt(payload[ProjectDocumentUpload.EncryptedPrefix.Length..]).Split('\n', 4);
 
-            return parts.Length == 3
-                ? new WaitingUpload(parts[1], Convert.FromBase64String(parts[2]), parts[0] == ReplaceFlag)
+            return parts.Length == 4
+                ? new WaitingUpload(
+                    parts[2],
+                    Convert.FromBase64String(parts[3]),
+                    parts[0] == ReplaceFlag,
+                    parts[1].Length == 0 ? null : (DocumentAudience)int.Parse(parts[1], CultureInfo.InvariantCulture))
                 : null;
         }
         catch (Exception ex) when (ex is CryptographicException or FormatException)

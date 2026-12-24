@@ -1,3 +1,5 @@
+using System.Globalization;
+using Beacon.Core.Data.Enums;
 using Beacon.Core.Models;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
@@ -10,13 +12,15 @@ namespace Beacon.Api.Endpoints;
 /// The body is read only once the request has one of <see cref="MaxConcurrentUploads"/> slots of this process, and the slot
 /// is held until the request ends and its buffers go; without a free slot the upload is refused (429) unread.
 /// </summary>
-internal sealed record DocumentUploadForm(IFormFile File, bool? Replace = null)
+internal sealed record DocumentUploadForm(IFormFile File, bool? Replace = null, DocumentAudience? ExpectedAudience = null)
 {
     internal const int MaxConcurrentUploads = 4;
 
     internal const string BusyMessage = "Too many files are being uploaded right now; try again in a moment.";
 
     internal const string NoFileMessage = "Send one file, in the form field \"file\".";
+
+    internal const string AudienceMessage = "The form field \"expectedAudience\" is the number of an audience.";
 
     internal const string ReplaceMessage = "The form field \"replace\" is either true or false.";
 
@@ -49,7 +53,7 @@ internal sealed record DocumentUploadForm(IFormFile File, bool? Replace = null)
                 cancellationToken);
             var file = form.Files.GetFile("file") ?? throw new BeaconValidationException(NoFileMessage);
 
-            return (new DocumentUploadForm(file, ReplaceOf(form["replace"])), 0);
+            return (new DocumentUploadForm(file, ReplaceOf(form["replace"]), AudienceOf(form["expectedAudience"])), 0);
         }
         catch (BadHttpRequestException ex)
         {
@@ -78,6 +82,19 @@ internal sealed record DocumentUploadForm(IFormFile File, bool? Replace = null)
         }
 
         return bool.TryParse(value, out var replace) ? replace : throw new BeaconValidationException(ReplaceMessage);
+    }
+
+    // Whether it is an audience Beacon knows is the command's to say.
+    private static DocumentAudience? AudienceOf(string? value)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return null;
+        }
+
+        return int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var audience)
+            ? (DocumentAudience)audience
+            : throw new BeaconValidationException(AudienceMessage);
     }
 
     private sealed class Slot : IDisposable

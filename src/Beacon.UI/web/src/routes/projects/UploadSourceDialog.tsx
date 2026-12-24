@@ -57,6 +57,8 @@ export function describeUploadFailure(status: Pick<BackgroundTaskStatus, 'failur
       return 'This file name is too close to that of another document in the source, or of one deleted from it. Rename the file and upload it again.';
     case 'source_unavailable':
       return 'The source was disabled or removed meanwhile, or uploads were turned off.';
+    case 'audience_changed':
+      return 'Who can read this source changed. Check who will read the file, then upload it again.';
     case 'extraction_timeout':
       return 'Reading the file took too long. Split it into several files.';
     case 'forbidden':
@@ -159,7 +161,8 @@ interface UploadedFilesDialogProps {
 /**
  * The files of an upload source, for whoever manages it: uploads one and follows it until its text is stored or refused,
  * lists the documents, and deletes one. A file name the source already holds is replaced only after a second press that
- * says so.
+ * says so. A file goes only to the readers the dialog named when it was chosen: when the source is open to others by then,
+ * it asks again.
  */
 export function UploadedFilesDialog({ projectId, source, onClose }: UploadedFilesDialogProps) {
   const disabled = source.disabledTime != null;
@@ -170,6 +173,8 @@ export function UploadedFilesDialog({ projectId, source, onClose }: UploadedFile
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [asksReplace, setAsksReplace] = useState(false);
+  const [confirmedAudience, setConfirmedAudience] = useState(source.audience);
+  const [replacing, setReplacing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ticket, setTicket] = useState<BackgroundTaskTicket | null>(null);
   const [deleting, setDeleting] = useState<UploadedDocumentEntry | null>(null);
@@ -177,6 +182,7 @@ export function UploadedFilesDialog({ projectId, source, onClose }: UploadedFile
   const finished = isBackgroundTaskFinished(task.status?.state) ? task.status : null;
   const readFailed = ticket != null && task.error != null;
   const busy = upload.isPending || ticket != null;
+  const asksAudience = file != null && !busy && source.audience !== confirmedAudience;
 
   useEffect(() => {
     if (ticket == null || (finished == null && !readFailed)) {
@@ -205,18 +211,24 @@ export function UploadedFilesDialog({ projectId, source, onClose }: UploadedFile
     }
   }, [ticket, finished, readFailed, file, projectId, queryClient]);
 
-  const send = async (replace: boolean) => {
+  const send = async (replace: boolean, audience = confirmedAudience) => {
     if (file == null) {
       setError('Choose a file.');
       return;
     }
     setError(null);
     setAsksReplace(false);
+    setReplacing(replace);
+    setConfirmedAudience(audience);
     try {
-      setTicket(await upload.mutateAsync({ file, replace }));
+      setTicket(await upload.mutateAsync({ file, replace, expectedAudience: audience }));
     } catch (err) {
-      if (refusalCode(err) === 'document_exists') {
+      const code = refusalCode(err);
+      if (code === 'document_exists') {
         setAsksReplace(true);
+      } else if (code === 'audience_changed') {
+        setError(describeUploadFailure({ failureCode: code }));
+        await queryClient.invalidateQueries({ queryKey: ['projects', projectId, 'knowledge-sources'] });
       } else if (httpErrorInfo(err)?.status === 413) {
         setError('The file is too large for this server.');
       } else {
@@ -318,13 +330,27 @@ export function UploadedFilesDialog({ projectId, source, onClose }: UploadedFile
                 setFile(e.target.files?.[0] ?? null);
                 setError(null);
                 setAsksReplace(false);
+                setReplacing(false);
+                setConfirmedAudience(source.audience);
               }}
             />
           </Field>
           <p className="m-0 text-xs text-text-muted">
             {disabled ? 'This source is disabled: enable it to upload files and to see its documents.' : readersOf(source.audience)}
           </p>
-          {asksReplace && file != null ? (
+          {asksAudience ? (
+            <Banner
+              tone="warn"
+              icon={<AlertTriangle />}
+              title="Who can read this source changed"
+              sub={`${readersOf(source.audience)} Upload ${file.name}${replacing || asksReplace ? ' and replace the document with this name' : ''}?`}
+              actions={
+                <Button type="button" size="sm" variant="danger" onClick={() => void send(replacing || asksReplace, source.audience)}>
+                  Upload for these readers
+                </Button>
+              }
+            />
+          ) : asksReplace && file != null ? (
             <Banner
               tone="warn"
               icon={<AlertTriangle />}

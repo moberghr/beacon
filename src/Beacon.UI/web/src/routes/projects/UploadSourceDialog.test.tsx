@@ -20,7 +20,7 @@ vi.mock('@/lib/csrf', async (original) => {
         return actual.beaconFetch(input, init);
       }
       const file = init.body.get('file') as File;
-      return actual.beaconFetch(input, { ...init, body: JSON.stringify({ file: file.name, replace: init.body.get('replace') }) });
+      return actual.beaconFetch(input, { ...init, body: JSON.stringify({ file: file.name, replace: init.body.get('replace'), expectedAudience: init.body.get('expectedAudience') }) });
     },
   };
 });
@@ -152,7 +152,7 @@ describe('upload sources', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Upload' }));
 
     await waitFor(() => expect(toast.warning).toHaveBeenCalledWith(expect.stringContaining('2 parts were left out')));
-    expect(sent).toEqual([{ file: 'terms.docx', replace: 'false' }]);
+    expect(sent).toEqual([{ file: 'terms.docx', replace: 'false', expectedAudience: '0' }]);
   });
 
   it('replaces a document only after a second press', async () => {
@@ -164,11 +164,14 @@ describe('upload sources', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Upload' }));
 
     expect(await within(dialog).findByText('Replace terms.docx?')).toBeInTheDocument();
-    expect(sent).toEqual([{ file: 'terms.docx', replace: 'false' }]);
+    expect(sent).toEqual([{ file: 'terms.docx', replace: 'false', expectedAudience: '0' }]);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Replace' }));
 
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('terms.docx uploaded'));
-    expect(sent).toEqual([{ file: 'terms.docx', replace: 'false' }, { file: 'terms.docx', replace: 'true' }]);
+    expect(sent).toEqual([
+      { file: 'terms.docx', replace: 'false', expectedAudience: '0' },
+      { file: 'terms.docx', replace: 'true', expectedAudience: '0' },
+    ]);
   });
 
   it('says why a file was refused, at once or by its task', async () => {
@@ -219,6 +222,64 @@ describe('upload sources', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Upload' }));
 
     expect(await within(dialog).findByText(/This source is public: anyone/)).toBeInTheDocument();
+  });
+
+  it('asks again when the source is open to others by the time the file is sent', async () => {
+    const sent: unknown[] = [];
+    mswServer.use(
+      http.post(UPLOADS, async ({ request }) => {
+        const form = (await request.json()) as { expectedAudience: string };
+        sent.push(form);
+        return form.expectedAudience === '2'
+          ? HttpResponse.json({ taskId: 77, jobId: 'job-9', state: 0 }, { status: 202 })
+          : HttpResponse.json({ title: 'Changed.', status: 409, code: 'audience_changed' }, { status: 409 });
+      }),
+      http.get(`${UPLOADS}/77`, () => HttpResponse.json(task(SUCCEEDED))),
+    );
+    renderTab();
+    const dialog = await openFiles();
+    choose(dialog);
+    mswServer.use(http.get(LIST, () => HttpResponse.json(page([source({ audience: 2 })]))));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Upload' }));
+
+    expect(await within(dialog).findByText('Who can read this source changed')).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Upload' })).not.toBeInTheDocument();
+    expect(sent).toHaveLength(1);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Upload for these readers' }));
+
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('terms.docx uploaded'));
+    expect(sent).toEqual([
+      { file: 'terms.docx', replace: 'false', expectedAudience: '0' },
+      { file: 'terms.docx', replace: 'false', expectedAudience: '2' },
+    ]);
+  });
+
+  it('asks again, and still replaces, when the audience changed while the file was read', async () => {
+    const sent: unknown[] = [];
+    mswServer.use(
+      http.post(UPLOADS, async ({ request }) => {
+        sent.push(await request.json());
+        return sent.length === 1
+          ? HttpResponse.json({ title: 'It exists.', status: 409, code: 'document_exists' }, { status: 409 })
+          : HttpResponse.json({ taskId: 75 + sent.length, jobId: 'job-9', state: 0 }, { status: 202 });
+      }),
+      http.get(`${UPLOADS}/77`, () => HttpResponse.json(task(FAILED, { failureCode: 'audience_changed' }))),
+      http.get(`${UPLOADS}/78`, () => HttpResponse.json(task(SUCCEEDED, { taskId: 78 }))),
+    );
+    renderTab();
+    const dialog = await openFiles();
+    choose(dialog);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Upload' }));
+    const replace = await within(dialog).findByRole('button', { name: 'Replace' });
+    mswServer.use(http.get(LIST, () => HttpResponse.json(page([source({ audience: 1 })]))));
+    fireEvent.click(replace);
+
+    const again = await within(dialog).findByRole('button', { name: 'Upload for these readers' });
+    expect(within(dialog).getByText(/and replace the document with this name\?/)).toBeInTheDocument();
+    fireEvent.click(again);
+
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('terms.docx uploaded'));
+    expect(sent.at(-1)).toEqual({ file: 'terms.docx', replace: 'true', expectedAudience: '1' });
   });
 
   it('takes no file while the source is disabled', async () => {

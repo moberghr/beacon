@@ -34,6 +34,10 @@ internal sealed class UploadDocumentHandler(
 
     internal const string ExistsMessage = "The source already holds a document with this file name: upload it again with replace to overwrite it.";
 
+    internal const string AudienceMessage = "Who can read this source changed: check who will read the file, then upload it again.";
+
+    internal const string UnknownAudienceMessage = "The expected audience is not one Beacon knows.";
+
     internal const int MaxConcurrentEncryptions = 2;
 
     // Encrypting a file takes many times its size in memory: a burst of uploads waits its turn with the bare files.
@@ -45,13 +49,22 @@ internal sealed class UploadDocumentHandler(
         await KnowledgeSourceInput.RequireDataSourceAdminAsync(actorAccessor, permissionAccessor, request.KnowledgeSourceId, logger, cancellationToken);
 
         var fileName = UploadSource.FileName(request.FileName);
+        if (request.ExpectedAudience is { } expected && !Enum.IsDefined(expected))
+        {
+            throw new BeaconValidationException(UnknownAudienceMessage);
+        }
+
         RequireWithinSize(request.File, options.Value.Upload);
         UploadedDocumentExtractor.RequireSupported(fileName, request.File);
 
         int projectId;
         await using (var context = await contextFactory.CreateDbContextAsync(cancellationToken))
         {
-            projectId = await UploadSource.RequireWritableAsync(context, request.KnowledgeSourceId, cancellationToken);
+            (projectId, var audience) = await UploadSource.RequireLiveAsync(context, request.KnowledgeSourceId, cancellationToken);
+            if (request.ExpectedAudience != null && request.ExpectedAudience != audience)
+            {
+                throw new BeaconConflictException(AudienceMessage, DocumentUploadCodes.AudienceChanged);
+            }
 
             // An early answer only: the write asks again, once the source's row is taken.
             if (!request.Replace && await UploadSource.HoldsAsync(context, request.KnowledgeSourceId, fileName, cancellationToken))
@@ -67,7 +80,7 @@ internal sealed class UploadDocumentHandler(
 
         // The job re-checks a stored role live, and relies on one the identity provider granted only shortly after the start.
         var grant = await permissions.GrantAtStartAsync(BeaconPermissions.DataSourceAdmin, cancellationToken);
-        var uploadId = await ProtectAndStoreAsync(request.KnowledgeSourceId, new WaitingUpload(fileName, request.File, request.Replace), cancellationToken);
+        var uploadId = await ProtectAndStoreAsync(request.KnowledgeSourceId, new WaitingUpload(fileName, request.File, request.Replace, request.ExpectedAudience), cancellationToken);
         BackgroundTaskTicket? ticket = null;
         try
         {
@@ -205,13 +218,15 @@ internal sealed class UploadDocumentHandler(
 /// <summary>
 /// Uploads one Markdown or Word (<c>.docx</c>) file into an upload source, as a background task, and answers with its
 /// ticket; <see cref="GetDocumentUploadQuery"/> reads its state. The file's name is the document's path: a file whose name
-/// the source already holds is refused (409) unless <paramref name="Replace"/> is set. A PDF, another file type, or a file
+/// the source already holds is refused (409) unless <paramref name="Replace"/> is set. With
+/// <paramref name="ExpectedAudience"/>, the audience the uploader was shown, a source open to another one is refused (409),
+/// asked again when the document is written. A PDF, another file type, or a file
 /// over <c>Beacon:KnowledgeSources:Upload:MaxFileBytes</c> is refused at once (400 with a
 /// <see cref="DocumentUploadCodes"/> code); one that cannot be read fails the task with such a code. One upload per source
 /// runs at a time (429). The file waits encrypted and is deleted when the task ends; only its text is kept. Same access as
 /// creating the source; the task runs as the caller, whose access is checked again before the file is read.
 /// </summary>
-public record UploadDocumentCommand(int KnowledgeSourceId, string FileName, byte[] File, bool Replace)
+public record UploadDocumentCommand(int KnowledgeSourceId, string FileName, byte[] File, bool Replace, DocumentAudience? ExpectedAudience = null)
     : IRequest<BackgroundTaskTicket>, IProjectAuthorizedRequest
 {
     IEnumerable<ProjectCheck> IProjectAuthorizedRequest.ProjectChecks =>

@@ -50,6 +50,9 @@ public static class DocumentUploadCodes
     /// <summary>The source was disabled or removed, or uploads were switched off, before the file was read.</summary>
     public const string SourceUnavailable = "source_unavailable";
 
+    /// <summary>The source's audience is no longer the one the uploader confirmed.</summary>
+    public const string AudienceChanged = "audience_changed";
+
     /// <summary>Reading the file took too long.</summary>
     public const string ExtractionTimeout = "extraction_timeout";
 }
