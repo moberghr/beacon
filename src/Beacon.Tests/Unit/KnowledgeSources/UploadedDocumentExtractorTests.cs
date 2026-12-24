@@ -135,6 +135,30 @@ public class UploadedDocumentExtractorTests
         Extract("a.docx", WordFile.Of(table)).Content.Should().Be("| Fee |  | Term |\n| --- | --- | --- |\n| 5 | 6 | 7 |");
     }
 
+    // Merged cells and a row that starts further right keep every value under its own heading.
+    [Test]
+    public void Word_ACellOverSeveralColumns_TakesThemAll()
+    {
+        var table = Table(
+            Row(Cell("A") + Cell("B") + Cell("C"))
+            + Row(Cell("X", "<w:gridSpan w:val=\"2\"/>") + Cell("Y"))
+            + Row(Cell("Z"), "<w:gridBefore w:val=\"2\"/>")
+            + Row(Cell("SENTINEL", $"<w:gridSpan w:val=\"2\"/><w:cellDel {Tracked}/>") + Cell("W")));
+
+        Extract("a.docx", WordFile.Of(table)).Content.Should().Be("| A | B | C |\n| --- | --- | --- |\n| X |  | Y |\n|  |  | Z |\n|  |  | W |");
+    }
+
+    [Test]
+    public void Word_ASpanOutOfBounds_AddsNoMoreThanWordsColumns()
+    {
+        var wide = Extract("a.docx", WordFile.Of(Table(Row(Cell("X", "<w:gridSpan w:val=\"2000000000\"/>") + Cell("Y")))));
+        wide.Content.Split('\n')[0].Count(x => x == '|').Should().Be(65, "63 columns, and the cell after them");
+
+        // Each row is small in the file and wide in the table.
+        var many = string.Concat(Enumerable.Repeat(Row(Cell("x", "<w:gridSpan w:val=\"63\"/>")), 20_000));
+        CodeOf("a.docx", WordFile.Of(Table(many)), 512 * 1024).Should().Be(DocumentUploadCodes.TextTooLarge);
+    }
+
     // A style far down a long chain can be the one that hides, and reading the chain stays cheap.
     [Test]
     public void Word_AStyleHiddenByADistantBase_IsLeftOut()
@@ -429,6 +453,8 @@ public class UploadedDocumentExtractorTests
             Style("paragraph", "B", Vanish) + Style("character", "C", Vanish));
         yield return Hidden("a paragraph style that hides under a character style that shows", "<w:p><w:pPr><w:pStyle w:val=\"B\"/></w:pPr><w:r><w:rPr><w:rStyle w:val=\"C\"/></w:rPr><w:t>SENTINEL</w:t></w:r></w:p>", 1,
             Style("paragraph", "B", Vanish) + Style("character", "C", "<w:rPr><w:vanish w:val=\"false\"/></w:rPr>"));
+        yield return Hidden("a style that hides after its former formatting", WordFile.P("SENTINEL", "<w:pStyle w:val=\"D\"/>"), 1,
+            Style("paragraph", "D", $"<w:rPr><w:rPrChange {Tracked}><w:rPr/></w:rPrChange><w:vanish/></w:rPr>"));
         yield return Hidden("a table style that hides", Table(Row(Cell("SENTINEL")), "<w:tblStyle w:val=\"T\"/>"), 1, Style("table", "T", Vanish));
         yield return Hidden("a table style that hides its first row", Table(Row(Cell("SENTINEL")), "<w:tblStyle w:val=\"T\"/>"), 1, Style("table", "T", $"<w:tblStylePr w:type=\"firstRow\">{Vanish}</w:tblStylePr>"));
         yield return Hidden("the default table style", Table(Row(Cell("SENTINEL"))), 1, Style("table", "TableNormal", Vanish, true));
@@ -487,6 +513,10 @@ public class UploadedDocumentExtractorTests
         yield return Shown("a filled content control", "<w:sdt><w:sdtPr><w:showingPlcHdr w:val=\"0\"/><w:placeholder><w:docPart w:val=\"CODE\"/></w:placeholder></w:sdtPr><w:sdtContent><w:p><w:r><w:t>Shown</w:t></w:r></w:p></w:sdtContent></w:sdt>", "Shown");
         yield return Shown("a field whose name only starts like a hidden one", ComplexField(" SETTINGS CODE ", "Shown"), "Shown");
         yield return Shown("a field after a hidden one", "<w:p><w:fldSimple w:instr=\"SET a\"/><w:r><w:t>Shown</w:t></w:r></w:p>", "Shown");
+        yield return Shown("a style whose former formatting hid", WordFile.P("Shown", "<w:pStyle w:val=\"D\"/>"), "Shown",
+            Style("paragraph", "D", $"<w:pPr><w:pPrChange {Tracked}><w:pPr><w:numPr><w:numId w:val=\"1\"/></w:numPr></w:pPr></w:pPrChange></w:pPr><w:rPr><w:rPrChange {Tracked}>{Vanish}</w:rPrChange></w:rPr>"));
+        yield return Shown("document defaults whose former formatting hid", WordFile.P("Shown"), "Shown",
+            $"<w:docDefaults><w:rPrDefault><w:rPr><w:rPrChange {Tracked}>{Vanish}</w:rPrChange></w:rPr></w:rPrDefault></w:docDefaults>");
         yield return Shown("the first alternative only", Alternatives("<mc:Choice Requires=\"w14\"><w:t>Shown</w:t></mc:Choice><mc:Choice Requires=\"w15\"><w:t>CODE</w:t></mc:Choice><mc:Fallback><w:t>CODE</w:t></mc:Fallback>"), "Shown");
         yield return Shown("the fallback of no alternative", Alternatives("<mc:Fallback><w:t>Shown</w:t></mc:Fallback>"), "Shown");
         yield return Shown("alternatives inside an alternative", Alternatives($"<mc:Choice Requires=\"w14\"><mc:AlternateContent><mc:Choice Requires=\"w14\"><w:t>Shown</w:t></mc:Choice><mc:Fallback><w:t>CODE</w:t></mc:Fallback></mc:AlternateContent></mc:Choice><mc:Fallback><w:t>CODE</w:t></mc:Fallback>"), "Shown");

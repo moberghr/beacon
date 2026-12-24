@@ -92,57 +92,74 @@ internal sealed class WordStyles
     private void ReadStyles(WordDocumentPackage package, XmlReader reader, CancellationToken cancellationToken)
     {
         Style? style = null;
-        while (package.Read(reader, cancellationToken))
+        var more = package.Read(reader, cancellationToken);
+        while (more)
         {
-            if (reader.NodeType != XmlNodeType.Element)
+            // What the formatting was before a tracked change says nothing about the text now.
+            if (reader.NodeType == XmlNodeType.Element && reader.LocalName is "rPrChange" or "pPrChange" or "tblPrChange" or "trPrChange" or "tcPrChange")
             {
+                package.Skip(reader, cancellationToken);
+                more = !reader.EOF;
                 continue;
             }
 
-            if (reader.LocalName == "style")
+            if (reader.NodeType == XmlNodeType.Element)
             {
-                style = new Style();
-                if (reader.GetAttribute("styleId", reader.NamespaceURI) is { } id)
-                {
-                    _styles.TryAdd(id, style);
-                    if (TypeOf(reader) is { } type && reader.GetAttribute("default", reader.NamespaceURI) is "1" or "true" or "on")
-                    {
-                        _defaults[type] = id;
-                    }
-                }
-
-                continue;
+                style = ReadStyleElement(reader, style);
             }
 
-            if (style == null)
-            {
-                // Before the first style stand the document defaults.
-                _documentHides |= reader.LocalName == "vanish" && IsOn(reader);
-                continue;
-            }
-
-            switch (reader.LocalName)
-            {
-                case "name":
-                    style.Heading ??= HeadingOfName(Value(reader));
-                    break;
-                case "basedOn":
-                    style.BasedOn = Value(reader);
-                    break;
-                case "outlineLvl":
-                    style.Heading = HeadingOfOutline(Number(Value(reader))) ?? style.Heading;
-                    break;
-                case "vanish":
-                    style.Hides |= IsOn(reader);
-                    break;
-                case "numId":
-                    style.ListNumber = Value(reader);
-                    break;
-                case "ilvl":
-                    style.ListLevel = Number(Value(reader));
-                    break;
-            }
+            more = package.Read(reader, cancellationToken);
         }
+    }
+
+    // One element of the styles part; answers the style that what follows belongs to.
+    private Style? ReadStyleElement(XmlReader reader, Style? style)
+    {
+        if (reader.LocalName == "style")
+        {
+            style = new Style();
+            if (reader.GetAttribute("styleId", reader.NamespaceURI) is { } id)
+            {
+                _styles.TryAdd(id, style);
+                if (TypeOf(reader) is { } type && reader.GetAttribute("default", reader.NamespaceURI) is "1" or "true" or "on")
+                {
+                    _defaults[type] = id;
+                }
+            }
+
+            return style;
+        }
+
+        if (style == null)
+        {
+            // Before the first style stand the document defaults.
+            _documentHides |= reader.LocalName == "vanish" && IsOn(reader);
+            return style;
+        }
+
+        switch (reader.LocalName)
+        {
+            case "name":
+                style.Heading ??= HeadingOfName(Value(reader));
+                break;
+            case "basedOn":
+                style.BasedOn = Value(reader);
+                break;
+            case "outlineLvl":
+                style.Heading = HeadingOfOutline(Number(Value(reader))) ?? style.Heading;
+                break;
+            case "vanish":
+                style.Hides |= IsOn(reader);
+                break;
+            case "numId":
+                style.ListNumber = Value(reader);
+                break;
+            case "ilvl":
+                style.ListLevel = Number(Value(reader));
+                break;
+        }
+
+        return style;
     }
 
     private void ReadNumbering(WordDocumentPackage package, XmlReader reader, CancellationToken cancellationToken)

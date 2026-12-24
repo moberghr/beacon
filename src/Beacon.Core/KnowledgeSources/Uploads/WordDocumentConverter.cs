@@ -18,6 +18,12 @@ internal sealed class WordDocumentConverter
 {
     private const int MaxListLevel = 8;
 
+    // Word's own bound on a table's columns.
+    private const int MaxSpan = 63;
+
+    // What an empty cell adds to the text.
+    private const int MinCellText = 3;
+
     private const string Compatibility = "http://schemas.openxmlformats.org/markup-compatibility/2006";
 
     // Fields whose value is "None" in the specification (ECMA-376 part 1, 17.16.5), and PRIVATE: what one stores as its
@@ -76,6 +82,8 @@ internal sealed class WordDocumentConverter
     private bool _inCellProperties;
     private List<List<string>> _rows = [];
     private List<string> _cells = [];
+    private int _cellSpan;
+    private int _tableCells;
 
     private WordDocumentConverter(WordStyles styles, int maxText)
     {
@@ -288,6 +296,9 @@ internal sealed class WordDocumentConverter
             case "trPr" when _tables.Count > 0:
                 _inRowProperties = true;
                 break;
+            case "gridBefore" when _inRowProperties && _tables.Count == 1 && _cells.Count == 0:
+                AddEmptyCells(SpanOf(reader));
+                break;
             case "hidden" when _inRowProperties && WordStyles.IsOn(reader):
                 _tables[^1].Row.LeaveOut();
                 break;
@@ -296,8 +307,12 @@ internal sealed class WordDocumentConverter
                 if (_tables.Count == 1)
                 {
                     _cell.Clear();
+                    _cellSpan = 1;
                 }
 
+                break;
+            case "gridSpan" when _inCellProperties && _tables.Count == 1:
+                _cellSpan = Math.Max(SpanOf(reader), 1);
                 break;
             case "tcPr" when _tables.Count > 0:
                 _inCellProperties = true;
@@ -347,6 +362,8 @@ internal sealed class WordDocumentConverter
                 break;
             case "tc" when _tables.Count == 1:
                 _cells.Add(_cell.ToString());
+                _tableCells++;
+                AddEmptyCells(_cellSpan - 1);
                 break;
             case "tr" when _tables.Count == 1:
                 EndRow();
@@ -500,10 +517,23 @@ internal sealed class WordDocumentConverter
         _lastListLevel = shown;
     }
 
+    // The columns a merged cell covers, and those before a row that starts further right. A few bytes of the file make many
+    // of them, so they are held to the text's limit before the table is written.
+    private void AddEmptyCells(int count)
+    {
+        _cells.AddRange(Enumerable.Repeat(string.Empty, count));
+        _tableCells += count;
+        RequireWithinLimit((long)_tableCells * MinCellText);
+    }
+
+    private static int SpanOf(XmlReader reader) => Math.Min(WordStyles.Number(WordStyles.Value(reader)) ?? 0, MaxSpan);
+
     private void EndRow()
     {
         if (_cells.All(x => x.Length == 0))
         {
+            _tableCells -= _cells.Count;
+
             return;
         }
 
@@ -515,6 +545,7 @@ internal sealed class WordDocumentConverter
         _lastListLevel = -1;
         var rows = _rows;
         _rows = [];
+        _tableCells = 0;
         if (rows.Count == 0)
         {
             return;
@@ -556,7 +587,7 @@ internal sealed class WordDocumentConverter
     }
 
     // A character is at least one byte; the exact size is checked once the text is whole.
-    private void RequireWithinLimit(int characters)
+    private void RequireWithinLimit(long characters)
     {
         if (characters > _maxText)
         {
