@@ -147,6 +147,8 @@ internal sealed class LlmRowDataEgress(IBeaconActorAccessor actorAccessor, ILogg
     {
         public async Task<LlmResponse> CompleteAsync(LlmRequest request, CancellationToken cancellationToken = default)
         {
+            // Refused unsent, so nothing is recorded as handed over.
+            LlmToolSupport.Require(inner, request);
             var callerId = await egress.LogAsync(scope, cancellationToken);
             try
             {
@@ -163,6 +165,7 @@ internal sealed class LlmRowDataEgress(IBeaconActorAccessor actorAccessor, ILogg
             LlmRequest request,
             [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
+            LlmToolSupport.Require(inner, request);
             var callerId = await egress.LogAsync(scope, cancellationToken);
             await using var updates = LlmStreams.OpenOnFirstReadAsync(inner, request, cancellationToken).GetAsyncEnumerator(cancellationToken);
             while (true)

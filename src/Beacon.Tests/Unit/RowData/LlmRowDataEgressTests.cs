@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using Beacon.AI.Services.LlmProviders;
 using Beacon.Core.Authorization;
+using Beacon.Core.Exceptions;
 using Beacon.Core.Models.Ai;
 using Beacon.Tests.Common;
 using FluentAssertions;
@@ -111,6 +112,24 @@ public class LlmRowDataEgressTests
         log.Entries.Should().HaveCount(2);
         log.Entries[1].Level.Should().Be(LogLevel.Warning);
         log.Contains("Horvat").Should().BeFalse("the provider's message is never logged");
+    }
+
+    [Test]
+    public async Task ARequestWithToolsTheModelDoesNotTake_IsRefusedUnsent_AndLeavesNoRecord([Values] bool stream)
+    {
+        var log = new LogRecorder();
+        var inner = new Mock<ILlmProvider>();
+        var egress = new LlmRowDataEgress(Mock.Of<IBeaconActorAccessor>(MockBehavior.Strict), log.For<LlmRowDataEgress>());
+        var tracked = egress.Track(inner.Object, new LlmRowDataScope(3, [5], [LlmRowDataCategories.ResultRows]) { CallerId = "job" });
+        var request = LlmProviders.LlmToolCallingTests.ToolRequest();
+
+        await FluentActions
+            .Awaiting(() => stream ? LlmProviders.LlmProviderStreamTests.ReadAsync(tracked, null, request) : (Task)tracked.CompleteAsync(request))
+            .Should().ThrowExactlyAsync<LlmToolsNotSupportedException>();
+
+        log.Entries.Should().BeEmpty();
+        inner.Verify(x => x.CompleteAsync(It.IsAny<LlmRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+        inner.Verify(x => x.StreamAsync(It.IsAny<LlmRequest>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Test]
