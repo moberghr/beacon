@@ -99,7 +99,7 @@ public class DocChunkRetrievalTests
         };
         var service = BuildService(embedder, chunks, embeddings);
 
-        var hits = await service.GetRelevantDocChunksAsync(ProjectId, Question, topK: 5, CancellationToken.None);
+        var hits = await service.GetRelevantDocChunksAsync(ProjectId, Question, DocumentAudienceScope.Project, topK: 5, CancellationToken.None);
 
         hits.Select(x => x.ChunkId).Should().Equal(1, 2, 3, 4);
 
@@ -134,7 +134,7 @@ public class DocChunkRetrievalTests
     {
         var service = BuildService(new FixedEmbeddingService(Axis(0)), TwoChunks(), [NewDocChunkEmbedding(1, Axis(1)), NewDocChunkEmbedding(2, new float[384])]);
 
-        var hits = await service.GetRelevantDocChunksAsync(ProjectId, Question, topK: 5, CancellationToken.None);
+        var hits = await service.GetRelevantDocChunksAsync(ProjectId, Question, DocumentAudienceScope.Project, topK: 5, CancellationToken.None);
 
         hits.Select(x => (x.ChunkId, x.Score)).Should().Equal((1, 0d), (2, null));
     }
@@ -144,7 +144,7 @@ public class DocChunkRetrievalTests
     {
         var service = BuildService(new FixedEmbeddingService(new float[384]), TwoChunks(), [NewDocChunkEmbedding(1, Axis(1)), NewDocChunkEmbedding(2, Axis(2))]);
 
-        var hits = await service.GetRelevantDocChunksAsync(ProjectId, Question, topK: 5, CancellationToken.None);
+        var hits = await service.GetRelevantDocChunksAsync(ProjectId, Question, DocumentAudienceScope.Project, topK: 5, CancellationToken.None);
 
         hits.Should().HaveCount(2).And.OnlyContain(x => x.Score == null);
     }

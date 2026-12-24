@@ -319,7 +319,7 @@ internal sealed partial class KnowledgeGraphService
                 throw new InvalidOperationException("A search that serves documents only goes by project, not by data source.");
             }
 
-            return await GetNearestServedChunksAsync(context, vectorLiteral, projectId.Value, audience, limit, ct);
+            return await ReadHitsAsync(context, NearestServedChunksStatement(vectorLiteral, projectId.Value, audience, limit), queryVector, ct);
         }
 
         // Only the EF-mapped columns are selected — the DB-managed `embedding` vector column is left out so
@@ -339,7 +339,7 @@ internal sealed partial class KnowledgeGraphService
         // a host document's chunk, or one of a live, enabled knowledge source's live document, whose audience the call
         // serves, or a generated documentation chunk unless the call serves documents only — in the kNN statement itself,
         // before its LIMIT, so a vector the call may not return never takes a top-k place. Other owner types pass the
-        // condition unchanged. A call that serves documents only has its own statement (GetNearestServedChunksAsync).
+        // condition unchanged. A call that serves documents only has its own statement (NearestServedChunksStatement).
         var docChunk = (int)McpEmbeddingOwnerType.DocChunk;
         var generatedServed = !audience.DocumentsOnly;
         var audiences = audience.Served
@@ -408,11 +408,17 @@ internal sealed partial class KnowledgeGraphService
                 LIMIT {limit}";
         }
 
+        return await ReadHitsAsync(context, sql, queryVector, ct);
+    }
+
+    // Every statement selects every mapped McpEmbedding column, content_hash included: EF refuses a raw result without one.
+    private static async Task<List<EmbeddingHit>> ReadHitsAsync(BeaconContext context, FormattableString sql, float[] queryVector, CancellationToken ct)
+    {
         // No LINQ composition on top of FromSqlInterpolated so the raw ORDER BY / LIMIT run verbatim.
-        var statement = context.McpEmbeddings
+        var rows = await context.McpEmbeddings
             .FromSqlInterpolated(sql)
-            .AsNoTracking();
-        var rows = await statement.ToListAsync(ct);
+            .AsNoTracking()
+            .ToListAsync(ct);
 
         return rows
             .Select(x => new EmbeddingHit(x.OwnerType, x.OwnerId, SimilarityOf(queryVector, x.EmbeddingBytes)))
@@ -425,15 +431,15 @@ internal sealed partial class KnowledgeGraphService
     // template), so documents would be missing without a word. "+ 0" keeps the planner off that index whatever its costs say.
     // The project is stated for the chunks too, and the served ones are a plain EXISTS, so they are joined, not read for
     // every project. The time grows with the project's chunks; the docs give measured ones.
-    private static async Task<List<EmbeddingHit>> GetNearestServedChunksAsync(
-        BeaconContext context, string vectorLiteral, int projectId, DocumentAudienceScope audience, int limit, CancellationToken ct)
+    private static FormattableString NearestServedChunksStatement(string vectorLiteral, int projectId, DocumentAudienceScope audience, int limit)
     {
         var docChunk = (int)McpEmbeddingOwnerType.DocChunk;
         var audiences = audience.Served
             .Select(x => (int)x)
             .ToArray();
-        FormattableString sql = $@"
-            SELECT owner_id AS ""Value""
+
+        return $@"
+            SELECT id, data_source_id, project_id, owner_type, owner_id, embedding_bytes, model, dimensions, embedding_version, content_hash, created_time
             FROM mcp_embeddings
             WHERE project_id = {projectId}
               AND owner_type = {docChunk}
@@ -449,14 +455,6 @@ internal sealed partial class KnowledgeGraphService
                          OR (s.id IS NOT NULL AND s.disabled_time IS NULL AND s.audience = ANY({audiences}))))
             ORDER BY (embedding <=> {vectorLiteral}::vector(384)) + 0
             LIMIT {limit}";
-
-        var ownerIds = await context.Database
-            .SqlQuery<int>(sql)
-            .ToListAsync(ct);
-
-        return ownerIds
-            .Select(x => new EmbeddingHit(McpEmbeddingOwnerType.DocChunk, x))
-            .ToList();
     }
 
     // Only a doc-chunk vector carries an audience, so a call that serves documents only may search nothing else: the
