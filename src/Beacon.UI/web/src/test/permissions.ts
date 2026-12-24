@@ -17,6 +17,7 @@ export interface PermissionsFixture {
   /** Whether external systems may push documents; off unless a test turns it on. */
   pushSourcesEnabled?: boolean;
   questionAnswersEnabled?: boolean;
+  uploadSourcesEnabled?: boolean;
   /** The running build the server reports; none unless a test sets one. */
   build?: BuildInfo;
 }
@@ -39,6 +40,7 @@ export function permissionsHandler(fixture: PermissionsFixture = {}) {
       knowledgeSourcesEnabled: fixture.knowledgeSourcesEnabled ?? false,
       pushSourcesEnabled: fixture.pushSourcesEnabled ?? false,
       questionAnswersEnabled: fixture.questionAnswersEnabled ?? false,
+      uploadSourcesEnabled: fixture.uploadSourcesEnabled ?? false,
       build: fixture.build ?? null,
     }),
   );

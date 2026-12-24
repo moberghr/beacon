@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { AlertTriangle, Library, Pencil, PlugZap, Plus, Power, PowerOff, RefreshCw, Trash2, Users } from 'lucide-react';
+import { AlertTriangle, Files, Library, Pencil, PlugZap, Plus, Power, PowerOff, RefreshCw, Trash2, Users } from 'lucide-react';
 import { Button, CardBody, Pill } from '@/components/beacon';
 import { DataTable, type Column } from '@/components/data/DataTable';
 import { EmptyState } from '@/components/data/EmptyState';
@@ -15,6 +15,7 @@ import { audienceLabel, KnowledgeSourceAudienceDialog } from './KnowledgeSourceA
 import { describeTestStatus, KnowledgeSourceDialog } from './KnowledgeSourceDialog';
 import { PushSourceDialog } from './PushSourceDialog';
 import { QuestionAnswers } from './QuestionAnswers';
+import { AddUploadSourceDialog, UploadedFilesDialog } from './UploadSourceDialog';
 import {
   useKnowledgeSources,
   useKnowledgeSourceSyncStatus,
@@ -44,6 +45,11 @@ function isPush(source: KnowledgeSourceEntry): boolean {
 /** The source that holds the project's question-and-answer pairs: nothing to edit, test or sync. */
 function isQuestionAnswers(source: KnowledgeSourceEntry): boolean {
   return source.type === KnowledgeSourceType.QuestionAnswers;
+}
+
+/** A source files are uploaded to: its files dialog takes the place of an edit form, a test and a sync. */
+function isUpload(source: KnowledgeSourceEntry): boolean {
+  return source.type === KnowledgeSourceType.Upload;
 }
 
 /** The host of a site URL, for the list; the URL as given when it does not parse. */
@@ -120,6 +126,9 @@ function LastSync({ source, liveState }: { source: KnowledgeSourceEntry; liveSta
   if (isQuestionAnswers(source)) {
     return <span className="text-text-muted">Written in Beacon</span>;
   }
+  if (isUpload(source)) {
+    return <span className="text-text-muted">Uploaded files</span>;
+  }
   const state = liveState ?? source.lastSyncState;
   if (state == null) {
     return <Pill title="This source has not been synced yet.">Never synced</Pill>;
@@ -176,7 +185,7 @@ function LastSync({ source, liveState }: { source: KnowledgeSourceEntry; liveSta
 
 /**
  * The project's knowledge sources (Confluence sites whose pages it imports, push sources other systems write documents
- * to, the one that holds its questions and answers), a page of 20 at a time, below the pairs themselves. Everyone who reads the project sees them; `canManage` (DataSourceAdmin and a project admin
+ * to, upload sources, the one that holds its questions and answers), a page of 20 at a time, below the pairs themselves. Everyone who reads the project sees them; `canManage` (DataSourceAdmin and a project admin
  * of the project, or an Admin) manages the ones whose type the deployment has on, and `canCurate` (a project admin, or an
  * Admin) writes the pairs. The stored credentials are never shown.
  */
@@ -186,6 +195,7 @@ export function KnowledgeTab({
   confluenceEnabled = true,
   pushEnabled = false,
   questionAnswersEnabled = false,
+  uploadsEnabled = false,
   canCurate = false,
 }: {
   projectId: number;
@@ -193,6 +203,7 @@ export function KnowledgeTab({
   confluenceEnabled?: boolean;
   pushEnabled?: boolean;
   questionAnswersEnabled?: boolean;
+  uploadsEnabled?: boolean;
   canCurate?: boolean;
 }) {
   const sources = useKnowledgeSources(projectId);
@@ -202,6 +213,8 @@ export function KnowledgeTab({
   const [adding, setAdding] = useState(false);
   const [editingPush, setEditingPush] = useState<KnowledgeSourceEntry | null>(null);
   const [addingPush, setAddingPush] = useState(false);
+  const [addingUpload, setAddingUpload] = useState(false);
+  const [filesOf, setFilesOf] = useState<KnowledgeSourceEntry | null>(null);
   const [changingAudience, setChangingAudience] = useState<KnowledgeSourceEntry | null>(null);
   const [testingId, setTestingId] = useState<number | null>(null);
   const [removing, setRemoving] = useState<KnowledgeSourceEntry | null>(null);
@@ -280,7 +293,7 @@ export function KnowledgeTab({
       key: 'site',
       header: 'Site or key',
       render: (r) =>
-        isQuestionAnswers(r) ? (
+        isQuestionAnswers(r) || isUpload(r) ? (
           <span className="text-text-muted">–</span>
         ) : isPush(r) ? (
           <span className="block mono text-text-muted truncate" title="The key that names this source in the push API">
@@ -296,7 +309,7 @@ export function KnowledgeTab({
       key: 'spaces',
       header: 'Spaces or API keys',
       render: (r) => {
-        if (isQuestionAnswers(r)) {
+        if (isQuestionAnswers(r) || isUpload(r)) {
           return <span className="text-text-muted">–</span>;
         }
         if (!isPush(r)) {
@@ -317,7 +330,7 @@ export function KnowledgeTab({
       key: 'labels',
       header: 'Labels',
       render: (r) => {
-        if (isPush(r) || isQuestionAnswers(r)) {
+        if (isPush(r) || isQuestionAnswers(r) || isUpload(r)) {
           return <span className="text-text-muted">–</span>;
         }
         return r.labelFilter.length > 0 ? (
@@ -369,13 +382,32 @@ export function KnowledgeTab({
               const disabled = r.disabledTime != null;
               const push = isPush(r);
               const pairs = isQuestionAnswers(r);
-              const typeEnabled = pairs ? questionAnswersEnabled : push ? pushEnabled : confluenceEnabled;
+              const uploads = isUpload(r);
+              const typeEnabled = uploads
+                ? uploadsEnabled
+                : pairs
+                  ? questionAnswersEnabled
+                  : push
+                    ? pushEnabled
+                    : confluenceEnabled;
               if (!typeEnabled) {
                 return <span className="text-xs text-text-muted">Turned off on this server</span>;
               }
               return (
                 <div className="flex items-center justify-end gap-1">
-                  {!pairs && (
+                  {uploads && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      icon={<Files />}
+                      title="Upload, replace and delete files"
+                      aria-label={`Files of ${r.name}`}
+                      onClick={() => setFilesOf(r)}
+                    >
+                      Files
+                    </Button>
+                  )}
+                  {!pairs && !uploads && (
                     <Button
                       variant="ghost"
                       size="sm"
@@ -385,7 +417,7 @@ export function KnowledgeTab({
                       onClick={() => (push ? setEditingPush(r) : setEditing(r))}
                     />
                   )}
-                  {!push && !pairs && (
+                  {!push && !pairs && !uploads && (
                     <>
                       <Button
                         variant="ghost"
@@ -453,6 +485,7 @@ export function KnowledgeTab({
             <p className="m-0 mt-1 text-xs text-text-muted">
               {confluenceEnabled && 'Confluence spaces whose pages Beacon imports into this project. '}
               {pushEnabled && 'Push sources other systems write documents to through the API. '}
+              {uploadsEnabled && 'Upload sources for Markdown and Word files. '}
               {questionAnswersEnabled && 'The source that holds the questions and answers, once there is one. '}
               Agents read the documents through the <span className="mono">get_documentation</span> tool.
             </p>
@@ -467,6 +500,11 @@ export function KnowledgeTab({
               {pushEnabled && (
                 <Button size="sm" icon={<Plus />} onClick={() => setAddingPush(true)}>
                   Add push source
+                </Button>
+              )}
+              {uploadsEnabled && (
+                <Button size="sm" icon={<Plus />} onClick={() => setAddingUpload(true)}>
+                  Add upload source
                 </Button>
               )}
             </div>
@@ -499,7 +537,11 @@ export function KnowledgeTab({
                 icon={<Library />}
                 title="No knowledge sources yet"
                 description={
-                  !confluenceEnabled && !pushEnabled
+                  !confluenceEnabled && uploadsEnabled
+                    ? canManage
+                      ? 'Add an upload source to upload Markdown and Word files to this project.'
+                      : 'Nobody has added a knowledge source to this project yet.'
+                    : !confluenceEnabled && !pushEnabled
                     ? 'The first question added to this project creates one.'
                     : !confluenceEnabled
                     ? canManage
@@ -530,6 +572,11 @@ export function KnowledgeTab({
                 Remove <strong>{removing.name}</strong>? Its documents are removed from Beacon (their text is wiped, and
                 agents no longer get them) and its API keys can no longer write here. This cannot be undone. The keys
                 themselves are not changed.
+              </>
+            ) : removing && isUpload(removing) ? (
+              <>
+                Remove <strong>{removing.name}</strong>? Its documents are removed from Beacon (their text is wiped, and
+                agents no longer get them). This cannot be undone.
               </>
             ) : removing ? (
               <>
@@ -568,6 +615,15 @@ export function KnowledgeTab({
             setEditing(null);
           }}
         />
+      )}
+
+      {canManage && uploadsEnabled && (
+        <>
+          <AddUploadSourceDialog open={addingUpload} projectId={projectId} onClose={() => setAddingUpload(false)} />
+          {filesOf != null && (
+            <UploadedFilesDialog key={filesOf.id} projectId={projectId} source={filesOf} onClose={() => setFilesOf(null)} />
+          )}
+        </>
       )}
 
       {canManage && pushEnabled && (

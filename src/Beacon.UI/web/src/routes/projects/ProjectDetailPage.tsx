@@ -127,7 +127,11 @@ export default function ProjectDetailPage() {
   // sees them; changing one needs the DataSourceAdmin permission and Curate here (its project admin role; an Admin has both).
   // Questions and answers need Curate alone.
   const showKnowledge =
-    (access.knowledgeSourcesEnabled || access.pushSourcesEnabled || access.questionAnswersEnabled) && !access.gatewayMode;
+    (access.knowledgeSourcesEnabled ||
+      access.pushSourcesEnabled ||
+      access.questionAnswersEnabled ||
+      access.uploadSourcesEnabled) &&
+    !access.gatewayMode;
   const canManageKnowledge = project.myRole === ProjectRole.ProjectAdmin && access.hasPermission('DataSourceAdmin');
 
   const tabs: TabDef<TabKey>[] = [
@@ -220,6 +224,7 @@ export default function ProjectDetailPage() {
             confluenceEnabled={access.knowledgeSourcesEnabled}
             pushEnabled={access.pushSourcesEnabled}
             questionAnswersEnabled={access.questionAnswersEnabled}
+            uploadsEnabled={access.uploadSourcesEnabled}
             canCurate={project.myRole === ProjectRole.ProjectAdmin}
           />
         )}

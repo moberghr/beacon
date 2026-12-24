@@ -30,6 +30,8 @@ export interface CurrentPermissions {
   /** Whether external systems may push documents into projects (`Beacon:KnowledgeSources:Push:Enabled`, off by default). */
   pushSourcesEnabled?: boolean;
   questionAnswersEnabled?: boolean;
+  /** Whether files may be uploaded as project documents (`Beacon:KnowledgeSources:Upload:Enabled`, off by default). */
+  uploadSourcesEnabled?: boolean;
   /** The running build, served to signed-in callers only (it is never written into the public bundle). */
   build?: BuildInfo | null;
 }
@@ -66,9 +68,10 @@ export interface Access {
   opensEmbeds: boolean;
   /** Whether this deployment imports Confluence knowledge sources. */
   knowledgeSourcesEnabled: boolean;
-  /** Whether external systems may push documents into projects. With both off, a project shows no Knowledge tab. */
+  /** Whether external systems may push documents into projects. With every kind off, a project shows no Knowledge tab. */
   pushSourcesEnabled: boolean;
   questionAnswersEnabled: boolean;
+  uploadSourcesEnabled: boolean;
 }
 
 export function accessOf(data: Partial<CurrentPermissions> | undefined, isLoading: boolean): Access {
@@ -96,6 +99,7 @@ export function accessOf(data: Partial<CurrentPermissions> | undefined, isLoadin
     knowledgeSourcesEnabled: data?.knowledgeSourcesEnabled === true,
     pushSourcesEnabled: data?.pushSourcesEnabled === true,
     questionAnswersEnabled: data?.questionAnswersEnabled === true,
+    uploadSourcesEnabled: data?.uploadSourcesEnabled === true,
   };
 }
 
