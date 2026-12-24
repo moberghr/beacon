@@ -675,14 +675,7 @@ internal sealed partial class KnowledgeGraphService
                 .ToList();
             var sectionTypes = sectionIds.Count == 0
                 ? new Dictionary<int, ProjectDocSectionType>()
-                : await context.ProjectDocumentationSections
-                    .Where(x => sectionIds.Contains(x.Id))
-                    .Select(x =>
-                        new
-                        {
-                            x.Id,
-                            x.SectionType
-                        })
+                : await BuildDocChunkSectionTypesQuery(context, projectId, sectionIds)
                     .ToDictionaryAsync(x => x.Id, x => x.SectionType, ct);
 
             var chunksById = chunks.ToDictionary(x => x.Id);

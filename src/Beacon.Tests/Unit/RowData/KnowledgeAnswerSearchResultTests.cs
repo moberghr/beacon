@@ -95,6 +95,22 @@ public class KnowledgeAnswerSearchResultTests
         AssertTreatedAsListingValues(answer, log, forbidRowData);
     }
 
+    // The same for a documentation chunk the answer is built from: another project's section never gives it a type.
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task AChunkWhoseSectionIsAnotherProjects_IsTreatedAsListingValues(bool forbidRowData)
+    {
+        var log = new LogRecorder();
+        var otherProject = new ProjectDocumentation { ProjectId = ProjectId + 1, Project = new Project { Id = ProjectId + 1, Name = "Other" } };
+        var world = World(OverviewSection(), Section(UnknownSectionId, ProjectDocSectionType.ProjectOverview, "Another project's overview.", otherProject));
+        var (service, llm) = Build(semantic: true, forbidRowData, log, world, fromChunks: true);
+
+        var answer = await service.AnswerAsync(llm, ProjectId, SemanticQuestion, new McpSettingsData(), CancellationToken.None);
+
+        answer.Should().Contain("## Project Documentation").And.NotContain("## Relevant Search Results");
+        AssertTreatedAsListingValues(answer, log, forbidRowData);
+    }
+
     // A stored section type this version does not know (a newer version wrote it) may list values.
     [TestCase(false, true)]
     [TestCase(false, false)]
@@ -150,18 +166,20 @@ public class KnowledgeAnswerSearchResultTests
         return semantic ? SemanticQuestion : KeywordQuestion;
     }
 
-    // The answer service over the real project search; no documentation export, chunk retrieval or schema context, so the
-    // search results are all the prompt carries. The provider echoes the prompt back.
-    private static (KnowledgeAnswerService Service, ILlmProvider Llm) Build(bool semantic, bool forbidRowData, LogRecorder log, IDbContextFactory<BeaconContext>? world = null)
+    // The answer service over the real project search, or with fromChunks over the real chunk retrieval; no documentation
+    // export or schema context, so the results of that one read are all the prompt carries. The provider echoes the prompt.
+    private static (KnowledgeAnswerService Service, ILlmProvider Llm) Build(bool semantic, bool forbidRowData, LogRecorder log, IDbContextFactory<BeaconContext>? world = null, bool fromChunks = false)
     {
         var search = KnowledgeGraph(semantic, world);
         var knowledgeGraph = new Mock<IKnowledgeGraphService>();
         knowledgeGraph
             .Setup(x => x.SearchProjectAsync(It.IsAny<string>(), ProjectId, DocumentAudienceScope.Project, It.IsAny<int>(), It.IsAny<CancellationToken>()))
-            .Returns((string query, int projectId, DocumentAudienceScope audience, int maxResults, CancellationToken ct) => search.SearchProjectAsync(query, projectId, audience, maxResults, ct));
+            .Returns((string query, int projectId, DocumentAudienceScope audience, int maxResults, CancellationToken ct) =>
+                fromChunks ? Task.FromResult(new List<SearchResult>()) : search.SearchProjectAsync(query, projectId, audience, maxResults, ct));
         knowledgeGraph
             .Setup(x => x.GetRelevantDocChunksAsync(ProjectId, It.IsAny<string>(), DocumentAudienceScope.Project, It.IsAny<int>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync([]);
+            .Returns((int projectId, string question, DocumentAudienceScope audience, int topK, CancellationToken ct) =>
+                fromChunks ? search.GetRelevantDocChunksAsync(projectId, question, audience, topK, ct) : Task.FromResult<IReadOnlyList<DocChunkHit>>([]));
         knowledgeGraph
             .Setup(x => x.GetProjectContextForLlmAsync(ProjectId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(string.Empty);

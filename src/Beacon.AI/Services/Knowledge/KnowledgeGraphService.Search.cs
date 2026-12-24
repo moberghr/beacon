@@ -816,7 +816,7 @@ internal sealed partial class KnowledgeGraphService
         return results;
     }
 
-    // The types of the sections a semantic search's hit chunks were cut from, inside the caller's project (§1.12). Internal
+    // The types of the sections retrieved chunks were cut from, inside the caller's project (§1.12). Internal
     // for translation tests.
     internal static IQueryable<DocChunkSectionTypeRow> BuildDocChunkSectionTypesQuery(BeaconContext context, int projectId, List<int> sectionIds)
     {
@@ -1099,7 +1099,7 @@ internal sealed record DocChunkHitRow(
 // An ask path hit's chunk (BuildAskDocChunksQuery); SourceSectionId is 0 for an imported document's chunk.
 internal sealed record AskDocChunkRow(int Id, string ChunkText, string? ContextualBlurb, int SourceSectionId);
 
-// The type of the documentation section a search hit's chunk was cut from (BuildDocChunkSectionTypesQuery).
+// The type of the documentation section a retrieved chunk was cut from (BuildDocChunkSectionTypesQuery).
 internal sealed record DocChunkSectionTypeRow(int Id, ProjectDocSectionType SectionType);
 
 /// <summary>

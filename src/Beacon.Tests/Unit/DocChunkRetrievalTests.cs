@@ -105,7 +105,22 @@ public class DocChunkRetrievalTests
     {
         var sections = new List<ProjectDocumentationSection>
         {
-            new() { Id = 10, SectionType = ProjectDocSectionType.DataModel, Title = "Data Model", Content = "" }
+            new()
+            {
+                Id = 10,
+                SectionType = ProjectDocSectionType.DataModel,
+                Title = "Data Model",
+                Content = "",
+                Documentation = new ProjectDocumentation { ProjectId = ProjectId }
+            },
+            new()
+            {
+                Id = 11,
+                SectionType = ProjectDocSectionType.DataModel,
+                Title = "Another project's section",
+                Content = "",
+                Documentation = new ProjectDocumentation { ProjectId = ProjectId + 1 }
+            }
         };
         var context = new DocChunkContext(BuildDbSet(embeddings).Object, BuildDbSet(chunks).Object, BuildDbSet(sections).Object);
 

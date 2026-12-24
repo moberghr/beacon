@@ -254,18 +254,26 @@ public class KnowledgeDocumentationContextTests
         result.RowDataCategories.Should().Contain(LlmRowDataCategories.StoredDocumentation);
     }
 
-    // A chunk naming a section that is no longer found may list values (its section's type cannot be told): it is left out,
-    // and otherwise tagged, like a value-listing one. An imported document's chunk names no section and is still shown.
-    [TestCase(false)]
-    [TestCase(true)]
-    public async Task AskContext_AChunkWhoseSectionIsNotFound_IsLeftOutWhileRowDataMayNotReachTheProvider_AnImportedOneIsNot(bool forbidRowData)
+    // A chunk naming a section that is not found in the project (gone, or another project's) may list values (its section's
+    // type cannot be told): it is left out, and otherwise tagged, like a value-listing one. An imported document's chunk
+    // names no section and is still shown.
+    [TestCase(false, false)]
+    [TestCase(false, true)]
+    [TestCase(true, false)]
+    [TestCase(true, true)]
+    public async Task AskContext_AChunkWhoseSectionIsNotFound_IsLeftOutWhileRowDataMayNotReachTheProvider_AnImportedOneIsNot(bool sectionOfAnotherProject, bool forbidRowData)
     {
         var world = await DocChunkWorldAsync(indexChunks: false);
         world.Settings.EnableDocChunksInAsk = true;
+        if (sectionOfAnotherProject)
+        {
+            world.Sections.Add(new ProjectDocumentationSection { Id = 599, SectionType = ProjectDocSectionType.ProjectOverview, Title = "Overview", Content = "", Documentation = new ProjectDocumentation { ProjectId = OtherProjectId } });
+        }
+
         var questionVector = await world.Embedder.EmbedAsync(Question, CancellationToken.None);
         world.Chunks.AddRange(
         [
-            Chunk(66, ProjectId, 599, "documentation chunk 66: cut from a section that is gone"),
+            Chunk(66, ProjectId, 599, "documentation chunk 66: cut from a section the project does not have"),
             Chunk(64, ProjectId, 0, "documentation chunk 64: the warehouse ships orders")
         ]);
         world.Embeddings.AddRange(
@@ -491,8 +499,8 @@ public class KnowledgeDocumentationContextTests
 
         world.Sections.AddRange(
         [
-            new ProjectDocumentationSection { Id = 501, SectionType = ProjectDocSectionType.DataModel, Title = "Data model", Content = "" },
-            new ProjectDocumentationSection { Id = 502, SectionType = ProjectDocSectionType.ProjectOverview, Title = "Overview", Content = "" }
+            new ProjectDocumentationSection { Id = 501, SectionType = ProjectDocSectionType.DataModel, Title = "Data model", Content = "", Documentation = new ProjectDocumentation { ProjectId = ProjectId } },
+            new ProjectDocumentationSection { Id = 502, SectionType = ProjectDocSectionType.ProjectOverview, Title = "Overview", Content = "", Documentation = new ProjectDocumentation { ProjectId = ProjectId } }
         ]);
         if (!indexChunks)
         {
