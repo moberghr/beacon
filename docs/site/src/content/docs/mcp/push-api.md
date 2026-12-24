@@ -124,6 +124,13 @@ their search chunks and embeddings. This cannot be undone. The API keys themselv
 Both need the feature to be on. Disable or remove a source before you turn the feature off: its documents stay available
 to agents otherwise.
 
+### Before you go back to an earlier version
+
+A Beacon version without the push API cannot read push sources or the
+[questions and answers](/mcp/questions-and-answers/) source, whether you keep the database schema or migrate it down.
+Remove these sources in every project first, while the newer version still runs with both features on. Their documents and
+pairs are deleted, so keep a copy of what you need.
+
 ## Routes
 
 | Route | Use |

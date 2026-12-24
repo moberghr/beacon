@@ -59,6 +59,8 @@ permission. API keys cannot write pairs. Everyone who can read the project can r
 
 Disable or remove the source before you turn the feature off: its pairs stay available to agents otherwise.
 
+Remove it also [before you go back to an earlier Beacon version](/mcp/push-api/#before-you-go-back-to-an-earlier-version).
+
 ## Routes
 
 | Route | Use |
