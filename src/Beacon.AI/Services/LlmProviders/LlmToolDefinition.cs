@@ -24,6 +24,12 @@ public sealed record LlmToolDefinition
             throw new ArgumentException("A tool's parameters schema must be a JSON object.", nameof(parametersSchema));
         }
 
+        if (parametersSchema.TryGetProperty("type", out var type)
+            && (type.ValueKind != JsonValueKind.String || type.GetString() != "object"))
+        {
+            throw new ArgumentException("A tool's parameters schema must be of type object.", nameof(parametersSchema));
+        }
+
         Name = name;
         Description = description;
 

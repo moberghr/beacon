@@ -462,10 +462,15 @@ public class LlmToolCallingTests
         new LlmToolDefinition(name, "d", JsonSerializer.SerializeToElement(new { })).Name.Should().Be(name);
     }
 
-    [Test]
-    public void AToolSchema_ThatIsNoObject_IsRefused()
+    [TestCase("\"text\"")]
+    [TestCase("""{"type":"string"}""")]
+    [TestCase("""{"type":["object","null"]}""")]
+    [TestCase("""{"type":null}""")]
+    public void AToolSchema_ThatIsNoObject_IsRefused(string json)
     {
-        FluentActions.Invoking(() => new LlmToolDefinition("t", "d", JsonSerializer.SerializeToElement("text")))
+        using var schema = JsonDocument.Parse(json);
+
+        FluentActions.Invoking(() => new LlmToolDefinition("t", "d", schema.RootElement))
             .Should().Throw<ArgumentException>();
     }
 
