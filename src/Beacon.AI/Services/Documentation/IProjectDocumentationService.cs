@@ -15,9 +15,10 @@ public interface IProjectDocumentationService
 
     /// <summary>
     /// The latest documentation of <paramref name="projectId"/> as markdown without the sections whose type is in
-    /// <paramref name="leaveOut"/> — under the row-data lock, the sections whose stored text can list values discovered in
-    /// the data (<see cref="ProjectDocSectionTypes.ListingValues"/>). A caller that leaves sections out also gets none of a type
-    /// this version does not know, which it could not name.
+    /// <paramref name="leaveOut"/>. A caller that leaves sections out also gets none of a type this version does not know,
+    /// which it could not name. The learned patterns stay in, and their text and example SQL can hold values read from the
+    /// data, so this is not an export for the row-data lock (<c>Beacon:Mcp:ForbidRowDataToLlm</c>): code that builds an LLM
+    /// prompt calls <see cref="ExportLatestWithoutListedValuesAsync"/> under it.
     /// </summary>
     Task<string?> ExportLatestToMarkdownAsync(int projectId, IReadOnlyCollection<ProjectDocSectionType> leaveOut, CancellationToken ct = default);
 
