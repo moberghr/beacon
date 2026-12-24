@@ -667,8 +667,10 @@ internal sealed partial class KnowledgeGraphService
                 .ToListAsync(ct);
 
             // Each chunk of generated documentation carries its section's title and its type, which says whether its text
-            // can list values discovered in the data; an imported document's chunk has no section.
+            // can list values discovered in the data; an imported document's chunk has no section. A caller served documents
+            // only gets nothing of a section, also when a row names one: the lookup knows no audience.
             var sectionIds = chunks
+                .Where(_ => !audience.DocumentsOnly)
                 .Select(x => x.SourceSectionId)
                 .Where(x => x != 0)
                 .Distinct()
@@ -691,7 +693,7 @@ internal sealed partial class KnowledgeGraphService
                     {
                         ChunkId = chunk.Id,
                         SectionType = section?.SectionType,
-                        FromSection = chunk.SourceSectionId != 0,
+                        FromSection = !audience.DocumentsOnly && chunk.SourceSectionId != 0,
                         FromImportedDocument = chunk.ImportedDocumentId != null,
                         SectionTitle = section?.Title,
                         DocumentTitle = chunk.ImportedTitle,

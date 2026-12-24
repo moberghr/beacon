@@ -129,22 +129,80 @@ public class DocChunkRetrievalTests
         hits[1].MayListValues.Should().BeFalse("an imported document's chunk names no section");
     }
 
-    [Test]
-    public async Task GetRelevantDocChunks_AZeroStoredVectorHasNoScore_AnOrthogonalOneScoresZero()
+    // A caller below Project gets the documents its audience is served, each with its source and score, and nothing of the
+    // generated documentation: a row that names a section and a document, which no writer makes, is served to nobody.
+    [TestCase(DocumentAudience.SignedIn, new[] { 2, 3, 4 })]
+    [TestCase(DocumentAudience.Public, new[] { 2, 4 })]
+    public async Task GetRelevantDocChunks_ForANarrowAudience_CarriesTheDocumentsSourceAndScore_AndNoSection(DocumentAudience audience, int[] expected)
     {
-        var service = BuildService(new FixedEmbeddingService(Axis(0)), TwoChunks(), [NewDocChunkEmbedding(1, Axis(1)), NewDocChunkEmbedding(2, new float[384])]);
+        var embedder = new FakeEmbeddingService();
+        var question = await embedder.EmbedAsync(Question, CancellationToken.None);
+        var half = question
+            .Select((x, i) => i < question.Length / 2 ? x : 0)
+            .ToArray();
+        var opposite = question
+            .Select(x => -x)
+            .ToArray();
+        var page = Document(7, "Orders runbook", "runbook.md", "docs:dir:docs", "https://example.test/runbook", DocumentAudience.Public);
+        var memberPage = Document(8, "Members", "members.md", "docs:dir:members", "http://example.test/members", DocumentAudience.SignedIn);
+        var projectPage = Document(9, "Internal", "internal.md", "docs:dir:internal", "https://example.test/internal");
+        var chunks = new List<McpDocChunk>
+        {
+            new() { Id = 1, ProjectId = ProjectId, SourceSectionId = 10, ChunkText = "Orders are immutable." },
+            new() { Id = 2, ProjectId = ProjectId, ImportedDocumentId = 7, ImportedDocument = page, ChunkText = "Refunds take two days." },
+            new() { Id = 3, ProjectId = ProjectId, ImportedDocumentId = 8, ImportedDocument = memberPage, ChunkText = "Members only." },
+            new() { Id = 4, ProjectId = ProjectId, ImportedDocumentId = 7, ImportedDocument = page, ChunkText = "Unrelated." },
+            new() { Id = 5, ProjectId = ProjectId, ImportedDocumentId = 9, ImportedDocument = projectPage, ChunkText = "Orders, internal." },
+            new() { Id = 6, ProjectId = ProjectId, SourceSectionId = 10, ImportedDocumentId = 7, ImportedDocument = page, ChunkText = "Orders, of both." }
+        };
+        var embeddings = new List<McpEmbedding>
+        {
+            NewDocChunkEmbedding(4, opposite),
+            NewDocChunkEmbedding(3, half),
+            NewDocChunkEmbedding(2, question),
+            NewDocChunkEmbedding(1, question),
+            NewDocChunkEmbedding(5, question),
+            NewDocChunkEmbedding(6, question)
+        };
+        var service = BuildService(embedder, chunks, embeddings);
 
-        var hits = await service.GetRelevantDocChunksAsync(ProjectId, Question, DocumentAudienceScope.Project, topK: 5, CancellationToken.None);
+        var hits = await service.GetRelevantDocChunksAsync(ProjectId, Question, DocumentAudienceScope.Of(audience), topK: 5, CancellationToken.None);
+
+        hits.Select(x => x.ChunkId).Should().Equal(expected);
+        hits.Should().OnlyContain(x => x.SectionTitle == null && x.SectionType == null && !x.FromSection);
+
+        hits[0].DocumentTitle.Should().Be("Orders runbook");
+        hits[0].DocumentPath.Should().Be("runbook.md");
+        hits[0].SourceKey.Should().Be("docs:dir:docs");
+        hits[0].SourceLink.Should().Be("https://example.test/runbook");
+        hits[0].Score.Should().BeApproximately(1, 1e-6);
+        hits[0].MatchedBy.Should().Be(DocChunkMatch.Both, "the document's title holds a search term");
+        hits[^1].Score.Should().BeApproximately(-1, 1e-6);
+        if (audience == DocumentAudience.SignedIn)
+        {
+            hits[1].DocumentTitle.Should().Be("Members");
+            hits[1].SourceLink.Should().BeNull("only an https link is handed out");
+            hits[1].Score.Should().BeApproximately(EmbeddingCodec.Cosine(question, half), 1e-9);
+            hits[1].MatchedBy.Should().Be(DocChunkMatch.Vector);
+        }
+    }
+
+    [Test]
+    public async Task GetRelevantDocChunks_AZeroStoredVectorHasNoScore_AnOrthogonalOneScoresZero([Values] DocumentAudience audience)
+    {
+        var service = BuildService(new FixedEmbeddingService(Axis(0)), TwoChunks(audience), [NewDocChunkEmbedding(1, Axis(1)), NewDocChunkEmbedding(2, new float[384])]);
+
+        var hits = await service.GetRelevantDocChunksAsync(ProjectId, Question, DocumentAudienceScope.Of(audience), topK: 5, CancellationToken.None);
 
         hits.Select(x => (x.ChunkId, x.Score)).Should().Equal((1, 0d), (2, null));
     }
 
     [Test]
-    public async Task GetRelevantDocChunks_AZeroQueryVector_GivesNoHitAScore()
+    public async Task GetRelevantDocChunks_AZeroQueryVector_GivesNoHitAScore([Values] DocumentAudience audience)
     {
-        var service = BuildService(new FixedEmbeddingService(new float[384]), TwoChunks(), [NewDocChunkEmbedding(1, Axis(1)), NewDocChunkEmbedding(2, Axis(2))]);
+        var service = BuildService(new FixedEmbeddingService(new float[384]), TwoChunks(audience), [NewDocChunkEmbedding(1, Axis(1)), NewDocChunkEmbedding(2, Axis(2))]);
 
-        var hits = await service.GetRelevantDocChunksAsync(ProjectId, Question, DocumentAudienceScope.Project, topK: 5, CancellationToken.None);
+        var hits = await service.GetRelevantDocChunksAsync(ProjectId, Question, DocumentAudienceScope.Of(audience), topK: 5, CancellationToken.None);
 
         hits.Should().HaveCount(2).And.OnlyContain(x => x.Score == null);
     }
@@ -165,11 +223,17 @@ public class DocChunkRetrievalTests
         hits.Should().BeEmpty("no embedder => the caller falls back to char-truncated documentation");
     }
 
-    private static List<McpDocChunk> TwoChunks() =>
+    // Two chunks the audience is served: of generated documentation for Project, of a document open to it for the others.
+    private static List<McpDocChunk> TwoChunks(DocumentAudience audience)
+    {
+        var page = audience == DocumentAudience.Project ? null : Document(7, "Page", "page.md", "docs:dir:docs", "https://example.test/page", audience);
+
+        return
         [
-            new() { Id = 1, ProjectId = ProjectId, SourceSectionId = 10, ChunkText = "First." },
-            new() { Id = 2, ProjectId = ProjectId, SourceSectionId = 10, ChunkText = "Second." }
+            new() { Id = 1, ProjectId = ProjectId, SourceSectionId = page == null ? 10 : 0, ImportedDocumentId = page?.Id, ImportedDocument = page, ChunkText = "First." },
+            new() { Id = 2, ProjectId = ProjectId, SourceSectionId = page == null ? 10 : 0, ImportedDocumentId = page?.Id, ImportedDocument = page, ChunkText = "Second." }
         ];
+    }
 
     private static float[] Axis(int index)
     {
@@ -179,7 +243,7 @@ public class DocChunkRetrievalTests
         return vector;
     }
 
-    private static ProjectImportedDocument Document(int id, string title, string path, string sourceKey, string sourceUrl) =>
+    private static ProjectImportedDocument Document(int id, string title, string path, string sourceKey, string sourceUrl, DocumentAudience audience = DocumentAudience.Project) =>
         new()
         {
             Id = id,
@@ -188,6 +252,7 @@ public class DocChunkRetrievalTests
             Path = path,
             SourceKey = sourceKey,
             SourceUrl = sourceUrl,
+            HostAudience = audience,
             ContentHash = "hash",
             Content = ""
         };
