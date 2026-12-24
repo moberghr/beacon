@@ -392,7 +392,7 @@ public class UploadedDocumentExtractorTests
         const string bullet = "<w:numPr><w:numId w:val=\"3\"/></w:numPr>";
         var broken = "<w:p><w:r><w:t>One</w:t><w:br/><w:t># two</w:t><w:br/><w:t> ```</w:t><w:cr/><w:t>~~~</w:t><w:br/><w:t>---</w:t><w:br/><w:t>===</w:t><w:br/><w:t>last</w:t></w:r></w:p>";
 
-        Extract("a.docx", WordFile.Of(broken)).Content.Should().Be("One\n\\# two\n\\`\\`\\`\n\\~~~\n\\---\n\\===\nlast");
+        Extract("a.docx", WordFile.Of(broken)).Content.Should().Be("One\n\\# two\n \\`\\`\\`\n\\~~~\n\\---\n\\===\nlast");
         Extract("a.docx", WordFile.Of(WordFile.P("A&#13;# b&#10;# c"))).Content.Should().Be("A # b # c");
         Extract("a.docx", WordFile.Of(WordFile.P("A&#13;# b", outline))).Content.Should().Be("# A # b");
         Extract("a.docx", WordFile.Of(WordFile.P("A&#13;# b", bullet))).Content.Should().EndWith(" A # b").And.NotContain("\n").And.NotContain("\r");
