@@ -399,10 +399,12 @@ internal sealed partial class KnowledgeGraphService
         }
 
         // No LINQ composition on top of FromSqlInterpolated so the raw ORDER BY / LIMIT run verbatim.
-        var rows = await context.McpEmbeddings
+        var statement = context.McpEmbeddings
             .FromSqlInterpolated(sql)
-            .AsNoTracking()
-            .ToListAsync(ct);
+            .AsNoTracking();
+        var rows = audience.DocumentsOnly
+            ? await PgvectorIterativeScan.RunAsync(context, x => statement.ToListAsync(x), ct)
+            : await statement.ToListAsync(ct);
 
         return rows
             .Select(x => new EmbeddingHit(x.OwnerType, x.OwnerId))
@@ -603,7 +605,8 @@ internal sealed partial class KnowledgeGraphService
     /// keyword-only search did. Mirrors the fail-open discipline of the grounding blocks
     /// (<see cref="BuildGlossaryBlockAsync"/> / <see cref="BuildGoldenExemplarBlockAsync"/>): rethrow OCE
     /// so a shutdown/timeout unwinds; otherwise log identifiers only (§1.11 — never the query text) and
-    /// fall back. Internal so SearchFusionTests exercise the REAL fail-open path.
+    /// fall back. The one failure that is not swallowed is <see cref="PgvectorTooOldException"/>: a narrow audience
+    /// gets a clear error, not a short list. Internal so SearchFusionTests exercise the REAL fail-open path.
     /// </summary>
     internal async Task<List<SearchResult>> ApplyProjectSemanticFusionAsync(
         BeaconContext context,
@@ -641,11 +644,27 @@ internal sealed partial class KnowledgeGraphService
         {
             throw;
         }
+        catch (PgvectorTooOldException ex)
+        {
+            // Not fail-open: keyword results alone would look like a complete answer to a caller who cannot know better.
+            LogPgvectorTooOld(ex, projectId);
+
+            throw;
+        }
         catch (Exception ex)
         {
             logger.LogWarning("Semantic search arm failed for project {ProjectId}; returning keyword-only results ({Failure}).", projectId, FailureCodes.Describe(ex));
             return keywordRanked;
         }
+    }
+
+    private void LogPgvectorTooOld(PgvectorTooOldException ex, int projectId)
+    {
+        logger.LogError(
+            "Vector search for a signed-in or public audience needs pgvector {RequiredVersion} or newer in Beacon's database, which has {InstalledVersion}: the search for project {ProjectId} was refused. Install it and run ALTER EXTENSION vector UPDATE.",
+            PgvectorIterativeScan.RequiredVersion,
+            ex.InstalledVersion,
+            projectId);
     }
 
     // Fuses the keyword-ranked and semantic-ranked arms via RRF, re-weights Relevance with the fused

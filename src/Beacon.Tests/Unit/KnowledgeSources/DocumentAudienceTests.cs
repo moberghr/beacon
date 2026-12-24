@@ -16,6 +16,7 @@ using Beacon.Tests.Common;
 using Beacon.Tests.Unit.HostDocs;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using NUnit.Framework;
@@ -191,7 +192,7 @@ public class DocumentAudienceTests
         [Values] DocumentAudience audience)
     {
         var scope = DocumentAudienceScope.Of(audience);
-        var capture = new SqlCapture();
+        var capture = scope.DocumentsOnly ? new SqlCapture().ThenRow("0.8.0").ThenRowsAffected(0) : new SqlCapture();
         await using var context = await capture.Factory().CreateDbContextAsync(CancellationToken.None);
         int[] dataSourceIds = shape == "project" ? [] : [DataSourceId];
         int? projectId = shape == "data source" ? null : ProjectId;
@@ -199,8 +200,9 @@ public class DocumentAudienceTests
         var act = () => Nearest("GetNearestPostgresAsync", context, dataSourceIds, projectId, scope, McpEmbeddingOwnerType.DocChunk);
         await act.Should().ThrowAsync<SqlCapturedException>();
 
-        var sql = capture.Commands.Should().ContainSingle().Subject;
-        var parameters = capture.CommandParameters[0];
+        capture.Commands.Should().HaveCount(scope.DocumentsOnly ? 3 : 1, "a narrow search checks pgvector and turns its iterative scan on first");
+        var sql = capture.Commands[^1];
+        var parameters = capture.CommandParameters[^1];
         var limit = sql.IndexOf("ORDER BY embedding", StringComparison.Ordinal);
         var filters = Regex.Matches(sql, @"(d\.host_audience|s\.audience) = ANY\((@\w+)\)", RegexOptions.None, TimeSpan.FromSeconds(1));
         filters.Select(x => x.Groups[1].Value).Should().Equal("d.host_audience", "s.audience");
@@ -236,15 +238,15 @@ public class DocumentAudienceTests
     [Test]
     public async Task ANarrowSearch_ReadsImportedDocumentsAndNothingElse([Values(DocumentAudience.SignedIn, DocumentAudience.Public)] DocumentAudience audience)
     {
-        var capture = new SqlCapture().ThenNoRows().ThenNoRows();
+        var capture = new SqlCapture().ThenNoRows().ThenRow("0.8.0").ThenRowsAffected(0).ThenNoRows();
 
         var results = await Service(capture).SearchProjectAsync("refunds", ProjectId, DocumentAudienceScope.Of(audience));
 
         results.Should().BeEmpty();
-        capture.Commands.Should().HaveCount(2, "the keyword search of imported documents, then the search of their vectors");
+        capture.Commands.Should().HaveCount(4, "the keyword search of imported documents, the pgvector check and setting, then the search of their vectors");
         capture.Commands[0].Should().Contain("project_imported_documents");
-        capture.Commands[1].Should().Contain("FROM mcp_embeddings");
-        capture.CommandParameters[1].Values.OfType<int[]>().Should().ContainEquivalentOf(new[] { (int)McpEmbeddingOwnerType.DocChunk });
+        capture.Commands[3].Should().Contain("FROM mcp_embeddings");
+        capture.CommandParameters[3].Values.OfType<int[]>().Should().ContainEquivalentOf(new[] { (int)McpEmbeddingOwnerType.DocChunk });
         foreach (var sql in capture.Commands)
         {
             sql.Should().NotContain("database_metadata")
@@ -253,6 +255,88 @@ public class DocumentAudienceTests
                 .And.NotContain("project_data_sources");
         }
     }
+
+    // The setting is local to the search's own transaction, and in force before the statement it is for.
+    [Test]
+    public async Task ANarrowVectorSearch_ScansTheIndexIteratively_InsideOneTransaction([Values(DocumentAudience.SignedIn, DocumentAudience.Public)] DocumentAudience audience)
+    {
+        var capture = new SqlCapture().ThenRow("0.8.1").ThenRowsAffected(0).ThenNoRowsOf(EmbeddingColumns);
+
+        await Service(capture).GetRelevantDocChunksAsync(ProjectId, "refunds", DocumentAudienceScope.Of(audience), topK: 3);
+
+        capture.Timeline.Should().HaveCount(5);
+        capture.Timeline[0].Should().Be(SqlCapture.TransactionBegun);
+        capture.Timeline[1].TrimEnd().Should().Be(PgvectorIterativeScan.VersionSql);
+        capture.Timeline[2].Should().Be("SET LOCAL hnsw.iterative_scan = strict_order");
+        capture.Timeline[3].Should().Contain("ORDER BY embedding");
+        capture.Timeline[4].Should().Be(SqlCapture.TransactionCommitted);
+    }
+
+    [Test]
+    public async Task AProjectVectorSearch_ChangesNoSetting()
+    {
+        var capture = new SqlCapture().ThenNoRows();
+
+        await Service(capture).GetRelevantDocChunksAsync(ProjectId, "refunds", DocumentAudienceScope.Project, topK: 3);
+
+        capture.Timeline.Should().ContainSingle().Which.Should().Contain("ORDER BY embedding");
+    }
+
+    [TestCase("0.8.0", true)]
+    [TestCase("0.8", true)]
+    [TestCase("0.10.2", true)]
+    [TestCase("1.0.0", true)]
+    [TestCase("0.7.4", false)]
+    [TestCase("0.5.0", false)]
+    [TestCase("", false)]
+    [TestCase("newest", false)]
+    [TestCase(null, false)]
+    public void IterativeScans_NeedPgvector08(string? installed, bool supported)
+    {
+        PgvectorIterativeScan.Supports(installed).Should().Be(supported);
+    }
+
+    // A search that fell back to keywords would look complete: the caller gets an error, without the version, and the log
+    // tells the operator what to do.
+    [Test]
+    public async Task OnAnOlderPgvector_ANarrowSearchFails_AndNeverReturnsAShortResult([Values] bool ask, [Values] bool missing)
+    {
+        var capture = new SqlCapture();
+        if (!ask)
+        {
+            capture.ThenNoRows();
+        }
+
+        capture = missing ? capture.ThenNoRows() : capture.ThenRow("0.7.4");
+        var logs = new LogRecorder();
+        var service = Service(capture, logs.For<KnowledgeGraphService>());
+
+        var act = async () =>
+        {
+            if (ask)
+            {
+                await service.GetRelevantDocChunksAsync(ProjectId, "refunds", DocumentAudienceScope.Public, topK: 3);
+            }
+            else
+            {
+                await service.SearchProjectAsync("refunds", ProjectId, DocumentAudienceScope.Public);
+            }
+        };
+
+        var thrown = (await act.Should().ThrowAsync<PgvectorTooOldException>()).Which;
+        thrown.Should().BeAssignableTo<BeaconException>("the tools hand its message to the caller");
+        thrown.Message.Should().Contain("newer version of pgvector").And.NotContain("0.7.4");
+        capture.Commands.Should().NotContain(x => x.Contains("mcp_embeddings", StringComparison.Ordinal), "the search does not run");
+        var error = logs.Entries.Should().ContainSingle(x => x.Level == LogLevel.Error).Subject;
+        error.Message.Should().Contain(missing ? "none" : "0.7.4").And.Contain("ALTER EXTENSION vector UPDATE");
+    }
+
+    // What GetNearestPostgresAsync reads, content_hash included for when its raw SQL selects it.
+    private static readonly string[] EmbeddingColumns =
+    [
+        "id", "data_source_id", "project_id", "owner_type", "owner_id", "embedding_bytes", "model", "dimensions",
+        "embedding_version", "content_hash", "created_time"
+    ];
 
     private static IEnumerable<(string Name, string Sql)> Queries(BeaconContext context, DocumentAudienceScope scope)
     {
@@ -321,7 +405,7 @@ public class DocumentAudienceTests
         store.Chunks.Add(new McpDocChunk { Id = id, ProjectId = ProjectId, ImportedDocumentId = id, ImportedDocument = document, ChunkText = "refunds" });
     }
 
-    private static KnowledgeGraphService Service(SqlCapture capture)
+    private static KnowledgeGraphService Service(SqlCapture capture, ILogger<KnowledgeGraphService>? logger = null)
     {
         var settings = SettingsProviderMock.Create(new McpSettingsData { EnableSemanticRetrieval = true });
 
@@ -334,6 +418,6 @@ public class DocumentAudienceTests
             Mock.Of<IValueGroundingService>(),
             TestConfiguredDatabases.None,
             new QueryGuardrailService(),
-            NullLogger<KnowledgeGraphService>.Instance);
+            logger ?? NullLogger<KnowledgeGraphService>.Instance);
     }
 }
