@@ -112,6 +112,11 @@ everyone: see [Audience](/mcp/confluence/#audience). Every file uploaded later t
 - **Remove** the source to delete every document and wipe their names and text. This cannot be undone. It is refused with
   `409` while a file is being read.
 
+Neither deleting a document nor removing its source changes the
+[MCP audit](/security/data-retention/#purges-that-are-not-retention-targets). While the project retains query content, it
+can hold a file name or title an agent used to select the document, until the audit's own retention deletes the row (by
+default never).
+
 Disable or remove a source before you turn the feature off: its documents stay available to agents otherwise.
 
 ### Before you go back to an earlier version
