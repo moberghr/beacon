@@ -13,7 +13,7 @@ public class ApiKeyCredential : BaseEntity
     public string? Scopes { get; set; }
     public string? AllowedProjectIds { get; set; }
 
-    /// <summary>The widest document audience a call with this key may serve. Not enforced yet: every key serves the project.</summary>
+    /// <summary>The highest document audience the key may be served, fixed when it is created. Narrower than the project: imported documents only.</summary>
     public DocumentAudience MaxDocumentAudience { get; set; }
 
     public DateTime? ExpiresAt { get; set; }
