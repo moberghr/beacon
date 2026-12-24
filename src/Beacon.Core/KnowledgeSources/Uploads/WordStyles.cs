@@ -42,7 +42,10 @@ internal sealed class WordStyles
         return styles;
     }
 
-    /// <summary>1 to 6 for a heading style, else null.</summary>
+    /// <summary>
+    /// 1 to 6 for a heading style, else null. Without a style, or with one the document does not define, the default
+    /// paragraph style applies, here and for lists.
+    /// </summary>
     public int? HeadingOf(string? styleId)
     {
         return Chain(styleId)
@@ -56,7 +59,7 @@ internal sealed class WordStyles
     /// </summary>
     public bool Hides(string? styleId, WordStyleType type)
     {
-        var id = styleId != null && _styles.ContainsKey(styleId) ? styleId : _defaults.GetValueOrDefault(type);
+        var id = Applied(styleId, type);
 
         return _documentHides || (id != null && ChainHides(id));
     }
@@ -258,8 +261,13 @@ internal sealed class WordStyles
         return hides;
     }
 
+    private string? Applied(string? styleId, WordStyleType type)
+        => styleId != null && _styles.ContainsKey(styleId) ? styleId : _defaults.GetValueOrDefault(type);
+
+    // The styles of a paragraph, nearest first.
     private IEnumerable<Style> Chain(string? styleId)
     {
+        styleId = Applied(styleId, WordStyleType.Paragraph);
         for (var i = 0; i < MaxInheritance && styleId != null && _styles.TryGetValue(styleId, out var style); i++)
         {
             yield return style;

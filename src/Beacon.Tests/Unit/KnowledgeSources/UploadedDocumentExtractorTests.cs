@@ -573,6 +573,19 @@ public class UploadedDocumentExtractorTests
         Extract(name, file).Content.Should().Contain(letter);
     }
 
+    // A paragraph that names no style, or one the document does not define, takes the document's default one.
+    [TestCase("")]
+    [TestCase("<w:pStyle w:val=\"Gone\"/>")]
+    public void Word_TheDefaultParagraphStyle_GivesHeadingsAndLists(string style)
+    {
+        var heading = WordFile.Of(WordFile.P("Terms", style), Style("paragraph", "Normal", "<w:pPr><w:outlineLvl w:val=\"1\"/></w:pPr>", true));
+        var list = WordFile.Of(WordFile.P("Item", style) + WordFile.P("Text", "<w:pStyle w:val=\"D\"/>"), Style("paragraph", "Normal", "<w:pPr><w:numPr><w:numId w:val=\"3\"/></w:numPr></w:pPr>", true) + Style("paragraph", "D", ""));
+
+        var read = Extract("a.docx", heading);
+        (read.Title, read.Content).Should().Be(("Terms", "## Terms"));
+        Extract("a.docx", list).Content.Should().Be("1. Item\n\nText", "another style takes its place");
+    }
+
     private static TestCaseData Hidden(string name, string body, int leftOut, string styles = "")
         => new TestCaseData(body, styles, leftOut).SetArgDisplayNames(name);
 
