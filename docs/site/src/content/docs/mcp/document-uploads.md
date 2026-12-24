@@ -65,14 +65,21 @@ ProjectAdmin of the project, or an Admin). API keys cannot upload; a system that
 | Markdown (`.md`, `.markdown`) | The text as it is, which must be UTF-8. Front matter is read as for [host docs](/mcp/host-docs/). |
 | Word (`.docx`) | Headings, paragraphs, lists and tables, as Markdown. The title is the first heading, or the file name when there is none. |
 
-From a Word document Beacon leaves out images and drawings, formulas, comments, footnotes and endnotes, embedded files,
-hidden text and text deleted with tracked changes, and says how many such parts there were. Page headers and footers are
-not read. A scanned page is an image, so it holds no text.
+From a Word document Beacon leaves out images, drawings and text boxes, formulas, comments, footnotes and endnotes,
+embedded files, hidden text, the text of cells merged into another one, and text deleted or moved away with tracked
+changes, and says how many such parts there were. Page headers and footers are not read. A scanned page is an image, so it
+holds no text.
+
+**Some visible text may be left out too.** Text can be hidden by the run itself, by a paragraph, character or table style,
+by a style that one is based on, or by the document's defaults, and one level can undo another. Beacon does not work out
+the result: when any of these styles or the defaults hide the text, it is left out and counted, unless the text's own
+formatting says it is shown. If the count is higher than you expect, select the missing text in Word, turn **Hidden** off
+in the font settings, and upload the file again.
 
 ## Why a file is refused
 
 A file is read whole or refused, never in part. A refusal at the upload answers `400` (`409` for a name the source already
-holds) with a `code`; one found while reading is the `failureCode` of the upload's task.
+holds, or a changed audience) with a `code`; one found while reading is the `failureCode` of the upload's task.
 
 | Code | Meaning |
 |---|---|
@@ -88,6 +95,8 @@ holds) with a `code`; one found while reading is the `failureCode` of the upload
 | `chunks_too_large` | The search chunks together hold more than 16 times `MaxDocumentBytes`. This needs a chunk overlap close to the chunk size: lower the overlap, or split the file. |
 | `source_full` | The source is at `MaxDocumentsPerSource` or `MaxSourceBytes`. |
 | `document_exists` | The source holds a document with this name and the upload did not ask to replace it. |
+| `file_name_conflict` | The database takes the name for that of another document in the source, or of one deleted from it, though they differ: SQL Server ignores more than upper and lower case. Rename the file. |
+| `audience_changed` | The source is open to other readers than the upload named. See [Audience](#audience). |
 | `source_unavailable` | The source was disabled or removed, or uploads were turned off, before the file was read. |
 | `extraction_timeout` | Reading took longer than two minutes. |
 
@@ -102,6 +111,9 @@ the fix, save the document as Word or Markdown and upload that.
 
 Uploaded documents are for callers who can read the project. A DataSourceAdmin can open a source to signed-in users or to
 everyone: see [Audience](/mcp/confluence/#audience). Every file uploaded later to such a source is open to them at once.
+
+The **Files** dialog says who will read the file. If someone changes the audience before the text is stored, Beacon
+refuses the file and the dialog asks again. A change made later applies to the stored documents too.
 
 ## Delete, disable or remove
 
@@ -131,12 +143,13 @@ deleted, so keep the files. See also what to do
 | Route | Use |
 |---|---|
 | `POST /beacon/api/projects/{projectId}/upload-sources` | Create an upload source: `name`. |
-| `POST /beacon/api/upload-sources/{id}/uploads` | Upload a file: a multipart form with `file` and optionally `replace` (`true`). Answers `202` with a task. |
+| `POST /beacon/api/upload-sources/{id}/uploads` | Upload a file: a multipart form with `file` and optionally `replace` (`true`) and `expectedAudience` (`0` project, `1` signed-in users, `2` public: refused when the source has another one). Answers `202` with a task. |
 | `GET /beacon/api/upload-sources/{id}/uploads/{taskId}` | Read how the upload went. For readers of the project; a caller limited to signed-in or public documents gets `403`. `warningCount` is the number of parts left out. |
 | `GET /beacon/api/upload-sources/{id}/documents` | List the source's documents, a page at a time. |
 | `DELETE /beacon/api/upload-sources/{id}/documents/{documentId}` | Delete a document. |
 
-An upload answers `429` while another file of the source is being read. Disabling, changing the audience and removing use
+An upload answers `429` while another file of the source is being read, or while the Beacon instance is receiving four
+other uploads. Disabling, changing the audience and removing use
 the [shared knowledge source routes](/mcp/push-api/#routes).
 
 ## Security notes
@@ -155,7 +168,15 @@ the [shared knowledge source routes](/mcp/push-api/#routes).
   of knowledge source is off. The sample host schedules it. A host of your own must schedule
   `IKnowledgeSourceScheduledSync`, also when it uses uploads only; otherwise a file left behind in a source nobody opens
   stays, encrypted, until the source is removed or [content expiry](/security/data-retention/) clears it.
-- **Access is checked three times**: at the upload, before the file is decrypted, and right before the text is written.
+- **Run uploads in the background.** Implement
+  [`IBeaconScheduler.EnqueueBackgroundTask`](/integrate/background-jobs/) in a host of your own, as the sample host does.
+  Without it Beacon reads the file inside the upload request, as it does for every background task: the limits on size,
+  memory and time are the same, but the answer comes only when the file is read, and a request that times out first ends
+  the upload.
+- **Access is checked three times**: at the upload, before the file is decrypted, and when the text is written. The last
+  check happens once no one else can change the source, and a task that was given up meanwhile writes nothing.
+- **Refused requests are not read.** Beacon reads an upload's body only after the sign-in, permission, rate limit and
+  antiforgery checks, and from at most four requests at a time on each instance.
 - **Audit.** Each step writes one event with ids, counts and codes only, never a file name, title or text:
 
 | Action | When |
