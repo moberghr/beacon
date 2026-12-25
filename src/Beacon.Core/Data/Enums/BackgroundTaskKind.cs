@@ -19,5 +19,8 @@ public enum BackgroundTaskKind
     DocumentationGeneration = 5,
 
     /// <summary>A sync of a knowledge source's pages into its project's imported documents; the subject is the knowledge source.</summary>
-    KnowledgeSourceSync = 6
+    KnowledgeSourceSync = 6,
+
+    /// <summary>Reading an uploaded file into a document; the subject is the upload source it was uploaded to.</summary>
+    DocumentUpload = 7
 }

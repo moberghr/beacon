@@ -8,7 +8,7 @@ namespace Beacon.Api.Authentication;
 
 /// <summary>
 /// Request bounds for Beacon's own routes (<see cref="RequestLimitsOptions"/>): the body size limit on
-/// <c>/beacon/api</c> and <c>/beacon/mcp</c>, and a timeout on <c>/beacon/api</c> (the hub and routes marked <see cref="BeaconLongRunningEndpointExtensions.WithBeaconLongRunning{TBuilder}"/> are exempt; the
+/// <c>/beacon/api</c> and <c>/beacon/mcp</c>, and a timeout on <c>/beacon/api</c> (a route with <see cref="BeaconRequestBodyLimitMetadata"/> has its own body limit; the hub and routes marked <see cref="BeaconLongRunningEndpointExtensions.WithBeaconLongRunning{TBuilder}"/> are exempt; the
 /// endpoint comes from routing, which runs before this middleware by default). Any other
 /// path passes untouched. A limit the host already set lower stays: the body limit is never raised, and a timeout longer than
 /// the request's own cancellation changes nothing.
@@ -31,7 +31,8 @@ public sealed class BeaconRequestLimitsMiddleware(RequestDelegate next, IOptions
         }
 
         var limits = options.Value;
-        LimitBody(context, isMcp ? limits.McpMaxBodyBytes : limits.ApiMaxBodyBytes);
+        var routeLimit = context.GetEndpoint()?.Metadata.GetMetadata<BeaconRequestBodyLimitMetadata>()?.MaxBytes;
+        LimitBody(context, isMcp ? limits.McpMaxBodyBytes : routeLimit ?? limits.ApiMaxBodyBytes);
 
         if (!isApi || limits.ApiTimeoutSeconds <= 0 || context.GetEndpoint()?.Metadata.GetMetadata<BeaconLongRunningMetadata>() != null)
         {

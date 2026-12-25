@@ -51,6 +51,7 @@ public class KnowledgeSourceJobTests
         _world.FunctionalUser(EditorId, "ext-editor", RoleService.RoleLevels.Editor, BeaconPermissions.DataSourceAdmin);
         _sources = [];
         _world.Serve(_sources);
+        _world.Serve(new List<ProjectDocumentUpload>());
         _starts = new TaskStarts();
         _options = new KnowledgeSourceOptions { Enabled = true };
         _logs = new LogRecorder();
@@ -72,18 +73,20 @@ public class KnowledgeSourceJobTests
     }
 
     [Test]
-    public async Task LockOff_TheJobReadsAndStartsNothing()
+    public async Task LockOff_TheJobStartsNothing_AndOnlyDeletesLeftUploads()
     {
         _options.Enabled = false;
         _sources.Add(Source(1, ProjectId, "ext-curator"));
-        var factory = new Mock<IDbContextFactory<BeaconContext>>(MockBehavior.Strict);
-        var handler = new SyncKnowledgeSourcesJobHandler(Service(factory.Object));
+        var capture = new SqlCapture().ThenRowsAffected(1);
+        var handler = new SyncKnowledgeSourcesJobHandler(Service(capture.Factory()));
 
         await handler.HandleAsync(new SyncKnowledgeSourcesJob(), CancellationToken.None);
 
         _starts.Calls.Should().BeEmpty();
         _world.Audit.Events.Should().BeEmpty();
-        factory.Verify(x => x.CreateDbContextAsync(It.IsAny<CancellationToken>()), Times.Never);
+        capture.Commands.Should().ContainSingle().Which.Should().StartWith("DELETE").And.Contain("project_document_uploads").And.Contain("created_time <");
+        capture.CommandParameters[0].Values.OfType<DateTime>().Should().ContainSingle()
+            .Which.Should().BeCloseTo(DateTime.UtcNow - KnowledgeSourceScheduledSync.UploadKeptFor, TimeSpan.FromMinutes(1));
     }
 
     [Test]
@@ -150,12 +153,12 @@ public class KnowledgeSourceJobTests
     [TestCase(true)]
     public async Task LiveSourceQuery_Translates(bool sqlServer)
     {
-        var capture = (sqlServer ? SqlCapture.OnSqlServer() : new SqlCapture()).ThenNoRows();
+        var capture = (sqlServer ? SqlCapture.OnSqlServer() : new SqlCapture()).ThenRowsAffected(0).ThenNoRows();
 
         var result = await Service(capture.Factory()).RunAsync(CancellationToken.None);
 
         result.Should().Be(KnowledgeSourceScheduledSyncResult.None);
-        var sql = capture.Commands.Should().ContainSingle().Subject;
+        var sql = capture.Commands.Should().HaveCount(2, "the left uploads are deleted first").And.Subject.Last();
         var (sourceArchived, sourceDisabled, projectArchived) = sqlServer
             ? ("[p].[ArchivedTime] IS NULL", "[p].[DisabledTime] IS NULL", "[p0].[ArchivedTime] IS NULL")
             : ("p.archived_time IS NULL", "p.disabled_time IS NULL", "p0.archived_time IS NULL");
@@ -298,11 +301,20 @@ public class KnowledgeSourceJobTests
             CancellationToken cancellationToken)
             => StartAsync(kind, subjectId, auditEvent, null, cancellationToken);
 
+        public Task<BackgroundTaskTicket?> StartAsync(
+            BackgroundTaskKind kind,
+            int subjectId,
+            Func<int, SecurityAuditEntry>? auditEvent,
+            BackgroundTaskGrant? grant,
+            CancellationToken cancellationToken)
+            => StartAsync(kind, subjectId, auditEvent, grant, null, cancellationToken);
+
         public async Task<BackgroundTaskTicket?> StartAsync(
             BackgroundTaskKind kind,
             int subjectId,
             Func<int, SecurityAuditEntry>? auditEvent,
             BackgroundTaskGrant? grant,
+            Func<BeaconContext, int, CancellationToken, Task>? bind,
             CancellationToken cancellationToken)
         {
             var requester = await actors.GetCurrentAsync(cancellationToken);

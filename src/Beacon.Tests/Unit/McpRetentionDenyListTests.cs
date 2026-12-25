@@ -35,7 +35,7 @@ public class McpRetentionDenyListTests
     [Test]
     public void EveryStringPropertyOfEveryContentStore_IsClassified()
     {
-        McpRetentionDenyList.ContentStores.Should().HaveCount(6);
+        McpRetentionDenyList.ContentStores.Should().HaveCount(7);
 
         var unclassified = McpRetentionDenyList.UnclassifiedProperties(McpRetentionDenyList.ContentStores);
 
@@ -48,6 +48,7 @@ public class McpRetentionDenyListTests
         KindOf<QueryExecutionHistory>(nameof(QueryExecutionHistory.CompiledSql)).Should().Be(RetentionKind.Content);
         KindOf<QueryExecutionHistory>(nameof(QueryExecutionHistory.Results)).Should().Be(RetentionKind.Content);
         KindOf<QueryExecutionHistory>(nameof(QueryExecutionHistory.Comment)).Should().Be(RetentionKind.Structural);
+        KindOf<Beacon.Core.Data.Entities.Projects.ProjectDocumentUpload>(nameof(Beacon.Core.Data.Entities.Projects.ProjectDocumentUpload.Payload)).Should().Be(RetentionKind.Content);
         KindOf<Notification>(nameof(Notification.Results)).Should().Be(RetentionKind.Content);
         KindOf<ManualQueryExecutionLog>(nameof(ManualQueryExecutionLog.QueryText)).Should().Be(RetentionKind.Content);
         KindOf<ManualQueryExecutionLog>(nameof(ManualQueryExecutionLog.ErrorMessage)).Should().Be(RetentionKind.ErrorClass);
@@ -125,7 +126,7 @@ public class McpRetentionDenyListTests
         McpRetentionDenyList.IsRequiredString(typeof(QueryExecutionHistory), nameof(QueryExecutionHistory.CompiledSql)).Should().BeTrue();
         McpRetentionDenyList.IsRequiredString(typeof(ManualQueryExecutionLog), nameof(ManualQueryExecutionLog.QueryText)).Should().BeTrue();
         McpRetentionDenyList.IsRequiredString(typeof(AiActorConversation), nameof(AiActorConversation.MessageContent)).Should().BeTrue();
-        McpRetentionDenyList.RequiredStringProperties.Should().HaveCount(7);
+        McpRetentionDenyList.RequiredStringProperties.Should().HaveCount(8);
     }
 
     [Test]

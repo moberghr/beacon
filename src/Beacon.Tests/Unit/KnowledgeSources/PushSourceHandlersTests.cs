@@ -49,6 +49,7 @@ public class PushSourceHandlersTests
         _world.Serve(_sources);
         _world.Serve(_links);
         _world.Serve(_keys);
+        _world.Serve(new List<ProjectDocumentUpload>());
         _options = new KnowledgeSourceOptions { Push = { Enabled = true } };
         _permissions = new BeaconPermissionSet(false, new HashSet<string> { BeaconPermissions.DataSourceAdmin });
     }
@@ -382,7 +383,10 @@ public class PushSourceHandlersTests
         KnowledgeSourceKeys.Of(KnowledgeSourceType.Confluence, 12).Should().Be("confluence:12");
         KnowledgeSourceKeys.Of(KnowledgeSourceType.QuestionAnswers, 12).Should().Be("qa:12");
         KnowledgeSourceKeys.KnowledgeSourceIdOf("push:12").Should().Be(12);
+        KnowledgeSourceKeys.Of(KnowledgeSourceType.Upload, 12).Should().Be("upload:12");
         KnowledgeSourceKeys.KnowledgeSourceIdOf("qa:12").Should().Be(12);
+        KnowledgeSourceKeys.KnowledgeSourceIdOf("upload:12").Should().Be(12);
+        KnowledgeSourceKeys.ReservedPrefixOf("Upload:x").Should().Be("upload:");
         KnowledgeSourceKeys.KnowledgeSourceIdOf("docs:dir:push:12").Should().BeNull();
         KnowledgeSourceKeys.ReservedPrefixOf("PUSH:x").Should().Be(KnowledgeSourceKeys.PushPrefix);
         KnowledgeSourceKeys.ReservedPrefixOf("docs:dir:wiki").Should().BeNull();

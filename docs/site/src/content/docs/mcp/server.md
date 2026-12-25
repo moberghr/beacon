@@ -317,7 +317,7 @@ When the host ships documents with [`ExposeDocs`](/mcp/host-docs/), the project-
 
 ### `search`
 
-Search tables, columns, and documentation across all data sources in the project. The keyword arm matches the words of the query, not the query as one string: "how do I request annual leave" looks for `request`, `annual` and `leave` (function words and single characters are dropped, at most 8 words, and words keep their underscores, so `order_items` stays one), and a result holding more of the words ranks higher. Keyword matching is fused with embedding-based semantic matching (reciprocal rank fusion) when a [local embedder](/mcp/knowledge-base/#local-embeddings) is configured; without one, search falls back to keyword-only rather than failing.
+Search tables, columns, and documentation across all data sources in the project. The keyword arm matches the words of the query, not the query as one string: "how do I request annual leave" looks for `request`, `annual` and `leave` (function words and single characters are dropped, at most 8 words, and words keep their underscores, so `order_items` stays one), and a result holding more of the words ranks higher. A word that begins or ends with an underscore, such as `__init__`, is also found in a document whose Markdown escapes it (`\_\_init\_\_`), as the text of an uploaded Word file does. Keyword matching is fused with embedding-based semantic matching (reciprocal rank fusion) when a [local embedder](/mcp/knowledge-base/#local-embeddings) is configured; without one, search falls back to keyword-only rather than failing.
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|

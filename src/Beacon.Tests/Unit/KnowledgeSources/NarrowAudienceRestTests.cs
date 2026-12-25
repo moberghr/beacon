@@ -9,6 +9,7 @@ using Beacon.Api.Endpoints;
 using Beacon.Core;
 using Beacon.Core.Authorization;
 using Beacon.Core.Authorization.ProjectAccess;
+using Beacon.Core.BackgroundTasks;
 using Beacon.Core.Data.Entities.Projects;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Handlers.KnowledgeSources;
@@ -41,7 +42,7 @@ namespace Beacon.Tests.Unit.KnowledgeSources;
 /// A caller whose highest document audience is narrower than the project (<c>SignedIn</c>, <c>Public</c>) reaches nothing
 /// but imported documents through the REST API (§1.18), whether its credential or the host's audience resolver says so: every
 /// route <c>MapBeaconApi</c>, <c>MapLoginEndpoints</c> and <c>MapSetupEndpoints</c> map is refused with 403 before
-/// anything of it runs, but the three that serve documents and the anonymous ones, and every MediatR request but the three
+/// anything of it runs, but the four that serve documents and the anonymous ones, and every MediatR request but the four
 /// behind them is refused again in the pipeline.
 /// </summary>
 [TestFixture]
@@ -49,7 +50,7 @@ public class NarrowAudienceRestTests
 {
     private const int ProjectId = 5;
 
-    private static readonly string[] DocumentRoutes = ["GetImportedDocument", "GetImportedDocuments", "GetQuestionAnswers"];
+    private static readonly string[] DocumentRoutes = ["GetImportedDocument", "GetImportedDocuments", "GetQuestionAnswers", "GetUploadedDocuments"];
 
     [Test]
     public async Task EveryRoute_IsRefused_ButTheDocumentReadsAndTheAnonymousOnes(
@@ -142,7 +143,7 @@ public class NarrowAudienceRestTests
 
     // The marker opens a route to such a caller, so its set is pinned.
     [Test]
-    public async Task ExactlyTheThreeDocumentReads_AreMarkedAsServingDocuments_AndTheAnonymousRoutesAreKnown()
+    public async Task ExactlyTheFourDocumentReads_AreMarkedAsServingDocuments_AndTheAnonymousRoutesAreKnown()
     {
         await using var app = BeaconApiRoutes.CreateBuilder().Build();
         MapEverything(app);
@@ -193,7 +194,7 @@ public class NarrowAudienceRestTests
         }
 
         mediator.Invocations.Select(x => x.Arguments[0].GetType()).Should().BeEquivalentTo(
-            [typeof(GetImportedDocumentsQuery), typeof(GetImportedDocumentQuery), typeof(GetQuestionAnswersQuery)]);
+            [typeof(GetImportedDocumentsQuery), typeof(GetImportedDocumentQuery), typeof(GetQuestionAnswersQuery), typeof(GetUploadedDocumentsQuery)]);
         audit.Events.Should().BeEmpty();
     }
 
@@ -278,7 +279,7 @@ public class NarrowAudienceRestTests
     public async Task AnyOtherMediatRRequest_IsRefusedInThePipeline([Values(DocumentAudience.SignedIn, DocumentAudience.Public)] DocumentAudience audience)
     {
         BeaconApiRoutes.RequestTypes().Where(x => typeof(IServesImportedDocuments).IsAssignableFrom(x)).Should().BeEquivalentTo(
-            [typeof(GetImportedDocumentsQuery), typeof(GetImportedDocumentQuery), typeof(GetQuestionAnswersQuery)]);
+            [typeof(GetImportedDocumentsQuery), typeof(GetImportedDocumentQuery), typeof(GetQuestionAnswersQuery), typeof(GetUploadedDocumentsQuery)]);
         var audit = new RecordingSecurityAudit();
         await using var provider = Pipeline(audience, audit);
         var behaviour = new ProjectAuthorizationBehavior<GetProjectDetailQuery, GetProjectDetailResult>(provider);
@@ -388,6 +389,30 @@ public class NarrowAudienceRestTests
         var audiences = TestAudiences.Of(highest);
 
         var page = await new GetQuestionAnswersHandler(store.Factory().Object, audiences).Handle(new GetQuestionAnswersQuery { ProjectId = ProjectId }, CancellationToken.None);
+
+        page.Items.Should().HaveCount(audiences.Highest.Served.Contains(source) ? 1 : 0);
+    }
+
+    [Test]
+    public async Task AnUploadSourcesList_ReturnsTheCallersAudiencesOnly([Values] DocumentAudience highest, [Values] DocumentAudience source)
+    {
+        var store = new DocsStore();
+        store.Documents.Add(new ProjectImportedDocument
+        {
+            Id = 20,
+            ProjectId = ProjectId,
+            SourceKey = "upload:3",
+            Path = "terms.docx",
+            Title = "Terms",
+            Content = "Within 30 days.",
+            ContentHash = "hash",
+            KnowledgeSourceId = 3,
+            KnowledgeSource = new ProjectKnowledgeSource { Id = 3, ProjectId = ProjectId, Name = "Files", Type = KnowledgeSourceType.Upload, Audience = source }
+        });
+        var audiences = TestAudiences.Of(highest);
+
+        var page = await new GetUploadedDocumentsHandler(store.Factory().Object, audiences, Mock.Of<IBackgroundTaskService>(), TimeProvider.System)
+            .Handle(new GetUploadedDocumentsQuery { KnowledgeSourceId = 3 }, CancellationToken.None);
 
         page.Items.Should().HaveCount(audiences.Highest.Served.Contains(source) ? 1 : 0);
     }
@@ -545,7 +570,10 @@ public class NarrowAudienceRestTests
         using var message = new HttpRequestMessage(new HttpMethod(route.Method), path);
         if (route.Method is "POST" or "PUT" or "PATCH")
         {
-            message.Content = new StringContent("{}", Encoding.UTF8, "application/json");
+            // The one route that takes a file binds only from a form.
+            message.Content = route.Name == "UploadDocument"
+                ? new MultipartFormDataContent { { new StringContent("text"), "file", "a.md" } }
+                : new StringContent("{}", Encoding.UTF8, "application/json");
         }
 
         return await app.GetTestClient().SendAsync(message);
