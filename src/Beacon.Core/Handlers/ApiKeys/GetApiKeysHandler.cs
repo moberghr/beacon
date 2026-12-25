@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Beacon.Core.Configuration;
 using Beacon.Core.Data;
+using Beacon.Core.Data.Enums;
 using Beacon.Core.Helpers;
 using Beacon.Core.Services;
 using Beacon.Core.Services.Security;
@@ -39,6 +40,7 @@ internal sealed class GetApiKeysHandler(
                     Prefix = x.KeyPrefix,
                     Scopes = x.Scopes,
                     AllowedProjectIds = x.AllowedProjectIds,
+                    MaxDocumentAudience = x.MaxDocumentAudience,
                     CreatedAt = x.CreatedTime,
                     LastUsedAt = x.LastUsedAt,
                     ExpiresAt = x.ExpiresAt,
@@ -71,7 +73,8 @@ internal sealed class GetApiKeysHandler(
                         LastSignInAt: user.LastLoginAt ?? user.CreatedTime),
                     now,
                     options.Value) == null,
-                ApiKeyGrants.ReadProjectIds(x.AllowedProjectIds)));
+                ApiKeyGrants.ReadProjectIds(x.AllowedProjectIds),
+                x.MaxDocumentAudience));
     }
 
     private sealed class ApiKeyRow
@@ -85,6 +88,8 @@ internal sealed class GetApiKeysHandler(
         public string? Scopes { get; init; }
 
         public string? AllowedProjectIds { get; init; }
+
+        public DocumentAudience MaxDocumentAudience { get; init; }
 
         public DateTime CreatedAt { get; init; }
 
@@ -107,6 +112,7 @@ public record GetApiKeysQuery : ListRequest, IRequest<PagedList<ApiKeyEntry>>;
 /// Execute). <see cref="IsActive"/> is whether it works now: not revoked, not expired, its owner enabled and not
 /// archived, and (with <c>Beacon:ApiKeys:MaxOwnerInactivityDays</c> set) its owner signed in recently enough.
 /// <see cref="AllowedProjectIds"/> is <c>null</c> when the key is not restricted to projects.
+/// <see cref="MaxDocumentAudience"/> is the highest document audience the key may be served, fixed when it was issued.
 /// </summary>
 public record ApiKeyEntry(
     int Id,
@@ -117,4 +123,5 @@ public record ApiKeyEntry(
     DateTime? LastUsedAt,
     DateTime? ExpiresAt,
     bool IsActive,
-    int[]? AllowedProjectIds = null);
+    int[]? AllowedProjectIds = null,
+    DocumentAudience MaxDocumentAudience = DocumentAudience.Project);

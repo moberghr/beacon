@@ -19,7 +19,7 @@ public class HostDocsTranslationTests : QueryTranslationTestBase
     [Test]
     public void ImportedDocumentListForProject_Translates()
     {
-        var sql = ImportedDocumentQueries.ListForProject(Context, 1).ToQueryString();
+        var sql = ImportedDocumentQueries.ListForProject(Context, 1, DocumentAudienceScope.Project).ToQueryString();
 
         sql.Should().Contain("project_imported_documents");
         sql.Should().Contain("project_id");
@@ -30,7 +30,7 @@ public class HostDocsTranslationTests : QueryTranslationTestBase
     [Test]
     public void ImportedDocumentById_Translates()
     {
-        var sql = ImportedDocumentQueries.ById(Context, 1, 5).ToQueryString();
+        var sql = ImportedDocumentQueries.ById(Context, 1, 5, DocumentAudienceScope.Project).ToQueryString();
 
         sql.Should().Contain("project_id");
         sql.Should().Contain(".content");
@@ -39,7 +39,7 @@ public class HostDocsTranslationTests : QueryTranslationTestBase
     [Test]
     public void ImportedDocumentByPathOrTitle_Translates()
     {
-        var sql = ImportedDocumentQueries.ByPathOrTitle(Context, 1, "README.md").ToQueryString();
+        var sql = ImportedDocumentQueries.ByPathOrTitle(Context, 1, "README.md", DocumentAudienceScope.Project).ToQueryString();
 
         sql.Should().Contain("lower(");
         sql.Should().Contain("project_id");
@@ -48,7 +48,7 @@ public class HostDocsTranslationTests : QueryTranslationTestBase
     [Test]
     public void ImportedDocsSearchQuery_Translates()
     {
-        var sql = KnowledgeGraphService.BuildImportedDocsQuery(Context, 1, ["loan"], 10).ToQueryString();
+        var sql = KnowledgeGraphService.BuildImportedDocsQuery(Context, 1, ["loan"], DocumentAudienceScope.Project, 10).ToQueryString();
 
         sql.Should().Contain("project_imported_documents");
         sql.Should().Contain("mcp_doc_chunks");

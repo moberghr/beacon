@@ -153,6 +153,9 @@ public static class SecurityAuditActions
     public const string RepositoryScanRequested = "access.repository_scan_requested";
     public const string RepositoryScanRan = "access.repository_scan_ran";
 
+    /// <summary>A caller served imported documents only asked for anything else.</summary>
+    public const string DocumentAudienceRefused = "access.document_audience_refused";
+
     // Data sources
     public const string DataSourceCreated = "data_sources.data_source_created";
     public const string DataSourceUpdated = "data_sources.data_source_updated";
@@ -168,6 +171,7 @@ public static class SecurityAuditActions
     public const string KnowledgeSourceUpdated = "knowledge_sources.source_updated";
     public const string KnowledgeSourceDisabled = "knowledge_sources.source_disabled";
     public const string KnowledgeSourceEnabled = "knowledge_sources.source_enabled";
+    public const string KnowledgeSourceAudienceChanged = "knowledge_sources.audience_changed";
     public const string KnowledgeSourceConnectionTested = "knowledge_sources.connection_tested";
     public const string KnowledgeSourceSyncRequested = "knowledge_sources.sync_requested";
     public const string KnowledgeSourceSynced = "knowledge_sources.source_synced";

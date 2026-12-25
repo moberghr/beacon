@@ -3,6 +3,7 @@ using Beacon.AI.Services.Documentation;
 using Beacon.AI.Services.Knowledge;
 using Beacon.AI.Services.LlmProviders;
 using Beacon.Core.Configuration;
+using Beacon.Core.HostDocs;
 using Beacon.Core.Models;
 
 namespace Beacon.AI.Services.Mcp;
@@ -29,8 +30,10 @@ internal sealed class KnowledgeAnswerService(
     {
         var forbidRowData = deploymentOptions.Value.ForbidRowDataToLlm;
         var projectContextTask = knowledgeGraph.GetProjectContextForLlmAsync(projectId, ct);
-        var searchTask = knowledgeGraph.SearchProjectAsync(question, projectId, 10, ct);
-        var docChunksTask = knowledgeGraph.GetRelevantDocChunksAsync(projectId, question, settings.DocChunkTopK, ct);
+        // The answer is written from tables, generated documentation and glossary as well, so ask only ever serves callers
+        // of the whole project.
+        var searchTask = knowledgeGraph.SearchProjectAsync(question, projectId, DocumentAudienceScope.Project, 10, ct);
+        var docChunksTask = knowledgeGraph.GetRelevantDocChunksAsync(projectId, question, DocumentAudienceScope.Project, settings.DocChunkTopK, ct);
         var docTask = forbidRowData
             ? documentationService.ExportLatestToMarkdownAsync(projectId, ProjectDocSectionTypes.ListingValues, ct)
             : documentationService.ExportLatestToMarkdownAsync(projectId, ct);

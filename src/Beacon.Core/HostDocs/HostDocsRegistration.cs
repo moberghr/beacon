@@ -23,6 +23,11 @@ internal sealed class HostDocsRegistration
             throw new InvalidOperationException("ExposeDocs: MaxDocumentBytes must be positive.");
         }
 
+        if (!Enum.IsDefined(options.Audience))
+        {
+            throw new InvalidOperationException("ExposeDocs: Audience must be Project, SignedIn or Public.");
+        }
+
         var tooLong = options.Sources
             .Where(x => x.Key.Length > ProjectImportedDocument.MaxSourceKeyLength)
             .Select(x => x.Key)

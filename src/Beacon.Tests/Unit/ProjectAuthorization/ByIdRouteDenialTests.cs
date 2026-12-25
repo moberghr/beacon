@@ -117,6 +117,7 @@ public class ByIdRouteDenialTests
             "CreateKnowledgeSource",
             "UpdateKnowledgeSource",
             "SetKnowledgeSourceState",
+            "SetKnowledgeSourceAudience",
             "RemoveKnowledgeSource",
             "TestKnowledgeSource",
             "StartKnowledgeSourceSync",
@@ -180,7 +181,7 @@ public class ByIdRouteDenialTests
             }
         }
 
-        curationRoutes.Should().HaveCount(19);
+        curationRoutes.Should().HaveCount(20);
         failures.Should().BeEmpty();
     }
 
@@ -254,6 +255,7 @@ public class ByIdRouteDenialTests
             "UpdatePushSource" => """{"name":"n","apiKeyIds":[]}""",
             "CreateQuestionAnswer" or "UpdateQuestionAnswer" => """{"question":"q","answer":"a"}""",
             "PushDocument" => """{"title":"t","content":"c"}""",
+            "SetKnowledgeSourceAudience" => """{"audience":2,"expectedAudience":0}""",
             "SetKnowledgeSourceState" => """{"enabled":false}""",
             _ => "{}"
         };
@@ -275,6 +277,7 @@ public class ByIdRouteDenialTests
             x.AddOpenBehavior(typeof(ProjectAuthorizationBehavior<,>));
         });
         builder.Services.AddScoped(_ => TestProjectAccess.Authorizer(scope ?? Viewer, new FixedResolver(resolved), new SqlCapture().Factory()));
+        builder.Services.AddSingleton(TestAudiences.Project);
         builder.Services.AddSingleton(Mock.Of<IActorUserResolver>());
         builder.Services.AddSingleton(Mock.Of<IBeaconUserContext>());
         var app = builder.Build();

@@ -1,3 +1,5 @@
+using Beacon.Core.HostDocs;
+
 namespace Beacon.AI.Services.Knowledge;
 
 public interface IKnowledgeGraphService
@@ -21,7 +23,14 @@ public interface IKnowledgeGraphService
     /// does not link it), otherwise all of them. A data source the project does not link is never searched.
     /// </summary>
     Task<List<SearchResult>> SearchAsync(string query, int projectId, int? dataSourceId = null, int maxResults = 20, CancellationToken ct = default);
-    Task<List<SearchResult>> SearchProjectAsync(string query, int projectId, int maxResults = 20, CancellationToken ct = default);
+
+    /// <summary>
+    /// Tables, columns, generated documentation and imported documents of the caller's AUTHORIZED
+    /// <paramref name="projectId"/> matching <paramref name="query"/>. The call states the audience it serves: only
+    /// documents for that audience take part in the search, and an <paramref name="audience"/> narrower than the project
+    /// (<see cref="DocumentAudienceScope.DocumentsOnly"/>) finds imported documents and nothing else.
+    /// </summary>
+    Task<List<SearchResult>> SearchProjectAsync(string query, int projectId, DocumentAudienceScope audience, int maxResults = 20, CancellationToken ct = default);
 
     /// <summary>
     /// One table's lineage. Code references come only from the repositories of the caller's AUTHORIZED
@@ -81,8 +90,11 @@ public interface IKnowledgeGraphService
     /// wants relevant ones only applies a threshold to <see cref="DocChunkHit.Score"/>. Empty when the
     /// embedder is unavailable, semantic retrieval is disabled, nothing is indexed for the project, or a
     /// transient retrieval error occurs — the caller then falls back to char-truncated documentation.
+    /// Only chunks a call serving <paramref name="audience"/> may return are ranked; one narrower than the project gets no
+    /// chunk of generated documentation, and its caller must not fall back to the generated documentation either: an empty
+    /// answer means no document was found.
     /// </summary>
-    Task<IReadOnlyList<DocChunkHit>> GetRelevantDocChunksAsync(int projectId, string question, int topK, CancellationToken ct = default);
+    Task<IReadOnlyList<DocChunkHit>> GetRelevantDocChunksAsync(int projectId, string question, DocumentAudienceScope audience, int topK, CancellationToken ct = default);
 }
 
 /// <summary>

@@ -191,6 +191,7 @@ The callers are configured under `Beacon:Mcp:Callers`:
 | `Users:ManageMembership` | `Off` | `Off`, `Additive` or `Managed`: whether `Users:AccessMappings` write Beacon roles and project memberships (see [Roles and project membership from Entra](#roles-and-project-membership-from-entra)). Needs `AutoProvision` |
 | `Users:AccessMappings` | empty | Per app role or group object id: a `GlobalRole` (`Viewer` or `Editor`) and `Projects` (project id → `Viewer` or `Editor`). Checked at startup in every mode, applied only while `ManageMembership` is on. A key cannot contain `:` |
 | `Users:Scope` | `Execute` | `Read` callers cannot reach `/beacon/mcp` |
+| `Users:MaxDocumentAudience` | `Project` | The highest document audience every Entra user is served: `Project`, `SignedIn` or `Public` (see [Callers that are served documents only](#callers-that-are-served-documents-only)). A system entry has its own `MaxDocumentAudience` |
 | `Users:AutoProvision` | `true` | Create or find a Beacon user (`ExternalId` = `oid`, provider `entra:{tid}`) so audit rows carry a user and project memberships apply. A disabled or archived Beacon user is rejected; within the one minute a caller's user is cached, its calls reach no project instead. This needs user management to be enabled; without it the caller is accepted with no Beacon user |
 | `Systems[]:ClientId` / `ObjectId` | none | **Set exactly one per entry.** The host refuses to start otherwise |
 | `Systems[]:HostClaims` | empty | The permission set this identity gets inside the host application. It is carried on the caller for in-process API dispatch |
@@ -202,6 +203,42 @@ re-reads the row the winner created instead of failing.
 
 :::caution[Group overage]
 Entra leaves out the `groups` claim when a user belongs to more than about 200 groups (the "overage" case). For large tenants, prefer **app roles** in `RequiredRoles` and `GroupProjects`, or assign the groups to the app registration so the token only lists relevant groups.
+:::
+
+### Callers that are served documents only
+
+`Beacon:Mcp:Callers:Users:MaxDocumentAudience`, one value for all Entra users, and `MaxDocumentAudience` on a
+`Systems` entry limit what a caller is served. `Project` (default) changes nothing. `SignedIn` and `Public` serve
+imported documents of that audience and nothing else: the tools `search`, `get_documentation` and `get_context`, no SQL,
+no generated documentation, no saved-query or endpoint tools. It is the same limit as on an
+[API key](/security/api-keys/#keys-that-are-served-documents-only). A value that is none of the three stops the host at
+startup, and nothing in the token can set or widen it.
+
+The limit holds on the REST API too. A bearer token on `/beacon/api` gets the value for users, or that of the `Systems`
+entry it matches when that one is narrower: a service user with a Beacon account and an entry limited to `Public` is served
+public documents only on both. The value for users also caps what your own `IMcpCallerMapper` or the MCP gateway decides for
+a user.
+
+:::caution[Your own mapper does not limit the REST API]
+Beacon asks an `IMcpCallerMapper` only on `/beacon/mcp`. If yours returns a narrower `MaxDocumentAudience`, a caller with a
+Beacon account is **not** narrowed by it on `/beacon/api`. Do not rely on your mapper to limit a REST caller: set
+`Users:MaxDocumentAudience` or a `Systems` entry, which hold on both.
+:::
+
+:::caution[Not a limit on browser sessions]
+By design, someone who signs in to Beacon in the browser, with single sign-on or a password, is always served the
+whole project, within what their roles and projects allow. An Entra user limited to `Public` with a token still reads
+everything their Beacon user may read there. To keep a person out of a project, use roles and project membership.
+:::
+
+:::caution[Before you go back to an earlier version]
+A Beacon version without document audiences ignores `MaxDocumentAudience` and serves a limited caller with its full scope or
+roles in its projects. Before you go back:
+
+- **On `/beacon/mcp`:** remove the limited `Systems` entries, and set `Users:Enabled` to `false` if the value for users is
+  limited.
+- **On `/beacon/api`:** these settings do not close it, because a token there acts as its Beacon user. Disable the Beacon
+  user of each limited caller, or turn bearer authentication off (`EnableBearerAuthentication`).
 :::
 
 ## Roles and project membership from Entra
@@ -443,6 +480,11 @@ builder.Services.AddScoped<IMcpCallerMapper, AcmeMcpCallerMapper>();
 ```
 
 The mapper receives the raw token claims (`oid`, `tid`, `groups`, and so on) and returns an `McpCaller`, or `null` to reject the caller. `ConfiguredMcpCallerMapper` is public, so a custom mapper can delegate to it and adjust the result. Inject `McpCallerSubjectHasher`, which `AddBeaconServices` registers as a singleton, to produce the same audit hash.
+
+`McpCaller.MaxDocumentAudience` is `Project` unless your mapper sets it. For a user, `Users:MaxDocumentAudience` still
+caps it. Nothing caps a system caller of your own mapper, by design: set `MaxDocumentAudience` on each one that should be
+[served documents only](#callers-that-are-served-documents-only). A value that is not a defined audience counts as `Public`.
+What your mapper sets holds on `/beacon/mcp` only, never on `/beacon/api`.
 
 ## Upgrading from 4.5: project access
 

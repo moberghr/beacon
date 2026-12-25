@@ -42,6 +42,9 @@ public class ProjectKnowledgeSource : ArchivableBaseEntity
     /// </summary>
     public string? PushKey { get; set; }
 
+    /// <summary>Who the source's documents are for; read by every retrieval, so a change applies to the next call.</summary>
+    public DocumentAudience Audience { get; set; }
+
     public DateTime? LastSyncedTime { get; set; }
 
     /// <summary>When the last complete listing pass (which archives pages that are gone) finished.</summary>

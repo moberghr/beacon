@@ -10,6 +10,7 @@ using NUnit.Framework;
 using Beacon.Core;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Entities.Projects;
+using Beacon.Core.Data.Enums;
 using Beacon.Core.PostgreSql;
 using Beacon.Core.SqlServer;
 using Beacon.Core.Worker;
@@ -160,6 +161,35 @@ public class KnowledgeSourcesMigrationTests
         migration.DownOperations.Should().ContainSingle().Which.Should().BeOfType<DropIndexOperation>().Which.Name.Should().Be(index.Name);
         context.Model.FindEntityType(typeof(ProjectKnowledgeSource))!.GetIndexes()
             .Should().Contain(x => x.Properties.Count == 1 && !x.IsUnique, "the plain project index stays");
+    }
+
+    // Every stored source, host document and API key keeps today's behaviour: the value they get is the project audience.
+    [TestCase(false, "integer")]
+    [TestCase(true, "int")]
+    public void TheAudienceMigration_AddsThreeColumns_ThatExistingRowsReadAsTheProjectAudience(bool sqlServer, string type)
+    {
+        using var provider = BuildProvider(sqlServer);
+        using var context = provider.GetRequiredService<IDbContextFactory<BeaconContext>>().CreateDbContext();
+        var migrations = context.GetService<IMigrationsAssembly>();
+        var initializer = context.GetService<IModelRuntimeInitializer>();
+        var differ = context.GetService<IMigrationsModelDiffer>();
+
+        var migration = MigrationNamed(context, migrations, "_AddDocumentAudience");
+        var before = Initialized(MigrationNamed(context, migrations, "_AddQuestionAnswerSource").TargetModel!, initializer).GetRelationalModel();
+        var target = Initialized(migration.TargetModel!, initializer).GetRelationalModel();
+
+        migration.UpOperations.Should().AllBeOfType<AddColumnOperation>("no row is rewritten");
+        var added = migration.UpOperations.Cast<AddColumnOperation>().ToList();
+        added.Select(x => $"{x.Schema}.{x.Table}.{x.Name}").Should().BeEquivalentTo(
+            $"beacon.{Named(sqlServer, "project_knowledge_sources")}.{Named(sqlServer, "audience")}",
+            $"beacon.{Named(sqlServer, "project_imported_documents")}.{Named(sqlServer, "host_audience")}",
+            $"beacon.{Named(sqlServer, "api_key_credentials")}.{Named(sqlServer, "max_document_audience")}");
+        added.Should().OnlyContain(x => !x.IsNullable && x.ColumnType == type);
+        added.Should().OnlyContain(x => Equals(x.DefaultValue, (int)DocumentAudience.Project));
+
+        Names(migration.UpOperations).Should().BeEquivalentTo(Names(differ.GetDifferences(before, target)), "Up is exactly the difference from the model before");
+        Names(migration.DownOperations).Should().BeEquivalentTo(Names(differ.GetDifferences(target, before)), "Down removes exactly what Up adds");
+        context.Database.HasPendingModelChanges().Should().BeFalse("the snapshot matches the model");
     }
 
     [TestCase(false)]

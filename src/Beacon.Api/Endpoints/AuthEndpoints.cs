@@ -62,7 +62,8 @@ internal static class AuthEndpoints
         var externalLogin = ExternalLoginResponse.From(apiOptions?.ExternalLogin);
         var gatewayMode = apiOptions?.GatewayMode ?? false;
 
-        if (!userContext.IsAuthenticated)
+        // A caller served imported documents only learns nothing about the key's owner.
+        if (!userContext.IsAuthenticated || DocumentAudienceEndpointFilter.IsDocumentsOnly(httpContext))
         {
             return CurrentUserResponse.Anonymous(realtime, externalLogin, gatewayMode);
         }

@@ -124,13 +124,14 @@ internal sealed class ProjectBriefService(
             .Where(x => x.IsActive)
             .CountAsync(cancellationToken);
 
-        var documents = await ImportedDocumentQueries.ListForProject(context, projectId)
+        // The brief lists tables, masked columns and glossary terms, so it only ever serves callers of the whole project.
+        var documents = await ImportedDocumentQueries.ListForProject(context, projectId, DocumentAudienceScope.Project)
             .Take(MaxDocuments)
             .ToListAsync(cancellationToken);
 
         var totalDocuments = await context.ProjectImportedDocuments
             .Where(x => x.ProjectId == projectId)
-            .WhereServed()
+            .WhereServed(DocumentAudienceScope.Project)
             .CountAsync(cancellationToken);
 
         var data = new ProjectBriefData(

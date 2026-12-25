@@ -6,6 +6,8 @@ using Moq;
 using NUnit.Framework;
 using Beacon.AI.Services.Knowledge;
 using Beacon.Core.Data.Entities;
+using Beacon.Core.Data.Enums;
+using Beacon.Core.HostDocs;
 using Beacon.Core.Models;
 using Beacon.Core.Services;
 using Beacon.Core.Services.Metadata;
@@ -32,7 +34,7 @@ public class RawEmbeddingStatementColumnTests
         var service = Service(capture);
         await using var context = await capture.Factory().CreateDbContextAsync();
 
-        await service.ApplyProjectSemanticFusionAsync(context, [], "orders", ProjectId, [DataSourceId], maxResults: 5, CancellationToken.None);
+        await service.ApplyProjectSemanticFusionAsync(context, [], "orders", ProjectId, [DataSourceId], DocumentAudienceScope.Project, maxResults: 5, CancellationToken.None);
 
         var sql = capture.Commands.Should().ContainSingle().Subject;
         sql.Should().Contain("data_source_id = ANY(").And.NotContain("project_id = @");
@@ -52,11 +54,11 @@ public class RawEmbeddingStatementColumnTests
     }
 
     [Test]
-    public async Task ProjectScope_SelectsEveryMappedColumn()
+    public async Task ProjectScope_SelectsEveryMappedColumn_ForEveryAudience([Values] DocumentAudience audience)
     {
         var capture = new SqlCapture();
 
-        await Service(capture).GetRelevantDocChunksAsync(ProjectId, "quarterly close", topK: 3);
+        await Service(capture).GetRelevantDocChunksAsync(ProjectId, "quarterly close", DocumentAudienceScope.Of(audience), topK: 3);
 
         var sql = capture.Commands.Should().ContainSingle().Subject;
         sql.Should().Contain("project_id = @").And.NotContain("data_source_id = ANY(");

@@ -489,6 +489,9 @@ namespace Beacon.Core.SqlServer.Data.Migrations
                     b.Property<DateTime?>("LastUsedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<int>("MaxDocumentAudience")
+                        .HasColumnType("int");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -3571,6 +3574,9 @@ namespace Beacon.Core.SqlServer.Data.Migrations
                     b.Property<string>("FrontmatterJson")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<int>("HostAudience")
+                        .HasColumnType("int");
+
                     b.Property<DateTime>("ImportedTime")
                         .HasColumnType("datetime2");
 
@@ -3626,6 +3632,9 @@ namespace Beacon.Core.SqlServer.Data.Migrations
 
                     b.Property<DateTime?>("ArchivedTime")
                         .HasColumnType("datetime2");
+
+                    b.Property<int>("Audience")
+                        .HasColumnType("int");
 
                     b.Property<string>("BaseUrl")
                         .HasMaxLength(500)

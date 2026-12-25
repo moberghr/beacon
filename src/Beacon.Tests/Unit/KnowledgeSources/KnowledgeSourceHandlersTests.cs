@@ -58,6 +58,7 @@ public class KnowledgeSourceHandlersTests
         ["POST /beacon/api/projects/{projectId:int}/knowledge-sources/"] = ("CreateKnowledgeSource", true),
         ["PUT /beacon/api/knowledge-sources/{id:int}"] = ("UpdateKnowledgeSource", true),
         ["PUT /beacon/api/knowledge-sources/{id:int}/enabled"] = ("SetKnowledgeSourceState", true),
+        ["PUT /beacon/api/knowledge-sources/{id:int}/audience"] = ("SetKnowledgeSourceAudience", true),
         ["DELETE /beacon/api/knowledge-sources/{id:int}"] = ("RemoveKnowledgeSource", true),
         ["POST /beacon/api/knowledge-sources/{id:int}/test"] = ("TestKnowledgeSource", true),
         ["POST /beacon/api/knowledge-sources/{id:int}/syncs"] = ("StartKnowledgeSourceSync", true),
@@ -346,6 +347,86 @@ public class KnowledgeSourceHandlersTests
 
         await act.Should().ThrowAsync<KnowledgeSourceRefusedException>();
         _sources[0].DisabledTime.Should().BeNull();
+    }
+
+    [Test]
+    public async Task SetAudience_ChangesTheSource_AndRecordsTheTwoAudiencesOnly()
+    {
+        var source = Stored(10);
+        _sources.Add(source);
+
+        var changed = await AudienceHandler().Handle(new SetKnowledgeSourceAudienceCommand(10, DocumentAudience.Public, DocumentAudience.Project), CancellationToken.None);
+        await AudienceHandler().Handle(new SetKnowledgeSourceAudienceCommand(10, DocumentAudience.Public, DocumentAudience.Public), CancellationToken.None);
+
+        changed.Should().Be(new SetKnowledgeSourceAudienceResult(10, DocumentAudience.Public));
+        source.Audience.Should().Be(DocumentAudience.Public);
+        var auditEvent = _world.Audit.Single(source.Name, "acme.atlassian.net", CuratorExternalId);
+        auditEvent.Action.Should().Be("knowledge_sources.audience_changed");
+        auditEvent.ResourceType.Should().Be(SecurityAuditResources.KnowledgeSource);
+        auditEvent.ResourceId.Should().Be("10");
+        auditEvent.ProjectId.Should().Be(ProjectId);
+        auditEvent.DetailsJson.Should().Be("""{"previousAudience":"Project","audience":"Public"}""");
+    }
+
+    // The page showed Public, someone else restricted the source, and the page then asks for SignedIn: that would open it again.
+    [Test]
+    public async Task SetAudience_IsAConflict_WhenTheSourceIsNoLongerAsTheCallerSawIt()
+    {
+        var source = Stored(10);
+        source.Audience = DocumentAudience.Project;
+        _sources.Add(source);
+
+        var stale = () => AudienceHandler().Handle(new SetKnowledgeSourceAudienceCommand(10, DocumentAudience.SignedIn, DocumentAudience.Public), CancellationToken.None);
+        var unstated = () => AudienceHandler().Handle(new SetKnowledgeSourceAudienceCommand(10, DocumentAudience.SignedIn, null), CancellationToken.None);
+
+        (await stale.Should().ThrowAsync<BeaconConflictException>()).Which.Message.Should().Be(SetKnowledgeSourceAudienceHandler.AudienceChangedMessage);
+        await unstated.Should().ThrowAsync<BeaconValidationException>();
+        source.Audience.Should().Be(DocumentAudience.Project);
+        _world.Audit.Events.Should().BeEmpty();
+    }
+
+    // The check is part of the update itself, so a change that lands between the read and the write is not overwritten.
+    [Test]
+    public async Task SetAudience_ChecksTheExpectedAudience_InTheUpdateItself([Values] bool sqlServer)
+    {
+        var capture = sqlServer ? SqlCapture.OnSqlServer() : new SqlCapture();
+        capture
+            .ThenRow(10, ProjectId, (int)KnowledgeSourceType.Confluence, (int)DocumentAudience.Public)
+            .ThenRowsAffected(0);
+        var handler = new SetKnowledgeSourceAudienceHandler(
+            capture.Factory(),
+            Actors(),
+            Permissions(),
+            Options.Create(_options),
+            _world.Audit,
+            NullLogger<SetKnowledgeSourceAudienceHandler>.Instance);
+
+        var act = () => handler.Handle(new SetKnowledgeSourceAudienceCommand(10, DocumentAudience.SignedIn, DocumentAudience.Public), CancellationToken.None);
+
+        await act.Should().ThrowAsync<BeaconConflictException>("the row changed after it was read");
+        var update = capture.Commands[^1];
+        update.Should().StartWith("UPDATE").And.MatchRegex(sqlServer ? @"\[Audience\] = @\w+" : @"\.audience = @\w+");
+        _world.Audit.Events.Should().BeEmpty();
+    }
+
+    [Test]
+    public async Task SetAudience_IsRefused_WithoutDataSourceAdmin_WhileTheTypeIsOff_AndForNoOrAnUnknownAudience()
+    {
+        _sources.Add(Stored(10));
+        var change = (DocumentAudience? audience) => () => AudienceHandler().Handle(new SetKnowledgeSourceAudienceCommand(10, audience, DocumentAudience.Project), CancellationToken.None);
+
+        await change(null).Should().ThrowAsync<BeaconValidationException>();
+        await change((DocumentAudience)3).Should().ThrowAsync<BeaconValidationException>();
+        _permissions = BeaconPermissionSet.None;
+        await change(DocumentAudience.Public).Should().ThrowAsync<BeaconForbiddenException>();
+        _permissions = BeaconPermissionSet.Admin;
+        _options.Enabled = false;
+        await change(DocumentAudience.Public).Should().ThrowAsync<KnowledgeSourceRefusedException>();
+        _options.Push.Enabled = true;
+        await change(DocumentAudience.Public).Should().ThrowAsync<KnowledgeSourceRefusedException>("the lock of the source's own type is off");
+
+        _sources[0].Audience.Should().Be(DocumentAudience.Project);
+        _world.Audit.Events.Should().BeEmpty();
     }
 
     [Test]
@@ -749,6 +830,7 @@ public class KnowledgeSourceHandlersTests
         {
             ["GET /beacon/api/projects/{projectId:int}/knowledge-sources/"] = ("GetKnowledgeSources", false),
             ["PUT /beacon/api/knowledge-sources/{id:int}/enabled"] = ("SetKnowledgeSourceState", true),
+            ["PUT /beacon/api/knowledge-sources/{id:int}/audience"] = ("SetKnowledgeSourceAudience", true),
             ["DELETE /beacon/api/knowledge-sources/{id:int}"] = ("RemoveKnowledgeSource", true),
             ["POST /beacon/api/projects/{projectId:int}/push-sources"] = ("CreatePushSource", true),
             ["PUT /beacon/api/push-sources/{id:int}"] = ("UpdatePushSource", true),
@@ -770,6 +852,7 @@ public class KnowledgeSourceHandlersTests
         {
             ["GET /beacon/api/projects/{projectId:int}/knowledge-sources/"] = ("GetKnowledgeSources", false),
             ["PUT /beacon/api/knowledge-sources/{id:int}/enabled"] = ("SetKnowledgeSourceState", true),
+            ["PUT /beacon/api/knowledge-sources/{id:int}/audience"] = ("SetKnowledgeSourceAudience", true),
             ["DELETE /beacon/api/knowledge-sources/{id:int}"] = ("RemoveKnowledgeSource", true),
             ["GET /beacon/api/projects/{projectId:int}/question-answers/"] = ("GetQuestionAnswers", false),
             ["POST /beacon/api/projects/{projectId:int}/question-answers/"] = ("CreateQuestionAnswer", false),
@@ -985,6 +1068,17 @@ public class KnowledgeSourceHandlersTests
             _world.Audit,
             TimeProvider.System,
             NullLogger<SetKnowledgeSourceStateHandler>.Instance);
+    }
+
+    private SetKnowledgeSourceAudienceHandler AudienceHandler()
+    {
+        return new SetKnowledgeSourceAudienceHandler(
+            _world.Factory(),
+            Actors(),
+            Permissions(),
+            Options.Create(_options),
+            _world.Audit,
+            NullLogger<SetKnowledgeSourceAudienceHandler>.Instance);
     }
 
     private RemoveKnowledgeSourceHandler RemoveHandler()

@@ -7,12 +7,16 @@ using Beacon.Core;
 using Beacon.Core.Authorization;
 using Beacon.Core.Configuration;
 using Beacon.Core.Data;
+using Beacon.Core.Data.Enums;
+using Beacon.Core.HostDocs;
+using Beacon.Core.SecurityAudit;
 using Beacon.Core.Services;
 using Beacon.Tests.Common;
 using FluentAssertions;
 using MediatR;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
@@ -120,12 +124,86 @@ public class BeaconHubAccessTests
         response.StatusCode.Should().Be(expected);
     }
 
+    // Served imported documents only: no event of a project reaches it, on a host that admits everyone too, and /auth/me
+    // answers it like a signed-out visitor.
+    [Test]
+    public async Task ACallerServedDocumentsOnly_IsNeverAdmitted_AndIsToldNothing(
+        [Values("SignedIn", "Public", "unknown")] string audience,
+        [Values] bool enforced)
+    {
+        var httpContext = Context(canRead: true, [BeaconPermissions.Approver], enforced);
+        ((ClaimsIdentity)httpContext.User.Identity!).AddClaim(new Claim(Beacon.Core.Mcp.McpCallerClaimTypes.MaxDocumentAudience, audience));
+        var userContext = new Mock<IBeaconUserContext>();
+        userContext.SetupGet(x => x.IsAuthenticated).Returns(true);
+        var anonymous = await AuthEndpoints.GetCurrentUser(Mock.Of<IBeaconUserContext>(), Context(canRead: false, [], enforced), new BeaconApiOptions { Realtime = true });
+
+        var allows = await BeaconHubAccess.AllowsAsync(httpContext);
+        var me = await AuthEndpoints.GetCurrentUser(userContext.Object, httpContext, new BeaconApiOptions { Realtime = true });
+
+        allows.Should().BeFalse();
+        me.Should().BeEquivalentTo(anonymous);
+    }
+
+    // A host's own audience resolver may be the narrower one; the credential alone does not decide.
+    [Test]
+    public async Task ACallerTheAudienceResolverLimits_IsNeverAdmitted_AndIsToldNothing(
+        [Values(DocumentAudience.SignedIn, DocumentAudience.Public)] DocumentAudience audience,
+        [Values] bool enforced)
+    {
+        var httpContext = Context(canRead: true, [BeaconPermissions.Approver], enforced, audiences: TestAudiences.Of(audience));
+        var userContext = new Mock<IBeaconUserContext>();
+        userContext.SetupGet(x => x.IsAuthenticated).Returns(true);
+
+        (await BeaconHubAccess.AllowsAsync(httpContext)).Should().BeFalse();
+        (await AuthEndpoints.GetCurrentUser(userContext.Object, httpContext, new BeaconApiOptions { Realtime = true })).IsAuthenticated.Should().BeFalse();
+    }
+
+    [Test]
+    public async Task TheHubsRefusalOfACallerServedDocumentsOnly_IsRecorded_AndNoOtherIs()
+    {
+        var audit = new RecordingSecurityAudit();
+        var limited = Context(canRead: true, [], enforced: true, audiences: TestAudiences.Of(DocumentAudience.Public), audit: audit);
+        var userContext = new Mock<IBeaconUserContext>();
+        userContext.SetupGet(x => x.IsAuthenticated).Returns(true);
+
+        await AuthEndpoints.GetCurrentUser(userContext.Object, limited, new BeaconApiOptions { Realtime = true });
+        (await IsAdmittedAsync(Context(canRead: false, [], enforced: true, audit: audit))).Should().BeFalse();
+        (await IsAdmittedAsync(Context(canRead: true, [], enforced: true, audit: audit))).Should().BeTrue();
+        audit.Events.Should().BeEmpty();
+
+        (await IsAdmittedAsync(limited)).Should().BeFalse();
+        audit.Single().Action.Should().Be(SecurityAuditActions.DocumentAudienceRefused);
+    }
+
+    [Test]
+    public async Task TheHubsRefusal_RecordsTheCredentialsAudience_WhenTheResolverIsWider()
+    {
+        var audit = new RecordingSecurityAudit();
+        var limited = Context(canRead: true, [], enforced: true, audiences: TestAudiences.Project, audit: audit);
+        ((ClaimsIdentity)limited.User.Identity!).AddClaim(new Claim(Beacon.Core.Mcp.McpCallerClaimTypes.MaxDocumentAudience, "Public"));
+
+        (await IsAdmittedAsync(limited)).Should().BeFalse();
+
+        audit.Single().DetailsJson.Should().Contain("\"maxDocumentAudience\":\"Public\"");
+    }
+
+    // The policy the hub's route requires, evaluated as at its negotiate request.
+    private static async Task<bool> IsAdmittedAsync(HttpContext httpContext)
+    {
+        await using var services = new ServiceCollection().AddLogging().AddAuthorization().BuildServiceProvider();
+        var result = await services.GetRequiredService<IAuthorizationService>().AuthorizeAsync(httpContext.User, httpContext, BeaconApiEndpoints.HubAccessPolicy);
+
+        return result.Succeeded;
+    }
+
     private static DefaultHttpContext Context(
         bool canRead,
         string[] permissions,
         bool enforced,
         bool providerAllowsPermissions = true,
-        bool authorizationOnly = false)
+        bool authorizationOnly = false,
+        IDocumentAudienceResolver? audiences = null,
+        RecordingSecurityAudit? audit = null)
     {
         var configuration = new BeaconConfiguration();
         configuration.UserManagement.Enabled = enforced;
@@ -138,6 +216,18 @@ public class BeaconHubAccessTests
         services.AddSingleton(configuration);
         services.AddSingleton(authorization.Object);
         services.AddSingleton(TestPermissions.Holding(permissions));
+        if (audiences != null)
+        {
+            services.AddSingleton(audiences);
+        }
+
+        if (audit != null)
+        {
+            services.AddLogging();
+            services.AddSingleton<ISecurityAuditRecorder>(audit);
+            services.AddSingleton(TestProjectAccess.Actors());
+            services.AddScoped<DocumentAudienceRefusals>();
+        }
 
         return new DefaultHttpContext
         {

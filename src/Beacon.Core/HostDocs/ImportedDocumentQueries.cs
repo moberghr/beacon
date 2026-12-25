@@ -3,6 +3,7 @@ using System.Text.Json;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Entities;
 using Beacon.Core.Data.Entities.Projects;
+using Beacon.Core.Data.Enums;
 using Beacon.Core.KnowledgeSources;
 using Microsoft.EntityFrameworkCore.Query;
 
@@ -41,56 +42,75 @@ public sealed record ImportedDocumentContent(
 /// <summary>
 /// The one rule for which imported documents (and their chunks) are handed to a caller: a host document always, a knowledge
 /// source's document only while its source is live and enabled. A disabled source's documents stay stored and come back
-/// when it is enabled again; nothing is deleted. Every read that serves a document or a chunk applies it in its SQL, before
-/// any paging or top-k, so a new read path cannot forget it.
+/// when it is enabled again; nothing is deleted. Either only while its audience (the source's, or a host document's own) is one
+/// the call serves (<see cref="DocumentAudienceScope"/>). Every read that serves a document or a chunk applies it in its SQL,
+/// before any paging or top-k, and has to state its audience, so a new read path cannot forget it.
 /// </summary>
 public static class ImportedDocumentServing
 {
-    // The source is read through the navigation: in SQL a LEFT JOIN that also carries the source's soft-delete filter, so an
-    // archived (removed) source counts as absent; the archived check is written out for code that runs it in memory.
-    private static readonly Expression<Func<ProjectImportedDocument, bool>> Served = x =>
-        x.KnowledgeSourceId == null
-        || (x.KnowledgeSource != null
-            && x.KnowledgeSource.ArchivedTime == null
-            && x.KnowledgeSource.DisabledTime == null);
-
-    /// <summary>The documents a caller may be served: host documents, and those of a live, enabled knowledge source.</summary>
-    public static IQueryable<ProjectImportedDocument> WhereServed(this IQueryable<ProjectImportedDocument> documents)
+    /// <summary>
+    /// The documents a call serving <paramref name="audience"/> may return: host documents, and those of a live, enabled
+    /// knowledge source, whose audience the call serves.
+    /// </summary>
+    public static IQueryable<ProjectImportedDocument> WhereServed(this IQueryable<ProjectImportedDocument> documents, DocumentAudienceScope audience)
     {
-        return documents.Where(Served);
+        return documents.Where(ServedTo(audience));
     }
 
     /// <summary>
-    /// The chunks a caller may be served: a generated documentation chunk (no imported document), or a chunk of a document
-    /// <see cref="WhereServed(IQueryable{ProjectImportedDocument})"/> serves.
+    /// The chunks a call serving <paramref name="audience"/> may return: a chunk of a document
+    /// <see cref="WhereServed(IQueryable{ProjectImportedDocument}, DocumentAudienceScope)"/> serves, and, unless the call
+    /// serves documents only, a generated documentation chunk (no imported document).
     /// </summary>
-    public static IQueryable<McpDocChunk> WhereServed(this IQueryable<McpDocChunk> chunks)
+    public static IQueryable<McpDocChunk> WhereServed(this IQueryable<McpDocChunk> chunks, DocumentAudienceScope audience)
     {
+        var documentServed = ServedTo(audience);
         var chunk = Expression.Parameter(typeof(McpDocChunk), "x");
         var document = Expression.Property(chunk, nameof(McpDocChunk.ImportedDocument));
-        var served = Expression.OrElse(
-            Expression.Equal(Expression.Property(chunk, nameof(McpDocChunk.ImportedDocumentId)), Expression.Constant(null, typeof(int?))),
-            Expression.AndAlso(
-                Expression.NotEqual(document, Expression.Constant(null, typeof(ProjectImportedDocument))),
-                ReplacingExpressionVisitor.Replace(Served.Parameters[0], document, Served.Body)));
+        Expression served = Expression.AndAlso(
+            Expression.NotEqual(document, Expression.Constant(null, typeof(ProjectImportedDocument))),
+            ReplacingExpressionVisitor.Replace(documentServed.Parameters[0], document, documentServed.Body));
+
+        if (!audience.DocumentsOnly)
+        {
+            served = Expression.OrElse(
+                Expression.Equal(Expression.Property(chunk, nameof(McpDocChunk.ImportedDocumentId)), Expression.Constant(null, typeof(int?))),
+                served);
+        }
 
         return chunks.Where(Expression.Lambda<Func<McpDocChunk, bool>>(served, chunk));
+    }
+
+    // The source is read through the navigation: in SQL a LEFT JOIN that also carries the source's soft-delete filter, so an
+    // archived (removed) source counts as absent; the archived check is written out for code that runs it in memory. The
+    // served audiences are a captured local, so they reach the SQL as parameters.
+    private static Expression<Func<ProjectImportedDocument, bool>> ServedTo(DocumentAudienceScope audience)
+    {
+        ArgumentNullException.ThrowIfNull(audience);
+        var audiences = audience.Served.ToList();
+
+        return x =>
+            (x.KnowledgeSourceId == null && audiences.Contains(x.HostAudience))
+            || (x.KnowledgeSource != null
+                && x.KnowledgeSource.ArchivedTime == null
+                && x.KnowledgeSource.DisabledTime == null
+                && audiences.Contains(x.KnowledgeSource.Audience));
     }
 }
 
 /// <summary>
 /// Read shapes over <c>ProjectImportedDocument</c>, shared by the REST handlers and the MCP <c>get_documentation</c>
 /// tool. Every query hard-filters on the caller's project (§1.12), serves only what
-/// <see cref="ImportedDocumentServing.WhereServed(IQueryable{ProjectImportedDocument})"/> serves (no document of a disabled
-/// or removed knowledge source) and — through the global soft-delete filter — skips archived documents.
+/// <see cref="ImportedDocumentServing.WhereServed(IQueryable{ProjectImportedDocument}, DocumentAudienceScope)"/> serves (no
+/// document of a disabled or removed knowledge source, none for an audience the call does not serve) and — through the global soft-delete filter — skips archived documents.
 /// </summary>
 public static class ImportedDocumentQueries
 {
-    public static IQueryable<ImportedDocumentSummary> ListForProject(BeaconContext context, int projectId)
+    public static IQueryable<ImportedDocumentSummary> ListForProject(BeaconContext context, int projectId, DocumentAudienceScope audience)
     {
         return context.ProjectImportedDocuments
             .Where(x => x.ProjectId == projectId)
-            .WhereServed()
+            .WhereServed(audience)
             .OrderBy(x => x.Path)
             .ThenBy(x => x.Id)
             .Select(x =>
@@ -106,12 +126,12 @@ public static class ImportedDocumentQueries
                     x.SourceModifiedTime));
     }
 
-    public static IQueryable<ImportedDocumentContent> ById(BeaconContext context, int projectId, int documentId)
+    public static IQueryable<ImportedDocumentContent> ById(BeaconContext context, int projectId, int documentId, DocumentAudienceScope audience)
     {
         return context.ProjectImportedDocuments
             .Where(x => x.ProjectId == projectId)
             .Where(x => x.Id == documentId)
-            .WhereServed()
+            .WhereServed(audience)
             .Select(x =>
                 new ImportedDocumentContent(
                     x.Id,
@@ -130,14 +150,14 @@ public static class ImportedDocumentQueries
     /// <summary>
     /// Documents whose path or title equals <paramref name="pathOrTitle"/> (case-insensitive), path matches first.
     /// </summary>
-    public static IQueryable<ImportedDocumentContent> ByPathOrTitle(BeaconContext context, int projectId, string pathOrTitle)
+    public static IQueryable<ImportedDocumentContent> ByPathOrTitle(BeaconContext context, int projectId, string pathOrTitle, DocumentAudienceScope audience)
     {
         var lower = pathOrTitle.Trim().ToLowerInvariant();
 
         return context.ProjectImportedDocuments
             .Where(x => x.ProjectId == projectId)
             .Where(x => x.Path.ToLower() == lower || x.Title.ToLower() == lower)
-            .WhereServed()
+            .WhereServed(audience)
             .OrderBy(x => x.Path.ToLower() == lower ? 0 : 1)
             .ThenBy(x => x.Path)
             .ThenBy(x => x.Id)

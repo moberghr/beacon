@@ -46,7 +46,7 @@ export default function ApiKeysListPage() {
     {
       key: 'projects',
       header: 'Projects',
-      render: k => <ProjectsCell ids={k.allowedProjectIds} />,
+      render: k => <ProjectsCell ids={k.allowedProjectIds} audience={k.maxDocumentAudience} />,
     },
     {
       key: 'created',

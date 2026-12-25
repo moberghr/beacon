@@ -47,6 +47,11 @@ every agent connected to it, can read the pairs.
 Writing needs **Curate** in the project: a ProjectAdmin of the project, or an Admin. It does not need the DataSourceAdmin
 permission. API keys cannot write pairs. Everyone who can read the project can read them.
 
+## Audience
+
+The pairs are for callers who can read the project. A DataSourceAdmin can open the source that holds them, all pairs
+together, to signed-in users or to everyone: see [Audience](/mcp/confluence/#audience).
+
 ## Delete, disable or remove
 
 - **Delete** a pair and agents and search no longer get it. Its question, answer and link are wiped from Beacon's database

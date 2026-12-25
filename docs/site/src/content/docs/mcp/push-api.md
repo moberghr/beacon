@@ -46,7 +46,7 @@ The **key** is part of the address documents are pushed to, for example `crm-han
 letters, digits, dots, hyphens and underscores, and cannot be changed later.
 
 Only the API keys the source names may write to it. No other key can, whatever its scope or projects, and no signed-in
-person can, an Admin included. A key that is revoked, expired, without the Execute scope, or not limited to exactly this
+person can, an Admin included. A key that is revoked, expired, without the Execute scope, [served documents only](/security/api-keys/#keys-that-are-served-documents-only), or not limited to exactly this
 project cannot be named. To stop a key from writing, take it off the source or revoke it. A key can also do no more than its owner:
 when the owner may only read, in Beacon or in this project (a Viewer member), pushing and deleting are refused with `403`. A source may name up to 20 keys,
 or none, and then nothing can write to it.
@@ -117,6 +117,11 @@ row (by default never).
 | `409` | The source is disabled. |
 | `429` | Too many requests. Wait as long as `Retry-After` says. |
 
+## Audience
+
+Pushed documents are for callers who can read the project. A DataSourceAdmin can open a source to signed-in users or to
+everyone: see [Audience](/mcp/confluence/#audience). Whatever an API key pushes to a public source is public at once.
+
 ## Disable or remove a source
 
 **Disable** a source to refuse further pushes and to keep its documents from agents and search. They stay stored, and
@@ -136,6 +141,11 @@ A Beacon version without the push API cannot read push sources or the
 Remove these sources in every project first, while the newer version still runs with both features on. Their documents and
 pairs are deleted, so keep a copy of what you need.
 
+An earlier version also does not know that a credential is
+[served documents only](/security/api-keys/#keys-that-are-served-documents-only). It serves an API key or an Entra caller
+limited to `SignedIn` or `Public` with its **full scopes in its projects**, data included. Before you go back, revoke those
+keys and disable [those callers](/mcp/entra-callers/#callers-that-are-served-documents-only).
+
 ## Routes
 
 | Route | Use |
@@ -144,6 +154,7 @@ pairs are deleted, so keep a copy of what you need.
 | `POST /beacon/api/projects/{projectId}/push-sources` | Create a push source. |
 | `PUT /beacon/api/push-sources/{id}` | Change its name and the whole list of API keys (`apiKeyIds`). A missing list is refused with `400`; an empty one lets no key write. |
 | `PUT /beacon/api/knowledge-sources/{id}/enabled` | Disable or enable it. |
+| `PUT /beacon/api/knowledge-sources/{id}/audience` | Change who may read its documents (see [Audience](#audience)). |
 | `DELETE /beacon/api/knowledge-sources/{id}` | Remove it and its documents. |
 | `PUT /beacon/api/projects/{projectId}/documents/{key}/{path}` | Push a document. |
 | `DELETE /beacon/api/projects/{projectId}/documents/{key}/{path}` | Delete a document. |

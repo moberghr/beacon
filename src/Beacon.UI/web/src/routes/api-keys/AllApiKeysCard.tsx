@@ -47,7 +47,7 @@ export function AllApiKeysCard({ canRevoke }: { canRevoke: boolean }) {
     { key: 'name', sortKey: 'name', header: 'Name', render: k => <span className="text-text">{k.name}</span> },
     { key: 'prefix', header: 'Prefix', render: k => <code className="text-xs" title={`API key id ${k.id}`}>{k.prefix}… · id {k.id}</code> },
     { key: 'scopes', header: 'Scopes', render: k => <ScopePills scopes={k.scopes} /> },
-    { key: 'projects', header: 'Projects', render: k => <ProjectsCell ids={k.allowedProjectIds} /> },
+    { key: 'projects', header: 'Projects', render: k => <ProjectsCell ids={k.allowedProjectIds} audience={k.maxDocumentAudience} /> },
     {
       key: 'lastUsed',
       sortKey: 'lastUsedAt',

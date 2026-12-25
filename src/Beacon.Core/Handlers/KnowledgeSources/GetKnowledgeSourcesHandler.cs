@@ -47,6 +47,7 @@ internal sealed class GetKnowledgeSourcesHandler(IDbContextFactory<BeaconContext
                     LastSyncedTime = x.LastSyncedTime,
                     LastFullPassTime = x.LastFullPassTime,
                     DisabledTime = x.DisabledTime,
+                    Audience = x.Audience,
                     CreatedTime = x.CreatedTime,
                     DocumentCount = context.ProjectImportedDocuments
                         .Where(y => y.KnowledgeSourceId == x.Id)
@@ -74,7 +75,7 @@ internal sealed class GetKnowledgeSourcesHandler(IDbContextFactory<BeaconContext
 /// <summary>
 /// A project's knowledge sources, a page at a time (20 by default), sorted by name unless the request names a sort: what
 /// each imports (site, space keys, labels, root page), when it last synced and last ran its full pass, whether it is
-/// disabled, and how many documents it holds now; for a push source its key and the ids of the API keys that may write to
+/// disabled, whom its documents are for, and how many it holds now; for a push source its key and the ids of the API keys that may write to
 /// it. The stored credentials, and anything derived from them, are never returned. Needs Read on the project.
 /// </summary>
 public record GetKnowledgeSourcesQuery(int ProjectId) : ListRequest, IRequest<PagedList<KnowledgeSourceItem>>, IProjectAuthorizedRequest
@@ -122,6 +123,9 @@ public sealed record KnowledgeSourceItem
     public DateTime? LastFullPassTime { get; init; }
 
     public DateTime? DisabledTime { get; init; }
+
+    /// <summary>Who its documents are for.</summary>
+    public required DocumentAudience Audience { get; init; }
 
     public required DateTime CreatedTime { get; init; }
 
@@ -198,6 +202,8 @@ internal sealed class KnowledgeSourceRow
 
     public DateTime? DisabledTime { get; init; }
 
+    public DocumentAudience Audience { get; init; }
+
     public DateTime CreatedTime { get; init; }
 
     public int DocumentCount { get; init; }
@@ -222,6 +228,7 @@ internal sealed class KnowledgeSourceRow
             LastSyncedTime = LastSyncedTime,
             LastFullPassTime = LastFullPassTime,
             DisabledTime = DisabledTime,
+            Audience = Audience,
             CreatedTime = CreatedTime,
             DocumentCount = DocumentCount,
             LastSyncTaskId = LastSync?.TaskId,

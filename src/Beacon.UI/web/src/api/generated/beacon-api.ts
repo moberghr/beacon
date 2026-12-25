@@ -2226,6 +2226,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/beacon/api/knowledge-sources/{id}/audience": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["SetKnowledgeSourceAudience"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/beacon/api/knowledge-sources/{id}": {
         parameters: {
             query?: never;
@@ -3366,6 +3382,7 @@ export interface components {
             userId: null | number;
             userName: null | string;
             canRevoke: boolean;
+            maxDocumentAudience?: components["schemas"]["DocumentAudience"];
         };
         AdminRoleGrantView: {
             /** Format: int32 */
@@ -3519,6 +3536,7 @@ export interface components {
             expiresAt: null | string;
             isActive: boolean;
             allowedProjectIds?: null | number[];
+            maxDocumentAudience?: components["schemas"]["DocumentAudience"];
         };
         ApprovalRequestDetail: {
             /** Format: int32 */
@@ -3867,6 +3885,7 @@ export interface components {
             allowedProjectIds: null | number[];
             /** Format: date-time */
             expiresAt: null | string;
+            maxDocumentAudience?: components["schemas"]["DocumentAudience"];
         };
         CreateApiKeyResult: {
             plainTextKey: string;
@@ -4429,6 +4448,11 @@ export interface components {
             appliedByName?: null | string;
             canCurate?: boolean;
         };
+        /**
+         * @default 0
+         * @enum {integer}
+         */
+        DocumentAudience: DocumentAudience;
         EmbedGrantListItem: {
             /** Format: int32 */
             id?: number;
@@ -5127,6 +5151,7 @@ export interface components {
             lastFullPassTime?: null | string;
             /** Format: date-time */
             disabledTime?: null | string;
+            audience: components["schemas"]["DocumentAudience"];
             /** Format: date-time */
             createdTime: string;
             /** Format: int32 */
@@ -6716,6 +6741,15 @@ export interface components {
             /** @default false */
             force?: boolean;
         };
+        SetKnowledgeSourceAudienceBody: {
+            audience: null | components["schemas"]["DocumentAudience"];
+            expectedAudience: null | components["schemas"]["DocumentAudience"];
+        };
+        SetKnowledgeSourceAudienceResult: {
+            /** Format: int32 */
+            knowledgeSourceId: number;
+            audience: components["schemas"]["DocumentAudience"];
+        };
         SetKnowledgeSourceEnabledBody: {
             enabled: boolean;
         };
@@ -7596,6 +7630,8 @@ export type SetAiActorOwnerBody = components['schemas']['SetAiActorOwnerBody'];
 export type SetDataContractOwnerBody = components['schemas']['SetDataContractOwnerBody'];
 export type SetDataSourceEnabledBody = components['schemas']['SetDataSourceEnabledBody'];
 export type SetDataSourceMigrationWritesBody = components['schemas']['SetDataSourceMigrationWritesBody'];
+export type SetKnowledgeSourceAudienceBody = components['schemas']['SetKnowledgeSourceAudienceBody'];
+export type SetKnowledgeSourceAudienceResult = components['schemas']['SetKnowledgeSourceAudienceResult'];
 export type SetKnowledgeSourceEnabledBody = components['schemas']['SetKnowledgeSourceEnabledBody'];
 export type SetKnowledgeSourceStateResult = components['schemas']['SetKnowledgeSourceStateResult'];
 export type SetProjectAccessModeRequest = components['schemas']['SetProjectAccessModeRequest'];
@@ -11377,6 +11413,32 @@ export interface operations {
             };
         };
     };
+    SetKnowledgeSourceAudience: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetKnowledgeSourceAudienceBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetKnowledgeSourceAudienceResult"];
+                };
+            };
+        };
+    };
     UpdateKnowledgeSource: {
         parameters: {
             query?: never;
@@ -13397,6 +13459,11 @@ export enum DataSourceType {
     Databricks = 6,
     BigQuery = 7,
     Api = 8
+}
+export enum DocumentAudience {
+    Project = 0,
+    SignedIn = 1,
+    Public = 2
 }
 export enum FileType {
     Csv = 1,

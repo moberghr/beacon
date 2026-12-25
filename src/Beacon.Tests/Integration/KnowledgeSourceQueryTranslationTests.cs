@@ -4,6 +4,7 @@ using NUnit.Framework;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Handlers.KnowledgeSources;
+using Beacon.Core.HostDocs;
 using Beacon.Tests.Common;
 
 namespace Beacon.Tests.Integration;
@@ -105,6 +106,7 @@ public class KnowledgeSourceQueryTranslationTests : QueryTranslationTestBase
             .Where(x => apiKeyIds.Contains(x.Id))
             .Where(x => !x.IsRevoked)
             .Where(x => x.ExpiresAt == null || x.ExpiresAt > now)
+            .Where(x => x.MaxDocumentAudience == DocumentAudience.Project)
             .Select(x =>
                 new
                 {
@@ -115,6 +117,7 @@ public class KnowledgeSourceQueryTranslationTests : QueryTranslationTestBase
 
         sql.Should().Contain(sqlServer ? "[ExpiresAt] IS NULL" : "expires_at IS NULL");
         sql.Should().Contain(sqlServer ? "[IsRevoked]" : "is_revoked");
+        sql.Should().Contain(sqlServer ? "[MaxDocumentAudience] = 0" : "max_document_audience = 0");
     }
 
     // Mirrors the rows ImportedDocumentWriter reads for partial sets: archived ones included, without their text.
@@ -156,7 +159,7 @@ public class KnowledgeSourceQueryTranslationTests : QueryTranslationTestBase
     {
         using BeaconContext context = sqlServer ? SqlServerTestContext.Create() : NpgsqlTestContext.Create();
 
-        var sql = GetQuestionAnswersHandler.ListQuery(context, 1, "Arrears")
+        var sql = GetQuestionAnswersHandler.ListQuery(context, 1, "Arrears", DocumentAudienceScope.Project)
             .OrderBy(x => x.Question)
             .Take(20)
             .ToQueryString();
@@ -235,5 +238,25 @@ public class KnowledgeSourceQueryTranslationTests : QueryTranslationTestBase
 
         sql.Should().Contain("knowledge_source_id");
         sql.Should().NotContain("archived_time IS NULL");
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void OpenHostDocumentsOutside_Translates(bool sqlServer)
+    {
+        using BeaconContext context = sqlServer ? SqlServerTestContext.Create() : NpgsqlTestContext.Create();
+
+        var sql = HostDocsSynchronizer.OpenDocumentsOutside(context, [7, 8]).ToQueryString();
+        var none = HostDocsSynchronizer.OpenDocumentsOutside(context, []).ToQueryString();
+
+        foreach (var statement in new[] { sql, none })
+        {
+            statement.Should().Contain("GROUP BY").And.Contain("ORDER BY").And.ContainEquivalentOf("COUNT(*)");
+            statement.Should().Contain(sqlServer ? "[KnowledgeSourceId] IS NULL" : "knowledge_source_id IS NULL");
+            statement.Should().Contain(sqlServer ? "[HostAudience] <> 0" : "host_audience <> 0");
+            statement.Split(sqlServer ? "[ArchivedTime] IS NULL" : "archived_time IS NULL").Length.Should().BeGreaterThan(2, "neither an archived document nor an archived project counts");
+        }
+
+        sql.Should().Contain("NOT");
     }
 }

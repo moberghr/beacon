@@ -113,6 +113,7 @@ public class ProjectCheckManifestTests
         ["RunMcpToolCommand"] = ["Project(ProjectId):Query"],
         ["ScanAllRepositoriesCommand"] = ["Project(ProjectId):Write"],
         ["SearchProjectMemberCandidatesQuery"] = ["Project(ProjectId):ManageMembers"],
+        ["SetKnowledgeSourceAudienceCommand"] = ["KnowledgeSource(KnowledgeSourceId):Curate"],
         ["SetKnowledgeSourceStateCommand"] = ["KnowledgeSource(KnowledgeSourceId):Curate"],
         ["SetProjectMemberCommand"] = ["Project(ProjectId):ManageMembers"],
         ["SetSubscriptionSlaCommand"] = ["Subscription(SubscriptionId):Write"],

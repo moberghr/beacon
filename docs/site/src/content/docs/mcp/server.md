@@ -159,6 +159,9 @@ Get an overview of the project: data sources, schemas, tables, quality scores, a
 |-----------|------|----------|-------------|
 | `project_id` | integer | No | Specify project if your API key has access to multiple projects |
 | `format` | string | No | `overview` (default) or `agents_md`: a deterministic project brief for an agent workspace's `AGENTS.md` (see [Host Docs](/mcp/host-docs/#on-the-mcp-surface)) |
+| `audience` | string | No | Whom the answer is for: `project`, `signed_in` or `public`. The last two return only [imported documents](/mcp/host-docs/) that audience may read. Omit it for the most the credential allows; a wider audience than that is refused |
+
+For `signed_in` and `public` the overview is the project's name and its documents for that audience; `agents_md` is refused.
 
 **Example response** (markdown):
 ```markdown
@@ -296,6 +299,9 @@ Retrieve AI-generated documentation at three levels of detail.
 | `schema_name` | string | No | Schema name or API tag (optional qualifier for table_name) |
 | `response_format` | string | No | (any response is also cut at the project's `MaxResultBytes` with a truncation note) `concise` (summary sections) or `detailed` (everything). Project level defaults to `concise`; data-source, table and document level default to `detailed` |
 | `document` | string | No | Path (or exact title) of a [host-imported document](/mcp/host-docs/); returns it in full |
+| `audience` | string | No | Whom the answer is for: `project`, `signed_in` or `public`. The last two return only [imported documents](/mcp/host-docs/) that audience may read. Omit it for the most the credential allows; a wider audience than that is refused |
+
+For `signed_in` and `public` only the document listing and `document` are available; a data source, schema or table is refused.
 
 **Three levels:**
 
@@ -319,6 +325,7 @@ Search tables, columns, and documentation across all data sources in the project
 | `project_id` | integer | No | None | Specify project if needed |
 | `max_results` | integer | No | `20` | Maximum results to return (max: 50) |
 | `offset` | integer | No | `0` | Result offset for paging, max `200`. Use it with `max_results` to page through large result sets |
+| `audience` | string | No | None | Whom the answer is for: `project`, `signed_in` or `public`. The last two return only [imported documents](/mcp/host-docs/) that audience may read. Omit it for the most the credential allows; a wider audience than that is refused |
 
 Each result line includes the item type (`[TABLE]`, `[COLUMN]`, `[DOC]`, or `[IMPORTED_DOC]` with the document path for [host-imported documents](/mcp/host-docs/)), the data source and schema-qualified table (plus the column name for column hits), and the description, ordered by relevance. When more matches exist beyond the current page, the response ends with an explicit note giving the `offset` to request next.
 

@@ -5,7 +5,7 @@ import { ApiError, describeError, fetchJson, unwrap } from '@/lib/api';
 import { beaconFetch } from '@/lib/csrf';
 import { useBackgroundTaskStatus } from '@/lib/useBackgroundTask';
 import type { BackgroundTaskStatus, BackgroundTaskTicket } from '@/api/generated/beacon-api';
-import { BackgroundTaskState, KnowledgeSourceType, ProjectMemberSource, ProjectMembershipManagement, ProjectRole } from '@/lib/enums';
+import { BackgroundTaskState, type DocumentAudience, KnowledgeSourceType, ProjectMemberSource, ProjectMembershipManagement, ProjectRole } from '@/lib/enums';
 import { fetchPagedList } from '@/lib/paging';
 import { usePagedList } from '@/lib/usePagedList';
 import { createSimpleMutation } from '@/lib/mutations';
@@ -537,6 +537,8 @@ export interface KnowledgeSourceEntry {
   lastFullPassTime: string | null;
   /** Set while the source is disabled: its syncs read nothing, and its pages are not given to agents or search. */
   disabledTime: string | null;
+  /** Who its documents are for. */
+  audience: DocumentAudience;
   createdTime: string;
   documentCount: number;
   /** The newest sync's background task and how it went; all null when the source never synced. */
@@ -753,6 +755,22 @@ export function useSetKnowledgeSourceEnabled(projectId: number) {
       invalidate: [knowledgeSourcesKey(projectId)],
       successMsg: ({ enabled }) => (enabled ? 'Knowledge source enabled' : 'Knowledge source disabled'),
       errorFallback: 'Changing the knowledge source failed',
+    }),
+  );
+}
+
+/** Changes whom a knowledge source's documents are for; 409 when they are no longer for `expectedAudience`. The dialog shows a refusal itself, so no error toast. */
+export function useSetKnowledgeSourceAudience(projectId: number) {
+  const qc = useQueryClient();
+  return useMutation(
+    createSimpleMutation<{ id: number; audience: DocumentAudience; expectedAudience: DocumentAudience }, unknown>({
+      qc,
+      mutationFn: ({ id, audience, expectedAudience }) =>
+        apiResult(beaconApi().PUT('/beacon/api/knowledge-sources/{id}/audience', { params: { path: { id } }, body: { audience, expectedAudience } })),
+      invalidate: [knowledgeSourcesKey(projectId), ['projects', projectId, 'imported-documents']],
+      successMsg: 'Audience changed',
+      errorFallback: 'Changing the audience failed',
+      errorToast: false,
     }),
   );
 }
