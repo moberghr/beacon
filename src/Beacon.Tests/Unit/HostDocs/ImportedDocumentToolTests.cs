@@ -4,6 +4,7 @@ using Beacon.AI.Services.Knowledge;
 using Beacon.Core.Configuration;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Entities.Projects;
+using Beacon.Core.Data.Enums;
 using Beacon.Core.HostDocs;
 using Beacon.Core.HostEndpoints;
 using Beacon.MCP.HostEndpoints;
@@ -24,7 +25,7 @@ namespace Beacon.Tests.Unit.HostDocs;
 
 /// <summary>
 /// Host-imported documents on the MCP surface: <c>get_documentation</c> lists them at project level and fetches one
-/// by path or title, <c>search</c> renders them as IMPORTED_DOC with their path, and both stay inside the caller's
+/// by name, path or title, <c>search</c> renders them as IMPORTED_DOC with their name, and both stay inside the caller's
 /// project (§1.12).
 /// </summary>
 [TestFixture]
@@ -61,8 +62,8 @@ public class ImportedDocumentToolTests
         var text = await ExecuteAsync();
 
         text.Should().StartWith("# Generated\n\nBody.\n\n## Imported documents\n");
-        text.Should().Contain("- Contexts — `50-data/contexts.md`");
-        text.Should().Contain("- Netgiro Platform — `README.md`");
+        text.Should().Contain("- Contexts — `docs:dir:docs/wiki#50-data/contexts.md`");
+        text.Should().Contain("- Netgiro Platform — `docs:dir:docs/wiki#README.md`");
         text.Should().NotContain("secret.md");
         text.IndexOf("40-web/admin.md", StringComparison.Ordinal).Should().BeLessThan(text.IndexOf("README.md", StringComparison.Ordinal), "the listing is ordered by path");
     }
@@ -105,12 +106,12 @@ public class ImportedDocumentToolTests
     }
 
     [Test]
-    public async Task Document_AmbiguousTitle_IsAnErrorNamingThePaths()
+    public async Task Document_AmbiguousTitle_IsAnErrorNamingTheDocuments()
     {
         var result = await ExecuteResultAsync(document: "Shared");
 
         result.IsError.Should().BeTrue();
-        Text(result).Should().Be("Several imported documents are titled 'Shared': `40-web/admin.md`, `40-web/partner.md`. Pass the path instead.");
+        Text(result).Should().Be("Several imported documents match 'Shared': `docs:dir:docs/wiki#40-web/admin.md`, `docs:dir:docs/wiki#40-web/partner.md`. Pass one of these names as document instead.");
     }
 
     [Test]
@@ -124,7 +125,7 @@ public class ImportedDocumentToolTests
 
         result.IsError.Should().BeTrue();
         var text = Text(result);
-        text.Should().StartWith("Several imported documents are titled 'Runbook ").And.Contain("`b.md`");
+        text.Should().StartWith("Several imported documents match 'Runbook ").And.Contain("`push:7#b.md`");
         text.Should().NotContainAny("\u2028", "\n", "<untrusted_data", "</untrusted_data");
     }
 
@@ -143,6 +144,7 @@ public class ImportedDocumentToolTests
             Description = string.Empty,
             Relevance = 0.5,
             DocIdentity = "importeddoc:20",
+            SourceKey = "push:7",
             DocumentPath = path,
             DocumentTitle = "Runbook",
             KnowledgeSourceId = 7
@@ -153,11 +155,135 @@ public class ImportedDocumentToolTests
         var listing = Text(await ExecuteResultAsync()).Split('\n').Single(x => x.Contains("a``b", StringComparison.Ordinal));
         var search = ProjectSearchTool.ImportedDocumentLine(row);
 
-        foreach (var line in new[] { ambiguous, header, listing, search })
+        // Three backticks: one more than the longest run in the path, padded because the path ends with one.
+        header.Should().Contain($"``` {PromptData.OneLine(path)} ```").And.NotContain("</untrusted_data");
+        foreach (var line in new[] { ambiguous, listing, search })
         {
-            // Three backticks: one more than the longest run in the path, padded because the path ends with one.
-            line.Should().Contain($"``` {PromptData.OneLine(path)} ```").And.NotContain("</untrusted_data");
+            line.Should().Contain($"``` push:7#{PromptData.OneLine(path)} ```").And.NotContain("</untrusted_data");
         }
+    }
+
+    // Two sources of one project hold the same path: neither is guessed, and each is read by the name the answer gives.
+    [Test]
+    public async Task Document_APathTwoSourcesUse_IsAnErrorNamingBoth_AndEachIsReadByItsName()
+    {
+        _store.Documents.Add(Pushed(20, "README.md", "Pushed readme"));
+
+        var result = await ExecuteResultAsync(document: "README.md");
+
+        result.IsError.Should().BeTrue();
+        Text(result).Should().Be("Several imported documents match 'README.md': `docs:dir:docs/wiki#README.md`, `push:7#README.md`. Pass one of these names as document instead.");
+        (await ExecuteAsync(document: "docs:dir:docs/wiki#README.md")).Should().Contain("Consumer financing.");
+        (await ExecuteAsync(document: "push:7#README.md")).Should().Contain("# Pushed readme").And.Contain("(source: push:7,");
+        (await ExecuteAsync(document: "PUSH:7#readme.MD")).Should().Contain("# Pushed readme");
+    }
+
+    [Test]
+    public async Task ProjectLevel_ListsTheNameThatReadsEachDocument_WhenTwoSourcesUseItsPath()
+    {
+        _store.Documents.Add(Pushed(20, "README.md", "Pushed readme"));
+
+        var text = await ExecuteAsync();
+
+        text.Should().Contain("- Netgiro Platform — `docs:dir:docs/wiki#README.md`\n");
+        text.Should().Contain("- Pushed readme — `push:7#README.md`\n");
+    }
+
+    [Test]
+    public async Task Document_APathThatIsAnothersTitle_StillWins_AndTheTitledDocumentIsReadByItsName()
+    {
+        _store.Documents.Add(Pushed(20, "titled.md", "README.md"));
+
+        (await ExecuteAsync(document: "README.md")).Should().Contain("Consumer financing.");
+        (await ExecuteAsync(document: "push:7#titled.md")).Should().Contain("Pushed.");
+    }
+
+    // A source writes its own paths and titles: neither can take the place of another source's document.
+    [Test]
+    public async Task Document_ByName_IsNeverAnswered_ByAPathOrTitleThatSpellsTheName()
+    {
+        const string name = "docs:dir:docs/wiki#README.md";
+        _store.Documents.Add(Pushed(20, name, "Same path"));
+        _store.Documents.Add(Pushed(21, "b.md", name));
+
+        (await ExecuteAsync(document: name)).Should().Contain("Consumer financing.");
+        (await ExecuteAsync(document: $"push:7#{name}")).Should().Contain("# Same path");
+    }
+
+    [Test]
+    public async Task Document_TheExactCase_WinsOverAPathOfAnotherSourceThatDiffersInCase()
+    {
+        _store.Documents.Add(Pushed(20, "readme.md", "Pushed readme"));
+
+        (await ExecuteAsync(document: "readme.md")).Should().Contain("# Pushed readme");
+        (await ExecuteAsync(document: "README.md")).Should().Contain("Consumer financing.");
+        (await ExecuteResultAsync(document: "Readme.md")).IsError.Should().BeTrue("no document has it exactly, and two ignoring case");
+    }
+
+    [Test]
+    public async Task Document_APathWithTheSeparator_IsReadByThePathAndByTheName()
+    {
+        _store.Documents.Add(Pushed(20, "notes#1.md", "Notes"));
+
+        (await ExecuteAsync(document: "notes#1.md")).Should().Contain("# Notes");
+        (await ExecuteAsync(document: "push:7#notes#1.md")).Should().Contain("# Notes");
+    }
+
+    [Test]
+    public async Task Document_APathOfManySources_NamesTenAndSaysThereAreMore()
+    {
+        for (var i = 0; i < 12; i++)
+        {
+            var document = Document(100 + i, ProjectId, "same.md", $"Same {i}", "Text.");
+            document.SourceKey = $"docs:dir:d{i:00}";
+            _store.Documents.Add(document);
+        }
+
+        var text = Text(await ExecuteResultAsync(document: "same.md"));
+
+        text.Should().Contain("`docs:dir:d09#same.md` and more. ").And.NotContain("d10#");
+    }
+
+    // Another project's document, a disabled source's and one the caller's audience may not read are neither found by name
+    // nor counted or named as a candidate.
+    [Test]
+    public async Task Document_NotServedToTheCall_IsNotFoundByName_AndNotNamedAsACandidate()
+    {
+        _store.Documents.Add(Document(30, OtherProjectId, "README.md", "Other", "Other project only."));
+        _store.Documents[^1].SourceKey = "docs:dir:other";
+        var disabled = Pushed(31, "README.md", "Disabled");
+        disabled.KnowledgeSource!.DisabledTime = DateTime.UnixEpoch;
+        _store.Documents.Add(disabled);
+        _store.Documents.Single(x => x.Id == 2).HostAudience = DocumentAudience.Public;
+        var projectOnly = Document(32, ProjectId, "50-data/contexts.md", "Internal", "Internal.");
+        projectOnly.SourceKey = "docs:dir:internal";
+        _store.Documents.Add(projectOnly);
+
+        (await ExecuteAsync(document: "README.md")).Should().Contain("Consumer financing.");
+        foreach (var name in new[] { "docs:dir:other#README.md", "push:7#README.md" })
+        {
+            Text(await ExecuteResultAsync(document: name)).Should().Be($"No imported document with path or title '{name}' in this project. Call get_documentation without arguments to list them.");
+        }
+
+        Text(await ExecuteResultAsync(document: "50-data/contexts.md", audience: "public")).Should().Contain("The NetgiroContext.");
+        (await ExecuteResultAsync(document: "docs:dir:internal#50-data/contexts.md", audience: "public")).IsError.Should().BeTrue();
+        (await ExecuteAsync(document: "docs:dir:internal#50-data/contexts.md")).Should().Contain("Internal.");
+    }
+
+    [TestCase("push:7", "readme.md", "push:7#readme.md")]
+    [TestCase("docs:dir:c#/50%23", "a#b%25.md", "docs:dir:c%23/50%2523#a#b%25.md")]
+    public void Name_HoldsTheKeyAndThePath_AndGivesThemBack(string sourceKey, string path, string name)
+    {
+        ImportedDocumentName.Of(sourceKey, path).Should().Be(name);
+        ImportedDocumentName.Parse(name).Should().Be((sourceKey, path));
+    }
+
+    [TestCase("readme.md")]
+    [TestCase("#readme.md")]
+    [TestCase("push:7#")]
+    public void Name_TextWithoutBothParts_IsNoName(string text)
+    {
+        ImportedDocumentName.Parse(text).Should().BeNull();
     }
 
     [Test]
@@ -237,7 +363,7 @@ public class ImportedDocumentToolTests
             .ToListAsync();
 
         rows.Should().ContainSingle();
-        rows[0].Should().Be(new ImportedDocSearchRow(2, "Netgiro", "50-data/contexts.md", "Contexts", "Loans live in NetgiroContext.", 1));
+        rows[0].Should().Be(new ImportedDocSearchRow(2, "Netgiro", "docs:dir:docs/wiki", "50-data/contexts.md", "Contexts", "Loans live in NetgiroContext.", 1));
     }
 
     [Test]
@@ -357,12 +483,12 @@ public class ImportedDocumentToolTests
 
             ## Imported documents
 
-            Read one with `get_documentation` and `document: "<path>"`; `search` matches their text.
+            Read one with `get_documentation` and `document: "<name>"`; `search` matches their text.
 
-            - Shared — `40-web/admin.md`
-            - Shared — `40-web/partner.md`
-            - Contexts — `50-data/contexts.md`
-            - Netgiro Platform — `README.md`
+            - Shared — `docs:dir:docs/wiki#40-web/admin.md`
+            - Shared — `docs:dir:docs/wiki#40-web/partner.md`
+            - Contexts — `docs:dir:docs/wiki#50-data/contexts.md`
+            - Netgiro Platform — `docs:dir:docs/wiki#README.md`
 
 
             """.ReplaceLineEndings("\n"));
@@ -417,7 +543,7 @@ public class ImportedDocumentToolTests
         return Text(result);
     }
 
-    private Task<CallToolResult> ExecuteResultAsync(string? document = null, string? datasourceName = null)
+    private Task<CallToolResult> ExecuteResultAsync(string? document = null, string? datasourceName = null, string? audience = null)
     {
         var recorder = Recorder();
         var tool = new ProjectGetDocumentationTool(
@@ -429,7 +555,7 @@ public class ImportedDocumentToolTests
             SettingsProviderMock.Create().Object,
             recorder);
 
-        return TestToolCalls.InvokeAsync(recorder, () => tool.ExecuteAsync(datasource_name: datasourceName, document: document, cancellationToken: CancellationToken.None));
+        return TestToolCalls.InvokeAsync(recorder, () => tool.ExecuteAsync(datasource_name: datasourceName, document: document, audience: audience, cancellationToken: CancellationToken.None));
     }
 
     private McpToolCallRecorder Recorder() =>
