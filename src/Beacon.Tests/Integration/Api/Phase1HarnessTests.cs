@@ -25,9 +25,7 @@ public class Phase1HarnessTests
         }
         catch (Exception ex)
         {
-            Assert.Inconclusive(
-                $"Beacon host failed to bootstrap: {ex.Message}. " +
-                $"Set {BeaconWebApplicationFactory.TestConnectionStringEnvVar} to a reachable Postgres connection string.");
+            BeaconWebApplicationFactory.BootstrapFailed(ex);
         }
     }
 
