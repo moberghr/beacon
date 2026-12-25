@@ -19,8 +19,6 @@ internal sealed class CreateQuestionAnswerHandler(
     ISecurityAuditRecorder securityAudit)
     : IRequestHandler<CreateQuestionAnswerCommand, QuestionAnswerSaved>
 {
-    internal const string SourceRemovedMessage = "The questions and answers of this project were removed at the same moment: try again.";
-
     public async Task<QuestionAnswerSaved> Handle(CreateQuestionAnswerCommand request, CancellationToken cancellationToken)
     {
         KnowledgeSourceInput.RequireEnabled(options.Value, KnowledgeSourceType.QuestionAnswers);
@@ -29,34 +27,16 @@ internal sealed class CreateQuestionAnswerHandler(
 
         var actor = await actorAccessor.GetCurrentAsync(cancellationToken);
 
-        // The path identifies the pair in its source; agents see it, so it says nothing the question does not.
-        var path = Guid.NewGuid().ToString("N");
-        var written = await QuestionAnswerSource.WriteAsync(
+        return await QuestionAnswerSource.AddPairAsync(
             writer,
             securityAudit,
+            options.Value,
             request.ProjectId,
             actor.UserId,
-            sourceId => QuestionAnswerInput.Set(sourceId, [QuestionAnswerInput.Document(path, sourceId, text)]) with
-            {
-                Limits = QuestionAnswerInput.Limits(options.Value),
-                Precondition = (context, token) => QuestionAnswerSource.RequireEnabledAsync(context, sourceId, token),
-                SaveAsync = (context, changes, token) => securityAudit.SaveWithEventsAsync(
-                    context,
-                    () => changes
-                        .Select(x => new SecurityAuditEntry(SecurityAuditActions.QuestionAnswerCreated)
-                            .On(SecurityAuditResources.KnowledgeSource, sourceId)
-                            .InProject(request.ProjectId)
-                            .With(new SecurityAuditDetails()
-                                .Add("documentId", x.Document.Id))),
-                    token)
-            },
+            text,
+            precondition: null,
+            furtherEvent: null,
             cancellationToken);
-        if (written.KnowledgeSourceGone)
-        {
-            throw new BeaconConflictException(SourceRemovedMessage);
-        }
-
-        return new QuestionAnswerSaved(written.DocumentIds.Single(), written.ReindexFailed);
     }
 
     // An Admin's project check is decided without reading the project, so its existence is checked here.

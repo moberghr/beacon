@@ -4,6 +4,7 @@ using NUnit.Framework;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Handlers.KnowledgeSources;
+using Beacon.Core.Helpers;
 using Beacon.Core.HostDocs;
 using Beacon.Core.KnowledgeSources.Uploads;
 using Beacon.Tests.Common;
@@ -200,6 +201,20 @@ public class KnowledgeSourceQueryTranslationTests : QueryTranslationTestBase
         sql.Should().Contain(sqlServer ? "[TaskId] IS NULL OR EXISTS (" : "task_id IS NULL OR EXISTS (").And.NotContain("NOT EXISTS");
         sql.Should().Contain(sqlServer ? "[State] NOT IN (0, 1)" : "state NOT IN (0, 1)");
         sql.Should().Contain(sqlServer ? "[CreatedTime] <" : "created_time <");
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void KnowledgeSuggestionList_Translates_AndLeavesClearedRowsOut(bool sqlServer)
+    {
+        using BeaconContext context = sqlServer ? SqlServerTestContext.Create() : NpgsqlTestContext.Create();
+
+        var sql = GetKnowledgeSuggestionsHandler.ListQuery(context, 1, KnowledgeSuggestionKind.Gap)
+            .ApplyListRequest(new GetKnowledgeSuggestionsQuery { ProjectId = 1 }, GetKnowledgeSuggestionsHandler.DefaultSort)
+            .ToQueryString();
+
+        sql.Should().Contain(sqlServer ? "[Question] <> N''" : "question <> ''");
+        sql.Should().MatchRegex(sqlServer ? @"ORDER BY .*\[ReportCount\] DESC, .*\[LastReportedTime\] DESC, .*\[Id\]" : "ORDER BY .*report_count DESC, .*last_reported_time DESC, .*id");
     }
 
     // Mirrors QuestionAnswerSource.RequirePairAsync and the names EnsureAsync reads.

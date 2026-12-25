@@ -37,6 +37,9 @@ internal sealed class KnowledgeSourceHostPolicy(IOptions<KnowledgeSourceOptions>
     internal const string UploadDisabledMessage =
         $"Uploading documents is turned off in this deployment ({KnowledgeSourceOptions.SectionName}:{nameof(KnowledgeSourceOptions.Upload)}:{nameof(KnowledgeSourceUploadOptions.Enabled)} is false).";
 
+    internal const string SuggestionsDisabledMessage =
+        $"Knowledge suggestions are turned off in this deployment ({KnowledgeSourceOptions.SectionName}:{nameof(KnowledgeSourceOptions.Suggestions)}:{nameof(KnowledgeSourceSuggestionOptions.Enabled)} is false).";
+
     internal const string RequiredMessage = "A site URL is required.";
 
     internal const string TooLongMessage = "The site URL is too long.";

@@ -902,6 +902,30 @@ public class KnowledgeSourceHandlersTests
     }
 
     [Test]
+    public async Task SuggestionRoutes_AreMappedOnlyWithTheirLock_AndNeedNoDataSourceAdmin()
+    {
+        var off = await ReadRoutesAsync(knowledgeSourcesEnabled: true, questionAnswersEnabled: true);
+        var on = await ReadRoutesAsync(knowledgeSourcesEnabled: false, questionAnswersEnabled: true, suggestionsEnabled: true);
+
+        off.Where(IsSuggestionRoute).Should().BeEmpty();
+        on.Where(IsSuggestionRoute).ToDictionary(x => x.Key, x => (x.Name, DataSourceAdmin: x.PermissionRequired))
+            .Should().BeEquivalentTo(new Dictionary<string, (string? Name, bool DataSourceAdmin)>
+            {
+                ["POST /beacon/api/projects/{projectId:int}/knowledge-gaps"] = ("ReportKnowledgeGap", false),
+                ["POST /beacon/api/projects/{projectId:int}/knowledge-suggestions/"] = ("SuggestQuestionAnswer", false),
+                ["GET /beacon/api/projects/{projectId:int}/knowledge-suggestions/"] = ("GetKnowledgeSuggestions", false),
+                ["PUT /beacon/api/projects/{projectId:int}/knowledge-suggestions/{suggestionId:int}"] = ("UpdateKnowledgeSuggestion", false),
+                ["POST /beacon/api/projects/{projectId:int}/knowledge-suggestions/{suggestionId:int}/accept"] = ("AcceptKnowledgeSuggestion", false),
+                ["DELETE /beacon/api/projects/{projectId:int}/knowledge-suggestions/{suggestionId:int}"] = ("DismissKnowledgeSuggestion", false)
+            });
+        on.Where(x => x.ViewerAccess).Where(IsSuggestionRoute).Select(x => x.Name)
+            .Should().BeEquivalentTo("ReportKnowledgeGap", "SuggestQuestionAnswer");
+
+        static bool IsSuggestionRoute(Route route) => route.Pattern.Contains("knowledge-gaps", StringComparison.Ordinal)
+            || route.Pattern.Contains("knowledge-suggestions", StringComparison.Ordinal);
+    }
+
+    [Test]
     public async Task WhileOnlyUploadsAreOn_TheSharedAndUploadRoutesAreMapped_AndTheWritesNeedDataSourceAdmin()
     {
         var routes = (await ReadRoutesAsync(knowledgeSourcesEnabled: false, uploadEnabled: true))
@@ -1050,7 +1074,8 @@ public class KnowledgeSourceHandlersTests
         bool knowledgeSourcesEnabled,
         bool pushEnabled = false,
         bool questionAnswersEnabled = false,
-        bool uploadEnabled = false)
+        bool uploadEnabled = false,
+        bool suggestionsEnabled = false)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
         builder.WebHost.UseTestServer();
@@ -1071,7 +1096,8 @@ public class KnowledgeSourceHandlersTests
             Enabled = knowledgeSourcesEnabled,
             Push = { Enabled = pushEnabled },
             QuestionAnswers = { Enabled = questionAnswersEnabled },
-            Upload = { Enabled = uploadEnabled }
+            Upload = { Enabled = uploadEnabled },
+            Suggestions = { Enabled = suggestionsEnabled }
         }));
         builder.Services.AddAntiforgery();
         builder.Services.AddRouting();
@@ -1093,7 +1119,8 @@ public class KnowledgeSourceHandlersTests
                             .Select(z => z.Policy)
                             .OfType<string>()
                             .ToList(),
-                        x.Metadata.GetMetadata<BeaconFunctionalPermissionMetadata>()?.IsRequired == true)))
+                        x.Metadata.GetMetadata<BeaconFunctionalPermissionMetadata>()?.IsRequired == true,
+                        x.Metadata.GetMetadata<BeaconViewerAccessMetadata>() != null)))
             .ToList();
     }
 
@@ -1357,5 +1384,5 @@ public class KnowledgeSourceHandlersTests
         }
     }
 
-    private sealed record Route(string Key, string Pattern, string? Name, IReadOnlyList<string> Policies, bool PermissionRequired);
+    private sealed record Route(string Key, string Pattern, string? Name, IReadOnlyList<string> Policies, bool PermissionRequired, bool ViewerAccess);
 }

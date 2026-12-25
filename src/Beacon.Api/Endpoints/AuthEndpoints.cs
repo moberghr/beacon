@@ -126,7 +126,8 @@ internal static class AuthEndpoints
             BuildInfoResponse.Current,
             knowledgeSources?.Push.Enabled == true,
             knowledgeSources?.QuestionAnswers.Enabled == true,
-            knowledgeSources?.Upload.Enabled == true);
+            knowledgeSources?.Upload.Enabled == true,
+            knowledgeSources?.Suggestions.Enabled == true);
     }
 }
 
@@ -165,7 +166,8 @@ internal sealed record ExternalLoginResponse(string LoginUrl, string ReturnUrlPa
 /// (<c>Beacon:KnowledgeSources:Enabled</c>), takes pushed documents (<c>Beacon:KnowledgeSources:Push:Enabled</c>),
 /// holds question-and-answer pairs (<c>Beacon:KnowledgeSources:QuestionAnswers:Enabled</c>) or takes uploaded files
 /// (<c>Beacon:KnowledgeSources:Upload:Enabled</c>; the shell shows a project's
-/// Knowledge tab only while one of them is on), and the running build (<see cref="BuildInfoResponse"/>), which is served to signed-in callers only.
+/// Knowledge tab only while one of them is on), whether it takes knowledge suggestions
+/// (<c>Beacon:KnowledgeSources:Suggestions:Enabled</c>), and the running build (<see cref="BuildInfoResponse"/>), which is served to signed-in callers only.
 /// </summary>
 internal sealed record CurrentPermissionsResponse(
     bool CanRead,
@@ -179,7 +181,8 @@ internal sealed record CurrentPermissionsResponse(
     BuildInfoResponse? Build = null,
     bool PushSourcesEnabled = false,
     bool QuestionAnswersEnabled = false,
-    bool UploadSourcesEnabled = false);
+    bool UploadSourcesEnabled = false,
+    bool KnowledgeSuggestionsEnabled = false);
 
 /// <summary>
 /// The running build: the Beacon.Api assembly's informational version split into the release version and the source

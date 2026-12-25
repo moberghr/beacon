@@ -1,4 +1,5 @@
 using Beacon.Core.Configuration;
+using Beacon.Core.Data.Entities.Projects;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.HostDocs;
 using Beacon.Core.KnowledgeSources;
@@ -13,7 +14,7 @@ namespace Beacon.Core.Handlers.KnowledgeSources;
 /// </summary>
 internal static class QuestionAnswerInput
 {
-    internal const int MaxQuestionLength = 500;
+    internal const int MaxQuestionLength = ProjectKnowledgeSuggestion.MaxQuestionLength;
 
     internal const string AnswerMessage = "The answer is required, and may not hold a null character.";
 
@@ -36,6 +37,12 @@ internal static class QuestionAnswerInput
 
     public static QuestionAnswerText Text(string? question, string? answer, string? link, KnowledgeSourceQuestionAnswerOptions limits)
     {
+        return new QuestionAnswerText(Question(question), Answer(answer, limits), PushSourceInput.Link(link));
+    }
+
+    /// <summary>The question, trimmed, after checking it.</summary>
+    public static string Question(string? question)
+    {
         var trimmedQuestion = question?.Trim();
         if (string.IsNullOrEmpty(trimmedQuestion)
             || trimmedQuestion.Length > MaxQuestionLength
@@ -45,6 +52,12 @@ internal static class QuestionAnswerInput
             throw new BeaconValidationException(QuestionMessage);
         }
 
+        return trimmedQuestion;
+    }
+
+    /// <summary>The answer, trimmed and with plain line breaks, after checking it.</summary>
+    public static string Answer(string? answer, KnowledgeSourceQuestionAnswerOptions limits)
+    {
         var trimmedAnswer = answer?.ReplaceLineEndings("\n").Trim();
         if (string.IsNullOrEmpty(trimmedAnswer) || trimmedAnswer.Contains('\0') || !PushSourceInput.IsWellFormed(trimmedAnswer))
         {
@@ -56,7 +69,7 @@ internal static class QuestionAnswerInput
             throw new BeaconValidationException($"The answer may be at most {limits.MaxAnswerLength} characters long.");
         }
 
-        return new QuestionAnswerText(trimmedQuestion, trimmedAnswer, PushSourceInput.Link(link));
+        return trimmedAnswer;
     }
 
     /// <summary>The answer in a stored pair's content.</summary>

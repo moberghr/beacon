@@ -35,7 +35,7 @@ public class McpRetentionDenyListTests
     [Test]
     public void EveryStringPropertyOfEveryContentStore_IsClassified()
     {
-        McpRetentionDenyList.ContentStores.Should().HaveCount(7);
+        McpRetentionDenyList.ContentStores.Should().HaveCount(8);
 
         var unclassified = McpRetentionDenyList.UnclassifiedProperties(McpRetentionDenyList.ContentStores);
 
@@ -126,7 +126,7 @@ public class McpRetentionDenyListTests
         McpRetentionDenyList.IsRequiredString(typeof(QueryExecutionHistory), nameof(QueryExecutionHistory.CompiledSql)).Should().BeTrue();
         McpRetentionDenyList.IsRequiredString(typeof(ManualQueryExecutionLog), nameof(ManualQueryExecutionLog.QueryText)).Should().BeTrue();
         McpRetentionDenyList.IsRequiredString(typeof(AiActorConversation), nameof(AiActorConversation.MessageContent)).Should().BeTrue();
-        McpRetentionDenyList.RequiredStringProperties.Should().HaveCount(8);
+        McpRetentionDenyList.RequiredStringProperties.Should().HaveCount(9);
     }
 
     [Test]

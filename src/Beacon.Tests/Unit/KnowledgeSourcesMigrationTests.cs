@@ -242,6 +242,32 @@ public class KnowledgeSourcesMigrationTests
 
     [TestCase(false)]
     [TestCase(true)]
+    public void TheSuggestionMigration_AddsOneTable_ThatGoesWithItsProject(bool sqlServer)
+    {
+        using var provider = BuildProvider(sqlServer);
+        using var context = provider.GetRequiredService<IDbContextFactory<BeaconContext>>().CreateDbContext();
+        var migrations = context.GetService<IMigrationsAssembly>();
+        var initializer = context.GetService<IModelRuntimeInitializer>();
+        var differ = context.GetService<IMigrationsModelDiffer>();
+
+        var migration = MigrationNamed(context, migrations, "_AddKnowledgeSuggestions");
+        var before = Initialized(MigrationNamed(context, migrations, "_BindDocumentUploadsToTasks").TargetModel!, initializer).GetRelationalModel();
+        var target = Initialized(migration.TargetModel!, initializer).GetRelationalModel();
+
+        migration.UpOperations.Should().HaveCount(2, "no existing table changes");
+        var table = migration.UpOperations.OfType<CreateTableOperation>().Should().ContainSingle().Subject;
+        table.Name.Should().Be(Named(sqlServer, "project_knowledge_suggestions"));
+        table.ForeignKeys.Should().ContainSingle().Which.OnDelete.Should().Be(ReferentialAction.Cascade);
+        migration.UpOperations.OfType<CreateIndexOperation>().Should().ContainSingle()
+            .Which.Columns.Should().Equal(Named(sqlServer, "project_id"), Named(sqlServer, "kind"));
+
+        Names(migration.UpOperations).Should().BeEquivalentTo(Names(differ.GetDifferences(before, target)), "Up is exactly the difference from the model before");
+        Names(migration.DownOperations).Should().BeEquivalentTo(Names(differ.GetDifferences(target, before)), "Down removes exactly what Up adds");
+        context.Database.HasPendingModelChanges().Should().BeFalse("the snapshot matches the model");
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
     public void TheModel_ReadsTheSourceColumnsAsOptional(bool sqlServer)
     {
         using var provider = BuildProvider(sqlServer);

@@ -235,7 +235,7 @@ public static class BeaconApiEndpoints
 
         // Knowledge sources reach external documentation sites with stored credentials, or take documents an external system
         // pushes or a person writes or uploads: the routes of each type exist only on a host that turned it on
-        // (Beacon:KnowledgeSources:Enabled, :Push:Enabled, :QuestionAnswers:Enabled, :Upload:Enabled, deployment locks no
+        // (Beacon:KnowledgeSources:Enabled, :Push:Enabled, :QuestionAnswers:Enabled, :Suggestions:Enabled, :Upload:Enabled, deployment locks no
         // Admin setting lifts), and the ones they share while any is. Unmapped, a
         // knowledge-source route answers 404.
         if (endpoints.ServiceProvider.GetService<IOptions<KnowledgeSourceOptions>>()?.Value is { } knowledgeSources)

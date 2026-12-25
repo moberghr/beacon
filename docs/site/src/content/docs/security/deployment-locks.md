@@ -28,6 +28,7 @@ There are two kinds of protection:
 | `Beacon:KnowledgeSources:Enabled` | bool | `false` | Confluence knowledge sources | Routes unmapped; writes refused | Knowledge source audit actions |
 | `Beacon:KnowledgeSources:Push:Enabled` | bool | `false` | The document push API | Routes unmapped; writes refused | Knowledge source audit actions |
 | `Beacon:KnowledgeSources:QuestionAnswers:Enabled` | bool | `false` | Questions and answers curators write | Routes unmapped; writes refused | Knowledge source audit actions |
+| `Beacon:KnowledgeSources:Suggestions:Enabled` | bool | `false` | Reported gaps and suggested answers | Routes unmapped; submissions refused | Knowledge source audit actions |
 | `Beacon:KnowledgeSources:Upload:Enabled` | bool | `false` | Uploading files as project documents | Routes unmapped; writes refused | Knowledge source audit actions |
 | `Beacon:RowSecurity:Enabled` | bool | `false` | Row-level security | Cannot be turned on | Startup failure |
 | `Beacon:UserManagement:LocalLogin:Enabled` | bool | `true` | Password sign-in on the login form | No password form | `auth.break_glass_signed_in` for a break-glass sign-in; `auth.password_sign_in_refused` (reason `local_login_off`) for any other account |
@@ -232,6 +233,13 @@ Off, no question-and-answer route is mapped and nobody can add, change or delete
 earlier stay stored and are still served to agents: disable or remove their source first to stop that. See
 [Questions and Answers](/mcp/questions-and-answers/).
 
+### Gaps and suggested answers: `Beacon:KnowledgeSources:Suggestions:Enabled` (default `false`)
+
+Off, no route is mapped and nobody can report a gap, suggest a pair or review one, host code included. What already waits stays
+stored, is shown to nobody and is never served; retention still applies to it. On, everyone who reads a project may send text
+its curators review. It needs the lock above, and startup fails without it. See
+[Report a gap or suggest an answer](/mcp/questions-and-answers/#report-a-gap-or-suggest-an-answer).
+
 ### Document uploads: `Beacon:KnowledgeSources:Upload:Enabled` (default `false`)
 
 Off, no upload route is mapped and nobody can create an upload source, upload a file or delete an uploaded document, an
@@ -305,6 +313,7 @@ To read the history, use `GET /beacon/api/admin-settings`, which returns the lat
 | `Beacon:KnowledgeSources:Enabled` | `false` | `false` unless used | by decision, with `AllowedHosts` set while on (required) |
 | `Beacon:KnowledgeSources:Push:Enabled` | `false` | `false` unless used | by decision |
 | `Beacon:KnowledgeSources:QuestionAnswers:Enabled` | `false` | `false` unless used | by decision |
+| `Beacon:KnowledgeSources:Suggestions:Enabled` | `false` | `false` unless used | by decision |
 | `Beacon:KnowledgeSources:Upload:Enabled` | `false` | `false` unless used | by decision |
 | `Beacon:UserManagement:LocalLogin:Enabled` | `true` | `false` with SSO | `false` (required) |
 | `Beacon:Retention:Locked` | `false` | by decision | `true` (filled when unset) |

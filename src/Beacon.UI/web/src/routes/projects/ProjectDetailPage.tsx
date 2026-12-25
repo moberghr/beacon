@@ -224,6 +224,7 @@ export default function ProjectDetailPage() {
             confluenceEnabled={access.knowledgeSourcesEnabled}
             pushEnabled={access.pushSourcesEnabled}
             questionAnswersEnabled={access.questionAnswersEnabled}
+            suggestionsEnabled={access.knowledgeSuggestionsEnabled}
             uploadsEnabled={access.uploadSourcesEnabled}
             canCurate={project.myRole === ProjectRole.ProjectAdmin}
           />
