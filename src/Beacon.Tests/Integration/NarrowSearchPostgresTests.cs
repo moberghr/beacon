@@ -72,6 +72,14 @@ public class NarrowSearchPostgresTests
         ANALYZE mcp_embeddings;
         """;
 
+    // Chunk 12 is generated documentation of another project, but its vector's row says the caller's project and is as near
+    // as chunk 2's: only the statement's own check of the chunk's project keeps it out.
+    private const string VectorOfAnotherProjectsChunk = """
+        INSERT INTO mcp_doc_chunks VALUES (12, 5, NULL);
+        INSERT INTO mcp_embeddings (project_id, owner_type, owner_id, embedding)
+        SELECT 4, 3, 12, embedding FROM mcp_embeddings WHERE owner_type = 3 AND owner_id = 2;
+        """;
+
     // The index is the only plan these settings leave cheap, so only the statement's own shape keeps it out.
     private const string FavourTheIndex = "SET enable_seqscan = off; SET enable_sort = off; SET enable_bitmapscan = off;";
 
@@ -157,7 +165,7 @@ public class NarrowSearchPostgresTests
     {
         await using var context = await ConnectAsync();
         await using var transaction = await context.Database.BeginTransactionAsync();
-        foreach (var sql in new[] { Extension, Tables, Crowd, Rows, FavourTheIndex })
+        foreach (var sql in new[] { Extension, Tables, Crowd, Rows, VectorOfAnotherProjectsChunk, FavourTheIndex })
         {
             await context.Database.ExecuteSqlRawAsync(sql);
         }
@@ -171,6 +179,7 @@ public class NarrowSearchPostgresTests
         indexed.Count.Should().BeLessThan(5005, "an index scan returns no more than its candidate list");
         exact.Should().HaveCount(5005, "the 5,000 copies and chunks 2, 3, 6, 7 and 10");
         exact.Select(x => x.OwnerId).Should().Contain([2, 3, 6, 7, 10]).And.NotContain([1, 4, 5, 8, 9, 11]);
+        exact.Select(x => x.OwnerId).Should().NotContain(12, "a vector that says this project is not served while its chunk is another project's");
         exact.Take(5000).Should().OnlyContain(x => x.OwnerId > 10000, "the copies are the nearest");
         exact.Skip(5000).Select(x => x.OwnerId).Should().Equal(2, 3, 6, 7, 10);
         exact.Skip(5000).Select(x => x.Similarity).Should().BeInDescendingOrder().And.OnlyContain(x => x > 0.9 && x < 1);

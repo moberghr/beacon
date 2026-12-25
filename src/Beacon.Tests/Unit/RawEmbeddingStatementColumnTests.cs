@@ -81,6 +81,7 @@ public class RawEmbeddingStatementColumnTests
         AssertSelectsEveryMappedColumn(sql);
         sql.Should().Contain("project_id = @").And.NotContain("data_source_id = ANY(");
         sql.Should().MatchRegex(@"ORDER BY \(embedding <=> @\w+::vector\(384\)\) \+ 0\s+LIMIT @\w+\s*$", "sorted by an expression the index cannot answer");
+        sql.Should().MatchRegex(@"WHERE c\.id = mcp_embeddings\.owner_id\s+AND c\.project_id = @\w+", "the chunk itself is the project's, whatever its vector's row says");
         sql.Should().Contain("FROM mcp_doc_chunks c").And.Contain("c.source_section_id = 0").And.Contain("d.archived_time IS NULL")
             .And.Contain("s.disabled_time IS NULL").And.Contain("s.audience = ANY(").And.Contain("d.host_audience = ANY(");
         locked.CommandParameters[0].Values.OfType<int>().Should().Contain(KnowledgeGraphService.WithoutListedValuesCandidates(3));
