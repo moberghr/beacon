@@ -104,6 +104,8 @@ One migration runs `CREATE EXTENSION IF NOT EXISTS vector;` and adds a `vector(3
 
 A chunk is a few sentences. The first search after a restart takes longer, as the vectors are read from disk. Searches at the same time share the server's processors: with 8 at once, 50,000 chunks took 0.2 s each and 200,000 took 1.3 s. For a public assistant with many visitors, keep its project well below 100,000 chunks, or put documents that belong to other readers in a project of their own.
 
+**Under the row-data lock, the documentation search compares every vector too.** While `Beacon:Mcp:ForbidRowDataToLlm` is on, a documentation chunk that may list values read from the data is left out of prompts. So that such chunks do not take the places of the ones that may be sent, Beacon reads more of the nearest chunks than it sends: 16 times the limit, 256 at most. It ranks them without the HNSW index, which returns too few rows for that, so the times above apply to the number of chunks in the project. A chunk that may be sent but lies further down than those candidates is not found. Without the lock the search uses the index, as before.
+
 If the extension is installed in `public`, Beacon's search path (`beacon, public`) finds it.
 
 ### Generating SQL instead of migrating at runtime

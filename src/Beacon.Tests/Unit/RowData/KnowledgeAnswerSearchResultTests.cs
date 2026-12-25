@@ -199,6 +199,12 @@ public class KnowledgeAnswerSearchResultTests
             .Returns((int projectId, string question, DocumentAudienceScope audience, int topK, CancellationToken ct) =>
                 fromChunks ? search.GetRelevantDocChunksAsync(projectId, question, audience, topK, ct) : Task.FromResult<IReadOnlyList<DocChunkHit>>([]));
         knowledgeGraph
+            .Setup(x => x.GetRelevantDocChunksWithoutListedValuesAsync(ProjectId, It.IsAny<string>(), DocumentAudienceScope.Project, It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .Returns((int projectId, string question, DocumentAudienceScope audience, int topK, CancellationToken ct) =>
+                fromChunks
+                    ? ((IKnowledgeGraphService)search).GetRelevantDocChunksWithoutListedValuesAsync(projectId, question, audience, topK, ct)
+                    : Task.FromResult<IReadOnlyList<DocChunkHit>>([]));
+        knowledgeGraph
             .Setup(x => x.GetProjectContextForLlmAsync(ProjectId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(string.Empty);
 

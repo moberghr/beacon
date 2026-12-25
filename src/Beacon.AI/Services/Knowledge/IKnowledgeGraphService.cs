@@ -95,6 +95,24 @@ public interface IKnowledgeGraphService
     /// answer means no document was found.
     /// </summary>
     Task<IReadOnlyList<DocChunkHit>> GetRelevantDocChunksAsync(int projectId, string question, DocumentAudienceScope audience, int topK, CancellationToken ct = default);
+
+    /// <summary>
+    /// As <see cref="GetRelevantDocChunksAsync"/>, but only chunks that cannot list values found in the data
+    /// (<see cref="DocChunkHit.MayListValues"/> false): the at most <paramref name="topK"/> nearest of those, in similarity
+    /// order. Code that builds an LLM prompt calls it while row data may not reach the LLM provider
+    /// (<c>Beacon:Mcp:ForbidRowDataToLlm</c>), so the chunks that are left out do not use up the limit. Beacon's service
+    /// looks for them among a bounded number of the nearest chunks, so a safe chunk far down the ranking can still be
+    /// missed. The default takes the nearest <paramref name="topK"/> chunks and leaves the others out of them, which can
+    /// return fewer than exist. A decorator forwards this member, or it gets that default.
+    /// </summary>
+    async Task<IReadOnlyList<DocChunkHit>> GetRelevantDocChunksWithoutListedValuesAsync(int projectId, string question, DocumentAudienceScope audience, int topK, CancellationToken ct = default)
+    {
+        var hits = await GetRelevantDocChunksAsync(projectId, question, audience, topK, ct);
+
+        return hits
+            .Where(x => !x.MayListValues)
+            .ToList();
+    }
 }
 
 /// <summary>

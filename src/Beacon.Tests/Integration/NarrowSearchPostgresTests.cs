@@ -147,6 +147,69 @@ public class NarrowSearchPostgresTests
         hits.Select(x => x.OwnerId).Should().Equal(2);
     }
 
+    // The retrieval of the row-data lock asks for more rows than it returns, to find the chunks it may send below the ones
+    // it drops. Among 5,000 near copies the indexed statement hands back only its own short candidate list, whatever the
+    // limit; the exact one returns every served chunk of the project, nearest first, and nothing the project statement
+    // would not serve: no chunk of a disabled or removed source, of a removed document, of another project, without a
+    // vector, or naming a section and a document.
+    [Test]
+    public async Task TheExactProjectSearch_ReturnsEveryServedChunk_WhereTheIndexedOneStopsShort()
+    {
+        await using var context = await ConnectAsync();
+        await using var transaction = await context.Database.BeginTransactionAsync();
+        foreach (var sql in new[] { Extension, Tables, Crowd, Rows, FavourTheIndex })
+        {
+            await context.Database.ExecuteSqlRawAsync(sql);
+        }
+
+        await WriteEmbeddingBytesAsync(context);
+
+        var indexed = await NearestAsync(context, [], [McpEmbeddingOwnerType.DocChunk], DocumentAudienceScope.Project, ProjectId, limit: 6000);
+        var exact = await NearestExactAsync(context, DocumentAudienceScope.Project, limit: 6000);
+        var nearest = await NearestExactAsync(context, DocumentAudienceScope.Project, limit: 5003);
+
+        indexed.Count.Should().BeLessThan(5005, "an index scan returns no more than its candidate list");
+        exact.Should().HaveCount(5005, "the 5,000 copies and chunks 2, 3, 6, 7 and 10");
+        exact.Select(x => x.OwnerId).Should().Contain([2, 3, 6, 7, 10]).And.NotContain([1, 4, 5, 8, 9, 11]);
+        exact.Take(5000).Should().OnlyContain(x => x.OwnerId > 10000, "the copies are the nearest");
+        exact.Skip(5000).Select(x => x.OwnerId).Should().Equal(2, 3, 6, 7, 10);
+        exact.Skip(5000).Select(x => x.Similarity).Should().BeInDescendingOrder().And.OnlyContain(x => x > 0.9 && x < 1);
+        nearest.Select(x => x.OwnerId).Should().Equal(exact.Take(5003).Select(x => x.OwnerId), "the limit cuts the same ranking");
+    }
+
+    // A narrow audience's exact search is the one it always had.
+    [TestCase(DocumentAudience.Public, new[] { 3, 6 })]
+    [TestCase(DocumentAudience.SignedIn, new[] { 2, 3, 6 })]
+    public async Task TheExactSearch_ForANarrowAudience_ReturnsItsDocumentsOnly(DocumentAudience audience, int[] expected)
+    {
+        await using var context = await ConnectAsync();
+        await using var transaction = await context.Database.BeginTransactionAsync();
+        foreach (var sql in new[] { Extension, Tables, Crowd, Rows, FavourTheIndex })
+        {
+            await context.Database.ExecuteSqlRawAsync(sql);
+        }
+
+        await WriteEmbeddingBytesAsync(context);
+
+        var hits = await NearestExactAsync(context, DocumentAudienceScope.Of(audience), limit: 6000);
+
+        hits.Select(x => x.OwnerId).Should().Equal(expected);
+    }
+
+    private static async Task<List<(int OwnerId, double? Similarity)>> NearestExactAsync(NpgsqlTestContext context, DocumentAudienceScope audience, int limit)
+    {
+        var question = new float[384];
+        question[0] = 1;
+        var nearest = typeof(KnowledgeGraphService).GetMethod("GetNearestChunksExactPostgresAsync", BindingFlags.NonPublic | BindingFlags.Static)!;
+        var search = (Task)nearest.Invoke(null, [context, question, ProjectId, audience, limit, CancellationToken.None])!;
+        await search;
+
+        return ((System.Collections.IEnumerable)search.GetType().GetProperty("Result")!.GetValue(search)!)
+            .Cast<object>()
+            .Select(x => ((int)x.GetType().GetProperty("OwnerId")!.GetValue(x)!, (double?)x.GetType().GetProperty("Similarity")!.GetValue(x)))
+            .ToList();
+    }
+
     private static async Task<List<(int OwnerId, double? Similarity)>> NearestAsync(
         NpgsqlTestContext context, int[] dataSourceIds, McpEmbeddingOwnerType[] ownerTypes, DocumentAudienceScope audience, int? projectId, int limit = 10)
     {
