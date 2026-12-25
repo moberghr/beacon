@@ -389,14 +389,68 @@ public class QuestionAnswerHandlersTests
         }
     }
 
+    [Test]
+    public async Task ARefusedFirstPair_LeavesNoSourceBehind()
+    {
+        _options.QuestionAnswers.MaxAnswerLength = KnowledgeSourceQuestionAnswerOptions.MaxAllowedAnswerLength;
+        _chunking = new McpSettingsData { DocChunkWindowSentences = 25_000, DocChunkOverlapSentences = 24_999 };
+        var inTransaction = new List<bool>();
+        var create = () => CreateAsync(answer: string.Join(' ', Enumerable.Repeat(".", 50_000)), onSaving: x => inTransaction.Add(x.Database.CurrentTransaction != null));
+
+        await create.Should().ThrowAsync<BeaconValidationException>().WithMessage("*more than the 2000 search chunks*");
+
+        Sources.Should().BeEmpty("the source is created in the pair's transaction, which the refusal rolls back");
+        _store.Documents.Should().BeEmpty();
+        inTransaction.Should().Equal([true], "the source's save, and with it its event, is part of that transaction");
+
+        // The next pair creates the source as a first pair does.
+        _chunking = new McpSettingsData();
+        await CreateAsync();
+
+        Sources.Should().ContainSingle();
+        _store.Documents.Should().ContainSingle();
+    }
+
+    [Test]
+    public async Task AFirstPairWhoseSaveFails_LeavesNoSourceBehind()
+    {
+        var inTransaction = new List<bool>();
+        var create = () => CreateAsync(onSaving: x =>
+        {
+            inTransaction.Add(x.Database.CurrentTransaction != null);
+            if (inTransaction.Count == 2)
+            {
+                throw new InvalidOperationException("the pair's save");
+            }
+        });
+
+        await create.Should().ThrowAsync<InvalidOperationException>().WithMessage("the pair's save");
+
+        Sources.Should().BeEmpty();
+        _store.Documents.Should().BeEmpty();
+        _store.Chunks.Should().BeEmpty();
+        inTransaction.Should().Equal(true, true);
+    }
+
+    [Test]
+    public async Task LosingTheRaceForTheFirstPairEveryTime_IsAConflict_WithNothingWritten()
+    {
+        var create = () => CreateAsync(onSaving: _ => throw UniqueViolation());
+
+        await create.Should().ThrowAsync<BeaconConflictException>().WithMessage("*try again*");
+
+        Sources.Should().BeEmpty();
+        _store.Documents.Should().BeEmpty();
+    }
+
     private static DbUpdateException UniqueViolation()
     {
         return new DbUpdateException("duplicate key", new Npgsql.PostgresException("duplicate key", "ERROR", "ERROR", "23505"));
     }
 
-    private Task<QuestionAnswerSaved> CreateAsync(string question = Question, string answer = Answer, string? link = Link)
+    private Task<QuestionAnswerSaved> CreateAsync(string question = Question, string answer = Answer, string? link = Link, Action<DocsTestContext>? onSaving = null)
     {
-        return CreateHandler().Handle(new CreateQuestionAnswerCommand(ProjectId, question, answer, link), CancellationToken.None);
+        return CreateHandler(onSaving).Handle(new CreateQuestionAnswerCommand(ProjectId, question, answer, link), CancellationToken.None);
     }
 
     private Task<QuestionAnswerSaved> UpdateAsync(int documentId, string question, string answer, string? link, int projectId = ProjectId)
@@ -418,25 +472,37 @@ public class QuestionAnswerHandlersTests
         return new GetQuestionAnswersHandler(_store.Factory().Object, TestAudiences.Project).Handle(new GetQuestionAnswersQuery { ProjectId = ProjectId, Search = search }, CancellationToken.None);
     }
 
-    private CreateQuestionAnswerHandler CreateHandler()
+    private CreateQuestionAnswerHandler CreateHandler(Action<DocsTestContext>? onSaving = null)
     {
         return new CreateQuestionAnswerHandler(
             _store.Factory().Object,
-            Writer(),
+            Writer(onSaving),
             RecordingSecurityAudit.Accessor(new BeaconActor("ext-curator", false)),
             Options.Create(_options),
             _audit);
     }
 
-    private ImportedDocumentWriter Writer()
+    // onSaving sees each save of the writer's context just before it is made.
+    private ImportedDocumentWriter Writer(Action<DocsTestContext>? onSaving = null)
     {
+        var factory = new Mock<IDbContextFactory<Beacon.Core.Data.BeaconContext>>();
+        factory
+            .Setup(x => x.CreateDbContextAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() =>
+            {
+                var context = new DocsTestContext(_store);
+                context.Saving += () => onSaving?.Invoke(context);
+
+                return context;
+            });
+
         var settings = SettingsProviderMock.Create();
         settings
             .Setup(x => x.GetEffectiveSettingsAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => _chunking);
 
         return new ImportedDocumentWriter(
-            _store.Factory().Object,
+            factory.Object,
             settings.Object,
             NullLogger<ImportedDocumentWriter>.Instance,
             Mock.Of<IDocChunkIndexingService>());

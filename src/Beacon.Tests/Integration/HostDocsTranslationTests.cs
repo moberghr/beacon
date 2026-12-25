@@ -45,6 +45,33 @@ public class HostDocsTranslationTests : QueryTranslationTestBase
         sql.Should().Contain("project_id");
     }
 
+    // A database with a C collation folds ASCII letters only: the exact text is matched as it is, and a comparison that
+    // ignores case folds the caller's text in the database too, never in .NET.
+    [Test]
+    public void ImportedDocumentByPathOrTitle_MatchesTheExactText_AndFoldsBothSidesInTheDatabase_Translates()
+    {
+        var sql = ImportedDocumentQueries.ByPathOrTitle(Context, 1, "\u00C4.md", DocumentAudienceScope.Project).ToQueryString();
+
+        sql.Should().MatchRegex(@"p\.path = @\w+").And.MatchRegex(@"p\.title = @\w+");
+        sql.Should().MatchRegex(@"lower\(p\.path\) = lower\(@\w+\)").And.MatchRegex(@"lower\(p\.title\) = lower\(@\w+\)");
+        sql.Should().Contain("\u00C4.md", "the caller's text reaches the database as written").And.NotContain("\u00E4.md");
+        sql.Should().NotContain("IS NULL AND lower(", "neither side of the folded comparison is null");
+        sql.Should().MatchRegex(@"ORDER BY CASE\s+WHEN p\.path = @\w+ THEN 0\s+WHEN lower\(p\.path\) = lower\(@\w+\) THEN 1\s+ELSE 2", "the exact path comes first");
+    }
+
+    [Test]
+    public void ImportedDocumentByPathOrTitle_MatchesTheExactText_AndFoldsBothSidesInTheDatabase_OnSqlServer_Translates()
+    {
+        using var context = SqlServerTestContext.Create();
+
+        var sql = ImportedDocumentQueries.ByPathOrTitle(context, 1, "\u00C4.md", DocumentAudienceScope.Project).ToQueryString();
+
+        sql.Should().MatchRegex(@"\[p\]\.\[Path\] = @\w+").And.MatchRegex(@"\[p\]\.\[Title\] = @\w+");
+        sql.Should().MatchRegex(@"lower\(\[p\]\.\[Path\]\) = lower\(@\w+\)").And.MatchRegex(@"lower\(\[p\]\.\[Title\]\) = lower\(@\w+\)");
+        sql.Should().Contain("\u00C4.md").And.NotContain("\u00E4.md");
+        sql.Should().NotContain("IS NULL AND lower(", "neither side of the folded comparison is null");
+    }
+
     [Test]
     public void ImportedDocsSearchQuery_Translates()
     {

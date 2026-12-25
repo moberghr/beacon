@@ -28,26 +28,29 @@ internal sealed class CreateQuestionAnswerHandler(
         await RequireProjectAsync(request.ProjectId, cancellationToken);
 
         var actor = await actorAccessor.GetCurrentAsync(cancellationToken);
-        var sourceId = await QuestionAnswerSource.EnsureAsync(contextFactory, securityAudit, request.ProjectId, actor.UserId, cancellationToken);
 
         // The path identifies the pair in its source; agents see it, so it says nothing the question does not.
-        var document = QuestionAnswerInput.Document(Guid.NewGuid().ToString("N"), sourceId, text);
-        var set = QuestionAnswerInput.Set(sourceId, [document]) with
-        {
-            Limits = QuestionAnswerInput.Limits(options.Value),
-            Precondition = (context, token) => QuestionAnswerSource.RequireEnabledAsync(context, sourceId, token),
-            SaveAsync = (context, changes, token) => securityAudit.SaveWithEventsAsync(
-                context,
-                () => changes
-                    .Select(x => new SecurityAuditEntry(SecurityAuditActions.QuestionAnswerCreated)
-                        .On(SecurityAuditResources.KnowledgeSource, sourceId)
-                        .InProject(request.ProjectId)
-                        .With(new SecurityAuditDetails()
-                            .Add("documentId", x.Document.Id))),
-                token)
-        };
-
-        var written = await writer.WriteAsync(request.ProjectId, [set], cancellationToken);
+        var path = Guid.NewGuid().ToString("N");
+        var written = await QuestionAnswerSource.WriteAsync(
+            writer,
+            securityAudit,
+            request.ProjectId,
+            actor.UserId,
+            sourceId => QuestionAnswerInput.Set(sourceId, [QuestionAnswerInput.Document(path, sourceId, text)]) with
+            {
+                Limits = QuestionAnswerInput.Limits(options.Value),
+                Precondition = (context, token) => QuestionAnswerSource.RequireEnabledAsync(context, sourceId, token),
+                SaveAsync = (context, changes, token) => securityAudit.SaveWithEventsAsync(
+                    context,
+                    () => changes
+                        .Select(x => new SecurityAuditEntry(SecurityAuditActions.QuestionAnswerCreated)
+                            .On(SecurityAuditResources.KnowledgeSource, sourceId)
+                            .InProject(request.ProjectId)
+                            .With(new SecurityAuditDetails()
+                                .Add("documentId", x.Document.Id))),
+                    token)
+            },
+            cancellationToken);
         if (written.KnowledgeSourceGone)
         {
             throw new BeaconConflictException(SourceRemovedMessage);

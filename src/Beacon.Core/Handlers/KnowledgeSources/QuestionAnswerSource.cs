@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Entities.Projects;
 using Beacon.Core.Data.Enums;
+using Beacon.Core.HostDocs;
 using Beacon.Core.Models;
 using Beacon.Core.SecurityAudit;
 
@@ -23,64 +24,34 @@ internal static class QuestionAnswerSource
 
     private const int MaxAttempts = 3;
 
-    /// <summary>The id of the project's source, created when there is none; 409 while it is disabled.</summary>
-    public static async Task<int> EnsureAsync(
-        IDbContextFactory<BeaconContext> contextFactory,
+    /// <summary>
+    /// Writes a pair into the project's source, created in the same transaction when there is none: a pair that is refused
+    /// or whose save fails leaves no source and no event of one behind. 409 while the source is disabled.
+    /// </summary>
+    public static async Task<ImportedDocumentWriteResult> WriteAsync(
+        IKnowledgeDocumentWriter writer,
         ISecurityAuditRecorder securityAudit,
         int projectId,
         string? createdByUserId,
+        Func<int, ImportedDocumentSet> setOf,
         CancellationToken cancellationToken)
     {
         for (var attempt = 1; ; attempt++)
         {
-            await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
-
-            var existing = await context.ProjectKnowledgeSources
-                .Where(x => x.ProjectId == projectId)
-                .Where(x => x.Type == KnowledgeSourceType.QuestionAnswers)
-                .Select(x =>
-                    new
-                    {
-                        x.Id,
-                        x.DisabledTime
-                    })
-                .FirstOrDefaultAsync(cancellationToken);
-            if (existing != null)
-            {
-                return existing.DisabledTime == null
-                    ? existing.Id
-                    : throw new BeaconConflictException(DisabledMessage);
-            }
-
-            var source = new ProjectKnowledgeSource
-            {
-                ProjectId = projectId,
-                Type = KnowledgeSourceType.QuestionAnswers,
-                Name = await FreeNameAsync(context, projectId, cancellationToken),
-                CreatedByUserId = createdByUserId
-            };
-
-            context.ProjectKnowledgeSources.Add(source);
             try
             {
-                await securityAudit.SaveWithEventsAsync(
-                    context,
-                    () =>
-                    [
-                        new SecurityAuditEntry(SecurityAuditActions.KnowledgeSourceCreated)
-                            .On(SecurityAuditResources.KnowledgeSource, source.Id)
-                            .InProject(projectId)
-                    ],
+                return await writer.WriteAsync(
+                    projectId,
+                    async (context, token) => [setOf(await EnsureAsync(context, securityAudit, projectId, createdByUserId, token))],
                     cancellationToken);
-
-                return source.Id;
             }
-            catch (DbUpdateException ex) when (DbUniqueViolation.IsUniqueViolation(ex))
+            catch (SourceTakenException ex)
             {
-                // Someone else added the first pair, or took the name, between the reads above and this save: read again.
+                // Someone else added the first pair, or took the name, between the reads and the save. The transaction
+                // is over (PostgreSQL ends it at the violation), so the whole write starts again and reads their source.
                 if (attempt == MaxAttempts)
                 {
-                    throw new BeaconConflictException(BusyMessage, ex);
+                    throw new BeaconConflictException(BusyMessage, ex.InnerException!);
                 }
             }
         }
@@ -131,6 +102,60 @@ internal static class QuestionAnswerSource
         return new StoredPair(pair.KnowledgeSourceId, pair.Path);
     }
 
+    // The id of the project's source, created (and saved with its event, in the caller's transaction) when there is none.
+    private static async Task<int> EnsureAsync(
+        BeaconContext context,
+        ISecurityAuditRecorder securityAudit,
+        int projectId,
+        string? createdByUserId,
+        CancellationToken cancellationToken)
+    {
+        var existing = await context.ProjectKnowledgeSources
+            .Where(x => x.ProjectId == projectId)
+            .Where(x => x.Type == KnowledgeSourceType.QuestionAnswers)
+            .Select(x =>
+                new
+                {
+                    x.Id,
+                    x.DisabledTime
+                })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (existing != null)
+        {
+            return existing.DisabledTime == null
+                ? existing.Id
+                : throw new BeaconConflictException(DisabledMessage);
+        }
+
+        var source = new ProjectKnowledgeSource
+        {
+            ProjectId = projectId,
+            Type = KnowledgeSourceType.QuestionAnswers,
+            Name = await FreeNameAsync(context, projectId, cancellationToken),
+            CreatedByUserId = createdByUserId
+        };
+
+        context.ProjectKnowledgeSources.Add(source);
+        try
+        {
+            await securityAudit.SaveWithEventsAsync(
+                context,
+                () =>
+                [
+                    new SecurityAuditEntry(SecurityAuditActions.KnowledgeSourceCreated)
+                        .On(SecurityAuditResources.KnowledgeSource, source.Id)
+                        .InProject(projectId)
+                ],
+                cancellationToken);
+        }
+        catch (DbUpdateException ex) when (DbUniqueViolation.IsUniqueViolation(ex))
+        {
+            throw new SourceTakenException(ex);
+        }
+
+        return source.Id;
+    }
+
     // The name is unique among the project's live sources, and another source may already carry it.
     private static async Task<string> FreeNameAsync(BeaconContext context, int projectId, CancellationToken cancellationToken)
     {
@@ -148,3 +173,6 @@ internal static class QuestionAnswerSource
 
 /// <summary>Where a pair is stored: its source and its path under the source's key (generated, no text of the pair).</summary>
 internal sealed record StoredPair(int KnowledgeSourceId, string Path);
+
+/// <summary>The save of a project's new question-and-answer source met a unique index: another request created it, or took its name.</summary>
+internal sealed class SourceTakenException(DbUpdateException inner) : Exception("The question-and-answer source was created by another request.", inner);
