@@ -27,6 +27,9 @@ internal static class KnowledgeSourceRemoval
     /// </summary>
     public const string RemovedPathPrefix = "/removed/";
 
+    /// <summary><see cref="RemovedPathPrefix"/> in the canonical path's form, so the wiped path is not kept there.</summary>
+    public const string CanonicalRemovedPathPrefix = "/REMOVED/";
+
     /// <summary>
     /// Wipes the text of one deleted document of a source that stays: the same columns a removal of the source wipes, its
     /// path excepted, by which a later write of the document finds its row again.

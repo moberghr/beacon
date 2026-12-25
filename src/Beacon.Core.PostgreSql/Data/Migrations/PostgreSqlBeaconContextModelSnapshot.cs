@@ -4559,6 +4559,11 @@ namespace Beacon.Core.PostgreSql.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("archived_time");
 
+                    b.Property<string>("CanonicalPath")
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)")
+                        .HasColumnName("canonical_path");
+
                     b.Property<string>("Content")
                         .IsRequired()
                         .HasColumnType("text")
@@ -4636,9 +4641,16 @@ namespace Beacon.Core.PostgreSql.Data.Migrations
                     b.HasIndex("KnowledgeSourceId")
                         .HasDatabaseName("ix_project_imported_documents_knowledge_source_id");
 
+                    b.HasIndex("ProjectId", "CanonicalPath")
+                        .HasDatabaseName("ix_project_imported_documents_project_id_canonical_path");
+
                     b.HasIndex("ProjectId", "SourceKey", "Path")
                         .IsUnique()
                         .HasDatabaseName("ix_project_imported_documents_project_id_source_key_path");
+
+                    b.HasIndex("ProjectId", "SourceKey", "ArchivedTime", "ContentBytes")
+                        .HasDatabaseName("ix_project_imported_documents_project_id_source_key_archived_t")
+                        .HasFilter("archived_time IS NULL");
 
                     b.ToTable("project_imported_documents", "beacon");
                 });

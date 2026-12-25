@@ -3585,6 +3585,10 @@ namespace Beacon.Core.SqlServer.Data.Migrations
                     b.Property<DateTime?>("ArchivedTime")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("CanonicalPath")
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)");
+
                     b.Property<string>("Content")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -3645,8 +3649,13 @@ namespace Beacon.Core.SqlServer.Data.Migrations
 
                     b.HasIndex("KnowledgeSourceId");
 
+                    b.HasIndex("ProjectId", "CanonicalPath");
+
                     b.HasIndex("ProjectId", "SourceKey", "Path")
                         .IsUnique();
+
+                    b.HasIndex("ProjectId", "SourceKey", "ArchivedTime", "ContentBytes")
+                        .HasFilter("[ArchivedTime] IS NULL");
 
                     b.ToTable("ProjectImportedDocuments", "beacon");
                 });

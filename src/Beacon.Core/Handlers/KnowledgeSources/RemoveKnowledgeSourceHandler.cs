@@ -174,7 +174,11 @@ internal sealed class RemoveKnowledgeSourceHandler(
             await context.ProjectImportedDocuments
                 .IgnoreQueryFilters()
                 .Where(x => x.KnowledgeSourceId == source.Id)
-                .ExecuteUpdateAsync(x => x.SetProperty(y => y.Path, y => KnowledgeSourceRemoval.RemovedPathPrefix + y.Id), cancellationToken);
+                .ExecuteUpdateAsync(
+                    x => x
+                        .SetProperty(y => y.Path, y => KnowledgeSourceRemoval.RemovedPathPrefix + y.Id)
+                        .SetProperty(y => y.CanonicalPath, y => KnowledgeSourceRemoval.CanonicalRemovedPathPrefix + y.Id),
+                    cancellationToken);
         }
     }
 }

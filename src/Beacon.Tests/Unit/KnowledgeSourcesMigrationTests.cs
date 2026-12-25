@@ -318,6 +318,36 @@ public class KnowledgeSourcesMigrationTests
         context.Database.HasPendingModelChanges().Should().BeFalse("the snapshot matches the model");
     }
 
+    // Existing rows: a plain ASCII path is filled by the migration, where the database folds as .NET does; the rest stay null.
+    [TestCase(false)]
+    [TestCase(true)]
+    public void TheCanonicalPathMigration_AddsTheColumnAndTwoIndexes_AndFillsAsciiPathsOnly(bool sqlServer)
+    {
+        using var provider = BuildProvider(sqlServer);
+        using var context = provider.GetRequiredService<IDbContextFactory<BeaconContext>>().CreateDbContext();
+        var migrations = context.GetService<IMigrationsAssembly>();
+        var initializer = context.GetService<IModelRuntimeInitializer>();
+        var differ = context.GetService<IMigrationsModelDiffer>();
+        var documents = Named(sqlServer, "project_imported_documents");
+
+        var migration = MigrationNamed(context, migrations, "_AddDocumentCanonicalPath");
+        var before = Initialized(MigrationNamed(context, migrations, "_AddWebsiteKnowledgeSources").TargetModel!, initializer).GetRelationalModel();
+        var target = Initialized(migration.TargetModel!, initializer).GetRelationalModel();
+
+        var column = migration.UpOperations[0].Should().BeOfType<AddColumnOperation>().Subject;
+        (column.Table, column.Name, column.IsNullable, column.MaxLength).Should().Be((documents, Named(sqlServer, "canonical_path"), true, ProjectImportedDocument.MaxPathLength));
+        var fill = migration.UpOperations[1].Should().BeOfType<SqlOperation>("the rows are filled before the index is built").Subject;
+        fill.Sql.Should().Contain("[^ -~]", "only printable ASCII").And.Contain(sqlServer ? "UPPER(Path COLLATE Latin1_General_BIN2)" : "upper(path COLLATE \"C\")", "whatever the database's collation");
+        var indexes = migration.UpOperations.Skip(2).Cast<CreateIndexOperation>().ToList();
+        indexes.Select(x => $"{string.Join(",", x.Columns)}|{x.IsUnique}|{x.Filter}").Should().BeEquivalentTo(
+            $"{Named(sqlServer, "project_id")},{Named(sqlServer, "canonical_path")}|False|",
+            $"{Named(sqlServer, "project_id")},{Named(sqlServer, "source_key")},{Named(sqlServer, "archived_time")},{Named(sqlServer, "content_bytes")}|False|{(sqlServer ? "[ArchivedTime] IS NULL" : "archived_time IS NULL")}");
+
+        Names(migration.UpOperations.Where(x => x is not SqlOperation)).Should().BeEquivalentTo(Names(differ.GetDifferences(before, target)), "Up is exactly the difference from the model before");
+        Names(migration.DownOperations).Should().BeEquivalentTo(Names(differ.GetDifferences(target, before)), "Down removes exactly what Up adds");
+        context.Database.HasPendingModelChanges().Should().BeFalse("the snapshot matches the model");
+    }
+
     // What each operation touches, by kind, table and name: enough to see that two lists change the same things.
     private static List<string> Names(IEnumerable<MigrationOperation> operations)
     {

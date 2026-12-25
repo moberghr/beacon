@@ -331,7 +331,7 @@ internal sealed class DocumentUploadTaskExecutor(
             throw new BeaconValidationException("The user may no longer upload to the source.", BackgroundTaskFailureCodes.Forbidden);
         }
 
-        if (!file.Replace && await UploadSource.HoldsAsync(context, task.SubjectId, file.FileName, cancellationToken))
+        if (!file.Replace && await UploadSource.HoldsAsync(context, projectId, task.SubjectId, file.FileName, cancellationToken))
         {
             throw new BeaconValidationException("The source already holds a document with this file name.", DocumentUploadCodes.DocumentExists);
         }

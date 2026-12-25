@@ -160,6 +160,8 @@ public abstract partial class BeaconContext
             // Key columns sized so the unique index stays under SQL Server's 1700-byte nonclustered key limit.
             entity.Property(e => e.SourceKey).HasMaxLength(ProjectImportedDocument.MaxSourceKeyLength).IsRequired();
             entity.Property(e => e.Path).HasMaxLength(ProjectImportedDocument.MaxPathLength).IsRequired();
+            // As long as the path: the folding keeps every character's length.
+            entity.Property(e => e.CanonicalPath).HasMaxLength(ProjectImportedDocument.MaxPathLength);
             entity.Property(e => e.Title).HasMaxLength(500).IsRequired();
             entity.Property(e => e.ContentHash).HasMaxLength(64).IsRequired();
             entity.Property(e => e.Content).IsRequired();
@@ -170,6 +172,16 @@ public abstract partial class BeaconContext
 
             entity.HasIndex(e => new { e.ProjectId, e.SourceKey, e.Path }).IsUnique();
             entity.HasIndex(e => e.KnowledgeSourceId);
+
+            // A write finds the documents it names here. Not unique: PostgreSQL may already hold paths that differ in case only.
+            entity.HasIndex(e => new { e.ProjectId, e.CanonicalPath });
+
+            // A source's live documents and their bytes are counted from this index alone, whatever number is archived.
+            // ArchivedTime, null in every entry, is a column of it because SQL Server looks each row up without it.
+            entity.HasIndex(e => new { e.ProjectId, e.SourceKey, e.ArchivedTime, e.ContentBytes })
+                .HasFilter(Database.ProviderName == HostModelReader.SqlServerProviderName
+                    ? "[ArchivedTime] IS NULL"
+                    : "archived_time IS NULL");
 
             entity.HasOne(e => e.Project)
                 .WithMany()
