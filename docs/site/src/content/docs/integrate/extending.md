@@ -114,3 +114,7 @@ Beacon registers most services with `TryAdd`, so **your registration wins if you
 | `IBeaconRequestPrincipal` | Core: no request; Beacon.Api and Beacon.MCP: the current `HttpContext` | Tell Beacon's core who the request's caller is from your own request model. Call `UseRequestPrincipal<T>()` before or after Beacon's registrations: it replaces Beacon's own principals (Core's default and the `HttpContext` one) in any order, and Beacon's web registrations after it keep yours. A principal registered with `AddSingleton` before Beacon's registrations stays, and after them wins as the last registration. A `TryAdd*` after `AddBeaconServices` is a no-op, because Core has already registered its default. A host that maps Beacon's endpoints over Core's default fails to start. |
 
 `IProjectAccessEvaluator` is replaceable in principle but it is the single decider for project access; replace it only with great care, and keep the project-authorization tests green if you fork it.
+
+## Calling Beacon from your code
+
+To use Beacon's services in your own endpoints and jobs (LLM calls, project knowledge, document import), see [Use Beacon's services from your host](/integrate/host-services/). Most of them do not check project access themselves.
