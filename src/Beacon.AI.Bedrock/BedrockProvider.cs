@@ -1,12 +1,15 @@
 using System.Net;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Amazon;
 using Amazon.BedrockRuntime;
 using Amazon.BedrockRuntime.Model;
+using Amazon.Runtime.EventStreams.Internal;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Exceptions;
 using Beacon.Core.Helpers;
+using Beacon.Core.Models.Ai;
 
 namespace Beacon.AI.Services.LlmProviders;
 
@@ -23,11 +26,18 @@ public class BedrockProvider : ILlmProvider, IDisposable
     /// <summary>Why a call on a provider that was disposed (replaced by a new configuration) is refused.</summary>
     internal const string RetiredMessage = "The AWS Bedrock provider was replaced by a new LLM configuration. Try again.";
 
+    /// <summary>
+    /// How long a whole streamed answer may take, as the client's timeout for a completion: the SDK's own timeout ends once
+    /// the response's headers have arrived.
+    /// </summary>
+    internal static readonly TimeSpan StreamTimeout = TimeSpan.FromMinutes(5);
+
     private static readonly JsonSerializerOptions ResponseJson = new() { PropertyNameCaseInsensitive = true };
 
     private readonly IAmazonBedrockRuntime _client;
     private readonly string _modelId;
     private readonly Amazon.Runtime.AWSCredentials? _explicitCredentials;
+    private readonly TimeProvider _timeProvider = TimeProvider.System;
     private readonly object _lifetime = new();
     private int _callsInFlight;
     private bool _retired;
@@ -116,10 +126,11 @@ public class BedrockProvider : ILlmProvider, IDisposable
         }
     }
 
-    internal BedrockProvider(IAmazonBedrockRuntime client, string modelId)
+    internal BedrockProvider(IAmazonBedrockRuntime client, string modelId, TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNullOrWhiteSpace(modelId);
 
+        _timeProvider = timeProvider ?? TimeProvider.System;
         _client = client ?? throw new ArgumentNullException(nameof(client));
         _modelId = modelId;
     }
@@ -170,6 +181,7 @@ public class BedrockProvider : ILlmProvider, IDisposable
                 or ModelTimeoutException
                 or ModelNotReadyException
                 or InternalServerException
+                or ModelStreamErrorException
                 or Amazon.Runtime.AmazonServiceException { StatusCode: HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests or >= HttpStatusCode.InternalServerError and <= (HttpStatusCode)599 }
                 or HttpRequestException { StatusCode: null }
                 or IOException and not FileNotFoundException =>
@@ -208,21 +220,7 @@ public class BedrockProvider : ILlmProvider, IDisposable
 
     public async Task<Beacon.Core.Models.Ai.LlmResponse> CompleteAsync(LlmRequest request, CancellationToken cancellationToken = default)
     {
-        if (_client == null)
-            throw new AiServiceException("Bedrock client is not initialized.");
-
-        if (request == null)
-            throw new ArgumentNullException(nameof(request));
-
-        if (request.Messages == null || !request.Messages.Any())
-            throw new ArgumentException("Request must contain at least one message", nameof(request));
-
-        // A provider replaced while the request waited for a slot or a retry sends nothing: the delegating provider hands
-        // the request to the new one.
-        if (!TryBeginCall())
-        {
-            throw new LlmProviderRetiredException(RetiredMessage);
-        }
+        BeginCall(request);
 
         try
         {
@@ -235,21 +233,44 @@ public class BedrockProvider : ILlmProvider, IDisposable
             // Every other model (Amazon Nova, DeepSeek, Mistral, ...) goes through Bedrock's model-independent Converse API.
             return await ConverseAsync(request, cancellationToken);
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (Exception ex) when (Failure(ex, cancellationToken) is { } failure)
         {
-            throw;
+            throw failure;
         }
-        catch (Exception ex) when (TransientFailure(ex) is { } transient)
+        finally
         {
-            throw transient;
+            EndCall();
         }
-        catch (Exception ex) when (CredentialFailure(ex) is { } refused)
+    }
+
+    /// <summary>
+    /// Claude and the Converse models AWS documents take tools. Llama does not: Beacon writes its prompt itself, without a
+    /// form for tools.
+    /// </summary>
+    public bool SupportsTools(LlmTier tier = LlmTier.Default)
+    {
+        if (_modelId.Contains("claude", StringComparison.OrdinalIgnoreCase))
         {
-            throw refused;
+            return ClaudeTools.AreSupportedBy(_modelId);
         }
-        catch (Exception ex) when (ex is not AiServiceException)
+
+        return !_modelId.Contains("llama", StringComparison.OrdinalIgnoreCase) && BedrockTools.AreSupportedBy(_modelId);
+    }
+
+    public async IAsyncEnumerable<LlmStreamUpdate> StreamAsync(
+        LlmRequest request,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        BeginCall(request);
+        try
         {
-            throw new AiServiceException($"AWS Bedrock API request failed ({FailureCodes.Describe(ex)}).", ex);
+            using var deadline = new CancellationTokenSource(StreamTimeout, _timeProvider);
+            using var call = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token);
+            await using var updates = ReadStreamAsync(request, call.Token).GetAsyncEnumerator(call.Token);
+            while (await MoveNextAsync(updates, cancellationToken))
+            {
+                yield return updates.Current;
+            }
         }
         finally
         {
@@ -278,50 +299,362 @@ public class BedrockProvider : ILlmProvider, IDisposable
         DisposeClientWhenIdle();
     }
 
+    // The failure as Beacon reports it, or null when it stands as it is (the caller's cancellation, Beacon's own failure).
+    private static AiServiceException? Failure(Exception exception, CancellationToken cancellationToken)
+    {
+        if (exception is AiServiceException
+            || (exception is OperationCanceledException && cancellationToken.IsCancellationRequested))
+        {
+            return null;
+        }
+
+        var failure = Unwrapped(exception);
+
+        return TransientFailure(failure)
+            ?? CredentialFailure(failure)
+            ?? new AiServiceException($"AWS Bedrock API request failed ({FailureCodes.Describe(failure)}).", failure);
+    }
+
+    // The SDK wraps a failure that arrives inside a stream; the failure in it is the one to judge.
+    private static Exception Unwrapped(Exception exception)
+    {
+        return exception is EventStreamException { InnerException: { } inner } ? inner : exception;
+    }
+
+    private static async Task<bool> MoveNextAsync(IAsyncEnumerator<LlmStreamUpdate> updates, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await updates.MoveNextAsync();
+        }
+        catch (EventStreamException ex) when (Unwrapped(ex) is OperationCanceledException && cancellationToken.IsCancellationRequested)
+        {
+            // The caller's own cancellation, which the SDK wrapped as a failure of the stream.
+            throw new OperationCanceledException(cancellationToken);
+        }
+        catch (Exception ex) when (Failure(ex, cancellationToken) is { } failure)
+        {
+            throw failure;
+        }
+    }
+
+    // The model families of CompleteAsync, each through the streaming form of the same call.
+    private IAsyncEnumerable<LlmStreamUpdate> ReadStreamAsync(LlmRequest request, CancellationToken cancellationToken)
+    {
+        if (_modelId.Contains("claude", StringComparison.OrdinalIgnoreCase))
+        {
+            return StreamClaudeModelAsync(request, cancellationToken);
+        }
+
+        if (_modelId.Contains("llama", StringComparison.OrdinalIgnoreCase))
+        {
+            return StreamLlamaModelAsync(request, cancellationToken);
+        }
+
+        return request.UsesTools && !BedrockTools.AreStreamedBy(_modelId)
+            ? ConverseWholeAsync(request, cancellationToken)
+            : ConverseStreamAsync(request, cancellationToken);
+    }
+
+    private async IAsyncEnumerable<LlmStreamUpdate> StreamClaudeModelAsync(
+        LlmRequest request,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var answer = new ClaudeStreamAnswer("AWS Bedrock", new LlmStreamText(MaxResponseBytes, TooLarge), request.UsesTools);
+        await foreach (var chunk in InvokeStreamAsync(ClaudeRequestJson(request), cancellationToken))
+        {
+            using var document = JsonDocument.Parse(chunk);
+            var delta = answer.Read(document.RootElement);
+            if (delta.Length > 0)
+            {
+                yield return new LlmStreamUpdate { Delta = delta };
+            }
+
+            if (answer.CompletedCall is { } call)
+            {
+                yield return new LlmStreamUpdate { ToolCall = call };
+            }
+
+            if (answer.IsComplete)
+            {
+                var usage = LlmStreamUsage.OrEstimated(
+                    request,
+                    answer.Characters,
+                    answer.InputTokens,
+                    answer.OutputTokens,
+                    answer.CacheReadInputTokens + answer.CacheWriteInputTokens);
+
+                yield return new LlmStreamUpdate
+                {
+                    Completion = answer.WithCalls(ClaudeResponse(
+                        answer.Text,
+                        answer.StopReason,
+                        usage.InputTokens,
+                        usage.OutputTokens,
+                        answer.CacheReadInputTokens,
+                        answer.CacheWriteInputTokens)) with
+                    { UsageEstimated = usage.Estimated }
+                };
+
+                yield break;
+            }
+        }
+
+        throw CutShort();
+    }
+
+    private async IAsyncEnumerable<LlmStreamUpdate> StreamLlamaModelAsync(
+        LlmRequest request,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var text = new LlmStreamText(MaxResponseBytes, TooLarge);
+        int? inputTokens = null;
+        int? outputTokens = null;
+        string? stopReason = null;
+        await foreach (var chunk in InvokeStreamAsync(LlamaRequestJson(request, LlamaPrompt(request)), cancellationToken))
+        {
+            var part = JsonSerializer.Deserialize<LlamaBedrockResponse>(chunk, ResponseJson)
+                ?? throw new AiServiceException("Failed to parse Bedrock Llama API response");
+
+            inputTokens = part.PromptTokenCount ?? inputTokens;
+            outputTokens = part.GenerationTokenCount ?? outputTokens;
+            stopReason = part.StopReason ?? stopReason;
+            if (!string.IsNullOrEmpty(part.Generation))
+            {
+                text.Append(part.Generation);
+
+                yield return new LlmStreamUpdate { Delta = part.Generation };
+            }
+        }
+
+        // The last chunk carries the stop reason.
+        if (stopReason is null)
+        {
+            throw CutShort();
+        }
+
+        yield return new LlmStreamUpdate
+        {
+            Completion = StreamedResponse(request, text, [], inputTokens, outputTokens, stopReason == "length")
+        };
+    }
+
+    // For a model that takes tools but does not stream with them: its whole answer, as a provider that cannot stream.
+    private async IAsyncEnumerable<LlmStreamUpdate> ConverseWholeAsync(
+        LlmRequest request,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var response = await ConverseAsync(request, cancellationToken);
+        if (response.Content.Length > 0)
+        {
+            yield return new LlmStreamUpdate { Delta = response.Content };
+        }
+
+        foreach (var call in response.ToolCalls)
+        {
+            yield return new LlmStreamUpdate { ToolCall = call };
+        }
+
+        // A count Converse left out is estimated and priced, as on the other streams.
+        var usage = LlmStreamUsage.OrEstimated(
+            request,
+            response.Content.Length + LlmStreamUsage.CharactersOf(response.ToolCalls),
+            response.InputTokens,
+            response.OutputTokens);
+
+        yield return new LlmStreamUpdate
+        {
+            Completion = response with
+            {
+                InputTokens = usage.InputTokens,
+                OutputTokens = usage.OutputTokens,
+                Cost = Response(response.Content, usage.InputTokens, usage.OutputTokens, response.Truncated).Cost,
+                UsageEstimated = usage.Estimated
+            }
+        };
+    }
+
+    private async IAsyncEnumerable<LlmStreamUpdate> ConverseStreamAsync(
+        LlmRequest request,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var converseRequest = new ConverseStreamRequest
+        {
+            ModelId = _modelId,
+            Messages = ConverseMessages(request),
+            InferenceConfig = ConverseLimits(request),
+            ToolConfig = BedrockTools.Configuration(request)
+        };
+        if (!string.IsNullOrEmpty(request.SystemPrompt))
+        {
+            converseRequest.System = [new SystemContentBlock { Text = request.SystemPrompt }];
+        }
+
+        using var response = await _client.ConverseStreamAsync(converseRequest, cancellationToken);
+        var text = new LlmStreamText(MaxResponseBytes, TooLarge);
+        var open = new Dictionary<int, (ToolUseBlockStart Start, System.Text.StringBuilder Arguments)>();
+        var calls = new List<LlmToolCall>();
+        StopReason? stopReason = null;
+        TokenUsage? usage = null;
+        await foreach (var streamEvent in response.Stream.WithCancellation(cancellationToken))
+        {
+            // A reasoning block's delta carries no text of the answer.
+            if (streamEvent is ContentBlockDeltaEvent { Delta.Text: { Length: > 0 } delta })
+            {
+                text.Append(delta);
+
+                yield return new LlmStreamUpdate { Delta = delta };
+            }
+
+            if (streamEvent is ContentBlockStartEvent { Start.ToolUse: { } toolUse } blockStart)
+            {
+                text.CountCall();
+                text.Count(toolUse.ToolUseId + toolUse.Name);
+                open[blockStart.ContentBlockIndex ?? 0] = (toolUse, new System.Text.StringBuilder());
+            }
+
+            if (streamEvent is ContentBlockDeltaEvent { Delta.ToolUse.Input: { } part } blockDelta
+                && open.TryGetValue(blockDelta.ContentBlockIndex ?? 0, out var building))
+            {
+                text.Count(part);
+                building.Arguments.Append(part);
+            }
+
+            if (streamEvent is ContentBlockStopEvent blockStop && open.Remove(blockStop.ContentBlockIndex ?? 0, out var built))
+            {
+                var call = BedrockTools.Call(built.Start.ToolUseId, built.Start.Name, built.Arguments.ToString());
+                calls.Add(call);
+
+                yield return new LlmStreamUpdate { ToolCall = call };
+            }
+
+            if (streamEvent is MessageStopEvent stop)
+            {
+                stopReason = stop.StopReason;
+            }
+
+            if (streamEvent is ConverseStreamMetadataEvent metadata)
+            {
+                usage = metadata.Usage;
+            }
+        }
+
+        // The usage follows the stop event.
+        if (stopReason is null || open.Count > 0)
+        {
+            throw CutShort();
+        }
+
+        yield return new LlmStreamUpdate
+        {
+            Completion = BedrockTools.WithCalls(
+                StreamedResponse(request, text, calls, usage?.InputTokens, usage?.OutputTokens, stopReason == StopReason.Max_tokens),
+                calls,
+                stopReason)
+        };
+    }
+
+    // The JSON chunks of an InvokeModel stream, in the model's own format.
+    private async IAsyncEnumerable<byte[]> InvokeStreamAsync(
+        string jsonRequest,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var invokeRequest = new InvokeModelWithResponseStreamRequest
+        {
+            ModelId = _modelId,
+            ContentType = "application/json",
+            Accept = "application/json",
+            Body = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(jsonRequest))
+        };
+
+        using var response = await _client.InvokeModelWithResponseStreamAsync(invokeRequest, cancellationToken);
+        await foreach (var streamEvent in response.Body.WithCancellation(cancellationToken))
+        {
+            if (streamEvent is PayloadPart { Bytes: { } bytes })
+            {
+                // The SDK already holds the payload; the cap bounds what Beacon copies and parses.
+                if (bytes.Length > MaxResponseBytes)
+                {
+                    throw TooLarge();
+                }
+
+                yield return bytes.ToArray();
+            }
+        }
+    }
+
+    private Beacon.Core.Models.Ai.LlmResponse StreamedResponse(
+        LlmRequest request,
+        LlmStreamText text,
+        List<LlmToolCall> calls,
+        int? inputTokens,
+        int? outputTokens,
+        bool truncated)
+    {
+        var usage = LlmStreamUsage.OrEstimated(request, text.Length + LlmStreamUsage.CharactersOf(calls), inputTokens, outputTokens);
+
+        return Response(text.ToString(), usage.InputTokens, usage.OutputTokens, truncated) with { UsageEstimated = usage.Estimated };
+    }
+
+    private static LlmTransientException CutShort()
+    {
+        return new LlmTransientException("AWS Bedrock ended the answer before it was complete.");
+    }
+
+    private string ClaudeRequestJson(LlmRequest request)
+    {
+        // Build Claude-specific request format
+        var messages = request.Messages.Select(m => new
+        {
+            role = m.Role == Beacon.Core.Data.Enums.ConversationRole.User ? "user" : "assistant",
+            content = m.Content
+        }).ToList();
+
+        var requestBody = new Dictionary<string, object?>
+        {
+            ["anthropic_version"] = "bedrock-2023-05-31",
+            ["max_tokens"] = request.MaxTokens,
+            ["messages"] = request.UsesTools ? ClaudeTools.Messages(request, cacheBreakpoints: false) : messages
+        };
+
+        // A request without a system prompt (the connection test) gets no system field, as on the Anthropic API.
+        if (!string.IsNullOrEmpty(request.SystemPrompt))
+        {
+            requestBody["system"] = request.SystemPrompt;
+        }
+
+        // A model that refuses sampling parameters gets no temperature at all, not a null one (ClaudeSampling).
+        if (ClaudeSampling.AcceptsTemperature(_modelId))
+        {
+            requestBody["temperature"] = request.Temperature;
+        }
+
+        if (request.Tools.Count > 0)
+        {
+            requestBody["tools"] = ClaudeTools.Definitions(request);
+        }
+
+        return JsonSerializer.Serialize(requestBody);
+    }
+
     private async Task<Beacon.Core.Models.Ai.LlmResponse> InvokeClaudeModelAsync(LlmRequest request, CancellationToken cancellationToken)
     {
         try
         {
-            // Build Claude-specific request format
-            var messages = request.Messages.Select(m => new
-            {
-                role = m.Role == Beacon.Core.Data.Enums.ConversationRole.User ? "user" : "assistant",
-                content = m.Content
-            }).ToList();
-
-            var requestBody = new Dictionary<string, object?>
-            {
-                ["anthropic_version"] = "bedrock-2023-05-31",
-                ["max_tokens"] = request.MaxTokens,
-                ["messages"] = messages
-            };
-
-            // A request without a system prompt (the connection test) gets no system field, as on the Anthropic API.
-            if (!string.IsNullOrEmpty(request.SystemPrompt))
-            {
-                requestBody["system"] = request.SystemPrompt;
-            }
-
-            // A model that refuses sampling parameters gets no temperature at all, not a null one (ClaudeSampling).
-            if (ClaudeSampling.AcceptsTemperature(_modelId))
-            {
-                requestBody["temperature"] = request.Temperature;
-            }
-
-            var jsonRequest = JsonSerializer.Serialize(requestBody);
-
             var invokeRequest = new InvokeModelRequest
             {
                 ModelId = _modelId,
                 ContentType = "application/json",
                 Accept = "application/json",
-                Body = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(jsonRequest))
+                Body = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(ClaudeRequestJson(request)))
             };
 
             var response = await _client.InvokeModelAsync(invokeRequest, cancellationToken);
             var responseBody = await ReadBodyAsync(response, cancellationToken);
 
-            return ParseClaudeResponse(responseBody);
+            var answer = ParseClaudeResponse(responseBody);
+
+            return request.UsesTools ? ClaudeTools.WithCalls(answer, System.Text.Encoding.UTF8.GetBytes(responseBody)) : answer;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -350,7 +683,7 @@ public class BedrockProvider : ILlmProvider, IDisposable
         }
     }
 
-    private async Task<Beacon.Core.Models.Ai.LlmResponse> InvokeLlamaModelAsync(LlmRequest request, CancellationToken cancellationToken)
+    private static string LlamaPrompt(LlmRequest request)
     {
         // Build Llama-specific request format: one turn per run of messages of one role, and no text Beacon sends can
         // write a turn marker of its own (LlamaText).
@@ -367,20 +700,31 @@ public class BedrockProvider : ILlmProvider, IDisposable
         {
             var role = turn.IsUser ? "user" : "assistant";
             prompt.AppendLine($"<|start_header_id|>{role}<|end_header_id|>");
-            prompt.AppendLine(LlamaText(string.Join("\n\n", turn.Texts)));
+            prompt.AppendLine(LlamaText(string.Join("\n\n", turn.Messages.Select(x => x.Content))));
             prompt.AppendLine("<|eot_id|>");
         }
 
         prompt.AppendLine("<|start_header_id|>assistant<|end_header_id|>");
 
+        return prompt.ToString();
+    }
+
+    private static string LlamaRequestJson(LlmRequest request, string prompt)
+    {
         var requestBody = new
         {
-            prompt = prompt.ToString(),
+            prompt,
             max_gen_len = request.MaxTokens,
             temperature = request.Temperature
         };
 
-        var jsonRequest = JsonSerializer.Serialize(requestBody);
+        return JsonSerializer.Serialize(requestBody);
+    }
+
+    private async Task<Beacon.Core.Models.Ai.LlmResponse> InvokeLlamaModelAsync(LlmRequest request, CancellationToken cancellationToken)
+    {
+        var prompt = LlamaPrompt(request);
+        var jsonRequest = LlamaRequestJson(request, prompt);
 
         var invokeRequest = new InvokeModelRequest
         {
@@ -404,65 +748,14 @@ public class BedrockProvider : ILlmProvider, IDisposable
         var inputTokens = result.PromptTokenCount ?? prompt.Length / 4;
         var outputTokens = result.GenerationTokenCount ?? result.Generation.Length / 4;
 
-        var (inputCostPerMillion, outputCostPerMillion) = GetPricing(_modelId);
-        var inputCost = (inputTokens / 1_000_000m) * inputCostPerMillion;
-        var outputCost = (outputTokens / 1_000_000m) * outputCostPerMillion;
-
-        return new Beacon.Core.Models.Ai.LlmResponse
+        return Response(result.Generation, inputTokens, outputTokens, result.StopReason == "length") with
         {
-            Content = result.Generation,
-            InputTokens = inputTokens,
-            OutputTokens = outputTokens,
-            Cost = inputCost + outputCost,
-            Model = _modelId,
-            PromptCacheHit = false,
-            Truncated = result.StopReason == "length"
+            UsageEstimated = result.PromptTokenCount is null || result.GenerationTokenCount is null
         };
     }
 
-    private async Task<Beacon.Core.Models.Ai.LlmResponse> ConverseAsync(LlmRequest request, CancellationToken cancellationToken)
+    private Beacon.Core.Models.Ai.LlmResponse Response(string content, int inputTokens, int outputTokens, bool truncated)
     {
-        var converseRequest = new ConverseRequest
-        {
-            ModelId = _modelId,
-            Messages = Turns(request.Messages)
-                .Select(x =>
-                    new Message
-                    {
-                        Role = x.IsUser
-                            ? Amazon.BedrockRuntime.ConversationRole.User
-                            : Amazon.BedrockRuntime.ConversationRole.Assistant,
-                        Content = x.Texts
-                            .Select(y => new Amazon.BedrockRuntime.Model.ContentBlock { Text = y })
-                            .ToList()
-                    })
-                .ToList(),
-            InferenceConfig = new InferenceConfiguration
-            {
-                MaxTokens = request.MaxTokens,
-                Temperature = (float)request.Temperature
-            }
-        };
-
-        if (!string.IsNullOrEmpty(request.SystemPrompt))
-        {
-            converseRequest.System = [new SystemContentBlock { Text = request.SystemPrompt }];
-        }
-
-        var response = await _client.ConverseAsync(converseRequest, cancellationToken);
-
-        // The answer is the text blocks; a reasoning block before them is not part of it.
-        var texts = (response.Output?.Message?.Content ?? [])
-            .Where(x => x.Text != null)
-            .Select(x => x.Text);
-        var content = string.Concat(texts);
-        if (content.Length > MaxResponseBytes)
-        {
-            throw TooLarge();
-        }
-
-        var inputTokens = response.Usage?.InputTokens ?? 0;
-        var outputTokens = response.Usage?.OutputTokens ?? 0;
         var (inputCostPerMillion, outputCostPerMillion) = GetPricing(_modelId);
 
         return new Beacon.Core.Models.Ai.LlmResponse
@@ -473,8 +766,75 @@ public class BedrockProvider : ILlmProvider, IDisposable
             Cost = (inputTokens / 1_000_000m) * inputCostPerMillion + (outputTokens / 1_000_000m) * outputCostPerMillion,
             Model = _modelId,
             PromptCacheHit = false,
-            Truncated = response.StopReason == StopReason.Max_tokens
+            Truncated = truncated
         };
+    }
+
+    private List<Message> ConverseMessages(LlmRequest request)
+    {
+        return Turns(request.Messages)
+            .Select(x =>
+                new Message
+                {
+                    Role = x.IsUser
+                        ? Amazon.BedrockRuntime.ConversationRole.User
+                        : Amazon.BedrockRuntime.ConversationRole.Assistant,
+                    Content = x.Messages
+                        .SelectMany(y => BedrockTools.Blocks(y, _modelId))
+                        .ToList()
+                })
+            .ToList();
+    }
+
+    private static InferenceConfiguration ConverseLimits(LlmRequest request)
+    {
+        return new InferenceConfiguration
+        {
+            MaxTokens = request.MaxTokens,
+            Temperature = (float)request.Temperature
+        };
+    }
+
+    private async Task<Beacon.Core.Models.Ai.LlmResponse> ConverseAsync(LlmRequest request, CancellationToken cancellationToken)
+    {
+        var converseRequest = new ConverseRequest
+        {
+            ModelId = _modelId,
+            Messages = ConverseMessages(request),
+            InferenceConfig = ConverseLimits(request),
+            ToolConfig = BedrockTools.Configuration(request)
+        };
+
+        if (!string.IsNullOrEmpty(request.SystemPrompt))
+        {
+            converseRequest.System = [new SystemContentBlock { Text = request.SystemPrompt }];
+        }
+
+        var response = await _client.ConverseAsync(converseRequest, cancellationToken);
+
+        // The answer is the text blocks and the calls; a reasoning block before them is not part of it.
+        var text = new LlmStreamText(MaxResponseBytes, TooLarge);
+        var calls = new List<LlmToolCall>();
+        foreach (var block in response.Output?.Message?.Content ?? [])
+        {
+            if (block.Text is not null)
+            {
+                text.Append(block.Text);
+            }
+
+            if (block.ToolUse is { } toolUse)
+            {
+                text.Count(toolUse.ToolUseId + toolUse.Name);
+                var arguments = BedrockTools.ToJson(toolUse.Input, text.Remaining, TooLarge);
+                text.Count(arguments);
+                calls.Add(BedrockTools.Call(toolUse.ToolUseId, toolUse.Name, arguments));
+            }
+        }
+
+        return BedrockTools.WithCalls(
+            Response(text.ToString(), response.Usage?.InputTokens ?? 0, response.Usage?.OutputTokens ?? 0, response.StopReason == StopReason.Max_tokens),
+            calls,
+            response.StopReason);
     }
 
     public Task<TokenCount> CountTokensAsync(string text, CancellationToken cancellationToken = default)
@@ -501,26 +861,33 @@ public class BedrockProvider : ILlmProvider, IDisposable
 
         var content = ClaudeResponseText.Of(result.Content?.Select(x => (x.Type, x.Text)));
 
-        // Calculate costs
-        var (inputCostPerMillion, outputCostPerMillion) = GetPricing(_modelId);
-        var inputCost = (result.Usage?.InputTokens / 1_000_000m) * inputCostPerMillion;
-        var outputCost = (result.Usage?.OutputTokens / 1_000_000m) * outputCostPerMillion;
-        var cacheReadTokens = result.Usage?.CacheReadInputTokens ?? 0;
-        var cacheWriteTokens = result.Usage?.CacheCreationInputTokens ?? 0;
+        return ClaudeResponse(
+            content,
+            result.StopReason,
+            result.Usage?.InputTokens ?? 0,
+            result.Usage?.OutputTokens ?? 0,
+            result.Usage?.CacheReadInputTokens ?? 0,
+            result.Usage?.CacheCreationInputTokens ?? 0);
+    }
 
-        // Anthropic's cache rates: a read at a tenth of the input price, a write at a quarter more.
-        var cacheCost = (cacheReadTokens / 1_000_000m) * inputCostPerMillion * 0.1m
-            + (cacheWriteTokens / 1_000_000m) * inputCostPerMillion * 1.25m;
+    // Anthropic's cache rates on top of the model's prices: a read at a tenth of the input price, a write at a quarter more.
+    private Beacon.Core.Models.Ai.LlmResponse ClaudeResponse(
+        string content,
+        string? stopReason,
+        int inputTokens,
+        int outputTokens,
+        int cacheReadTokens,
+        int cacheWriteTokens)
+    {
+        var response = Response(content, inputTokens, outputTokens, stopReason == "max_tokens");
+        var inputCostPerMillion = GetPricing(_modelId).input;
 
-        return new Beacon.Core.Models.Ai.LlmResponse
+        return response with
         {
-            Content = content,
-            InputTokens = result.Usage?.InputTokens ?? 0,
-            OutputTokens = result.Usage?.OutputTokens ?? 0,
-            Cost = (inputCost ?? 0) + (outputCost ?? 0) + cacheCost,
-            Model = _modelId,
+            Cost = response.Cost
+                + (cacheReadTokens / 1_000_000m) * inputCostPerMillion * 0.1m
+                + (cacheWriteTokens / 1_000_000m) * inputCostPerMillion * 1.25m,
             PromptCacheHit = cacheReadTokens > 0,
-            Truncated = result.StopReason == "max_tokens",
             CacheReadInputTokens = cacheReadTokens,
             CacheWriteInputTokens = cacheWriteTokens
         };
@@ -550,25 +917,50 @@ public class BedrockProvider : ILlmProvider, IDisposable
         return result.ToString();
     }
 
-    // Messages of one role in a row, as one turn holding their texts in order: Converse refuses a conversation whose roles
+    // Messages of one role in a row, as one turn holding them in order: Converse refuses a conversation whose roles
     // do not alternate, and SQL generation sends its context and the question as two user messages. Every role but the
     // user's is sent as the assistant's, as before.
-    private static List<(bool IsUser, List<string> Texts)> Turns(IEnumerable<ChatMessage> messages)
+    private static List<(bool IsUser, List<ChatMessage> Messages)> Turns(IEnumerable<ChatMessage> messages)
     {
-        var turns = new List<(bool IsUser, List<string> Texts)>();
+        var turns = new List<(bool IsUser, List<ChatMessage> Messages)>();
         foreach (var message in messages)
         {
             var isUser = message.Role == Beacon.Core.Data.Enums.ConversationRole.User;
             if (turns.Count > 0 && turns[^1].IsUser == isUser)
             {
-                turns[^1].Texts.Add(message.Content);
+                turns[^1].Messages.Add(message);
                 continue;
             }
 
-            turns.Add((isUser, [message.Content]));
+            turns.Add((isUser, [message]));
         }
 
         return turns;
+    }
+
+    // Checks the request and counts the call in; every BeginCall that returns is matched by one EndCall.
+    private void BeginCall(LlmRequest request)
+    {
+        if (_client == null)
+        {
+            throw new AiServiceException("Bedrock client is not initialized.");
+        }
+
+        ArgumentNullException.ThrowIfNull(request);
+
+        if (request.Messages == null || !request.Messages.Any())
+        {
+            throw new ArgumentException("Request must contain at least one message", nameof(request));
+        }
+
+        LlmToolSupport.Require(this, request);
+
+        // A provider replaced while the request waited for a slot or a retry sends nothing: the delegating provider hands
+        // the request to the new one.
+        if (!TryBeginCall())
+        {
+            throw new LlmProviderRetiredException(RetiredMessage);
+        }
     }
 
     private bool TryBeginCall()

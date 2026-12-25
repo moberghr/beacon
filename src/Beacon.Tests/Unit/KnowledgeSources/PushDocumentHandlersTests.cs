@@ -1,6 +1,7 @@
 using System.Text;
 using Beacon.Core.Authorization;
 using Beacon.Core.Configuration;
+using Beacon.Core.Data;
 using Beacon.Core.Data.Entities;
 using Beacon.Core.Data.Entities.Projects;
 using Beacon.Core.Data.Enums;
@@ -506,8 +507,15 @@ public class PushDocumentHandlersTests
     [TestCase("a/ b.md")]
     [TestCase("a /b.md")]
     [TestCase("a\\b.md")]
-    [TestCase("a%2Fb.md")]
     [TestCase("a\nb.md")]
+    [TestCase("%2Fa.md")]
+    [TestCase("a.md%2F")]
+    [TestCase("a%2F%2Fb.md")]
+    [TestCase("a/%2Fb.md")]
+    [TestCase("a%2F..%2Fb.md")]
+    [TestCase("..%2fb.md")]
+    [TestCase("a%2F.%2Fb.md")]
+    [TestCase("a%2F b.md")]
     public async Task ABadPath_IsRefused_WithoutRepeatingIt(string path)
     {
         var push = () => PushAsync(path: path);
@@ -516,6 +524,35 @@ public class PushDocumentHandlersTests
         await push.Should().ThrowAsync<BeaconValidationException>().WithMessage(PushSourceInput.PathMessage);
         await archive.Should().ThrowAsync<BeaconValidationException>().WithMessage(PushSourceInput.PathMessage);
         AssertNothingWritten();
+    }
+
+    // A client generated from the OpenAPI document sends the path as one parameter, its slashes encoded.
+    [TestCase("loans%2Farrears.md")]
+    [TestCase("loans%2farrears.md")]
+    public async Task AnEncodedSlash_IsReadAsASlash_OnPushAndOnDelete(string encoded)
+    {
+        var pushed = await PushAsync(path: encoded);
+
+        _store.Documents.Should().ContainSingle().Which.Path.Should().Be("loans/arrears.md");
+        (await PushAsync(path: "loans/arrears.md")).Should().Be(pushed with { Outcome = PushDocumentOutcomes.Unchanged });
+
+        await ArchiveAsync(encoded);
+
+        _store.Documents.Should().ContainSingle().Which.ArchivedTime.Should().NotBeNull();
+    }
+
+    [Test]
+    public void AnEncodedSlash_CountsAsOneCharacter_AndNeverStaysInAPath()
+    {
+        var segment = new string('p', (ProjectImportedDocument.MaxPathLength - 1) / 2);
+        var longest = $"{segment}%2F{segment}p";
+
+        PushSourceInput.Path(longest).Should().HaveLength(ProjectImportedDocument.MaxPathLength).And.NotContain("%");
+        PushSourceInput.Path("a%2Fb%2fc.md").Should().Be("a/b/c.md");
+        PushSourceInput.Path("100%25.md").Should().Be("100%25.md", "only an encoded slash is read; the route has decoded the rest");
+
+        var fileName = () => UploadSource.FileName("a%2Fb.md");
+        fileName.Should().Throw<BeaconValidationException>().WithMessage(UploadSource.FolderMessage, "an uploaded file's name still takes no folder");
     }
 
     [Test]
@@ -679,6 +716,14 @@ public class PushDocumentHandlersTests
         public Task<ImportedDocumentWriteResult> WriteAsync(int projectId, IReadOnlyList<ImportedDocumentSet> sets, CancellationToken cancellationToken)
         {
             return write(projectId, sets, cancellationToken);
+        }
+
+        public Task<ImportedDocumentWriteResult> WriteAsync(
+            int projectId,
+            Func<BeaconContext, CancellationToken, Task<IReadOnlyList<ImportedDocumentSet>>> setsInTransaction,
+            CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException("A pushed document's sets are known before the write.");
         }
     }
 }

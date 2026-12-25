@@ -161,8 +161,33 @@ public sealed record ImportedDocumentWriteResult(int Added, int Updated, int Unc
     /// </summary>
     public int LeftOutForChunks { get; init; }
 
-    /// <summary>The ids of the documents the write listed, changed or not.</summary>
+    /// <summary>
+    /// The ids of the documents the write listed, changed or not. Not part of the result's equality: a caller outside
+    /// Beacon cannot read it, and a list compares by reference.
+    /// </summary>
     internal IReadOnlyList<int> DocumentIds { get; init; } = [];
+
+    public bool Equals(ImportedDocumentWriteResult? other)
+    {
+        if (other is null)
+        {
+            return false;
+        }
+
+        return Added == other.Added
+            && Updated == other.Updated
+            && Unchanged == other.Unchanged
+            && Removed == other.Removed
+            && ChunksWritten == other.ChunksWritten
+            && ReindexFailed == other.ReindexFailed
+            && KnowledgeSourceGone == other.KnowledgeSourceGone
+            && LeftOutForChunks == other.LeftOutForChunks;
+    }
+
+    public override int GetHashCode()
+    {
+        return HashCode.Combine(Added, Updated, Unchanged, Removed, ChunksWritten, ReindexFailed, KnowledgeSourceGone, LeftOutForChunks);
+    }
 }
 
 /// <summary>
@@ -208,7 +233,19 @@ public interface IImportedDocumentWriter
 /// <see cref="IImportedDocumentWriter"/>, but its writer cannot see what those handlers put on a set (the second access
 /// check, the limits, the wipe on delete, the audit events) and would skip it silently. Internal, so it is never replaced.
 /// </summary>
-internal interface IKnowledgeDocumentWriter : IImportedDocumentWriter;
+internal interface IKnowledgeDocumentWriter : IImportedDocumentWriter
+{
+    /// <summary>
+    /// A write whose sets are known only inside its transaction: <paramref name="setsInTransaction"/> runs first in it, on
+    /// the write's context, and may save there (a knowledge source the write's first document creates), so what it saved
+    /// commits with the documents and is rolled back with them when the write is refused or fails. The sets are then
+    /// written as <see cref="IImportedDocumentWriter.WriteAsync"/> writes them. It may run again when the write is retried.
+    /// </summary>
+    Task<ImportedDocumentWriteResult> WriteAsync(
+        int projectId,
+        Func<BeaconContext, CancellationToken, Task<IReadOnlyList<ImportedDocumentSet>>> setsInTransaction,
+        CancellationToken cancellationToken);
+}
 
 /// <summary>
 /// An unchanged document (same hash, title, frontmatter and source columns, same path casing, live) is not rewritten and
@@ -231,46 +268,85 @@ internal sealed class ImportedDocumentWriter(
         Validate(sets);
 
         var settings = await settingsProvider.GetEffectiveSettingsAsync(projectId, cancellationToken);
-        var knowledgeSourceIds = KnowledgeSourceIdsOf(sets);
 
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 
-        SetsWritten? written = null;
-        if (knowledgeSourceIds.Count == 0)
-        {
-            written = await WriteSetsAsync(context, projectId, sets, settings.DocChunkWindowSentences, settings.DocChunkOverlapSentences, cancellationToken);
-        }
-        else
-        {
-            // A knowledge source's documents are written only while the source is live and of this project: its row is
-            // taken first, in the write's own transaction, as a removal takes it. A removal that committed first leaves
-            // nothing to write; one that comes later waits for this write and then wipes what it wrote.
-            var strategy = context.Database.CreateExecutionStrategy();
-            await strategy.ExecuteAsync(async () =>
+        var written = KnowledgeSourceIdsOf(sets).Count == 0
+            ? await WriteSetsAsync(context, projectId, sets, settings.DocChunkWindowSentences, settings.DocChunkOverlapSentences, cancellationToken)
+            : await WriteInTransactionAsync(context, projectId, (_, _) => Task.FromResult(sets), settings, cancellationToken);
+
+        return await ResultOfAsync(projectId, written, cancellationToken);
+    }
+
+    public async Task<ImportedDocumentWriteResult> WriteAsync(
+        int projectId,
+        Func<BeaconContext, CancellationToken, Task<IReadOnlyList<ImportedDocumentSet>>> setsInTransaction,
+        CancellationToken cancellationToken)
+    {
+        var settings = await settingsProvider.GetEffectiveSettingsAsync(projectId, cancellationToken);
+
+        await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
+
+        var written = await WriteInTransactionAsync(
+            context,
+            projectId,
+            async (x, token) =>
             {
-                context.ChangeTracker.Clear();
-                written = null;
-                await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+                var sets = await setsInTransaction(x, token);
+                Validate(sets);
 
-                var taken = await KnowledgeSourceRemoval.TakeLiveAsync(context, knowledgeSourceIds, projectId, cancellationToken);
-                if (taken != knowledgeSourceIds.Count)
+                return sets;
+            },
+            settings,
+            cancellationToken);
+
+        return await ResultOfAsync(projectId, written, cancellationToken);
+    }
+
+    // A knowledge source's documents are written only while the source is live and of this project: its row is taken
+    // first, in the write's own transaction, as a removal takes it. A removal that committed first leaves nothing to
+    // write (null); one that comes later waits for this write and then wipes what it wrote. Leaving without a commit rolls
+    // back what the sets' own preparation saved.
+    private static async Task<SetsWritten?> WriteInTransactionAsync(
+        BeaconContext context,
+        int projectId,
+        Func<BeaconContext, CancellationToken, Task<IReadOnlyList<ImportedDocumentSet>>> setsInTransaction,
+        McpSettingsData settings,
+        CancellationToken cancellationToken)
+    {
+        SetsWritten? written = null;
+        var strategy = context.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
+        {
+            context.ChangeTracker.Clear();
+            written = null;
+            await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+
+            var sets = await setsInTransaction(context, cancellationToken);
+            var knowledgeSourceIds = KnowledgeSourceIdsOf(sets);
+            var taken = await KnowledgeSourceRemoval.TakeLiveAsync(context, knowledgeSourceIds, projectId, cancellationToken);
+            if (taken != knowledgeSourceIds.Count)
+            {
+                return;
+            }
+
+            foreach (var set in sets)
+            {
+                if (set.Precondition != null)
                 {
-                    return;
+                    await set.Precondition(context, cancellationToken);
                 }
+            }
 
-                foreach (var set in sets)
-                {
-                    if (set.Precondition != null)
-                    {
-                        await set.Precondition(context, cancellationToken);
-                    }
-                }
+            written = await WriteSetsAsync(context, projectId, sets, settings.DocChunkWindowSentences, settings.DocChunkOverlapSentences, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        });
 
-                written = await WriteSetsAsync(context, projectId, sets, settings.DocChunkWindowSentences, settings.DocChunkOverlapSentences, cancellationToken);
-                await transaction.CommitAsync(cancellationToken);
-            });
-        }
+        return written;
+    }
 
+    private async Task<ImportedDocumentWriteResult> ResultOfAsync(int projectId, SetsWritten? written, CancellationToken cancellationToken)
+    {
         if (written?.LeftOutForChunks > 0)
         {
             logger.LogWarning(

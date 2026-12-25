@@ -185,6 +185,7 @@ public abstract partial class BeaconContext : DbContext, IDataProtectionKeyConte
         }
 
         UtcBuckets.Register(modelBuilder, Database.ProviderName);
+        StoredText.Register(modelBuilder);
         SetSoftDeleteQueryFilter(modelBuilder);
         ConfigureMigrationEntities(modelBuilder);
         ConfigureMetadataEntities(modelBuilder);
