@@ -266,6 +266,66 @@ public class ImportedDocumentToolTests
         rows[1].Hits.Should().Be(1);
     }
 
+    // Text typed in an uploaded document is stored with its Markdown escaped: "__init__" as "\_\_init\_\_".
+    [TestCase("__init__", @"Call \_\_init\_\_ first.")]
+    [TestCase("_id_", @"The \_id\_ column.")]
+    [TestCase("col_", @"Named col\_ here.")]
+    public async Task SearchKeywordArm_ImportedDocs_FindATermWithUnderscoresAtItsEnds_EscapedOrPlain(string query, string escaped)
+    {
+        var plain = escaped.Replace("\\", "");
+        _store.Documents.Add(Document(5, ProjectId, "70-code/escaped.docx", "Escaped", "Escaped."));
+        _store.Documents.Add(Document(6, ProjectId, "70-code/plain.md", "Plain", "Plain."));
+        _store.Documents.Add(Document(7, ProjectId, "70-code/both.md", "Both", "Both."));
+        _store.Documents.Add(Document(8, OtherProjectId, "70-code/other.docx", "Other", "Other."));
+        var project = new Project { Id = ProjectId, Name = "Netgiro" };
+        var other = new Project { Id = OtherProjectId, Name = "Other" };
+        foreach (var document in _store.Documents)
+        {
+            document.Project = document.ProjectId == ProjectId ? project : other;
+        }
+
+        _store.Chunks.Add(new() { Id = 40, ProjectId = ProjectId, ImportedDocumentId = 5, ChunkText = "Intro.", SortOrder = 0 });
+        _store.Chunks.Add(new() { Id = 41, ProjectId = ProjectId, ImportedDocumentId = 5, ChunkText = escaped, SortOrder = 1 });
+        _store.Chunks.Add(new() { Id = 42, ProjectId = ProjectId, ImportedDocumentId = 6, ChunkText = plain, SortOrder = 0 });
+        _store.Chunks.Add(new() { Id = 43, ProjectId = ProjectId, ImportedDocumentId = 7, ChunkText = escaped, SortOrder = 0 });
+        _store.Chunks.Add(new() { Id = 44, ProjectId = ProjectId, ImportedDocumentId = 7, ChunkText = plain, SortOrder = 1 });
+        _store.Chunks.Add(new() { Id = 45, ProjectId = OtherProjectId, ImportedDocumentId = 8, ChunkText = escaped, SortOrder = 0 });
+
+        await using var context = new DocsTestContext(_store);
+        var terms = KnowledgeGraphService.SearchTermsOf(query);
+        var rows = await KnowledgeGraphService.BuildImportedDocsQuery(context, ProjectId, terms, DocumentAudienceScope.Project, 10)
+            .ToListAsync();
+
+        terms.Should().Equal(query);
+        rows.Select(x => x.Path).Should().Equal("70-code/both.md", "70-code/escaped.docx", "70-code/plain.md");
+        rows.Should().OnlyContain(x => x.Hits == 1, "a term counts once, in whichever form the document holds it");
+        rows.Select(x => x.MatchingChunk).Should().Equal([escaped, escaped, plain], "the snippet is the chunk as stored");
+    }
+
+    [Test]
+    public async Task SearchKeywordArm_ImportedDocs_AnOrdinaryTermBesideOneWithUnderscores_FindsWhatItFoundAlone()
+    {
+        _store.Documents.Add(Document(5, ProjectId, "70-code/escaped.docx", "Escaped", "Escaped."));
+        var project = new Project { Id = ProjectId, Name = "Netgiro" };
+        foreach (var document in _store.Documents)
+        {
+            document.Project = project;
+        }
+
+        _store.Chunks.Add(new() { Id = 40, ProjectId = ProjectId, ImportedDocumentId = 5, ChunkText = @"Call \_\_init\_\_ before loans.", SortOrder = 0 });
+        _store.Chunks.Add(new() { Id = 41, ProjectId = ProjectId, ImportedDocumentId = 2, ChunkText = "Loans live in NetgiroContext.", SortOrder = 0 });
+        _store.Chunks.Add(new() { Id = 42, ProjectId = ProjectId, ImportedDocumentId = 3, ChunkText = @"A backslash: \loans and loans\_x.", SortOrder = 0 });
+
+        await using var context = new DocsTestContext(_store);
+        var alone = await KnowledgeGraphService.BuildImportedDocsQuery(context, ProjectId, ["loans"], DocumentAudienceScope.Project, 10).ToListAsync();
+        var beside = await KnowledgeGraphService.BuildImportedDocsQuery(context, ProjectId, ["loans", "__init__"], DocumentAudienceScope.Project, 10).ToListAsync();
+        var neither = await KnowledgeGraphService.BuildImportedDocsQuery(context, ProjectId, ["__main__"], DocumentAudienceScope.Project, 10).ToListAsync();
+
+        alone.Select(x => x.Id).Should().BeEquivalentTo([2, 3, 5]);
+        beside.Select(x => (x.Id, x.Hits)).Should().Equal((5, 2), (3, 1), (2, 1));
+        neither.Should().BeEmpty();
+    }
+
     [Test]
     public async Task GetContext_ProjectWithoutDataSources_ListsHostToolsAndImportedDocuments()
     {
