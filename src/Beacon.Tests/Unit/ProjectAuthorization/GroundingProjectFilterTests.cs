@@ -236,8 +236,8 @@ public class GroundingProjectFilterTests
         var capture = new SqlCapture()
             .ThenNamedRows(columns, VectorRow(columns, 6, opposite), VectorRow(columns, 5, vector))
             .ThenRows(
-                [5, "Refunds take two days.", DBNull.Value, 0, "Quarterly runbook", "123456", "confluence:3", "https://example.atlassian.net/wiki/123456"],
-                [6, "Unrelated.", DBNull.Value, 0, "Notes", "notes.md", "docs:dir:docs", DBNull.Value]);
+                [5, "Refunds take two days.", DBNull.Value, 0, "Quarterly runbook", "123456", "confluence:3", "https://example.atlassian.net/wiki/123456", 7],
+                [6, "Unrelated.", DBNull.Value, 0, "Notes", "notes.md", "docs:dir:docs", DBNull.Value, 8]);
         var service = Service(new FakeEmbeddingService(), capture.Factory());
 
         var hits = await service.GetRelevantDocChunksAsync(CallerProjectId, ChunkQuestion, scope, topK: 3);

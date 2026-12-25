@@ -118,8 +118,9 @@ public class DocChunkIndexingServiceTests
 
     // Under the row-data lock a section that can list discovered values never reaches the provider: its chunks are stored
     // and embedded raw, without a blurb.
-    [Test]
-    public async Task ReindexAsync_UnderTheRowDataLock_AValueListingSectionGetsNoBlurb()
+    [TestCase(ProjectDocSectionType.Glossary)]
+    [TestCase((ProjectDocSectionType)99)]
+    public async Task ReindexAsync_UnderTheRowDataLock_AValueListingSectionGetsNoBlurb(ProjectDocSectionType sectionType)
     {
         var settings = new McpSettingsData { EnableSemanticRetrieval = true, EnableContextualRetrieval = true, DocChunkWindowSentences = 3, DocChunkOverlapSentences = 1 };
         var expectedChunks = DocumentChunker.Chunk(SectionContent, settings.DocChunkWindowSentences, settings.DocChunkOverlapSentences);
@@ -131,7 +132,7 @@ public class DocChunkIndexingServiceTests
             settings, embeddings, llm.Object,
             existingChunks: [], existingEmbeddings: [],
             capturedChunks, capturedEmbeddings: [], removedChunks: [], removedEmbeddings: [],
-            sectionType: ProjectDocSectionType.Glossary,
+            sectionType: sectionType,
             forbidRowData: true);
 
         await service.ReindexAsync(CancellationToken.None);
