@@ -531,6 +531,78 @@ public class FastModelTierTests
         registration.Main.Requests.Should().ContainSingle();
     }
 
+    // Waiting on the main model, because the old fast one takes no tools.
+    [Test]
+    public async Task AReplacedMainModel_HandsItsUnsentRequestToTheNewFastModel_WhenOnlyThatTakesTools([Values] bool stream)
+    {
+        var gate = new TaskCompletionSource();
+        var mains = new List<RecordingProvider>();
+        var fastBuilt = 0;
+        var registration = new FakeRegistration
+        {
+            FastSetup = x => x.TakesTools = fastBuilt++ > 0,
+            MainSetup = x =>
+            {
+                mains.Add(x);
+                if (mains.Count == 1)
+                {
+                    x.TakesTools = true;
+                    x.Gate = gate.Task;
+                    x.Failure = new LlmProviderRetiredException("replaced");
+                }
+            }
+        };
+        var manager = NewManager(registration, Config("small"));
+        var delegating = new DelegatingLlmProvider(manager, new LlmRequestQueue(1, 1));
+        var request = LlmProviders.LlmToolCallingTests.ToolRequest() with { Tier = LlmTier.Fast };
+
+        var call = stream
+            ? ContentOfStreamAsync(delegating, request)
+            : ContentAsync(delegating, request);
+        manager.UpdateConfiguration(Settings(fastModel: "small", apiKey: TestCredentials.ProviderSecretKey + "2"));
+        gate.SetResult();
+
+        (await call).Should().Be("fast");
+        mains[0].Requests.Should().ContainSingle();
+        mains[^1].Requests.Should().BeEmpty();
+    }
+
+    // The configuration changes again and again: the request is routed twice, never a third time.
+    [Test]
+    public async Task AProviderReplacedAgainAfterTheSecondRouting_EndsInItsFailure([Values] bool stream)
+    {
+        LlmProviderManager? manager = null;
+        var changes = 0;
+        var mains = new List<RecordingProvider>();
+        var registration = new FakeRegistration
+        {
+            MainSetup = x =>
+            {
+                mains.Add(x);
+                x.Failure = new LlmProviderRetiredException("replaced");
+                x.OnCall = () => manager!.UpdateConfiguration(Settings(fastModel: null, apiKey: TestCredentials.ProviderSecretKey + (++changes + 1)));
+            }
+        };
+        manager = NewManager(registration, Config(null));
+        var delegating = new DelegatingLlmProvider(manager, new LlmRequestQueue(1, 1));
+
+        await FluentActions.Awaiting(() => stream ? ContentOfStreamAsync(delegating, new LlmRequest()) : ContentAsync(delegating, new LlmRequest()))
+            .Should().ThrowExactlyAsync<LlmProviderRetiredException>();
+
+        mains.Should().HaveCount(3, "the configuration changed during both attempts");
+        mains.Select(x => x.Requests.Count).Should().Equal(1, 1, 0);
+    }
+
+    private static async Task<string> ContentAsync(ILlmProvider provider, LlmRequest request)
+    {
+        return (await provider.CompleteAsync(request)).Content;
+    }
+
+    private static async Task<string> ContentOfStreamAsync(ILlmProvider provider, LlmRequest request)
+    {
+        return (await LlmProviders.LlmProviderStreamTests.ReadAsync(provider, null, request))[^1].Completion!.Content;
+    }
+
     private static Task<List<LlmStreamUpdate>> ReadFastStreamAsync(ILlmProvider provider, List<LlmStreamUpdate>? into = null)
     {
         return LlmProviders.LlmProviderStreamTests.ReadAsync(provider, into, new LlmRequest { Tier = LlmTier.Fast });
