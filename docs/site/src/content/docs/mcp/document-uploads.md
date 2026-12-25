@@ -63,7 +63,7 @@ ProjectAdmin of the project, or an Admin). API keys cannot upload; a system that
 | File | What becomes the document |
 |---|---|
 | Markdown (`.md`, `.markdown`) | The text as it is, which must be UTF-8. A front matter block gives the title (`title`); its other keys are not kept. |
-| Word (`.docx`) | Headings, paragraphs, lists and tables, as Markdown. The title is the first heading, or the file name when there is none. |
+| Word (`.docx`) | Headings, paragraphs, lists and tables, as Markdown. A numbered list keeps its numbers, where it starts and where it starts again; one counted in letters is written with numbers. The title is the first heading, or the file name when there is none. |
 
 What someone typed in a Word document stays text: characters that mean something in Markdown or HTML, such as `<b>`,
 `![...](...)` or `3.` at the start of a paragraph, are stored with a backslash before them (`\<b>`), so they never turn into

@@ -4,8 +4,8 @@ using System.Xml;
 namespace Beacon.Core.KnowledgeSources.Uploads;
 
 /// <summary>
-/// Turns the body of a Word document into Markdown: headings, paragraphs, lists (nested, numbered or not) and tables (first
-/// row as header; a table inside a table becomes text of its cell). Left out and counted: deleted and hidden text, also in
+/// Turns the body of a Word document into Markdown: headings, paragraphs, lists (nested, numbered as the document numbers
+/// them or not, <see cref="WordNumbering"/>) and tables (first row as header; a table inside a table becomes text of its cell). Left out and counted: deleted and hidden text, also in
 /// deleted, hidden and merged-away rows and cells at any depth, in a field's code and in the result of a field that shows
 /// none; a content control's prompt; images and other drawings, ink, text a symbol font shows as something else (<see cref="WordFonts"/>), formulas, old form fields'
 /// lists and check boxes, comments, foot- and endnotes and embedded documents. Of alternative content only the first
@@ -17,7 +17,10 @@ namespace Beacon.Core.KnowledgeSources.Uploads;
 /// </summary>
 internal sealed class WordDocumentConverter
 {
-    private const int MaxListLevel = 8;
+    private const int MaxListLevel = WordNumbering.MaxLevel;
+
+    // What Markdown indents an item under the one above it.
+    private const int ListIndent = 4;
 
     // Word's own bound on a table's columns.
     private const int MaxSpan = 63;
@@ -45,6 +48,7 @@ internal sealed class WordDocumentConverter
     private const string Strict = "http://purl.oclc.org/ooxml/wordprocessingml/main";
 
     private readonly WordStyles _styles;
+    private readonly WordNumbering _numbering;
     private readonly int _maxText;
     private readonly StringBuilder _output = new();
     private readonly StringBuilder _paragraph = new();
@@ -55,12 +59,16 @@ internal sealed class WordDocumentConverter
     private string? _title;
     private int _lastListLevel = -1;
 
+    // The Markdown lists being written, by level; those up to the last list level are open.
+    private readonly OpenList[] _lists = new OpenList[MaxListLevel + 1];
+
     // The paragraph being read.
     private bool _inParagraphProperties;
     private string? _style;
     private int? _outline;
     private string? _listNumber;
     private int? _listLevel;
+    private bool _markIsHidden;
 
     // The run being read.
     private Run? _run;
@@ -86,9 +94,10 @@ internal sealed class WordDocumentConverter
     private int _cellSpan;
     private int _tableCells;
 
-    private WordDocumentConverter(WordStyles styles, int maxText)
+    private WordDocumentConverter(WordStyles styles, WordNumbering numbering, int maxText)
     {
         _styles = styles;
+        _numbering = numbering;
         _maxText = maxText;
     }
 
@@ -97,7 +106,7 @@ internal sealed class WordDocumentConverter
         try
         {
             using var package = WordDocumentPackage.Open(file, cancellationToken);
-            var converter = new WordDocumentConverter(WordStyles.Read(package, cancellationToken), maxTextBytes);
+            var converter = new WordDocumentConverter(WordStyles.Read(package, cancellationToken), WordNumbering.Read(package, cancellationToken), maxTextBytes);
             using var body = package.Body(cancellationToken);
             converter.Read(package, body, cancellationToken);
             if (!converter._hasText)
@@ -217,7 +226,7 @@ internal sealed class WordDocumentConverter
         {
             case "p":
                 _paragraph.Clear();
-                (_style, _outline, _listNumber, _listLevel) = (null, null, null, null);
+                (_style, _outline, _listNumber, _listLevel, _markIsHidden) = (null, null, null, null, false);
                 break;
             case "pPr":
                 _inParagraphProperties = true;
@@ -249,6 +258,10 @@ internal sealed class WordDocumentConverter
                 break;
             case "vanish" when _inRunProperties:
                 _run!.Hidden = WordStyles.IsOn(reader);
+                break;
+            // The paragraph's mark: hidden, a paragraph without text shows no list number either.
+            case "vanish" when _inParagraphProperties:
+                _markIsHidden = WordStyles.IsOn(reader);
                 break;
             case "fldChar":
                 ReadField(reader.GetAttribute("fldCharType", reader.NamespaceURI));
@@ -488,6 +501,14 @@ internal sealed class WordDocumentConverter
     {
         var text = _paragraph.ToString().Trim();
         _paragraph.Clear();
+        var styled = _styles.ListOf(_style);
+        var number = _listNumber ?? styled.Number;
+        var isItem = number is not (null or "0");
+        var level = Math.Min(_listLevel ?? styled.Level, MaxListLevel);
+
+        // Word numbers every list paragraph it shows: also a heading, one in a table and one without text, which are not
+        // written as items here.
+        var marker = isItem && (text.Length > 0 || ShowsEmptyParagraph()) ? _numbering.Next(number!, level) : default;
         if (text.Length == 0)
         {
             return;
@@ -513,9 +534,7 @@ internal sealed class WordDocumentConverter
             return;
         }
 
-        var styled = _styles.ListOf(_style);
-        var number = _listNumber ?? styled.Number;
-        if (number is null or "0")
+        if (!isItem)
         {
             Write(MarkdownText.Paragraph(text), "\n\n");
             _lastListLevel = -1;
@@ -523,11 +542,39 @@ internal sealed class WordDocumentConverter
             return;
         }
 
+        WriteItem(marker, level, MarkdownText.Item(OneLine(text)));
+    }
+
+    // Whether Word shows a paragraph that has no text to show, and so counts it in its list.
+    private bool ShowsEmptyParagraph()
+    {
+        return !_markIsHidden
+            && !_styles.Hides(_style, WordStyleType.Paragraph)
+            && !_tables.Any(x => x.Row.IsLeftOut || x.Cell.IsLeftOut);
+    }
+
+    private void WriteItem(WordListMarker marker, int level, string text)
+    {
         // An item is never indented more than one level below the item before it, which Markdown would read as code.
-        var level = Math.Min(_listLevel ?? styled.Level, MaxListLevel);
         var shown = Math.Min(level, _lastListLevel + 1);
-        var marker = _styles.IsBullet(number, level) ? "-" : "1.";
-        Write($"{new string(' ', shown * 4)}{marker} {MarkdownText.Item(OneLine(text))}", _lastListLevel < 0 ? "\n\n" : "\n");
+        var before = shown <= _lastListLevel ? _lists[shown] : (OpenList?)null;
+
+        // Markdown numbers a list from its first item on. Where the document's numbers do not go on by one, a new list
+        // starts: one whose numbers end in the other character, which is what tells two lists in a row apart.
+        var follows = before is { IsBullet: false } && !marker.IsBullet;
+        var continues = follows && marker.Number == before!.Value.Number + 1;
+        var closing = !follows ? '.' : continues ? before!.Value.Closing : before!.Value.Closing == '.' ? ')' : '.';
+
+        // At most nine digits, so always a list marker. A number that is not told is written as before: 1 for every item.
+        var written = marker.IsBullet ? "-" : $"{marker.Number ?? 1}{closing}";
+
+        // Under the text of the item above, which a long number moves to the right.
+        var indent = shown == 0 ? 0 : Math.Max(shown * ListIndent, _lists[shown - 1].TextColumn);
+
+        // After text, only a list that starts at 1 is a list to Markdown: any other needs an empty line before it.
+        var needsEmptyLine = _lastListLevel < 0 || (!marker.IsBullet && !continues && marker.Number is not (null or 1));
+        Write($"{new string(' ', indent)}{written} {text}", needsEmptyLine ? "\n\n" : "\n");
+        _lists[shown] = new OpenList(marker.IsBullet, marker.Number, closing, indent + written.Length + 1);
         _lastListLevel = shown;
     }
 
@@ -663,6 +710,9 @@ internal sealed class WordDocumentConverter
 
         public Place Place { get; } = new();
     }
+
+    // A Markdown list: what its last item was marked with, and the column its text starts in.
+    private readonly record struct OpenList(bool IsBullet, int? Number, char Closing, int TextColumn);
 
     private sealed class Table
     {
