@@ -1,6 +1,7 @@
 using System.Text;
 using Beacon.Core.Authorization;
 using Beacon.Core.Configuration;
+using Beacon.Core.Data;
 using Beacon.Core.Data.Entities;
 using Beacon.Core.Data.Entities.Projects;
 using Beacon.Core.Data.Enums;
@@ -679,6 +680,14 @@ public class PushDocumentHandlersTests
         public Task<ImportedDocumentWriteResult> WriteAsync(int projectId, IReadOnlyList<ImportedDocumentSet> sets, CancellationToken cancellationToken)
         {
             return write(projectId, sets, cancellationToken);
+        }
+
+        public Task<ImportedDocumentWriteResult> WriteAsync(
+            int projectId,
+            Func<BeaconContext, CancellationToken, Task<IReadOnlyList<ImportedDocumentSet>>> setsInTransaction,
+            CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException("A pushed document's sets are known before the write.");
         }
     }
 }

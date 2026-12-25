@@ -1,8 +1,12 @@
+using System.Collections;
+using System.Data;
+using System.Data.Common;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Entities;
 using Beacon.Core.Data.Entities.Projects;
 using Beacon.Tests.Common;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Moq;
 
 namespace Beacon.Tests.Unit.HostDocs;
@@ -15,6 +19,7 @@ internal sealed class DocsStore
 {
     private readonly Dictionary<Type, object> _lists = [];
     private int _nextId = 1000;
+    private readonly HashSet<object> _storedByOthers = new(ReferenceEqualityComparer.Instance);
 
     public int SaveCount { get; set; }
 
@@ -45,6 +50,49 @@ internal sealed class DocsStore
 
     public int NextId() => _nextId++;
 
+    /// <summary>
+    /// The rows of every list as they are now, to put back when a transaction ends without a commit. Rows another caller
+    /// stored meanwhile (<see cref="OnFailedSave"/>) are theirs and stay.
+    /// </summary>
+    public Action Snapshot()
+    {
+        var rows = _lists.ToDictionary(x => x.Key, x => ((IList)x.Value).Cast<object>().ToList());
+
+        return () =>
+        {
+            foreach (var (type, list) in _lists)
+            {
+                var stored = (IList)list;
+                var others = stored
+                    .Cast<object>()
+                    .Where(_storedByOthers.Contains)
+                    .ToList();
+                var kept = rows.GetValueOrDefault(type) ?? [];
+                stored.Clear();
+                foreach (var row in kept.Concat(others.Except(kept)))
+                {
+                    stored.Add(row);
+                }
+            }
+        };
+    }
+
+    public void FailedSave()
+    {
+        var before = _lists.Values
+            .SelectMany(x => ((IList)x).Cast<object>())
+            .ToHashSet(ReferenceEqualityComparer.Instance);
+        OnFailedSave?.Invoke();
+
+        var after = _lists.Values
+            .SelectMany(x => ((IList)x).Cast<object>())
+            .ToList();
+        foreach (var row in after.Where(x => !before.Contains(x)))
+        {
+            _storedByOthers.Add(row);
+        }
+    }
+
     public Mock<IDbContextFactory<BeaconContext>> Factory()
     {
         var factory = new Mock<IDbContextFactory<BeaconContext>>();
@@ -63,12 +111,16 @@ internal sealed class DocsStore
 /// </summary>
 internal sealed class DocsTestContext(DocsStore store) : BeaconContext(Options, "beacon"), IObservableSaves
 {
-    // Offline: a transaction (the writer's knowledge-source write) is a stand-in and never opens a connection.
+    private readonly DocsStore _store = store;
+
+    // Offline: a transaction (the writer's knowledge-source write) is a stand-in and never opens a connection. One that
+    // ends without a commit puts the store's rows back (which rows exist, not what a kept row's properties were).
     private static readonly DbContextOptions<DocsTestContext> Options =
         new DbContextOptionsBuilder<DocsTestContext>()
             .UseNpgsql("Host=localhost;Database=unused")
             .UseSnakeCaseNamingConvention()
             .AddInterceptors(new SqlCapture().OfflineInterceptors())
+            .AddInterceptors(new RollingBackTransactions())
             .Options;
 
     public override DbSet<TEntity> Set<TEntity>()
@@ -88,7 +140,7 @@ internal sealed class DocsTestContext(DocsStore store) : BeaconContext(Options, 
             var failure = store.FailNextSave;
             store.FailNextSave = null;
             store.ListFor<ProjectKnowledgeSource>().RemoveAll(x => x.Id == 0);
-            store.OnFailedSave?.Invoke();
+            store.FailedSave();
             throw failure;
         }
 
@@ -137,6 +189,54 @@ internal sealed class DocsTestContext(DocsStore store) : BeaconContext(Options, 
     }
 
     public override ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+    private sealed class RollingBackTransactions : DbTransactionInterceptor
+    {
+        public override InterceptionResult<DbTransaction> TransactionStarting(
+            DbConnection connection,
+            TransactionStartingEventData eventData,
+            InterceptionResult<DbTransaction> result)
+        {
+            var store = ((DocsTestContext)eventData.Context!)._store;
+
+            return InterceptionResult<DbTransaction>.SuppressWithResult(new StoreTransaction(connection, eventData.IsolationLevel, store.Snapshot()));
+        }
+
+        public override ValueTask<InterceptionResult<DbTransaction>> TransactionStartingAsync(
+            DbConnection connection,
+            TransactionStartingEventData eventData,
+            InterceptionResult<DbTransaction> result,
+            CancellationToken cancellationToken = default)
+        {
+            return ValueTask.FromResult(TransactionStarting(connection, eventData, result));
+        }
+    }
+
+    private sealed class StoreTransaction(DbConnection connection, IsolationLevel isolationLevel, Action restore) : DbTransaction
+    {
+        private Action? _restore = restore;
+
+        public override IsolationLevel IsolationLevel => isolationLevel;
+
+        protected override DbConnection DbConnection => connection;
+
+        public override void Commit()
+        {
+            _restore = null;
+        }
+
+        public override void Rollback()
+        {
+            _restore?.Invoke();
+            _restore = null;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            Rollback();
+            base.Dispose(disposing);
+        }
+    }
 
     private static DbSet<T> ListSet<T>(List<T> data) where T : class
     {
