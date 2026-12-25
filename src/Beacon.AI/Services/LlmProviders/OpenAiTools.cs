@@ -81,10 +81,12 @@ internal static class OpenAiTools
             return isAzure ? OpenAiToolMode.Supported : OpenAiToolMode.WithoutReasoning;
         }
 
+        // The first one named is the model's; a later one is a word of the deployment's name.
+        var flavor = variant.FirstOrDefault(x => x is "astra" or "sol" or "terra" or "luna");
         var withoutReasoning = (major, minor) switch
         {
-            (6, 0) => variant.Contains("sol") || variant.Contains("luna"),
-            (6, 1) => isAzure && variant.Contains("terra"),
+            (6, 0) => flavor is "sol" or "luna",
+            (6, 1) => isAzure && flavor == "terra",
             _ => false
         };
 
