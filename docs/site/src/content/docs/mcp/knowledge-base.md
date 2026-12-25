@@ -405,6 +405,8 @@ Every dense path **fails open**: with no embedder configured, or with rows not y
 
 Generated project documentation is split into overlapping sentence windows (`DocChunkWindowSentences`, default 5; `DocChunkOverlapSentences`, default 1) and embedded so a question can retrieve the paragraph that answers it rather than a whole document. With `EnableContextualRetrieval` enabled, each chunk is additionally given a short LLM-written blurb situating it in its parent document before embedding, which gives more accurate retrieval at the cost of one LLM call per chunk at index time.
 
+A host that calls `IKnowledgeGraphService.GetRelevantDocChunksAsync` itself gets, with each chunk, where it came from: an imported document's title, path, source key and `https` link, or the title and type of the documentation section. `Score` is the cosine similarity to the question (at most 1), so the host can apply its own threshold; `MatchedBy` says whether the chunk also contains one of the question's search terms. The nearest chunks are always returned, however weak. Titles, paths and source keys are data: render them through `PromptData.OneLine` before they enter a prompt.
+
 Fusion for documentation is at **section** granularity: two chunks of the same section collapse into one result.
 
 ## Background jobs

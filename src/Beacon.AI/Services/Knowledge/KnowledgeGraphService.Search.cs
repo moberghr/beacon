@@ -392,7 +392,7 @@ internal sealed partial class KnowledgeGraphService
             .ToListAsync(ct);
 
         return rows
-            .Select(x => new EmbeddingHit(x.OwnerType, x.OwnerId))
+            .Select(x => new EmbeddingHit(x.OwnerType, x.OwnerId, SimilarityOf(queryVector, x.EmbeddingBytes)))
             .ToList();
     }
 
@@ -449,11 +449,34 @@ internal sealed partial class KnowledgeGraphService
         var nearest = await NearestEmbeddingSelector.TopKAsync(rows, x => x.EmbeddingBytes, queryVector, limit, ct);
 
         return nearest
-            .Select(x => new EmbeddingHit(x.OwnerType, x.OwnerId))
+            .Select(x => new EmbeddingHit(x.OwnerType, x.OwnerId, SimilarityOf(queryVector, x.EmbeddingBytes)))
             .ToList();
     }
 
-    private readonly record struct EmbeddingHit(McpEmbeddingOwnerType OwnerType, int OwnerId);
+    // The cosine similarity of a hit's stored vector to the query's, computed the same way on every provider; it only
+    // describes the hit, the search has already ranked it. Null when it is undefined: the stored
+    // bytes have another length, or either vector is all zeros, for which Cosine answers 0 like for an orthogonal one.
+    private static double? SimilarityOf(float[] queryVector, byte[] storedVector)
+    {
+        if (storedVector.Length != queryVector.Length * sizeof(float))
+        {
+            return null;
+        }
+
+        var similarity = EmbeddingCodec.Cosine(queryVector, storedVector);
+
+        if (double.IsNaN(similarity))
+        {
+            return null;
+        }
+
+        var undefined = similarity == 0
+            && (queryVector.All(x => x == 0) || EmbeddingCodec.FromBytes(storedVector).All(x => x == 0));
+
+        return undefined ? null : similarity;
+    }
+
+    private readonly record struct EmbeddingHit(McpEmbeddingOwnerType OwnerType, int OwnerId, double? Similarity);
 
     public async Task<List<SearchResult>> SearchProjectAsync(string query, int projectId, int maxResults = 20, CancellationToken ct = default)
     {
@@ -1035,8 +1058,20 @@ internal sealed record DocChunkHitRow(
     string? ImportedSourceUrl,
     string? ImportedSourceVersion);
 
-// An ask path hit's chunk (BuildAskDocChunksQuery); SourceSectionId is 0 for an imported document's chunk.
-internal sealed record AskDocChunkRow(int Id, string ChunkText, string? ContextualBlurb, int SourceSectionId);
+// An ask path hit's chunk (BuildAskDocChunksQuery); SourceSectionId is 0 for an imported document's chunk, and the
+// Imported* columns are null for a chunk of generated documentation.
+internal sealed record AskDocChunkRow(
+    int Id,
+    string ChunkText,
+    string? ContextualBlurb,
+    int SourceSectionId,
+    string? ImportedTitle,
+    string? ImportedPath,
+    string? ImportedSourceKey,
+    string? ImportedSourceUrl);
+
+// The documentation section a hit's chunk was cut from (BuildDocChunkSectionsQuery).
+internal sealed record DocChunkSectionRow(int Id, string Title, ProjectDocSectionType SectionType);
 
 /// <summary>
 /// An "imported_doc" <see cref="SearchResult"/> with the page it came from: the knowledge source, the page link as stored

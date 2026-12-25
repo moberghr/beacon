@@ -42,7 +42,7 @@ internal sealed class KnowledgeAnswerService(
             .Where(x => !forbidRowData || x.SectionType?.ListsValues() != true)
             .ToList();
         var docChunks = docChunksTask.Result
-            .Where(x => !forbidRowData || x.SectionType?.ListsValues() != true)
+            .Where(x => !forbidRowData || !x.MayListValues)
             .ToList();
         var documentation = docTask.Result;
 
@@ -56,7 +56,7 @@ internal sealed class KnowledgeAnswerService(
         // documentation. Fall back to today's char-truncation when nothing is indexed / the embedder is off.
         if (docChunks.Count > 0)
         {
-            sendsListedValues |= docChunks.Any(x => x.SectionType?.ListsValues() == true);
+            sendsListedValues |= docChunks.Any(x => x.MayListValues);
             context += "## Project Documentation\n\n";
             foreach (var chunk in docChunks)
             {
