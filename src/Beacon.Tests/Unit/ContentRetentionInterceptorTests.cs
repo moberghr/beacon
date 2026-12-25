@@ -114,6 +114,20 @@ public class ContentRetentionInterceptorTests
         upload.Payload.Should().Be(expected);
     }
 
+    // A gap or suggestion carries its project, so that project's lock clears it, not the global one alone.
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task AKnowledgeSuggestion_IsClearedUnderItsOwnProjectsLock(bool locked)
+    {
+        using var context = NpgsqlTestContext.Create();
+        var suggestion = new ProjectKnowledgeSuggestion { ProjectId = 42, Question = "q", Answer = "a", Link = "https://example.com" };
+        context.Add(suggestion);
+
+        await _interceptor.RedactTrackedEntriesAsync(context.ChangeTracker, (projectId, _) => Task.FromResult(new ContentRetentionDecision(!(locked && projectId == 42), false)));
+
+        (suggestion.Question, suggestion.Answer, suggestion.Link).Should().Be(locked ? (string.Empty, null, null) : ("q", "a", "https://example.com"));
+    }
+
     [Test]
     public async Task UnlockedProject_ChangesNothing()
     {

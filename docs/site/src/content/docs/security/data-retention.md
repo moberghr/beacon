@@ -22,12 +22,13 @@ By default Beacon deletes nothing. A window of `0`, or no window, means "keep fo
 | Migration runs (`migration-runs`) | Finished data migration runs | `Beacon:Retention` | forever |
 | MCP eval runs (`mcp-eval-runs`) | Finished eval runs with per-case results | `Beacon:Retention` | forever |
 | Execution log (`execution-log`) | Statements Beacon ran for its own features | `Beacon:Retention` target, or `Beacon:Audit:ExecutionLog:RetentionDays` | forever |
+| Knowledge suggestions (`knowledge-suggestions`) | Reported gaps and suggested answers waiting for a curator | `Beacon:Retention` target | forever |
 | MCP audit | One row per MCP tool call, with its statements | `Beacon:Mcp:Audit:RetentionDays` | forever |
 | Security audit trail | Sign-ins, role and settings changes, approvals | `Beacon:Audit:RetentionDays` | forever |
 | MCP learning signals | What the learning system learned from calls | Per-setting `LearningSignalRetentionDays` | 90 days |
 | Settings history | Every change of the admin and MCP settings | Never purged | forever |
 
-The first nine rows (all but the MCP audit, the security audit trail, the learning signals and the settings history) are the **retention targets**: one job, `IDataRetentionService`, purges them all. The other rows have their own purge, described in [Purges that are not retention targets](#purges-that-are-not-retention-targets).
+The first ten rows (all but the MCP audit, the security audit trail, the learning signals and the settings history) are the **retention targets**: one job, `IDataRetentionService`, purges them all. The other rows have their own purge, described in [Purges that are not retention targets](#purges-that-are-not-retention-targets).
 
 Never purged by any job: configuration and governance records (projects, data sources, metadata, queries, subscriptions, tasks, glossary, golden eval cases, learned patterns) and the query step change history.
 
@@ -59,6 +60,7 @@ A name in `Targets` that is not registered fails startup. These are the names Be
 | `migration-runs` | Only finished runs. A run that a retry names as its parent stays until the retry goes. |
 | `mcp-eval-runs` | Only finished runs. The golden cases are never purged. |
 | `execution-log` | Statements run by Beacon features. |
+| `knowledge-suggestions` | By the day a gap was first reported. A row still waiting for a review goes too. |
 
 A component or host can register another target (`IRetentionTarget`), and its name then becomes a valid key.
 
@@ -112,7 +114,7 @@ A value outside the range, or a name that is not a target, fails startup:
 
 ```text
 Beacon:Retention:Days must be between 0 (keep forever) and 36500 days.
-Beacon:Retention:Targets:subscription-run names no retention target; known targets: ai-actor-executions, ai-actor-plans, anomaly-baselines, anomaly-events, execution-log, mcp-eval-runs, migration-runs, notifications, subscription-runs.
+Beacon:Retention:Targets:subscription-run names no retention target; known targets: ai-actor-executions, ai-actor-plans, anomaly-baselines, anomaly-events, execution-log, knowledge-suggestions, mcp-eval-runs, migration-runs, notifications, subscription-runs.
 ```
 
 ## Content clearing and row deletion
@@ -134,7 +136,7 @@ Clearing first means a long row window can keep evidence that something ran, wit
 | Error class | Free-text error replaced by its class. |
 | Structural | Always kept: names, flags, timings, hashes, configuration. |
 
-The content stores outside MCP (`ContentStores`) are `QueryExecutionHistory`, `Notification`, `ManualQueryExecutionLog`, `AiActorExecution`, `AiActorConversation`, `MigrationExecutionHistory` and `ProjectDocumentUpload` (an uploaded file waiting to be read, stored encrypted and deleted when its task ends). A test fails when a string property is not classified, so a new store cannot ship unclassified.
+The content stores outside MCP (`ContentStores`) are `QueryExecutionHistory`, `Notification`, `ManualQueryExecutionLog`, `AiActorExecution`, `AiActorConversation`, `MigrationExecutionHistory`, `ProjectDocumentUpload` (an uploaded file waiting to be read, stored encrypted and deleted when its task ends) and `ProjectKnowledgeSuggestion` (a reported gap or suggested answer, which follows the content lock of its own project). A test fails when a string property is not classified, so a new store cannot ship unclassified.
 
 ### Error text becomes its class
 

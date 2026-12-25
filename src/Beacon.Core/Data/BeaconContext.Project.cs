@@ -264,5 +264,19 @@ public abstract partial class BeaconContext
                 .HasForeignKey(e => e.KnowledgeSourceId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
+
+        modelBuilder.Entity<ProjectKnowledgeSuggestion>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Question).HasMaxLength(ProjectKnowledgeSuggestion.MaxQuestionLength).IsRequired();
+            entity.Property(x => x.Link).HasMaxLength(ProjectImportedDocument.MaxSourceUrlLength);
+
+            entity.HasIndex(x => new { x.ProjectId, x.Kind });
+
+            entity.HasOne(x => x.Project)
+                .WithMany()
+                .HasForeignKey(x => x.ProjectId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
     }
 }

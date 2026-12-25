@@ -16,15 +16,19 @@ import {
   useUpdateQuestionAnswer,
   type QuestionAnswerEntry,
 } from './queries';
-
-/** At most this many characters in a question, as the server stores it. */
-const MAX_QUESTION_LENGTH = 500;
+import {
+  checkQuestionAnswer,
+  EMPTY_QUESTION_ANSWER,
+  MAX_QUESTION_LENGTH,
+  type QuestionAnswerErrors,
+  type QuestionAnswerValues,
+} from './questionAnswerForm';
 
 /** Who may change the pairs, said to everyone else. */
 export const QUESTION_ANSWER_CURATORS_NOTE = 'Only a project admin of this project (or an Admin) changes questions and answers.';
 
 /** An answer cut at three lines, with a control to read the rest when (and only when) something is cut off. */
-function AnswerText({ question, answer }: { question: string; answer: string }) {
+export function AnswerText({ question, answer }: { question: string; answer: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [cut, setCut] = useState(false);
@@ -255,14 +259,6 @@ export function QuestionAnswers({ projectId, canCurate }: { projectId: number; c
   );
 }
 
-interface FormValues {
-  question: string;
-  answer: string;
-  link: string;
-}
-
-const EMPTY: FormValues = { question: '', answer: '', link: '' };
-
 function QuestionAnswerDialog({
   open,
   projectId,
@@ -275,8 +271,8 @@ function QuestionAnswerDialog({
   pair: QuestionAnswerEntry | null;
   onClose: () => void;
 }) {
-  const [values, setValues] = useState<FormValues>(EMPTY);
-  const [errors, setErrors] = useState<Partial<FormValues>>({});
+  const [values, setValues] = useState<QuestionAnswerValues>(EMPTY_QUESTION_ANSWER);
+  const [errors, setErrors] = useState<QuestionAnswerErrors>({});
   const [saveError, setSaveError] = useState<string | null>(null);
   const create = useCreateQuestionAnswer(projectId);
   const update = useUpdateQuestionAnswer(projectId);
@@ -286,29 +282,19 @@ function QuestionAnswerDialog({
     if (!open) {
       return;
     }
-    setValues(pair ? { question: pair.question, answer: pair.answer, link: pair.link ?? '' } : EMPTY);
+    setValues(pair ? { question: pair.question, answer: pair.answer, link: pair.link ?? '' } : EMPTY_QUESTION_ANSWER);
     setErrors({});
     setSaveError(null);
   }, [open, pair]);
 
-  const set = (field: keyof FormValues, value: string) => setValues((previous) => ({ ...previous, [field]: value }));
-
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    const question = values.question.trim();
-    const answer = values.answer.trim();
-    const link = values.link.trim();
-    const found: Partial<FormValues> = {
-      ...(question === '' ? { question: 'Enter the question.' } : {}),
-      ...(answer === '' ? { answer: 'Enter the answer.' } : {}),
-      ...(link !== '' && !/^https:\/\//i.test(link) ? { link: 'Enter a full https address, or leave it empty.' } : {}),
-    };
+    const { errors: found, input } = checkQuestionAnswer(values);
     setErrors(found);
-    if (Object.keys(found).length > 0) {
+    if (input == null) {
       return;
     }
     setSaveError(null);
-    const input = { question, answer, link: link === '' ? null : link };
     try {
       if (pair) {
         await update.mutateAsync({ documentId: pair.id, ...input });
@@ -340,41 +326,62 @@ function QuestionAnswerDialog({
       }
     >
       <form id="question-answer-form" onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
-        <Field label="Question" htmlFor="qa-question" hint="As someone would ask it.">
-          <Input
-            id="qa-question"
-            value={values.question}
-            onChange={(e) => set('question', e.target.value)}
-            aria-invalid={!!errors.question}
-            maxLength={MAX_QUESTION_LENGTH}
-          />
-          {errors.question && <span className="text-xs text-crit">{errors.question}</span>}
-        </Field>
-        <Field label="Answer" htmlFor="qa-answer" hint="Markdown is allowed.">
-          <Textarea
-            id="qa-answer"
-            rows={8}
-            value={values.answer}
-            onChange={(e) => set('answer', e.target.value)}
-            aria-invalid={!!errors.answer}
-          />
-          {errors.answer && <span className="text-xs text-crit">{errors.answer}</span>}
-        </Field>
-        <Field label="Link (optional)" htmlFor="qa-link" hint="Where the answer comes from. Agents show it as the source.">
-          <Input
-            id="qa-link"
-            type="url"
-            value={values.link}
-            onChange={(e) => set('link', e.target.value)}
-            aria-invalid={!!errors.link}
-          />
-          {errors.link && <span className="text-xs text-crit">{errors.link}</span>}
-        </Field>
+        <QuestionAnswerFields idPrefix="qa" values={values} errors={errors} onChange={setValues} />
       </form>
 
       {saveError != null && (
         <Banner className="mt-4" tone="crit" icon={<AlertTriangle />} title="The question was not saved" sub={saveError} />
       )}
     </Dialog>
+  );
+}
+
+/** The question, answer and link inputs of a pair, also used to review a suggested one. */
+export function QuestionAnswerFields({
+  idPrefix,
+  values,
+  errors,
+  onChange,
+}: {
+  idPrefix: string;
+  values: QuestionAnswerValues;
+  errors: QuestionAnswerErrors;
+  onChange: (values: QuestionAnswerValues) => void;
+}) {
+  const set = (field: keyof QuestionAnswerValues, value: string) => onChange({ ...values, [field]: value });
+
+  return (
+    <>
+      <Field label="Question" htmlFor={`${idPrefix}-question`} hint="As someone would ask it.">
+        <Input
+          id={`${idPrefix}-question`}
+          value={values.question}
+          onChange={(e) => set('question', e.target.value)}
+          aria-invalid={!!errors.question}
+          maxLength={MAX_QUESTION_LENGTH}
+        />
+        {errors.question && <span className="text-xs text-crit">{errors.question}</span>}
+      </Field>
+      <Field label="Answer" htmlFor={`${idPrefix}-answer`} hint="Markdown is allowed.">
+        <Textarea
+          id={`${idPrefix}-answer`}
+          rows={8}
+          value={values.answer}
+          onChange={(e) => set('answer', e.target.value)}
+          aria-invalid={!!errors.answer}
+        />
+        {errors.answer && <span className="text-xs text-crit">{errors.answer}</span>}
+      </Field>
+      <Field label="Link (optional)" htmlFor={`${idPrefix}-link`} hint="Where the answer comes from. Agents show it as the source.">
+        <Input
+          id={`${idPrefix}-link`}
+          type="url"
+          value={values.link}
+          onChange={(e) => set('link', e.target.value)}
+          aria-invalid={!!errors.link}
+        />
+        {errors.link && <span className="text-xs text-crit">{errors.link}</span>}
+      </Field>
+    </>
   );
 }

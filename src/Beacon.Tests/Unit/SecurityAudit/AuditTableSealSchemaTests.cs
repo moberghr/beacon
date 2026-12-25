@@ -92,12 +92,13 @@ public class AuditTableSealSchemaTests
             .ThenNoRows()
             .ThenNoRows()
             .ThenNoRows()
+            .ThenNoRows()
             .ThenNoRows();
         await using var context = await capture.Factory().CreateDbContextAsync();
 
         var cleared = await ContentExpiry.ClearAsync(context, new DateTime(2026, 9, 24, 0, 0, 0, DateTimeKind.Utc), CancellationToken.None, SecurityAuditTestKit.Integrity, FakeSealProbe.Schema(true));
 
-        cleared.Should().HaveCount(7, "every store is read, the ones after the execution log too");
+        cleared.Should().HaveCount(8, "every store is read, the ones after the execution log too");
         var read = capture.Commands.Single(x => x.Contains("manual_query_execution_logs"));
         read.Should().NotContain("hmac", "the unsealed path reads ids only, never the missing seal columns");
     }

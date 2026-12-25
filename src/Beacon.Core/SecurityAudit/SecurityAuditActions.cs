@@ -71,6 +71,7 @@ public static class SecurityAuditResources
     public const string TableClassification = "table_classification";
     public const string EmbedGrant = "embed_grant";
     public const string KnowledgeSource = "knowledge_source";
+    public const string KnowledgeSuggestion = "knowledge_suggestion";
 }
 
 /// <summary>How the actor of an event was authenticated.</summary>
@@ -194,6 +195,13 @@ public static class SecurityAuditActions
     public const string QuestionAnswerCreated = "knowledge_sources.pair_created";
     public const string QuestionAnswerUpdated = "knowledge_sources.pair_updated";
     public const string QuestionAnswerDeleted = "knowledge_sources.pair_deleted";
+
+    // Reported knowledge gaps and suggested pairs, and what a curator did with them
+    public const string KnowledgeGapReported = "knowledge_sources.gap_reported";
+    public const string KnowledgeSuggestionSubmitted = "knowledge_sources.suggestion_submitted";
+    public const string KnowledgeSuggestionUpdated = "knowledge_sources.suggestion_updated";
+    public const string KnowledgeSuggestionAccepted = "knowledge_sources.suggestion_accepted";
+    public const string KnowledgeSuggestionDismissed = "knowledge_sources.suggestion_dismissed";
 
     // Upload sources: Markdown and Word files a DataSourceAdmin uploads (a deleted one is document_archived)
     public const string DocumentUploadRequested = "knowledge_sources.upload_requested";

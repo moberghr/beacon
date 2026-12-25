@@ -131,6 +131,26 @@ public sealed partial class SecretRecordPrintTests
     }
 
     [Test]
+    public void KnowledgeSuggestionRecords_PrintSubmittedTextRedacted()
+    {
+        object[] records =
+        [
+            new Beacon.Core.Handlers.KnowledgeSources.ReportKnowledgeGapCommand(5, Sentinel),
+            new Beacon.Core.Handlers.KnowledgeSources.SuggestQuestionAnswerCommand(5, Sentinel, Sentinel, Sentinel),
+            new Beacon.Core.Handlers.KnowledgeSources.UpdateKnowledgeSuggestionCommand(5, 6, Sentinel, Sentinel, Sentinel),
+            new Beacon.Core.Handlers.KnowledgeSources.AcceptKnowledgeSuggestionCommand(5, 6, Sentinel, Sentinel, Sentinel),
+            new Beacon.Core.Handlers.KnowledgeSources.KnowledgeSuggestionItem { Id = 6, Question = Sentinel, Answer = Sentinel, Link = Sentinel },
+            new Beacon.Api.Endpoints.KnowledgeGapBody(Sentinel),
+            new Beacon.Api.Endpoints.KnowledgeSuggestionBody(Sentinel, Sentinel, Sentinel)
+        ];
+
+        foreach (var record in records)
+        {
+            record.ToString().Should().NotContain(Sentinel, record.GetType().Name).And.Contain("***");
+        }
+    }
+
+    [Test]
     public void PushRequests_PrintWhatThePushingSystemWroteRedacted()
     {
         object[] requests =

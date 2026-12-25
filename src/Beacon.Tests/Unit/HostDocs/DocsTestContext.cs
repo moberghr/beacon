@@ -160,6 +160,11 @@ internal sealed class DocsTestContext(DocsStore store) : BeaconContext(Options, 
             upload.Id = store.NextId();
         }
 
+        foreach (var suggestion in store.ListFor<ProjectKnowledgeSuggestion>().Where(x => x.Id == 0))
+        {
+            suggestion.Id = store.NextId();
+        }
+
         foreach (var document in store.Documents.Where(x => x.Id == 0))
         {
             document.Id = store.NextId();

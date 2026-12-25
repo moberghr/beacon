@@ -472,6 +472,7 @@ public static class ServiceConfiguration
         services.TryAddTransient<KnowledgeSources.IConfluenceClient, KnowledgeSources.ConfluenceClient>();
         services.TryAddTransient<KnowledgeSources.IKnowledgeSourceSyncService, KnowledgeSources.KnowledgeSourceSyncService>();
         services.TryAddTransient<KnowledgeSources.IKnowledgeSourceScheduledSync, KnowledgeSources.KnowledgeSourceScheduledSync>();
+        services.TryAddTransient<KnowledgeSources.Suggestions.IKnowledgeSuggestionService, KnowledgeSources.Suggestions.KnowledgeSuggestionService>();
 
         // Request bounds on Beacon's own routes (Beacon:RequestLimits). ValidateOnStart so a negative value fails the host at boot.
         services.AddOptions<Configuration.RequestLimitsOptions>()
@@ -679,6 +680,7 @@ public static class ServiceConfiguration
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRetentionTarget, MigrationRunsRetentionTarget>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRetentionTarget, McpEvalRunsRetentionTarget>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRetentionTarget, ExecutionLogRetentionTarget>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IRetentionTarget, KnowledgeSuggestionsRetentionTarget>());
         services.TryAddTransient<IDataRetentionService, DataRetentionService>();
 
         // Under the retention lock (also the regulated profile's default) the learning-signal window Admins edit at runtime
