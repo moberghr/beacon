@@ -70,7 +70,7 @@ curl -X PUT "https://beacon.example.com/beacon/api/projects/5/documents/crm-hand
 
 | Part | Rule |
 |---|---|
-| Path (after the source key) | The document's identity in the source. 1 to 400 characters, in segments separated by single slashes. No `.` or `..` segment, no space at a segment's start or end, no backslash, no encoded slash (`%2F`). Upper and lower case count as the same path. |
+| Path (after the source key) | The document's identity in the source. 1 to 400 characters, in segments separated by single slashes. An encoded slash (`%2F`) is read as a slash before the other rules, so a client that sends the whole path as one parameter (`loans%2Farrears.md`) writes the same document as `loans/arrears.md`; a path cannot hold the text `%2F` itself. No `.` or `..` segment, no space at a segment's start or end and no backslash. Upper and lower case count as the same path. |
 | `title` | 1 to 500 characters on one line. |
 | `content` | Markdown. Required, up to `MaxDocumentBytes` and `MaxChunksPerDocument`. |
 | `link` | Optional. An `https` URL, shown to agents as the document's source. |
@@ -94,7 +94,8 @@ curl -X DELETE "https://beacon.example.com/beacon/api/projects/5/documents/crm-h
   -H "Authorization: Bearer $BEACON_API_KEY"
 ```
 
-The answer is `204`. Agents and search no longer get the document, and its search chunks and embeddings are deleted.
+The path follows the rules of a push, an encoded slash included. The answer is `204`. Agents and search no longer get
+the document, and its search chunks and embeddings are deleted.
 Deleted documents do not count towards the source's limits.
 
 Deleting also wipes the document's title, text and link from Beacon's database in the same step. This cannot be undone:

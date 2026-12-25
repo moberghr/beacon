@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using Beacon.Api.Telemetry;
+using Beacon.Core.Handlers.KnowledgeSources;
+using Beacon.Core.Models;
 using FluentAssertions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -56,6 +58,47 @@ public class PushedDocumentRequestsTests
         // A span ends just after its response reached the client: the last request's arrives last.
         SpinWait.SpinUntil(() => spans.Paths.Contains("/beacon/api/projects/5"), TimeSpan.FromSeconds(10));
         spans.Paths.Should().Equal("/beacon/api/projects/5");
+    }
+
+    // The route hands over every escape decoded but the slash's, which the path rule reads: a wrongly placed one is refused.
+    [TestCase("loans%2Farrears.md", "loans/arrears.md")]
+    [TestCase("loans%2farrears.md", "loans/arrears.md")]
+    [TestCase("loans/arrears.md", "loans/arrears.md")]
+    [TestCase("loans%2F2026/q1%20report.md", "loans/2026/q1 report.md")]
+    [TestCase("loans%2F..%2Farrears.md", null)]
+    [TestCase("%2E%2E%2Farrears.md", null)]
+    [TestCase("loans%2F%2Farrears.md", null)]
+    public async Task APathWithAnEncodedSlash_ReachesThePathRuleUndecoded_AndIsReadThere(string sent, string? stored)
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        await using var app = builder.Build();
+        app.MapMethods("/beacon/api/projects/{projectId:int}/documents/{sourceKey}/{**path}", ["PUT", "DELETE"], (string? path) =>
+        {
+            try
+            {
+                return Results.Text(PushSourceInput.Path(path));
+            }
+            catch (BeaconValidationException)
+            {
+                return Results.BadRequest();
+            }
+        });
+        await app.StartAsync();
+        using var client = app.GetTestClient();
+
+        foreach (var method in new[] { HttpMethod.Put, HttpMethod.Delete })
+        {
+            using var response = await client.SendAsync(new HttpRequestMessage(method, $"/beacon/api/projects/5/documents/crm/{sent}"));
+
+            if (stored == null)
+            {
+                response.StatusCode.Should().Be(System.Net.HttpStatusCode.BadRequest);
+                continue;
+            }
+
+            (await response.Content.ReadAsStringAsync()).Should().Be(stored);
+        }
     }
 
     // Sees what an exporter would: the recorded spans of this test's own provider.
