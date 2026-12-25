@@ -474,6 +474,47 @@ public class McpProjectSettingsHandlerTests
         _rows[0].MaxRowLimit.Should().Be(20);
     }
 
+    [TestCase(nameof(McpProjectSettingsData.DocChunkWindowSentences), 51, "between 1 and 50")]
+    [TestCase(nameof(McpProjectSettingsData.DocChunkOverlapSentences), 50, "between 0 and 49")]
+    [TestCase(nameof(McpProjectSettingsData.DocChunkTopK), 51, "between 1 and 50")]
+    public async Task Update_ADocumentChunkOverrideAboveItsMaximum_IsRejected_AndWritesNothing(string field, int value, string range)
+    {
+        var data = new McpProjectSettingsData();
+        typeof(McpProjectSettingsData).GetProperty(field)!.SetValue(data, value);
+
+        var act = () => CreateUpdateHandler().Handle(new UpdateMcpProjectSettingsCommand(ProjectId, data), CancellationToken.None);
+
+        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage($"{field} must be {range}.");
+        _rows.Should().BeEmpty();
+        _saveCalls.Should().Be(0);
+    }
+
+    // As globally: an override stored above its maximum before the maximum existed is sent back by the page and does not
+    // block a save of another override; another value above the maximum is refused.
+    [Test]
+    public async Task Update_ADocumentChunkOverrideStoredAboveItsMaximum_DoesNotBlockAnUnrelatedSave_AndCannotBeChangedToAnotherSuchValue()
+    {
+        var stored = new McpProjectSettings { Id = 7, ProjectId = ProjectId, MaxRowLimit = 50, DocChunkWindowSentences = 1000, DocChunkTopK = 400 };
+        _rows.Add(stored);
+
+        await CreateUpdateHandler(Unlocked()).Handle(
+            new UpdateMcpProjectSettingsCommand(ProjectId, new McpProjectSettingsData { MaxRowLimit = 20, DocChunkWindowSentences = 1000, DocChunkTopK = 400 }),
+            CancellationToken.None);
+
+        _saveCalls.Should().Be(1);
+        stored.MaxRowLimit.Should().Be(20);
+        stored.DocChunkWindowSentences.Should().Be(1000);
+        stored.DocChunkTopK.Should().Be(400);
+
+        var act = () => CreateUpdateHandler(Unlocked()).Handle(
+            new UpdateMcpProjectSettingsCommand(ProjectId, new McpProjectSettingsData { MaxRowLimit = 20, DocChunkWindowSentences = 1000, DocChunkTopK = 401 }),
+            CancellationToken.None);
+
+        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("DocChunkTopK must be between 1 and 50.");
+        _saveCalls.Should().Be(1);
+        stored.DocChunkTopK.Should().Be(400);
+    }
+
     private static IEnumerable<TestCaseData> OutOfRangeOverrides()
     {
         foreach (var globalCase in UpdateMcpSettingsHandlerTests.OutOfRangeGlobalValues())

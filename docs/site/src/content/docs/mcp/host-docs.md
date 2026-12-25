@@ -166,6 +166,10 @@ Each document is stored as a `ProjectImportedDocument`, keyed by project, source
   works on them immediately. When the local embedder and semantic retrieval are enabled, the sync then embeds the
   new chunks through the doc-chunk re-index, and the recurring `mcp-docchunk-reindex` job keeps them current. An
   embedding failure is logged and does not fail startup.
+- **Chunk limit**: a new or changed document that would make more than 20,000 chunks, or whose chunks would hold more
+  than 32 MiB of characters together, is skipped: it is counted with the skipped files, Beacon logs a warning with the
+  count, and the other documents are imported. A version of it that is already stored stays as it is. Under the default
+  chunk settings the first limit is about 80,000 sentences. Split such a document, or lower the chunk overlap.
 
 The documents belong to one project and are only ever visible to callers authorized for that project, whatever their
 audience.

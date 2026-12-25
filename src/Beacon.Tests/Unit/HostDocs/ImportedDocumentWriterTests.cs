@@ -64,6 +64,8 @@ public class ImportedDocumentWriterTests
         first.Equals(second).Should().BeFalse();
         second.Equals(second with { ReindexFailed = true }).Should().BeFalse();
         second.Equals(second with { KnowledgeSourceGone = true }).Should().BeFalse();
+        second.Equals(second with { LeftOutForChunks = 1 }).Should().BeFalse();
+        (second with { LeftOutForChunks = 1 }).GetHashCode().Should().Be((again with { LeftOutForChunks = 1 }).GetHashCode());
         second.Equals(second with { DocumentIds = [] }).Should().BeTrue();
     }
 
@@ -275,6 +277,64 @@ public class ImportedDocumentWriterTests
         _store.Documents.Single(x => x.Path == "101").ArchivedTime.Should().BeNull();
     }
 
+    // A set that leaves out documents over a chunk budget: the one over it is not written and is counted, the others of
+    // the same write are, and nothing fails. Measured under the writer's settings (5 sentences a chunk, 1 shared).
+    [Test]
+    public async Task ADocumentOverTheChunkBudget_IsLeftOutAndCounted_AndTheOthersAreWritten()
+    {
+        var budget = new ImportedDocumentChunkBudget(MaxChunks: 2, MaxCharacters: 10_000);
+        var set = Complete(Page("101", "Loans are paid monthly."), Page("102", Sentences(13)), Page("103", Sentences(9))) with { LeaveOutOver = budget };
+
+        var result = await WriteAsync(set);
+
+        result.Should().BeEquivalentTo(new { Added = 2, Updated = 0, Unchanged = 0, Removed = 0, LeftOutForChunks = 1 });
+        _store.Documents.Select(x => x.Path).Should().BeEquivalentTo(["101", "103"], "13 sentences make 3 chunks, 9 make 2");
+        _store.Chunks.Should().HaveCount(3);
+    }
+
+    [Test]
+    public async Task ADocumentWhoseChunksHoldTooManyCharactersTogether_IsLeftOut()
+    {
+        var budget = new ImportedDocumentChunkBudget(MaxChunks: 100, MaxCharacters: 30);
+        var set = Complete(Page("101", "Loans are paid monthly."), Page("102", Sentences(9))) with { LeaveOutOver = budget };
+
+        var result = await WriteAsync(set);
+
+        result.LeftOutForChunks.Should().Be(1, "9 sentences of 3 characters make two chunks of 19 characters each, the shared sentence counted twice");
+        _store.Documents.Select(x => x.Path).Should().Equal("101");
+    }
+
+    // A stored document whose new version passes the budget stays as it was, text and chunks: a complete set does not
+    // archive it, and it is counted as left out, not as unchanged.
+    [Test]
+    public async Task AStoredDocumentWhoseNewVersionIsOverTheChunkBudget_IsKeptAsItWas_AlsoUnderACompleteSet()
+    {
+        await WriteAsync(Complete(Page("101", "Loans are paid monthly."), Page("102", "Claims live elsewhere.")));
+        var kept = _store.Documents.Single(x => x.Path == "102");
+        var savesBefore = _store.SaveCount;
+        var budget = new ImportedDocumentChunkBudget(MaxChunks: 2, MaxCharacters: 10_000);
+
+        var result = await WriteAsync(Complete(Page("101", "Loans are paid monthly."), Page("102", Sentences(13), version: "2")) with { LeaveOutOver = budget });
+
+        result.Should().BeEquivalentTo(new { Added = 0, Updated = 0, Unchanged = 1, Removed = 0, LeftOutForChunks = 1 });
+        kept.ArchivedTime.Should().BeNull();
+        kept.Content.Should().Be("Claims live elsewhere.");
+        kept.SourceVersion.Should().Be("1");
+        _store.Chunks.Where(x => x.ImportedDocumentId == kept.Id).Should().ContainSingle();
+        _store.SaveCount.Should().Be(savesBefore, "nothing changed, so nothing is saved");
+    }
+
+    [Test]
+    public void TheSyncedChunkBudget_HoldsAnOrdinaryDocument_AndRefusesOneOfTooManySentences()
+    {
+        var budget = ImportedDocumentChunkBudget.Synced;
+
+        budget.Should().Be(new ImportedDocumentChunkBudget(20_000, 32L * 1024 * 1024));
+        budget.Holds(Sentences(80_000), 5, 1).Should().BeTrue("80,000 sentences make exactly 20,000 chunks");
+        budget.Holds(Sentences(80_005), 5, 1).Should().BeFalse();
+        budget.Holds(Sentences(80_000), 50, 49).Should().BeFalse("under the largest overlap every sentence starts a chunk");
+    }
+
     [Test]
     public async Task CompleteEmptySet_NeverTouchesAnotherSourceKeyOrAnotherProject()
     {
@@ -441,6 +501,11 @@ public class ImportedDocumentWriterTests
     private static ImportedDocumentSet Complete(params ImportedDocumentInput[] documents)
     {
         return new ImportedDocumentSet(SourceKey, documents, ImportedDocumentRemoval.CompleteSet);
+    }
+
+    private static string Sentences(int count)
+    {
+        return string.Join(" ", Enumerable.Repeat("Ab.", count));
     }
 
     private static ImportedDocumentInput Page(string pageId, string content, string version = "1")

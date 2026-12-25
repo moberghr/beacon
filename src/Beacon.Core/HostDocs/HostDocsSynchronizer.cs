@@ -114,7 +114,11 @@ internal sealed class HostDocsSynchronizer(
         var projectId = await projectResolver.EnsureAsync(projectName, null, cancellationToken);
 
         var sets = documentsByKey
-            .Select(x => new ImportedDocumentSet(x.Key, x.Value, ImportedDocumentRemoval.CompleteSet))
+            .Select(x =>
+                new ImportedDocumentSet(x.Key, x.Value, ImportedDocumentRemoval.CompleteSet)
+                {
+                    LeaveOutOver = ImportedDocumentChunkBudget.Synced
+                })
             .ToList();
 
         // A host source that is no longer registered is written as an empty complete set, so its documents are archived
@@ -132,6 +136,10 @@ internal sealed class HostDocsSynchronizer(
         }
 
         var result = await documentWriter.WriteAsync(projectId, sets, cancellationToken);
+
+        // A document whose chunks would be too many or too large together is skipped like an unreadable file: the others
+        // are imported, and the writer logged the count.
+        skipped += result.LeftOutForChunks;
 
         if (result.Added == 0 && result.Updated == 0 && result.Removed == 0)
         {

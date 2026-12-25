@@ -204,6 +204,39 @@ public class McpEffectiveSettingsTests
         global.CustomPiiPatterns.Should().Equal("a");
     }
 
+    // A document chunk setting stored above the largest value saved (from before the maximum existed) is read as that
+    // maximum, globally and as a project's override, and reported as clamped; a value inside the range is read as stored.
+    [Test]
+    public void Resolve_ADocumentChunkSettingStoredAboveItsMaximum_IsReadAsTheMaximum_AndReportedClamped()
+    {
+        var global = new McpSettingsData { DocChunkWindowSentences = 5_000, DocChunkOverlapSentences = 4_999, DocChunkTopK = 7 };
+        var project = new McpProjectSettingsData { DocChunkTopK = 1_000 };
+
+        var globally = McpSettingsProvider.Resolve(global, null, NoLocks());
+        var forProject = McpSettingsProvider.Resolve(global, project, NoLocks());
+
+        globally.Effective.DocChunkWindowSentences.Should().Be(50);
+        globally.Effective.DocChunkOverlapSentences.Should().Be(49);
+        globally.Effective.DocChunkTopK.Should().Be(7);
+        globally.ClampedFields.Should().BeEquivalentTo("DocChunkWindowSentences", "DocChunkOverlapSentences");
+        forProject.Effective.DocChunkTopK.Should().Be(50);
+        forProject.ClampedFields.Should().BeEquivalentTo("DocChunkWindowSentences", "DocChunkOverlapSentences", "DocChunkTopK");
+        global.DocChunkWindowSentences.Should().Be(5_000, "the stored settings are not changed by reading them");
+    }
+
+    [Test]
+    public void Resolve_TheDocumentChunkSettingsAtTheirMaximum_AreReadAsStored()
+    {
+        var global = new McpSettingsData { DocChunkWindowSentences = 50, DocChunkOverlapSentences = 49, DocChunkTopK = 50 };
+
+        var result = McpSettingsProvider.Resolve(global, null, NoLocks());
+
+        result.Effective.DocChunkWindowSentences.Should().Be(50);
+        result.Effective.DocChunkOverlapSentences.Should().Be(49);
+        result.Effective.DocChunkTopK.Should().Be(50);
+        result.ClampedFields.Should().BeEmpty();
+    }
+
     [Test]
     public void Resolve_Ceilings_LowerOnly_AndReportClampedFields()
     {

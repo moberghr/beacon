@@ -154,6 +154,7 @@ internal sealed class KnowledgeSourceSyncTaskExecutor(
                 .Add("skippedRestricted", result?.RestrictedPages)
                 .Add("unverified", result?.UnverifiedPages)
                 .Add("oversized", result?.OversizedPages)
+                .Add("overChunkLimit", result?.OverChunkLimitPages)
                 .Add("plainFallback", result?.PlainTextPages)
                 .Add("reimported", result?.ReimportedPages)
                 .Add("listingComplete", result?.ListingComplete)

@@ -163,6 +163,7 @@ and the sync counts it.
 | Restricted | The page has a read restriction, or an ancestor has. | Not imported. If a document of it is stored, the sync archives it. |
 | Unverified | Beacon could not check the page's restrictions. | Not imported in this run. A stored document is kept. A later sync tries again. |
 | Oversized | The site's answer for the page, even alone, was larger than the 8 MiB response limit. | Not imported in this run. |
+| Over the chunk limit | The new or changed page would make more than 20,000 search chunks, or its chunks would hold more than 32 MiB of characters together (very many short sentences, or a chunk overlap close to the window). | Not imported. A stored document is kept as it was. The page is tried again when it changes, or at the next full pass when no document of it is stored. |
 | Plain text | The page's markup could not be converted. | Imported as plain text. |
 | Re-imported | The full pass found a readable page that has no live document. | Imported by the full pass. |
 
@@ -186,7 +187,7 @@ answering. It also archives and imports nothing when the listing looks wrong: it
 **Partial runs.** A sync can end `synced_partial`: it wrote what it read, but part of the work did not finish. That
 happens when the changed-pages listing or the full pass stopped early, the full pass left pages to import
 (`reimport_budget_reached`, `reimport_stopped`), the cursor was not written because the source changed or another sync
-moved it (`cursor_conflict`), or pages were unverified, oversized or kept as plain text. The sync's status then shows a
+moved it (`cursor_conflict`), or pages were unverified, oversized, over the chunk limit or kept as plain text. The sync's status then shows a
 notice count above zero. The next sync continues. The security event of the sync holds the counts and codes. A
 changed-pages listing that stopped where the cursor cannot move past it ends the task as failed with `listing_stalled`:
 raise `MaxPagesPerSync`. A sync that runs longer than one hour is stopped and fails with `sync_timeout`.
@@ -273,7 +274,7 @@ callers of the project the source belongs to.
 | `knowledge_sources.source_removed` | A source is removed. Details: `knowledgeSourceId`, `projectId`, `documents` (how many pages were wiped). |
 | `knowledge_sources.connection_tested` | A connection test ran, with a status code. |
 | `knowledge_sources.sync_requested` | A sync was started by a person or by the nightly job. |
-| `knowledge_sources.source_synced` | A sync ended. Details: `taskId`, `result` (`synced`, `synced_partial`, `listing_stalled` or a failure code), `added`, `updated`, `unchanged`, `removed`, `skippedRestricted`, `unverified`, `oversized`, `plainFallback`, `reimported`, `listingComplete`, `listingStop`, `fullPass`, `fullPassReason`, `reimportStop`, `cursorMoved`, `cursorCode`, `reindexFailed`. `reindexFailed` is true when the pages were saved but their search index could not be rebuilt in that run; the pages stay searchable by keyword, and the recurring index run adds their embeddings later. A failed sync records only `taskId` and its failure code. |
+| `knowledge_sources.source_synced` | A sync ended. Details: `taskId`, `result` (`synced`, `synced_partial`, `listing_stalled` or a failure code), `added`, `updated`, `unchanged`, `removed`, `skippedRestricted`, `unverified`, `oversized`, `overChunkLimit`, `plainFallback`, `reimported`, `listingComplete`, `listingStop`, `fullPass`, `fullPassReason`, `reimportStop`, `cursorMoved`, `cursorCode`, `reindexFailed`. `reindexFailed` is true when the pages were saved but their search index could not be rebuilt in that run; the pages stay searchable by keyword, and the recurring index run adds their embeddings later. A failed sync records only `taskId` and its failure code. |
 | `knowledge_sources.sync_skipped` | A sync was skipped, with the reason. |
 
 ## Known limits
