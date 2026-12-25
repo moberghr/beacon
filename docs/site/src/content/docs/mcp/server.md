@@ -500,8 +500,12 @@ The tabs:
 | `learningSignalRetentionDays` | 1–36,500 |
 | `learningAutoApproveThreshold` | 0–1 |
 | `maxExplainCost` | blank (no limit), or 0–9,999,999,999,999,999.99 |
-| `maxResultBytes`, `maxConcurrentQueriesPerKey`, `selfConsistencyCandidateCount`, `selfConsistencyMinTables`, `exemplarTopK`, `glossaryTopK`, `docChunkTopK`, `goldenExemplarTopK`, `docChunkWindowSentences`, `learningReplayMinFlips` | at least 1 |
-| `learningInjectionBudgetChars`, `goldenExemplarBudgetChars`, `valueGroundingMaxProbes`, `docChunkOverlapSentences` | at least 0 (0 = none) |
+| `maxResultBytes`, `maxConcurrentQueriesPerKey`, `selfConsistencyCandidateCount`, `selfConsistencyMinTables`, `exemplarTopK`, `glossaryTopK`, `goldenExemplarTopK`, `learningReplayMinFlips` | at least 1 |
+| `docChunkWindowSentences`, `docChunkTopK` | 1–50 |
+| `docChunkOverlapSentences` | 0–49 (0 = none) |
+| `learningInjectionBudgetChars`, `goldenExemplarBudgetChars`, `valueGroundingMaxProbes` | at least 0 (0 = none) |
+
+A document chunk setting (`docChunkWindowSentences`, `docChunkOverlapSentences`, `docChunkTopK`) stored above its maximum before these maximums existed is read as the maximum, globally and as a project's override, and reported as clamped. The stored value is not rewritten, and a save that sends it back unchanged is accepted, so it does not block a save of other settings; a save that changes it must bring it into the range.
 
 A statement timeout, result size or concurrency limit of 0 or less stored before these checks is read as its default (30 seconds, 262,144 bytes, 4) globally, and as no override (the global value) for a project; a statement timeout above 3600 seconds is read as 3600. Each such field is reported as clamped. The **Max result size** here bounds what an MCP tool returns; the deployment's `Beacon:Query:MaxResultBytes` bounds what is read from the data source.
 

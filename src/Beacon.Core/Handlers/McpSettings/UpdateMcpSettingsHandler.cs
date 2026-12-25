@@ -52,6 +52,9 @@ internal sealed class UpdateMcpSettingsHandler(
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
         var entity = await context.McpSettings.FirstOrDefaultAsync(cancellationToken);
 
+        // A document chunk setting above its maximum passes only as the stored value sent back unchanged.
+        McpSettingsRanges.CheckAgainstStored(data, entity);
+
         // A custom PII pattern the save adds must be valid, at most 500 characters and buildable on the linear-time
         // engine (CustomPiiPattern). The page re-sends the whole list, so a pattern already stored is not checked again:
         // one stored before these checks keeps working (evaluated fail closed) and never blocks an unrelated save.

@@ -397,13 +397,13 @@ Where a dense arm is available, its ranked results are merged with the keyword r
 
 - The `search` MCP tool across tables, columns, and documentation.
 - Exemplar selection for golden examples and learned patterns (`ExemplarTopK`, default 4). A learned pattern is indexed only while its project links the data source and is not archived; its vector, like a golden case's, carries its own project, and selection filters on the caller's project, so a shared data source never surfaces another project's patterns or cases.
-- Documentation chunk retrieval (`DocChunkTopK`, default 6).
+- Documentation chunk retrieval (`DocChunkTopK`, default 6, at most 50).
 
 Every dense path **fails open**: with no embedder configured, or with rows not yet indexed, retrieval falls back to the keyword/overlap path and returns results rather than failing.
 
 ### Documentation chunking
 
-Generated project documentation is split into overlapping sentence windows (`DocChunkWindowSentences`, default 5; `DocChunkOverlapSentences`, default 1) and embedded so a question can retrieve the paragraph that answers it rather than a whole document. With `EnableContextualRetrieval` enabled, each chunk is additionally given a short LLM-written blurb situating it in its parent document before embedding, which gives more accurate retrieval at the cost of one LLM call per chunk at index time.
+Generated project documentation is split into overlapping sentence windows (`DocChunkWindowSentences`, default 5, at most 50; `DocChunkOverlapSentences`, default 1, at most 49 and always below the window) and embedded so a question can retrieve the paragraph that answers it rather than a whole document. With `EnableContextualRetrieval` enabled, each chunk is additionally given a short LLM-written blurb situating it in its parent document before embedding, which gives more accurate retrieval at the cost of one LLM call per chunk at index time.
 
 A host that calls `IKnowledgeGraphService.GetRelevantDocChunksAsync` itself states the [audience](/mcp/confluence/#audience) the answer is for (`DocumentAudienceScope.Project`, `SignedIn` or `Public`; the last two return chunks of imported documents only). It gets, with each chunk, where it came from: an imported document's title, path, source key and `https` link, or the title and type of the documentation section. `Score` is the cosine similarity to the question (at most 1), so the host can apply its own threshold; `MatchedBy` says whether the chunk also contains one of the question's search terms. The nearest chunks that audience may read are always returned, however weak. Titles, paths and source keys are data: render them through `PromptData.OneLine` before they enter a prompt.
 
@@ -449,9 +449,9 @@ These are the grounding, retrieval and learning settings of `McpSettingsData`; t
 | `GlossaryTopK` | `5` | Glossary terms injected, by semantic match or, without semantic retrieval, by keyword |
 | `EnableDocChunksInAsk` | `false` | Add up to 3 project documentation chunks to the `ask` prompt, after the glossary; needs semantic retrieval and an embedder; see [Documentation chunks in the prompt](#documentation-chunks-in-the-prompt) |
 | `EnableContextualRetrieval` | `false` | LLM-written situating blurb per doc chunk at index time |
-| `DocChunkWindowSentences` | `5` | Sentences per documentation chunk |
-| `DocChunkOverlapSentences` | `1` | Sentence overlap between chunks |
-| `DocChunkTopK` | `6` | Documentation chunks retrieved |
+| `DocChunkWindowSentences` | `5` | Sentences per documentation chunk, 1 to 50 |
+| `DocChunkOverlapSentences` | `1` | Sentence overlap between chunks, 0 to 49. An overlap close to the window stores every sentence many times |
+| `DocChunkTopK` | `6` | Documentation chunks retrieved, 1 to 50 |
 | `EnableSelfConsistency` | `false` | Generate several SQL candidates and vote |
 | `SelfConsistencyCandidateCount` | `5` | Candidates generated when voting is on |
 | `SelfConsistencyMinTables` | `2` | Voting runs only for questions whose context spans at least this many tables |

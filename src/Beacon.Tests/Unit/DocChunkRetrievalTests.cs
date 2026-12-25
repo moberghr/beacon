@@ -278,6 +278,17 @@ public class DocChunkRetrievalTests
         KnowledgeGraphService.WithoutListedValuesCandidates(limit).Should().Be(expected);
     }
 
+    // DocChunkTopK is saved and read as at most 50: the widened read then stops at its own 256 candidates, so the setting
+    // can no longer make the candidate count grow with it (the branch that returns the limit itself).
+    [Test]
+    public void WithoutListedValues_AtTheLargestDocChunkTopK_TheCandidatesAreTheCap()
+    {
+        var largest = Beacon.Core.Configuration.McpSettingsRanges.DocChunkTopKMaximum;
+
+        largest.Should().BeLessThan(KnowledgeGraphService.WithoutListedValuesMaxCandidates);
+        KnowledgeGraphService.WithoutListedValuesCandidates(largest).Should().Be(KnowledgeGraphService.WithoutListedValuesMaxCandidates);
+    }
+
     // A service that implements only the plain retrieval (a host's own, or a decorator that forwards nothing else) gets the
     // interface's default: the nearest topK with the chunks that may list values left out of them.
     [Test]

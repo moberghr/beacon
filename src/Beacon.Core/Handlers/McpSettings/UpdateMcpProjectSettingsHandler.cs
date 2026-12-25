@@ -64,6 +64,9 @@ internal sealed class UpdateMcpProjectSettingsHandler(
             .Where(x => x.ProjectId == request.ProjectId)
             .FirstOrDefaultAsync(cancellationToken);
 
+        // A document chunk override above its maximum passes only as the stored override sent back unchanged.
+        McpSettingsRanges.CheckAgainstStored(data, entity);
+
         // The same checks as the global handler on a custom PII pattern the save adds; one already stored, for the project
         // or globally (the page may start an override from the global list), is not checked again.
         if (data.CustomPiiPatterns is { Count: > 0 } patterns)
