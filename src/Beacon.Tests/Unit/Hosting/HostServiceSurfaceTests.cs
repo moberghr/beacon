@@ -40,7 +40,7 @@ public class HostServiceSurfaceTests
             "Task<TableKnowledge> GetTableKnowledgeAsync(int dataSourceId, int projectId, string schemaName, string tableName, CancellationToken ct = default)",
             "Task<DataSourceKnowledge> GetDataSourceKnowledgeAsync(int dataSourceId, int projectId, CancellationToken ct = default)",
             "Task<List<SearchResult>> SearchAsync(string query, int projectId, int? dataSourceId = null, int maxResults = 20, CancellationToken ct = default)",
-            "Task<List<SearchResult>> SearchProjectAsync(string query, int projectId, int maxResults = 20, CancellationToken ct = default)",
+            "Task<List<SearchResult>> SearchProjectAsync(string query, int projectId, DocumentAudienceScope audience, int maxResults = 20, CancellationToken ct = default)",
             "Task<LineageInfo> GetLineageAsync(int dataSourceId, int projectId, string schemaName, string tableName, CancellationToken ct = default)",
             "Task<string> GetContextForLlmAsync(int dataSourceId, int projectId, string schemaName = null, string tableName = null, CancellationToken ct = default)",
             "Task<string> GetProjectContextForLlmAsync(int projectId, CancellationToken ct = default)",
@@ -49,7 +49,7 @@ public class HostServiceSurfaceTests
             "Task<Dictionary<string, HashSet<string>>> GetSchemaCatalogAsync(int dataSourceId, int projectId, CancellationToken ct = default)",
             "Task<string> GetTablesContextAsync(int dataSourceId, int projectId, IEnumerable<string> tableNames, CancellationToken ct = default)",
             "Task<List<LearnedPatternInfo>> GetRelevantPatternsAsync(int dataSourceId, int projectId, List<string> tableNames, string question = null, int maxPatterns = 10, int budgetChars = 1500, CancellationToken ct = default)",
-            "Task<IReadOnlyList<DocChunkHit>> GetRelevantDocChunksAsync(int projectId, string question, int topK, CancellationToken ct = default)"
+            "Task<IReadOnlyList<DocChunkHit>> GetRelevantDocChunksAsync(int projectId, string question, DocumentAudienceScope audience, int topK, CancellationToken ct = default)"
         ],
         [typeof(IImportedDocumentWriter)] =
         [
@@ -119,9 +119,32 @@ public class HostServiceSurfaceTests
             "string ContextualBlurb { get; init; }",
             "int ChunkId { get; init; }",
             "ProjectDocSectionType? SectionType { get; init; }",
-            "bool FromSection { get; init; }"
+            "bool FromSection { get; init; }",
+            "bool FromImportedDocument { get; init; }",
+            "bool MayListValues { get; }",
+            "string SectionTitle { get; init; }",
+            "string DocumentTitle { get; init; }",
+            "string DocumentPath { get; init; }",
+            "string SourceKey { get; init; }",
+            "string SourceLink { get; init; }",
+            "double? Score { get; init; }",
+            "DocChunkMatch MatchedBy { get; init; }"
         ],
-        [typeof(ImportedDocumentInput)] = ["new(string Path, string Title, string Content, string FrontmatterJson)"],
+        [typeof(DocChunkMatch)] = ["None = 0", "Keyword = 1", "Vector = 2", "Both = 3"],
+        [typeof(DocumentAudienceScope)] =
+        [
+            "static DocumentAudienceScope Project { get; }",
+            "static DocumentAudienceScope SignedIn { get; }",
+            "static DocumentAudienceScope Public { get; }",
+            "static DocumentAudienceScope Of(DocumentAudience audience)",
+            "bool Allows(DocumentAudience requested)"
+        ],
+        [typeof(DocumentAudience)] = ["Project = 0", "SignedIn = 1", "Public = 2"],
+        [typeof(ImportedDocumentInput)] =
+        [
+            "new(string Path, string Title, string Content, string FrontmatterJson)",
+            "DocumentAudience HostAudience { get; init; }"
+        ],
         [typeof(ImportedDocumentSet)] =
         [
             "new(string SourceKey, IReadOnlyList<ImportedDocumentInput> Documents, ImportedDocumentRemoval Removal)",
@@ -226,7 +249,9 @@ public class HostServiceSurfaceTests
         var get = property.GetGetMethod() == null ? "" : "get; ";
         var set = setter == null ? "" : isInit ? "init; " : "set; ";
 
-        return $"{NameOf(property.PropertyType)} {property.Name} {{ {get}{set}}}";
+        var isStatic = property.GetAccessors().Any(x => x.IsStatic);
+
+        return $"{(isStatic ? "static " : "")}{NameOf(property.PropertyType)} {property.Name} {{ {get}{set}}}";
     }
 
     private static string MethodOf(MethodInfo method)
@@ -279,6 +304,7 @@ public class HostServiceSurfaceTests
             _ when type == typeof(int) => "int",
             _ when type == typeof(bool) => "bool",
             _ when type == typeof(decimal) => "decimal",
+            _ when type == typeof(double) => "double",
             _ => type.Name
         };
     }
