@@ -129,7 +129,7 @@ The opposite of the lock above: pins `RetainQueryContent = true`, so no Admin ca
 
 ### `Beacon:Mcp:ForbidRowDataToLlm` (default `false`)
 
-One lock, three fields. It pins `EnableSampleValueCollection`, `EnableValueGrounding` and `EnableEvalJudge` to `false`, so no value read from a data source goes to the LLM provider: no sample values are collected or shown, no value is probed for grounding, documentation discovers no column values, and no eval judge sees result rows. See [LLM and prompt safety](/security/llm-data-safety/).
+One lock, three fields. It pins `EnableSampleValueCollection`, `EnableValueGrounding` and `EnableEvalJudge` to `false`: no sample values are collected or shown, no value is probed for grounding, documentation discovers no column values, and no eval judge sees result rows. It also leaves documentation sections that can list discovered values, or whose type is unknown, out of prompts, and cuts database errors to their class and code. Stored SQL and learned patterns, which can hold literal values, are still sent: see [What the lock does not cover](/security/llm-data-safety/#what-the-lock-does-not-cover).
 
 The regulated profile fills it with `true` when it is unset.
 

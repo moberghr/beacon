@@ -312,11 +312,12 @@ public class DocumentationCurationEffectTests
         store.Sections.Single(x => x.Id == 7).EditedTime.Should().BeNull();
     }
 
-    [Test]
-    public async Task ApplyingAPatch_ToASectionThatCanListValues_AppendsTheText_ButDoesNotMarkItCurated()
+    [TestCase(ProjectDocSectionType.DataModel)]
+    [TestCase((ProjectDocSectionType)99)]
+    public async Task ApplyingAPatch_ToASectionThatCanListValues_AppendsTheText_ButDoesNotMarkItCurated(ProjectDocSectionType sectionType)
     {
         var store = new Store();
-        store.Sections.Add(new ProjectDocumentationSection { Id = 8, ProjectDocumentationId = 5, SectionType = ProjectDocSectionType.DataModel, Title = "Data Model", Content = "Model.", Documentation = store.Sections.Single(x => x.Id == 6).Documentation });
+        store.Sections.Add(new ProjectDocumentationSection { Id = 8, ProjectDocumentationId = 5, SectionType = sectionType, Title = "Data Model", Content = "Model.", Documentation = store.Sections.Single(x => x.Id == 6).Documentation });
         store.Add(Patch(31, McpDocPatchTarget.DocumentationSection, "Data Model", "Refunds are negative."));
 
         await Apply(store, 31);

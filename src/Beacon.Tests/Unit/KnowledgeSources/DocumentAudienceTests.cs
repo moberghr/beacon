@@ -85,6 +85,22 @@ public class DocumentAudienceTests
         }
     }
 
+    // A chunk that names a section and a document is no valid chunk: no query that reads chunks lets it through, on either
+    // provider. The keyword search reads chunks for the match and for the snippet.
+    [Test]
+    public void EveryChunkQuery_LeavesOutAChunkThatAlsoNamesASection_Translates([Values] bool sqlServer, [Values] DocumentAudience audience)
+    {
+        using var context = sqlServer ? (BeaconContext)SqlServerTestContext.Create() : NpgsqlTestContext.Create();
+        var noSection = sqlServer ? @"\[SourceSectionId\] = 0" : @"source_section_id = 0";
+
+        foreach (var (name, sql) in Queries(context, DocumentAudienceScope.Of(audience)).Where(x => x.Name is "keyword search" or "chunk hits" or "ask chunks"))
+        {
+            var chunkReads = Regex.Matches(sql, sqlServer ? @"FROM \[beacon\]\.\[McpDocChunks\]" : @"FROM beacon\.mcp_doc_chunks", RegexOptions.None, TimeSpan.FromSeconds(1)).Count;
+            chunkReads.Should().BeGreaterThanOrEqualTo(name == "keyword search" ? 2 : 1, sql);
+            Regex.Matches(sql, noSection, RegexOptions.None, TimeSpan.FromSeconds(1)).Should().HaveCount(chunkReads, $"every read of chunks in the {name} query leaves them out: {sql}");
+        }
+    }
+
     // Which audiences each query lets through, for a host document and for a source's: the values behind the SQL above.
     [Test]
     public async Task EveryQuery_ReturnsExactlyTheServedDocuments([Values] DocumentAudience audience)
@@ -228,7 +244,7 @@ public class DocumentAudienceTests
 
         // The whole condition, not its parts: an OR in place of an AND would serve every document.
         sql.Should().MatchRegex(
-            @"AND \(\(@\w+ AND c\.imported_document_id IS NULL\) OR \(d\.id IS NOT NULL AND \(\(d\.knowledge_source_id IS NULL AND d\.host_audience = ANY\(@\w+\)\) OR \(s\.id IS NOT NULL AND s\.disabled_time IS NULL AND s\.audience = ANY\(@\w+\)\)\)\)\)\)\) ORDER BY embedding");
+            @"AND \(\(@\w+ AND c\.imported_document_id IS NULL\) OR \(d\.id IS NOT NULL AND c\.source_section_id = 0 AND \(\(d\.knowledge_source_id IS NULL AND d\.host_audience = ANY\(@\w+\)\) OR \(s\.id IS NOT NULL AND s\.disabled_time IS NULL AND s\.audience = ANY\(@\w+\)\)\)\)\)\)\) ORDER BY embedding");
 
         var generated = Regex.Match(sql, @"\((@\w+) AND c\.imported_document_id IS NULL\)", RegexOptions.None, TimeSpan.FromSeconds(1));
         Bound(parameters, generated.Groups[1].Value).Should().Be(true);
@@ -245,7 +261,7 @@ public class DocumentAudienceTests
 
         AssertAudienceBound(sql, parameters, scope);
         sql.Should().MatchRegex(
-            @"FROM mcp_embeddings WHERE project_id = @\w+ AND owner_type = @\w+ AND embedding IS NOT NULL AND EXISTS \( SELECT 1 FROM mcp_doc_chunks c JOIN project_imported_documents d ON d\.id = c\.imported_document_id AND d\.archived_time IS NULL LEFT JOIN project_knowledge_sources s ON s\.id = d\.knowledge_source_id AND s\.archived_time IS NULL WHERE c\.id = mcp_embeddings\.owner_id AND c\.project_id = @\w+ AND \(\(d\.knowledge_source_id IS NULL AND d\.host_audience = ANY\(@\w+\)\) OR \(s\.id IS NOT NULL AND s\.disabled_time IS NULL AND s\.audience = ANY\(@\w+\)\)\)\) ORDER BY \(embedding <=> @\w+::vector\(384\)\) \+ 0 LIMIT @\w+");
+            @"FROM mcp_embeddings WHERE project_id = @\w+ AND owner_type = @\w+ AND embedding IS NOT NULL AND EXISTS \( SELECT 1 FROM mcp_doc_chunks c JOIN project_imported_documents d ON d\.id = c\.imported_document_id AND d\.archived_time IS NULL LEFT JOIN project_knowledge_sources s ON s\.id = d\.knowledge_source_id AND s\.archived_time IS NULL WHERE c\.id = mcp_embeddings\.owner_id AND c\.project_id = @\w+ AND c\.source_section_id = 0 AND \(\(d\.knowledge_source_id IS NULL AND d\.host_audience = ANY\(@\w+\)\) OR \(s\.id IS NOT NULL AND s\.disabled_time IS NULL AND s\.audience = ANY\(@\w+\)\)\)\) ORDER BY \(embedding <=> @\w+::vector\(384\)\) \+ 0 LIMIT @\w+");
         parameters.Values.OfType<int>().Should().BeEquivalentTo([ProjectId, ProjectId, (int)McpEmbeddingOwnerType.DocChunk, 3]);
     }
 
@@ -269,7 +285,7 @@ public class DocumentAudienceTests
         await Service(capture).GetRelevantDocChunksAsync(ProjectId, "refunds", DocumentAudienceScope.Of(audience), topK: 3);
 
         var sql = capture.Commands.Should().ContainSingle().Subject;
-        sql.Should().Contain("FROM [beacon].[McpEmbeddings]").And.Contain("[HostAudience]").And.Contain(".[Audience]");
+        sql.Should().Contain("FROM [beacon].[McpEmbeddings]").And.Contain("[HostAudience]").And.Contain(".[Audience]").And.Contain("[SourceSectionId] = 0");
         sql.Contains("[ImportedDocumentId] IS NULL", StringComparison.Ordinal).Should().Be(audience == DocumentAudience.Project);
     }
 

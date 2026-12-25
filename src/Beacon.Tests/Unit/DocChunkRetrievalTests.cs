@@ -130,7 +130,7 @@ public class DocChunkRetrievalTests
     }
 
     // A caller below Project gets the documents its audience is served, each with its source and score, and nothing of the
-    // generated documentation: also not a section's title when a row, which no writer makes, names a section and a document.
+    // generated documentation: a row that names a section and a document, which no writer makes, is served to nobody.
     [TestCase(DocumentAudience.SignedIn, new[] { 2, 3, 4 })]
     [TestCase(DocumentAudience.Public, new[] { 2, 4 })]
     public async Task GetRelevantDocChunks_ForANarrowAudience_CarriesTheDocumentsSourceAndScore_AndNoSection(DocumentAudience audience, int[] expected)
@@ -149,10 +149,11 @@ public class DocChunkRetrievalTests
         var chunks = new List<McpDocChunk>
         {
             new() { Id = 1, ProjectId = ProjectId, SourceSectionId = 10, ChunkText = "Orders are immutable." },
-            new() { Id = 2, ProjectId = ProjectId, SourceSectionId = 10, ImportedDocumentId = 7, ImportedDocument = page, ChunkText = "Refunds take two days." },
-            new() { Id = 3, ProjectId = ProjectId, SourceSectionId = 11, ImportedDocumentId = 8, ImportedDocument = memberPage, ChunkText = "Members only." },
+            new() { Id = 2, ProjectId = ProjectId, ImportedDocumentId = 7, ImportedDocument = page, ChunkText = "Refunds take two days." },
+            new() { Id = 3, ProjectId = ProjectId, ImportedDocumentId = 8, ImportedDocument = memberPage, ChunkText = "Members only." },
             new() { Id = 4, ProjectId = ProjectId, ImportedDocumentId = 7, ImportedDocument = page, ChunkText = "Unrelated." },
-            new() { Id = 5, ProjectId = ProjectId, ImportedDocumentId = 9, ImportedDocument = projectPage, ChunkText = "Orders, internal." }
+            new() { Id = 5, ProjectId = ProjectId, ImportedDocumentId = 9, ImportedDocument = projectPage, ChunkText = "Orders, internal." },
+            new() { Id = 6, ProjectId = ProjectId, SourceSectionId = 10, ImportedDocumentId = 7, ImportedDocument = page, ChunkText = "Orders, of both." }
         };
         var embeddings = new List<McpEmbedding>
         {
@@ -160,7 +161,8 @@ public class DocChunkRetrievalTests
             NewDocChunkEmbedding(3, half),
             NewDocChunkEmbedding(2, question),
             NewDocChunkEmbedding(1, question),
-            NewDocChunkEmbedding(5, question)
+            NewDocChunkEmbedding(5, question),
+            NewDocChunkEmbedding(6, question)
         };
         var service = BuildService(embedder, chunks, embeddings);
 
@@ -203,6 +205,133 @@ public class DocChunkRetrievalTests
         var hits = await service.GetRelevantDocChunksAsync(ProjectId, Question, DocumentAudienceScope.Of(audience), topK: 5, CancellationToken.None);
 
         hits.Should().HaveCount(2).And.OnlyContain(x => x.Score == null);
+    }
+
+    // Under the row-data lock the chunks that may list values must not use up the limit: the eight nearest chunks are cut
+    // from a data model section, and below them lie two chunks that list no values among others that may. The plain
+    // retrieval is unchanged; the lock's one returns the nearest chunks DocChunkHit.MayListValues lets through.
+    [TestCase(1, new[] { 20 })]
+    [TestCase(2, new[] { 20, 21 })]
+    [TestCase(3, new[] { 20, 21, 26 })]
+    [TestCase(6, new[] { 20, 21, 26 })]
+    public async Task WithoutListedValues_ConsidersTheSafeChunksBelowTheFirstTopK(int topK, int[] expected)
+    {
+        var (service, _) = RankedWorld(valueListingFirst: 8);
+
+        var plain = await service.GetRelevantDocChunksAsync(ProjectId, Question, DocumentAudienceScope.Project, topK, CancellationToken.None);
+        var safe = await service.GetRelevantDocChunksWithoutListedValuesAsync(ProjectId, Question, DocumentAudienceScope.Project, topK, CancellationToken.None);
+
+        plain.Select(x => x.ChunkId).Should().Equal(Enumerable.Range(101, topK), "without the lock the nearest chunks are returned as before");
+        safe.Select(x => x.ChunkId).Should().Equal(expected, "the nearest chunks that list no values, in similarity order");
+        safe.Should().OnlyContain(x => !x.MayListValues);
+        safe.Select(x => x.Score).Should().BeInDescendingOrder();
+    }
+
+    // What the lock's retrieval never returns, however much room is left: a chunk of a section another project owns, of a
+    // section of a type this version does not know, of no known origin, and one naming a section and a document.
+    [Test]
+    public async Task WithoutListedValues_NeverReturnsAChunkThatMayListValues()
+    {
+        var (service, _) = RankedWorld(valueListingFirst: 0);
+
+        var plain = await service.GetRelevantDocChunksAsync(ProjectId, Question, DocumentAudienceScope.Project, topK: 50, CancellationToken.None);
+        var safe = await service.GetRelevantDocChunksWithoutListedValuesAsync(ProjectId, Question, DocumentAudienceScope.Project, topK: 50, CancellationToken.None);
+
+        plain.Select(x => x.ChunkId).Should().Equal([20, 21, 22, 23, 24, 26], "a chunk naming a section and a document is served to nobody");
+        plain.Where(x => x.MayListValues).Select(x => x.ChunkId).Should().Equal(22, 23, 24);
+        safe.Select(x => x.ChunkId).Should().Equal(20, 21, 26);
+        safe.Should().BeEquivalentTo(plain.Where(x => !x.MayListValues), x => x.WithStrictOrdering(), "the one rule decides, on the same hits");
+    }
+
+    // The cost is bounded: the candidates are sixteen times the limit (256 at most), read in at most three slices. A safe
+    // chunk within them is found; one below them is not, and the lock's retrieval then returns nothing.
+    [TestCase(1, 15, new[] { 20 }, 3)]
+    [TestCase(1, 16, new int[0], 3)]
+    [TestCase(1, 4, new[] { 20 }, 3)]
+    [TestCase(1, 3, new[] { 20 }, 2)]
+    [TestCase(1, 0, new[] { 20 }, 1)]
+    [TestCase(20, 255, new[] { 20 }, 3)]
+    [TestCase(20, 256, new int[0], 3)]
+    public async Task WithoutListedValues_ReadsABoundedNumberOfCandidates_InAtMostThreeSlices(int topK, int valueListingFirst, int[] expected, int slices)
+    {
+        var (service, chunkQueries) = RankedWorld(valueListingFirst, safeBelow: 1);
+
+        await service.GetRelevantDocChunksAsync(ProjectId, Question, DocumentAudienceScope.Project, topK, CancellationToken.None);
+        var plainQueries = chunkQueries();
+        var safe = await service.GetRelevantDocChunksWithoutListedValuesAsync(ProjectId, Question, DocumentAudienceScope.Project, topK, CancellationToken.None);
+
+        safe.Select(x => x.ChunkId).Should().Equal(expected);
+        plainQueries.Should().Be(2, "the vector scan's served chunks, then the one read of the hit chunks");
+        (chunkQueries() - plainQueries).Should().Be(1 + slices, "one vector scan, then one read of the chunks per slice");
+    }
+
+    [TestCase(1, 16)]
+    [TestCase(3, 48)]
+    [TestCase(6, 96)]
+    [TestCase(16, 256)]
+    [TestCase(17, 256)]
+    [TestCase(256, 256)]
+    [TestCase(300, 300)]
+    [TestCase(int.MaxValue, int.MaxValue)]
+    public void WithoutListedValues_CandidatesAreSixteenTimesTheLimit_AtMost256_AndNeverFewerThanTheLimit(int limit, int expected)
+    {
+        KnowledgeGraphService.WithoutListedValuesCandidates(limit).Should().Be(expected);
+    }
+
+    // A service that implements only the plain retrieval (a host's own, or a decorator that forwards nothing else) gets the
+    // interface's default: the nearest topK with the chunks that may list values left out of them.
+    [Test]
+    public async Task WithoutListedValues_TheInterfaceDefault_LeavesOutOfTheNearestTopKWhatMayListValues()
+    {
+        var (service, _) = RankedWorld(valueListingFirst: 2);
+        var host = new Mock<IKnowledgeGraphService> { CallBase = true };
+        host
+            .Setup(x => x.GetRelevantDocChunksAsync(ProjectId, Question, DocumentAudienceScope.Project, It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .Returns((int projectId, string question, DocumentAudienceScope audience, int topK, CancellationToken ct) =>
+                service.GetRelevantDocChunksAsync(projectId, question, audience, topK, ct));
+
+        var safe = await host.Object.GetRelevantDocChunksWithoutListedValuesAsync(ProjectId, Question, DocumentAudienceScope.Project, topK: 4, CancellationToken.None);
+
+        safe.Select(x => x.ChunkId).Should().Equal(20, 21);
+    }
+
+    // The question is axis 0. First <paramref name="valueListingFirst"/> chunks of a data model section (ids from 101), then, each
+    // further from the question than the one before: 20 of an overview section, 21 of an imported document, 22 of another
+    // project's section, 23 of a section of an unknown type, 24 of no known origin, 25 naming a section and a document, 26
+    // of the overview section. With <paramref name="safeBelow"/> only that many of the chunks from 20 on are stored.
+    private static (KnowledgeGraphService Service, Func<int> ChunkQueries) RankedWorld(int valueListingFirst, int safeBelow = 7)
+    {
+        var page = Document(7, "Order runbook", "runbook.md", "docs:dir:docs", "https://example.test/runbook");
+        var chunks = Enumerable.Range(101, valueListingFirst)
+            .Select(x => new McpDocChunk { Id = x, ProjectId = ProjectId, SourceSectionId = 10, ChunkText = $"Status values {x}." })
+            .ToList();
+        var below = new List<McpDocChunk>
+        {
+            new() { Id = 20, ProjectId = ProjectId, SourceSectionId = 12, ChunkText = "The shop sells books." },
+            new() { Id = 21, ProjectId = ProjectId, ImportedDocumentId = 7, ImportedDocument = page, ChunkText = "Refunds take two days." },
+            new() { Id = 22, ProjectId = ProjectId, SourceSectionId = 11, ChunkText = "Of another project's section." },
+            new() { Id = 23, ProjectId = ProjectId, SourceSectionId = 13, ChunkText = "Of a section of an unknown type." },
+            new() { Id = 24, ProjectId = ProjectId, ChunkText = "Of no known origin." },
+            new() { Id = 25, ProjectId = ProjectId, SourceSectionId = 12, ImportedDocumentId = 7, ImportedDocument = page, ChunkText = "Of both." },
+            new() { Id = 26, ProjectId = ProjectId, SourceSectionId = 12, ChunkText = "Books are shipped weekly." }
+        };
+        chunks.AddRange(below.Take(safeBelow));
+
+        // Rank r is at the angle whose tangent is r / 1000: the similarity falls as the rank grows.
+        var embeddings = chunks
+            .Select((x, i) =>
+            {
+                var vector = Axis(0);
+                vector[1] = (i + 1) / 1000f;
+
+                return NewDocChunkEmbedding(x.Id, vector);
+            })
+            .ToList();
+
+        var queries = 0;
+        var service = BuildService(new FixedEmbeddingService(Axis(0)), chunks, embeddings, () => queries++);
+
+        return (service, () => queries);
     }
 
     [Test]
@@ -270,7 +399,7 @@ public class DocChunkRetrievalTests
         };
 
     private static KnowledgeGraphService BuildService(
-        IBeaconEmbeddingService embedder, List<McpDocChunk> chunks, List<McpEmbedding> embeddings)
+        IBeaconEmbeddingService embedder, List<McpDocChunk> chunks, List<McpEmbedding> embeddings, Action? onChunkQuery = null)
     {
         var sections = new List<ProjectDocumentationSection>
         {
@@ -289,9 +418,25 @@ public class DocChunkRetrievalTests
                 Title = "Another project's section",
                 Content = "",
                 Documentation = new ProjectDocumentation { ProjectId = ProjectId + 1 }
+            },
+            new()
+            {
+                Id = 12,
+                SectionType = ProjectDocSectionType.ProjectOverview,
+                Title = "Overview",
+                Content = "",
+                Documentation = new ProjectDocumentation { ProjectId = ProjectId }
+            },
+            new()
+            {
+                Id = 13,
+                SectionType = (ProjectDocSectionType)99,
+                Title = "Of a type this version does not know",
+                Content = "",
+                Documentation = new ProjectDocumentation { ProjectId = ProjectId }
             }
         };
-        var context = new DocChunkContext(BuildDbSet(embeddings).Object, BuildDbSet(chunks).Object, BuildDbSet(sections).Object);
+        var context = new DocChunkContext(BuildDbSet(embeddings).Object, BuildDbSet(chunks, onChunkQuery).Object, BuildDbSet(sections).Object);
 
         var factory = new Mock<IDbContextFactory<BeaconContext>>();
         factory
@@ -314,7 +459,8 @@ public class DocChunkRetrievalTests
             NullLogger<KnowledgeGraphService>.Instance);
     }
 
-    private static Mock<DbSet<T>> BuildDbSet<T>(IEnumerable<T> data) where T : class
+    // <paramref name="onQuery"/> runs each time a query is built on the set (its expression is read once per query).
+    private static Mock<DbSet<T>> BuildDbSet<T>(IEnumerable<T> data, Action? onQuery = null) where T : class
     {
         var queryable = data.AsQueryable();
         var set = new Mock<DbSet<T>>();
@@ -322,7 +468,7 @@ public class DocChunkRetrievalTests
             .Setup(x => x.GetAsyncEnumerator(It.IsAny<CancellationToken>()))
             .Returns(() => new TestAsyncEnumerator<T>(data.GetEnumerator()));
         set.As<IQueryable<T>>().Setup(x => x.Provider).Returns(new TestAsyncQueryProvider<T>(queryable.Provider));
-        set.As<IQueryable<T>>().Setup(x => x.Expression).Returns(queryable.Expression);
+        set.As<IQueryable<T>>().Setup(x => x.Expression).Callback(() => onQuery?.Invoke()).Returns(queryable.Expression);
         set.As<IQueryable<T>>().Setup(x => x.ElementType).Returns(queryable.ElementType);
         set.As<IQueryable<T>>().Setup(x => x.GetEnumerator()).Returns(() => data.GetEnumerator());
         return set;
