@@ -19,7 +19,7 @@ public class HostDocsTranslationTests : QueryTranslationTestBase
     [Test]
     public void ImportedDocumentListForProject_Translates()
     {
-        var sql = ImportedDocumentQueries.ListForProject(Context, 1).ToQueryString();
+        var sql = ImportedDocumentQueries.ListForProject(Context, 1, DocumentAudienceScope.Project).ToQueryString();
 
         sql.Should().Contain("project_imported_documents");
         sql.Should().Contain("project_id");
@@ -30,7 +30,7 @@ public class HostDocsTranslationTests : QueryTranslationTestBase
     [Test]
     public void ImportedDocumentById_Translates()
     {
-        var sql = ImportedDocumentQueries.ById(Context, 1, 5).ToQueryString();
+        var sql = ImportedDocumentQueries.ById(Context, 1, 5, DocumentAudienceScope.Project).ToQueryString();
 
         sql.Should().Contain("project_id");
         sql.Should().Contain(".content");
@@ -39,7 +39,7 @@ public class HostDocsTranslationTests : QueryTranslationTestBase
     [Test]
     public void ImportedDocumentByPathOrTitle_Translates()
     {
-        var sql = ImportedDocumentQueries.ByPathOrTitle(Context, 1, "README.md").ToQueryString();
+        var sql = ImportedDocumentQueries.ByPathOrTitle(Context, 1, "README.md", DocumentAudienceScope.Project).ToQueryString();
 
         sql.Should().Contain("lower(");
         sql.Should().Contain("project_id");
@@ -48,7 +48,7 @@ public class HostDocsTranslationTests : QueryTranslationTestBase
     [Test]
     public void ImportedDocsSearchQuery_Translates()
     {
-        var sql = KnowledgeGraphService.BuildImportedDocsQuery(Context, 1, ["loan"], 10).ToQueryString();
+        var sql = KnowledgeGraphService.BuildImportedDocsQuery(Context, 1, ["loan"], DocumentAudienceScope.Project, 10).ToQueryString();
 
         sql.Should().Contain("project_imported_documents");
         sql.Should().Contain("mcp_doc_chunks");
@@ -63,6 +63,30 @@ public class HostDocsTranslationTests : QueryTranslationTestBase
 
         sql.Should().Contain("imported_document_id IS NOT NULL");
         sql.Should().Contain("project_imported_documents");
+    }
+
+    [Test]
+    public void ImportedChunksEmbeddingLoad_OfGivenDocuments_FiltersInSql_OnBothProviders()
+    {
+        using var sqlServer = SqlServerTestContext.Create();
+
+        var postgres = DocChunkIndexingService.BuildImportedChunksQuery(Context, 1, [7, 8]).ToQueryString();
+        var tsql = DocChunkIndexingService.BuildImportedChunksQuery(sqlServer, 1, [7, 8]).ToQueryString();
+
+        postgres.Should().Contain("imported_document_id = ANY");
+        tsql.Should().Contain("IN (");
+    }
+
+    [Test]
+    public void OrphanedVectorsQuery_Translates_OnBothProviders()
+    {
+        using var sqlServer = SqlServerTestContext.Create();
+
+        var postgres = DocChunkIndexingService.BuildOrphanedVectorsQuery(Context, 1).ToQueryString();
+        var tsql = DocChunkIndexingService.BuildOrphanedVectorsQuery(sqlServer, 1).ToQueryString();
+
+        postgres.Should().Contain("NOT EXISTS").And.Contain("project_id").And.Contain("owner_type").And.Contain("mcp_doc_chunks");
+        tsql.Should().Contain("NOT EXISTS").And.Contain("[ProjectId]").And.Contain("[OwnerType]").And.Contain("[McpDocChunks]");
     }
 
     [Test]

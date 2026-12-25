@@ -2,6 +2,7 @@ using System.ComponentModel;
 using Microsoft.EntityFrameworkCore;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
+using Beacon.AI.Services;
 using Beacon.AI.Services.Knowledge;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Enums;
@@ -18,6 +19,7 @@ internal sealed class GetContextTool(
     IDbContextFactory<BeaconContext> contextFactory,
     IProjectBriefService projectBriefService,
     IProjectContext projectContext,
+    IDocumentAudienceResolver audiences,
     McpToolCallRecorder recorder,
     IHostEndpointToolOverview? hostEndpointTools = null)
 {
@@ -33,6 +35,7 @@ internal sealed class GetContextTool(
             : "read the catalog and documentation, and run the saved-query tools (`q_*`) offered to you. Ad-hoc SQL (`ask`, `query`, `dry_run`) is not allowed for you in this project; a project admin grants it.";
     }
 
+    [ServesImportedDocuments]
     [McpServerTool(Name = "get_context", Title = "Project Overview", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false)]
     [Description("Get an overview of the project: its data sources, schemas, tables, quality scores and documentation status, the host application tools it serves and its imported documents. This is the starting point for understanding what the project offers. format='agents_md' returns a project brief in markdown for an agent workspace's AGENTS.md instead.")]
     public async Task<CallToolResult> ExecuteAsync(
@@ -40,6 +43,8 @@ internal sealed class GetContextTool(
         int? project_id = null,
         [Description("Optional. 'overview' (default) or 'agents_md' — a deterministic project brief (data sources, key tables, glossary, documents, tool guidance) to drop into AGENTS.md.")]
         string? format = null,
+        [Description(ToolHelper.AudienceDescription)]
+        string? audience = null,
         CancellationToken cancellationToken = default)
     {
         // Written by McpAuditCallToolFilter after the tool returns or throws (§1.7).
@@ -59,6 +64,18 @@ internal sealed class GetContextTool(
             var formatError = $"format must be '{OverviewFormat}' or '{AgentsMdFormat}'.";
             recorder.WithParameters(format).Fail(formatError);
             return ToolHelper.Error(formatError);
+        }
+
+        var audienceError = ToolHelper.ResolveAudience(audiences, audience, out var served);
+        if (audienceError != null)
+        {
+            recorder.Fail(audienceError);
+            return ToolHelper.Error(audienceError);
+        }
+
+        if (served.DocumentsOnly)
+        {
+            return await GetDocumentsOverviewAsync(projectId, normalizedFormat, served, cancellationToken);
         }
 
         if (normalizedFormat == AgentsMdFormat)
@@ -91,16 +108,11 @@ internal sealed class GetContextTool(
         var repoCount = await context.GitHubRepositories
             .CountAsync(r => r.ProjectId == projectId, cancellationToken);
 
-        var documents = await ImportedDocumentQueries.ListForProject(context, projectId)
+        var documents = await ImportedDocumentQueries.ListForProject(context, projectId, served)
             .Take(MaxDocuments)
             .ToListAsync(cancellationToken);
 
-        var documentCount = documents.Count < MaxDocuments
-            ? documents.Count
-            : await context.ProjectImportedDocuments
-                .Where(x => x.ProjectId == projectId)
-                .WhereServed()
-                .CountAsync(cancellationToken);
+        var documentCount = await CountDocumentsAsync(context, projectId, documents.Count, served, cancellationToken);
 
         // The tools this caller's tools/list offers: none for a credential that cannot call them, no write tool for a
         // system caller.
@@ -179,6 +191,61 @@ internal sealed class GetContextTool(
         return ToolHelper.Success(text);
     }
 
+    // The overview of an audience served imported documents only: the project's name and those documents. Not its
+    // description, data sources, documentation status, repositories or tools, and nothing that says they exist.
+    private async Task<CallToolResult> GetDocumentsOverviewAsync(
+        int projectId,
+        string format,
+        DocumentAudienceScope served,
+        CancellationToken cancellationToken)
+    {
+        if (format != OverviewFormat)
+        {
+            recorder.WithParameters(format).Fail(ToolHelper.DocumentsOnlyMessage);
+            return ToolHelper.Error(ToolHelper.DocumentsOnlyMessage);
+        }
+
+        await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var projectName = await context.Projects
+            .Where(x => x.Id == projectId)
+            .Select(x => x.Name)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (projectName == null)
+        {
+            var error = $"Project {projectId} not found.";
+            recorder.Fail(error);
+            return ToolHelper.Error(error);
+        }
+
+        var documents = await ImportedDocumentQueries.ListForProject(context, projectId, served)
+            .Take(MaxDocuments)
+            .ToListAsync(cancellationToken);
+        var documentCount = await CountDocumentsAsync(context, projectId, documents.Count, served, cancellationToken);
+
+        recorder.Succeed();
+
+        return ToolHelper.Success(
+            $"# Project: {projectName}\n\n**Imported documents:** {documentCount}\n\n" + DocumentsSection(documents, documentCount));
+    }
+
+    private static async Task<int> CountDocumentsAsync(
+        BeaconContext context,
+        int projectId,
+        int listed,
+        DocumentAudienceScope served,
+        CancellationToken cancellationToken)
+    {
+        if (listed < MaxDocuments)
+        {
+            return listed;
+        }
+
+        return await context.ProjectImportedDocuments
+            .Where(x => x.ProjectId == projectId)
+            .WhereServed(served)
+            .CountAsync(cancellationToken);
+    }
+
     // The brief is built from stored metadata only (no LLM) and audited like the overview, failure path included (a throw
     // is recorded by McpAuditCallToolFilter).
     private async Task<CallToolResult> GetProjectBriefAsync(int projectId, CancellationToken cancellationToken)
@@ -195,7 +262,8 @@ internal sealed class GetContextTool(
 
         recorder.Succeed();
 
-        return ToolHelper.Success(brief);
+        // The brief keeps each value on its line; a block marker in one (a pushed document's path) is neutralised here (§1.17).
+        return ToolHelper.Success(PromptData.Neutralise(brief));
     }
 
     private static string EndpointToolsSection(HostEndpointToolListing? listing)

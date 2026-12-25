@@ -26,6 +26,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
 using NUnit.Framework;
+using Beacon.Core.HostDocs;
 
 namespace Beacon.Tests.Unit.Embed;
 
@@ -102,6 +103,8 @@ public class EmbedEndToEndTests
         services.AddSingleton<EmbedRenderLimiter>();
         services.AddScoped<IBeaconActorAccessor>(x => new PrincipalActorAccessor(x.GetRequiredService<IHttpContextAccessor>(), factory, kit.Clock));
         services.AddScoped(x => TestProjectAccess.RealEvaluator(Current(x), factory));
+        services.AddWebRequestPrincipal();
+        services.AddSingleton<IDocumentAudienceResolver, DocumentAudienceResolver>();
         services.AddScoped(x =>
             new ProjectRequestAuthorizer(
                 x.GetRequiredService<IProjectAccessEvaluator>(),

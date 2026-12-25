@@ -171,7 +171,7 @@ builder.Services.AddBeaconServices(builder.Configuration, options =>
 | `Beacon:ForwardedHeaders:Enabled` | bool | `false` | Sample host: apply `X-Forwarded-For` and `X-Forwarded-Proto` from known proxies |
 | `Beacon:ForwardedHeaders:KnownProxies` | string[] | empty | Sample host: proxy IP addresses to trust; entries that are not IP addresses are skipped, and an empty list trusts none |
 | `AllowedHosts` | string | None | Standard ASP.NET Core host filtering |
-| `Logging:*` | n/a | n/a | Standard logging. For JSON console logs with trace ids: `Logging:Console:FormatterName=json`, `Logging:Console:FormatterOptions:IncludeScopes=true` |
+| `Logging:*` | n/a | n/a | Standard logging. For JSON console logs with trace ids: `Logging:Console:FormatterName=json`, `Logging:Console:FormatterOptions:IncludeScopes=true`. Set `Logging:LogLevel:Microsoft.AspNetCore=Warning`: at `Information`, the default, ASP.NET Core logs each request's full URL. Scopes also add each request's full path; dropping `RequestPath` in the log pipeline keeps the trace ids, turning its scope off removes `TraceId` and `SpanId` unless OpenTelemetry tracing is on: [Request paths in log scopes](/mcp/observability-and-audit/#request-paths-in-log-scopes) |
 
 ```json
 {
@@ -1382,7 +1382,7 @@ Settings that bind Admins too and that nothing at runtime can change; only host 
 | `Beacon:Mcp:ForcePiiDetection` | **`true`** | PII detection on. `false` logs a startup Warning |
 | `Beacon:Mcp:ForceNoContentRetention` | `false` | Content retention off: questions, SQL, result snapshots, model output and free-text errors are never persisted, in MCP and in the content stores outside it (subscription runs, notifications, the execution log, AI actor runs, migration runs; see [Data retention](#data-retention-beaconretention)) |
 | `Beacon:Mcp:Audit:RequireContent` | `false` | Content retention on, globally and per project, so the MCP audit keeps the question and the SQL of every statement a call ran. Cannot be combined with `ForceNoContentRetention`: with both on the host fails to start. See [Keeping audit content](/mcp/observability-and-audit/#keeping-audit-content-the-requirecontent-lock) |
-| `Beacon:Mcp:ForbidRowDataToLlm` | `false` | Sample-value collection, value grounding and the eval judge off: no value read from a data source goes to the LLM provider |
+| `Beacon:Mcp:ForbidRowDataToLlm` | `false` | Sample-value collection, value grounding and the eval judge off, and documentation that can list values left out of prompts. Stored SQL and learned patterns are [not covered](/security/llm-data-safety/#what-the-lock-does-not-cover) |
 | `Beacon:Mcp:Ceilings:*` | none | Cap the MCP row limit and the SQL and question lengths; the other ceilings clamp recorded settings (see [MCP](#mcp-beaconmcp)) |
 | `Beacon:Mcp:Audit:Required` | `false` | Withhold an MCP tool result whose audit row could not be written |
 | `Beacon:Migrations:Enabled` | `false` | Data migration, the only write path |

@@ -4,6 +4,7 @@ using Beacon.Core.Authorization;
 using Beacon.Core.Configuration;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Entities.Projects;
+using Beacon.Core.Data.Enums;
 using Beacon.Core.KnowledgeSources;
 using Beacon.Core.Models;
 
@@ -31,7 +32,11 @@ internal static class KnowledgeSourceInput
 
     internal const string DisabledSourceMessage = "The knowledge source is disabled: enable it to test or sync it.";
 
+    internal const string NotConfluenceMessage = "Only a Confluence knowledge source has a site to edit, test or sync.";
+
     internal const string SyncActiveMessage = "A sync of this knowledge source is queued or running: remove it once the sync has finished.";
+
+    internal const string UploadActiveMessage = "A file is being uploaded to this knowledge source: remove it once the upload has finished.";
 
     internal const string SiteChangeNeedsCredentialsMessage =
         "Enter the account e-mail and API token again when the site's host changes: stored credentials are never sent to another site.";
@@ -44,6 +49,39 @@ internal static class KnowledgeSourceInput
         if (!options.Enabled)
         {
             throw new KnowledgeSourceRefusedException(KnowledgeSourceHostPolicy.DisabledMessage);
+        }
+    }
+
+    /// <summary>Refuses while no type of knowledge source is on, whoever asks; the source's own type is checked once it is read.</summary>
+    public static void RequireAnyEnabled(KnowledgeSourceOptions options)
+    {
+        if (!options.AnyEnabled)
+        {
+            throw new KnowledgeSourceRefusedException(KnowledgeSourceHostPolicy.DisabledMessage);
+        }
+    }
+
+    /// <summary>Refuses while the deployment lock of <paramref name="type"/> is off, whoever asks.</summary>
+    public static void RequireEnabled(KnowledgeSourceOptions options, KnowledgeSourceType type)
+    {
+        if (!options.IsEnabled(type))
+        {
+            throw new KnowledgeSourceRefusedException(type switch
+            {
+                KnowledgeSourceType.Push => KnowledgeSourceHostPolicy.PushDisabledMessage,
+                KnowledgeSourceType.QuestionAnswers => KnowledgeSourceHostPolicy.QuestionAnswersDisabledMessage,
+                KnowledgeSourceType.Upload => KnowledgeSourceHostPolicy.UploadDisabledMessage,
+                _ => KnowledgeSourceHostPolicy.DisabledMessage
+            });
+        }
+    }
+
+    /// <summary>Refuses a source that is no Confluence site: it has no site, scope, credentials or sync.</summary>
+    public static void RequireConfluence(KnowledgeSourceType type)
+    {
+        if (type != KnowledgeSourceType.Confluence)
+        {
+            throw new InvalidOperationException(NotConfluenceMessage);
         }
     }
 

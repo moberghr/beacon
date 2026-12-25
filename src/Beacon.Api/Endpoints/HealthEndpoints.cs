@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Threading.RateLimiting;
+using Beacon.Api.Authentication;
 using Beacon.Core.Data;
 using Beacon.Core.Helpers;
 using Microsoft.EntityFrameworkCore;
@@ -78,7 +79,8 @@ internal static class HealthEndpoints
         return group;
     }
 
-    // Anonymous callers (load-balancer probes) learn only ok or unavailable; the cause of a failure is for signed-in callers.
+    // Anonymous callers (load-balancer probes) learn only ok or unavailable; the cause of a failure is for signed-in callers,
+    // except one served imported documents only.
     private static IResult HealthResult(HttpContext http, bool healthy)
     {
         if (healthy)
@@ -86,9 +88,11 @@ internal static class HealthEndpoints
             return Results.Ok(new HealthResponse("ok"));
         }
 
+        var isToldTheCause = http.User.Identity?.IsAuthenticated == true && !DocumentAudienceEndpointFilter.IsDocumentsOnly(http);
+
         return Results.Problem(
             title: "Service Unavailable",
-            detail: http.User.Identity?.IsAuthenticated == true ? "Database connectivity check failed." : null,
+            detail: isToldTheCause ? "Database connectivity check failed." : null,
             statusCode: StatusCodes.Status503ServiceUnavailable);
     }
 }

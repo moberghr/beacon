@@ -1,5 +1,7 @@
 using System.Security.Claims;
 using Beacon.Core.Authorization;
+using Beacon.Core.Data.Enums;
+using Beacon.Core.HostDocs;
 using Beacon.Core.Mcp;
 using Beacon.Core.SecurityAudit;
 using Beacon.MCP.Services;
@@ -164,6 +166,25 @@ public class McpScopeRefusalAuditTests
 
         nextRan.Should().BeTrue();
         audit.Events.Should().BeEmpty();
+    }
+
+    [Test]
+    public async Task ARequestRefusedForTheDocumentAudience_IsNotAlsoRecordedAsAScopeRefusal()
+    {
+        // The caller holds Execute and is served imported documents only: that refusal has its own record
+        // (DocumentAudienceRefusals), and none of the scope reasons would be true of it.
+        var audit = new RecordingSecurityAudit(KeyActor);
+        var narrow = Enum.GetValues<DocumentAudience>().First(x => DocumentAudienceScope.Of(x).DocumentsOnly);
+        using var services = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton<ISecurityAuditRecorder>(audit)
+            .AddSingleton<McpScopeRefusalAuditLimiter>()
+            .AddSingleton(Mock.Of<IDocumentAudienceResolver>(x => x.Highest == DocumentAudienceScope.Of(narrow)))
+            .BuildServiceProvider();
+
+        await Refused(() => RefuseAsync("resources/list", Key(3, "Execute"), services), McpDocumentAudienceFilter.RefusalMessage);
+
+        audit.Of(SecurityAuditActions.McpRequestRefused).Should().BeEmpty();
     }
 
     [Test]

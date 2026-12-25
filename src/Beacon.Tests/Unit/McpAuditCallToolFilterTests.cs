@@ -15,6 +15,7 @@ using Beacon.Core.Data.Entities;
 using Beacon.Core.Telemetry;
 using Beacon.MCP.Services;
 using Beacon.Tests.Common;
+using Beacon.Core.Data.Enums;
 
 namespace Beacon.Tests.Unit;
 
@@ -241,7 +242,7 @@ public class McpAuditCallToolFilterTests
         using var provider = registration.BuildServiceProvider();
         var options = provider.GetRequiredService<IOptions<McpServerOptions>>().Value;
 
-        options.Filters.Request.CallToolFilters.Should().HaveCount(5, "AddBeaconMcp registers the data notice, the project-context filter, the scope filter, the audit filter and the undetermined-access filter");
+        options.Filters.Request.CallToolFilters.Should().HaveCount(6, "AddBeaconMcp registers the data notice, the project-context filter, the scope filter, the document audience filter, the audit filter and the undetermined-access filter");
 
         // Compose exactly as the SDK does (McpServerImpl.BuildFilterPipeline: last filter innermost).
         var pipeline = options.Handlers.CallToolHandler!;
@@ -255,7 +256,8 @@ public class McpAuditCallToolFilterTests
             [
                 new Claim(ClaimTypes.NameIdentifier, "7"),
                 new Claim(Beacon.Core.Mcp.McpCallerClaimTypes.AuthMethod, Beacon.Core.Mcp.McpCallerClaimTypes.McpCallerAuthMethod),
-                new Claim(Beacon.Core.Mcp.McpCallerClaimTypes.Scope, "Execute")
+                new Claim(Beacon.Core.Mcp.McpCallerClaimTypes.Scope, "Execute"),
+                new Claim(Beacon.Core.Mcp.McpCallerClaimTypes.MaxDocumentAudience, nameof(DocumentAudience.Project))
             ],
             "Bearer"));
         var failed = Services(required: true, new McpAuditOutcome { Failed = true }, []);

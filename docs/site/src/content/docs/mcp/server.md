@@ -159,6 +159,9 @@ Get an overview of the project: data sources, schemas, tables, quality scores, a
 |-----------|------|----------|-------------|
 | `project_id` | integer | No | Specify project if your API key has access to multiple projects |
 | `format` | string | No | `overview` (default) or `agents_md`: a deterministic project brief for an agent workspace's `AGENTS.md` (see [Host Docs](/mcp/host-docs/#on-the-mcp-surface)) |
+| `audience` | string | No | Whom the answer is for: `project`, `signed_in` or `public`. The last two return only [imported documents](/mcp/host-docs/) that audience may read. Omit it for the most the credential allows; a wider audience than that is refused |
+
+For `signed_in` and `public` the overview is the project's name and its documents for that audience; `agents_md` is refused.
 
 **Example response** (markdown):
 ```markdown
@@ -296,6 +299,9 @@ Retrieve AI-generated documentation at three levels of detail.
 | `schema_name` | string | No | Schema name or API tag (optional qualifier for table_name) |
 | `response_format` | string | No | (any response is also cut at the project's `MaxResultBytes` with a truncation note) `concise` (summary sections) or `detailed` (everything). Project level defaults to `concise`; data-source, table and document level default to `detailed` |
 | `document` | string | No | Path (or exact title) of a [host-imported document](/mcp/host-docs/); returns it in full |
+| `audience` | string | No | Whom the answer is for: `project`, `signed_in` or `public`. The last two return only [imported documents](/mcp/host-docs/) that audience may read. Omit it for the most the credential allows; a wider audience than that is refused |
+
+For `signed_in` and `public` only the document listing and `document` are available; a data source, schema or table is refused.
 
 **Three levels:**
 
@@ -311,7 +317,7 @@ When the host ships documents with [`ExposeDocs`](/mcp/host-docs/), the project-
 
 ### `search`
 
-Search tables, columns, and documentation across all data sources in the project. The keyword arm matches the words of the query, not the query as one string: "how do I request annual leave" looks for `request`, `annual` and `leave` (function words and single characters are dropped, at most 8 words, and words keep their underscores, so `order_items` stays one), and a result holding more of the words ranks higher. Keyword matching is fused with embedding-based semantic matching (reciprocal rank fusion) when a [local embedder](/mcp/knowledge-base/#local-embeddings) is configured; without one, search falls back to keyword-only rather than failing.
+Search tables, columns, and documentation across all data sources in the project. The keyword arm matches the words of the query, not the query as one string: "how do I request annual leave" looks for `request`, `annual` and `leave` (function words and single characters are dropped, at most 8 words, and words keep their underscores, so `order_items` stays one), and a result holding more of the words ranks higher. A word that begins or ends with an underscore, such as `__init__`, is also found in a document whose Markdown escapes it (`\_\_init\_\_`), as the text of an uploaded Word file does. Keyword matching is fused with embedding-based semantic matching (reciprocal rank fusion) when a [local embedder](/mcp/knowledge-base/#local-embeddings) is configured; without one, search falls back to keyword-only rather than failing.
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
@@ -319,6 +325,7 @@ Search tables, columns, and documentation across all data sources in the project
 | `project_id` | integer | No | None | Specify project if needed |
 | `max_results` | integer | No | `20` | Maximum results to return (max: 50) |
 | `offset` | integer | No | `0` | Result offset for paging, max `200`. Use it with `max_results` to page through large result sets |
+| `audience` | string | No | None | Whom the answer is for: `project`, `signed_in` or `public`. The last two return only [imported documents](/mcp/host-docs/) that audience may read. Omit it for the most the credential allows; a wider audience than that is refused |
 
 Each result line includes the item type (`[TABLE]`, `[COLUMN]`, `[DOC]`, or `[IMPORTED_DOC]` with the document path for [host-imported documents](/mcp/host-docs/)), the data source and schema-qualified table (plus the column name for column hits), and the description, ordered by relevance. When more matches exist beyond the current page, the response ends with an explicit note giving the `offset` to request next.
 
@@ -559,7 +566,7 @@ or screened, and each is logged:
 | Distinct column values in documentation prompts (`column-values`, enum discovery) | sample-value collection on for the project and every project sharing the source | the same name and value rules |
 | Result rows in the eval judge's prompt (`result-rows`) | the eval judge on (off by default) and content retention on | PII columns masked, at most 20 rows |
 | Database errors in repair prompts and in lesson extraction (`database-errors` for lesson extraction) | an `ask` or cross-source `ask` repair after a failed dry run or execution; the learning job mining failed `ask` signals | redacted by class ([Database errors](#database-errors)); under the lock repair prompts and lesson extraction send only the class and code |
-| Stored documentation of the business-domain, data-model and glossary sections (`stored-documentation`), which can list values discovered in the data | knowledge answers: the documentation, its chunks and the project search results cut from these sections (keyword and semantic); documentation chunks in the `ask` prompt (`EnableDocChunksInAsk`, off by default); contextual-retrieval blurbs of documentation chunks; a documentation instruction on such a section | under the lock these sections, their chunks and their search results are left out of knowledge answers, the `ask` prompt and blurbs, and an instruction on one is refused (`400`); regenerate the documentation instead |
+| Stored documentation of the business-domain, data-model and glossary sections (`stored-documentation`), which can list values discovered in the data | knowledge answers: the documentation, its chunks and the project search results cut from these sections (keyword and semantic); documentation chunks in the `ask` prompt (`EnableDocChunksInAsk`, off by default); contextual-retrieval blurbs of documentation chunks; a documentation instruction on such a section | under the lock these sections, their chunks and their search results are left out of knowledge answers, the `ask` prompt and blurbs, and an instruction on one is refused (`400`); regenerate the documentation instead. A section whose type cannot be told or is unknown counts as one of these |
 
 - **The deployment lock `Beacon:Mcp:ForbidRowDataToLlm`** (off by default) pins sample-value collection, value grounding
   and the eval judge off for the global settings and every project: no sample is collected or shown, no value is probed,
@@ -568,9 +575,14 @@ or screened, and each is logged:
   request that would turn one of the three settings on answers `409`, and a project override of one is refused even when
   it agrees with the lock; a save under the lock keeps the values stored before it (globally and per project), so
   lifting the lock restores them. After startup the host logs one warning listing the stored rows the lock overrides
-  (global row and project ids), and one naming the projects whose stored documentation still has value-listing sections;
-  values discovered before the lock stay in that documentation until it is regenerated (a curated section, one a
-  person edited, is kept by regeneration: edit it to remove them).
+  (global row and project ids), and one naming the projects whose stored documentation has value-listing sections or
+  sections of an unknown type, in any stored version. Regenerating under the lock writes a new latest version,
+  where the sections of these types hold no values discovered before it. A curated section (one a person edited) of these
+  types is not copied into that version, so save the edits you need first. A curated section of any other type is copied
+  unchanged: if someone put a data value into one, remove it by hand. Older versions stay stored with their values, and
+  the warning goes by section type, not content, so it repeats after regenerating. The lock does not cover stored SQL
+  and learned patterns, which can hold literal values: they are still sent, and not in the egress log. See
+  [What the lock does not cover](/security/llm-data-safety/#what-the-lock-does-not-cover).
 - **Egress log.** Every request whose prompt carries row data is logged at Information with event id `7123`
   (`RowDataSentToLlm`) as it is handed to the provider. The data may leave even when the provider then fails, so a
   failure adds a Warning under the same event with the failure's type and code. Each record names the categories, the
@@ -700,7 +712,7 @@ MCP now uses the same [project access](/security/authorization/#project-access) 
 - **Database names must be the data source's own.** SQL naming another database, catalog or project than the one the data source's connection configures is refused (`cross_database`), and a data source without a configured database accepts no database qualifier. SQL the gate cannot parse is refused even with read-only enforcement off.
 - **The engine's catalog is not queryable.** SQL reading `information_schema`, `pg_catalog`, `sys` or another catalog, statistics or query-history relation is refused (`system_catalog`); use `get_context` for tables and columns.
 - **Shared data sources take the strictest guardrails** of the live projects that link them: a project with a looser row limit, PII, read-only, value-grounding or sample-value setting gets the stricter one on a data source it shares.
-- **Sample values and value grounding are off by default** for a new installation, and the deployment lock `Beacon:Mcp:ForbidRowDataToLlm` keeps all row data from the LLM provider; see [What reaches the LLM provider](#what-reaches-the-llm-provider).
+- **Sample values and value grounding are off by default** for a new installation, and the deployment lock `Beacon:Mcp:ForbidRowDataToLlm` keeps result rows, sample values, value matches and discovered column values from the LLM provider, leaves out documentation that can list such values (a section of an unknown type included), and cuts database errors to their class and code. Stored SQL and learned patterns are still sent, and can hold literal values. See [What reaches the LLM provider](#what-reaches-the-llm-provider) and [What the lock does not cover](/security/llm-data-safety/#what-the-lock-does-not-cover).
 - **`get_query_context` runs live value probes only for callers who may query the project**; a Viewer's context resolves values from the stored samples alone.
 
 ## See also

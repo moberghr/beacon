@@ -126,6 +126,18 @@ public class DocumentationRegenerationTests
         world.Audit.Single("Orders belong to customers").DetailsJson.Should().Contain("\"curatedSectionsKept\":1,\"curatedSectionsDropped\":1");
     }
 
+    [Test]
+    public void UnderTheRowDataLock_ACuratedSectionOfATypeTheCodeDoesNotKnow_IsNotCarried()
+    {
+        var sections = new List<ProjectDocumentationSection>();
+        var curated = new ProjectDocumentationSection { Id = 5, SectionType = (ProjectDocSectionType)99, Title = "Newer Section", Content = "Status values: open, shipped" };
+
+        var result = ProjectDocumentationService.CarryCuratedSections(sections, [curated], forbidRowData: true);
+
+        result.Should().Be((0, 1));
+        sections.Should().BeEmpty();
+    }
+
     // SC9: a finished generation indexes the project's new chunks right after its save, once.
     [Test]
     public async Task AFinishedGeneration_IndexesTheProject_OnceAfterItsSave()

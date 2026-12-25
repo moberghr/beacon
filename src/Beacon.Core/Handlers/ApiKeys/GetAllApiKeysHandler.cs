@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Beacon.Core.Configuration;
 using Beacon.Core.Data;
+using Beacon.Core.Data.Enums;
 using Beacon.Core.Helpers;
 using Beacon.Core.Services;
 using Beacon.Core.Services.Security;
@@ -55,6 +56,7 @@ internal sealed class GetAllApiKeysHandler(
                     Prefix = x.KeyPrefix,
                     Scopes = x.Scopes,
                     AllowedProjectIds = x.AllowedProjectIds,
+                    MaxDocumentAudience = x.MaxDocumentAudience,
                     CreatedAt = x.CreatedTime,
                     LastUsedAt = x.LastUsedAt,
                     ExpiresAt = x.ExpiresAt,
@@ -116,7 +118,8 @@ internal sealed class GetAllApiKeysHandler(
                     options.Value) == null,
                 x.UserId,
                 x.UserName,
-                revokesAny || (revokesUnprotected && (x.UserId == null || !protectedOwners.Contains(x.UserId.Value)))));
+                revokesAny || (revokesUnprotected && (x.UserId == null || !protectedOwners.Contains(x.UserId.Value))),
+                x.MaxDocumentAudience));
     }
 
     private sealed class AdminApiKeyRow
@@ -130,6 +133,8 @@ internal sealed class GetAllApiKeysHandler(
         public string? Scopes { get; init; }
 
         public string? AllowedProjectIds { get; init; }
+
+        public DocumentAudience MaxDocumentAudience { get; init; }
 
         public DateTime CreatedAt { get; init; }
 
@@ -185,4 +190,5 @@ public record AdminApiKeyEntry(
     bool IsActive,
     int? UserId,
     string? UserName,
-    bool CanRevoke);
+    bool CanRevoke,
+    DocumentAudience MaxDocumentAudience = DocumentAudience.Project);

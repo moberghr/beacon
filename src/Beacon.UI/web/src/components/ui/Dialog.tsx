@@ -16,6 +16,8 @@ interface DialogProps {
   footer?: ReactNode;
   closeOnBackdrop?: boolean;
   closeOnEscape?: boolean;
+  /** False while closing would lose something still going on: nothing closes it then, its own button included. */
+  closable?: boolean;
   ariaLabel?: string;
 }
 
@@ -45,10 +47,13 @@ function OpenDialog({
   size = 'md',
   children,
   footer,
-  closeOnBackdrop = true,
-  closeOnEscape = true,
+  closeOnBackdrop: backdropCloses = true,
+  closeOnEscape: escapeCloses = true,
+  closable = true,
   ariaLabel,
 }: DialogProps) {
+  const closeOnBackdrop = closable && backdropCloses;
+  const closeOnEscape = closable && escapeCloses;
   const modalRef = useModalRef(onClose, true);
 
   // What the browser may close on its own: a press outside and a close request (Escape, the back gesture), a close
@@ -109,8 +114,9 @@ function OpenDialog({
         <button
           type="button"
           onClick={onClose}
+          disabled={!closable}
           aria-label="Close dialog"
-          className="shrink-0 -mr-1 -mt-1 size-8 grid place-items-center rounded-sm text-text-muted hover:bg-surface-2 hover:text-text transition"
+          className="shrink-0 -mr-1 -mt-1 size-8 grid place-items-center rounded-sm text-text-muted hover:bg-surface-2 hover:text-text transition disabled:pointer-events-none disabled:opacity-50"
         >
           <X size={16} />
         </button>

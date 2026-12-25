@@ -62,7 +62,7 @@ public class ImportedDocumentWriterTests
         _store.Documents.Should().Equal(documents, "the complete set would otherwise archive page 100 and add page 101");
         _store.Documents.Single().ArchivedTime.Should().BeNull();
         _store.Chunks.Should().Equal(chunks);
-        _indexer.Verify(x => x.ReindexProjectAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
+        _indexer.Verify(x => x.ReindexImportedDocumentsAsync(It.IsAny<int>(), It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Test]
@@ -103,7 +103,7 @@ public class ImportedDocumentWriterTests
         _store.Chunks.Should().OnlyContain(x => x.ProjectId == ProjectId && x.SourceSectionId == 0 && x.ImportedDocumentId != null);
         result.ChunksWritten.Should().Be(_store.Chunks.Count);
         result.ReindexFailed.Should().BeFalse();
-        _indexer.Verify(x => x.ReindexProjectAsync(ProjectId, It.IsAny<CancellationToken>()), Times.Once);
+        _indexer.Verify(x => x.ReindexImportedDocumentsAsync(ProjectId, It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Test]
@@ -111,7 +111,7 @@ public class ImportedDocumentWriterTests
     {
         using var cancellation = new CancellationTokenSource();
         _indexer
-            .Setup(x => x.ReindexProjectAsync(ProjectId, It.IsAny<CancellationToken>()))
+            .Setup(x => x.ReindexImportedDocumentsAsync(ProjectId, It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<CancellationToken>()))
             .Returns(() =>
             {
                 cancellation.Cancel();
@@ -131,7 +131,7 @@ public class ImportedDocumentWriterTests
     {
         // A timed-out HTTP call surfaces as a cancellation the caller did not ask for: a failure, not a cancellation.
         _indexer
-            .SetupSequence(x => x.ReindexProjectAsync(ProjectId, It.IsAny<CancellationToken>()))
+            .SetupSequence(x => x.ReindexImportedDocumentsAsync(ProjectId, It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("embedding endpoint at host-a refused"))
             .ThrowsAsync(new TaskCanceledException("timed out"));
 
@@ -184,11 +184,11 @@ public class ImportedDocumentWriterTests
 
         var result = await WriteAsync(Complete(Page("101", "Loans are paid monthly."), Page("102", "Claims live elsewhere.")));
 
-        result.Should().Be(new ImportedDocumentWriteResult(0, 0, 2, 0, 0));
+        result.Should().BeEquivalentTo(new ImportedDocumentWriteResult(0, 0, 2, 0, 0));
         _store.SaveCount.Should().Be(1, "an unchanged write must not save");
         _store.Chunks.Select(x => x.Id).Should().Equal(chunkIds);
         _store.Documents.Select(x => x.ImportedTime).Should().Equal(importedTimes);
-        _indexer.Verify(x => x.ReindexProjectAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
+        _indexer.Verify(x => x.ReindexImportedDocumentsAsync(It.IsAny<int>(), It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Test]
@@ -226,7 +226,7 @@ public class ImportedDocumentWriterTests
         _store.Chunks.Where(x => x.ImportedDocumentId == changed.Id).Should().ContainSingle(x => x.ChunkText.Contains("Investors"));
         _store.Chunks.Where(x => x.ImportedDocumentId == untouched.Id).Select(x => x.Id).Should().Equal(untouchedChunkIds);
         _store.Embeddings.Select(x => x.Id).Should().Equal([2], "only the changed document's vectors are dropped");
-        _indexer.Verify(x => x.ReindexProjectAsync(ProjectId, It.IsAny<CancellationToken>()), Times.Once);
+        _indexer.Verify(x => x.ReindexImportedDocumentsAsync(ProjectId, It.Is<IReadOnlyCollection<int>>(y => y.SequenceEqual(new[] { changed.Id })), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Test]
@@ -318,6 +318,7 @@ public class ImportedDocumentWriterTests
         result.Should().BeEquivalentTo(new { Added = 0, Updated = 0, Unchanged = 0, Removed = 1 });
         gone.ArchivedTime.Should().NotBeNull();
         _store.Chunks.Should().NotContain(x => x.ImportedDocumentId == gone.Id);
+        gone.Content.Should().Be("Claims live elsewhere.", "only a set that asks for it wipes what it archives");
         _store.Documents
             .Where(x => x.SourceKey == SourceKey)
             .Where(x => x.Path != "102")

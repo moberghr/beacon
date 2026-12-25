@@ -132,6 +132,8 @@ public abstract partial class BeaconContext : DbContext, IDataProtectionKeyConte
 
     public DbSet<ProjectImportedDocument> ProjectImportedDocuments => Set<ProjectImportedDocument>();
     public DbSet<ProjectKnowledgeSource> ProjectKnowledgeSources => Set<ProjectKnowledgeSource>();
+    public DbSet<ProjectKnowledgeSourceApiKey> ProjectKnowledgeSourceApiKeys => Set<ProjectKnowledgeSourceApiKey>();
+    public DbSet<ProjectDocumentUpload> ProjectDocumentUploads => Set<ProjectDocumentUpload>();
 
     // API Keys & MCP
     public DbSet<ApiKeyCredential> ApiKeyCredentials => Set<ApiKeyCredential>();

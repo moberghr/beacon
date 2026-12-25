@@ -91,6 +91,8 @@ public static class ServiceConfiguration
         services.AddHttpContextAccessor();
         // Core reads the request's caller through it; replaces only Core's off-request default, so a host principal stays.
         services.TryUseRequestPrincipal<Beacon.Shared.Http.HttpContextRequestPrincipal>();
+        // The highest document audience of the call's caller (Beacon.Core registers the same).
+        services.TryAddSingleton<Beacon.Core.HostDocs.IDocumentAudienceResolver, Beacon.Core.HostDocs.DocumentAudienceResolver>();
 
         // Register tool classes directly for playground access
         services.AddScoped<GetContextTool>();
@@ -212,12 +214,16 @@ public static class ServiceConfiguration
             // determined is answered (and audited) innermost, after the scope check, before any tool. The data notice is
             // outermost: it marks the successful result that leaves Beacon as data.
             .WithMessageFilters(x => x.AddIncomingFilter(McpScopeMessageFilter.Create()))
+            // A caller served imported documents only sees and calls the tools that serve them: the list is narrowed last, over
+            // every tool any source added, and a call is refused right after the scope check.
             .WithRequestFilters(x => x
+                .AddListToolsFilter(McpDocumentAudienceFilter.CreateListToolsFilter())
                 .AddListToolsFilter(McpProjectContextFilter.CreateListToolsFilter())
                 .AddListToolsFilter(McpToolDescriptionOverrides.CreateListToolsFilter())
                 .AddCallToolFilter(McpDataNoticeCallToolFilter.Create())
                 .AddCallToolFilter(McpProjectContextFilter.CreateCallToolFilter())
                 .AddCallToolFilter(McpScopeCallToolFilter.Create())
+                .AddCallToolFilter(McpDocumentAudienceFilter.CreateCallToolFilter())
                 .AddCallToolFilter(McpAuditCallToolFilter.Create())
                 .AddCallToolFilter(McpProjectContextFilter.CreateUndeterminedAccessCallToolFilter()));
 

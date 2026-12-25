@@ -10,6 +10,7 @@ using NUnit.Framework;
 using Beacon.Core;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Entities.Projects;
+using Beacon.Core.Data.Enums;
 using Beacon.Core.PostgreSql;
 using Beacon.Core.SqlServer;
 using Beacon.Core.Worker;
@@ -99,19 +100,163 @@ public class KnowledgeSourcesMigrationTests
 
     [TestCase(false)]
     [TestCase(true)]
-    public void TheModel_ReadsTheSourceColumnsAsOptionalAndTheCredentialsAsRequired(bool sqlServer)
+    public void ThePushMigration_MakesTheSiteColumnsOptional_AndAddsThePushKeyTheContentBytesAndTheKeyList(bool sqlServer)
+    {
+        using var provider = BuildProvider(sqlServer);
+        using var context = provider.GetRequiredService<IDbContextFactory<BeaconContext>>().CreateDbContext();
+        var migrations = context.GetService<IMigrationsAssembly>();
+        var initializer = context.GetService<IModelRuntimeInitializer>();
+        var differ = context.GetService<IMigrationsModelDiffer>();
+        var sources = Named(sqlServer, "project_knowledge_sources");
+        var keys = Named(sqlServer, "project_knowledge_source_api_keys");
+
+        var migration = MigrationNamed(context, migrations, "_AddPushKnowledgeSources");
+        var before = Initialized(MigrationNamed(context, migrations, "_AddExternalAccessSource").TargetModel!, initializer).GetRelationalModel();
+        var target = Initialized(migration.TargetModel!, initializer).GetRelationalModel();
+
+        migration.UpOperations.Should().NotContain(x => x is SqlOperation, "nothing is backfilled or rewritten");
+        var altered = migration.UpOperations.OfType<AlterColumnOperation>().ToList();
+        altered.Select(x => $"{x.Table}.{x.Name}").Should().BeEquivalentTo(
+            new[] { "base_url", "space_keys", "encrypted_credentials" }.Select(x => $"{sources}.{Named(sqlServer, x)}"));
+        altered.Should().OnlyContain(x => x.IsNullable && !x.OldColumn.IsNullable, "a push source has no site, scope or credentials");
+        migration.UpOperations.OfType<AddColumnOperation>().Select(x => $"{x.Table}.{x.Name}:{x.IsNullable}").Should().BeEquivalentTo(
+            [$"{sources}.{Named(sqlServer, "push_key")}:True", $"{Named(sqlServer, "project_imported_documents")}.{Named(sqlServer, "content_bytes")}:True"]);
+
+        var table = migration.UpOperations.OfType<CreateTableOperation>().Should().ContainSingle().Subject;
+        table.Name.Should().Be(keys);
+        table.Schema.Should().Be("beacon");
+        table.ForeignKeys.Select(x => x.PrincipalTable).Should().BeEquivalentTo([sources, Named(sqlServer, "api_key_credentials")]);
+        table.ForeignKeys.Should().OnlyContain(x => x.OnDelete == ReferentialAction.Cascade);
+
+        var unique = migration.UpOperations.OfType<CreateIndexOperation>()
+            .Where(x => x.IsUnique)
+            .ToDictionary(x => $"{x.Table}({string.Join(",", x.Columns)})", x => x.Filter);
+        unique.Should().BeEquivalentTo(new Dictionary<string, string?>
+        {
+            [$"{sources}({Named(sqlServer, "project_id")},{Named(sqlServer, "push_key")})"] = sqlServer
+                ? "[ArchivedTime] IS NULL AND [PushKey] IS NOT NULL"
+                : "archived_time IS NULL AND push_key IS NOT NULL",
+            [$"{keys}({Named(sqlServer, "knowledge_source_id")},{Named(sqlServer, "api_key_id")})"] = null
+        });
+
+        Names(migration.UpOperations).Should().BeEquivalentTo(Names(differ.GetDifferences(before, target)), "Up is exactly the difference from the model before");
+        Names(migration.DownOperations).Should().BeEquivalentTo(Names(differ.GetDifferences(target, before)), "Down removes exactly what Up adds");
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void TheQuestionAnswerMigration_AddsOneIndex_AllowingOneLiveSourceOfTheTypePerProject(bool sqlServer)
+    {
+        using var provider = BuildProvider(sqlServer);
+        using var context = provider.GetRequiredService<IDbContextFactory<BeaconContext>>().CreateDbContext();
+        var migrations = context.GetService<IMigrationsAssembly>();
+
+        var migration = MigrationNamed(context, migrations, "_AddQuestionAnswerSource");
+
+        var index = migration.UpOperations.Should().ContainSingle().Which.Should().BeOfType<CreateIndexOperation>().Subject;
+        index.Table.Should().Be(Named(sqlServer, "project_knowledge_sources"));
+        index.Columns.Should().Equal(Named(sqlServer, "project_id"));
+        index.IsUnique.Should().BeTrue();
+        index.Filter.Should().Be(sqlServer ? "[ArchivedTime] IS NULL AND [Type] = 3" : "archived_time IS NULL AND type = 3");
+        migration.DownOperations.Should().ContainSingle().Which.Should().BeOfType<DropIndexOperation>().Which.Name.Should().Be(index.Name);
+        context.Model.FindEntityType(typeof(ProjectKnowledgeSource))!.GetIndexes()
+            .Should().Contain(x => x.Properties.Count == 1 && !x.IsUnique, "the plain project index stays");
+    }
+
+    // Every stored source, host document and API key keeps today's behaviour: the value they get is the project audience.
+    [TestCase(false, "integer")]
+    [TestCase(true, "int")]
+    public void TheAudienceMigration_AddsThreeColumns_ThatExistingRowsReadAsTheProjectAudience(bool sqlServer, string type)
+    {
+        using var provider = BuildProvider(sqlServer);
+        using var context = provider.GetRequiredService<IDbContextFactory<BeaconContext>>().CreateDbContext();
+        var migrations = context.GetService<IMigrationsAssembly>();
+        var initializer = context.GetService<IModelRuntimeInitializer>();
+        var differ = context.GetService<IMigrationsModelDiffer>();
+
+        var migration = MigrationNamed(context, migrations, "_AddDocumentAudience");
+        var before = Initialized(MigrationNamed(context, migrations, "_AddQuestionAnswerSource").TargetModel!, initializer).GetRelationalModel();
+        var target = Initialized(migration.TargetModel!, initializer).GetRelationalModel();
+
+        migration.UpOperations.Should().AllBeOfType<AddColumnOperation>("no row is rewritten");
+        var added = migration.UpOperations.Cast<AddColumnOperation>().ToList();
+        added.Select(x => $"{x.Schema}.{x.Table}.{x.Name}").Should().BeEquivalentTo(
+            $"beacon.{Named(sqlServer, "project_knowledge_sources")}.{Named(sqlServer, "audience")}",
+            $"beacon.{Named(sqlServer, "project_imported_documents")}.{Named(sqlServer, "host_audience")}",
+            $"beacon.{Named(sqlServer, "api_key_credentials")}.{Named(sqlServer, "max_document_audience")}");
+        added.Should().OnlyContain(x => !x.IsNullable && x.ColumnType == type);
+        added.Should().OnlyContain(x => Equals(x.DefaultValue, (int)DocumentAudience.Project));
+
+        Names(migration.UpOperations).Should().BeEquivalentTo(Names(differ.GetDifferences(before, target)), "Up is exactly the difference from the model before");
+        Names(migration.DownOperations).Should().BeEquivalentTo(Names(differ.GetDifferences(target, before)), "Down removes exactly what Up adds");
+        context.Database.HasPendingModelChanges().Should().BeFalse("the snapshot matches the model");
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void TheUploadMigration_AddsOneTable_WithOneWaitingFilePerSource(bool sqlServer)
+    {
+        using var provider = BuildProvider(sqlServer);
+        using var context = provider.GetRequiredService<IDbContextFactory<BeaconContext>>().CreateDbContext();
+        var migrations = context.GetService<IMigrationsAssembly>();
+        var initializer = context.GetService<IModelRuntimeInitializer>();
+        var differ = context.GetService<IMigrationsModelDiffer>();
+
+        var migration = MigrationNamed(context, migrations, "_AddDocumentUploads");
+        var before = Initialized(MigrationNamed(context, migrations, "_AddDocumentAudience").TargetModel!, initializer).GetRelationalModel();
+        var target = Initialized(migration.TargetModel!, initializer).GetRelationalModel();
+
+        migration.UpOperations.Should().HaveCount(2, "no existing table changes");
+        var table = migration.UpOperations.OfType<CreateTableOperation>().Should().ContainSingle().Subject;
+        table.Name.Should().Be(Named(sqlServer, "project_document_uploads"));
+        table.ForeignKeys.Should().ContainSingle().Which.OnDelete.Should().Be(ReferentialAction.Cascade);
+        var index = migration.UpOperations.OfType<CreateIndexOperation>().Should().ContainSingle().Subject;
+        index.Columns.Should().Equal(Named(sqlServer, "knowledge_source_id"));
+        index.IsUnique.Should().BeTrue();
+
+        Names(migration.UpOperations).Should().BeEquivalentTo(Names(differ.GetDifferences(before, target)), "Up is exactly the difference from the model before");
+        Names(migration.DownOperations).Should().BeEquivalentTo(Names(differ.GetDifferences(target, before)), "Down removes exactly what Up adds");
+        context.Database.HasPendingModelChanges().Should().BeFalse("the snapshot matches the model");
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void TheUploadBindingMigration_AddsOneEmptyColumn(bool sqlServer)
+    {
+        using var provider = BuildProvider(sqlServer);
+        using var context = provider.GetRequiredService<IDbContextFactory<BeaconContext>>().CreateDbContext();
+        var migrations = context.GetService<IMigrationsAssembly>();
+        var initializer = context.GetService<IModelRuntimeInitializer>();
+        var differ = context.GetService<IMigrationsModelDiffer>();
+
+        var migration = MigrationNamed(context, migrations, "_BindDocumentUploadsToTasks");
+        var before = Initialized(MigrationNamed(context, migrations, "_AddDocumentUploads").TargetModel!, initializer).GetRelationalModel();
+        var target = Initialized(migration.TargetModel!, initializer).GetRelationalModel();
+
+        var added = migration.UpOperations.Should().ContainSingle().Which.Should().BeOfType<AddColumnOperation>().Subject;
+        (added.Table, added.Name, added.IsNullable).Should().Be((Named(sqlServer, "project_document_uploads"), Named(sqlServer, "task_id"), true));
+        Names(migration.UpOperations).Should().BeEquivalentTo(Names(differ.GetDifferences(before, target)), "Up is exactly the difference from the model before");
+        Names(migration.DownOperations).Should().BeEquivalentTo(Names(differ.GetDifferences(target, before)), "Down removes exactly what Up adds");
+        context.Database.HasPendingModelChanges().Should().BeFalse("the snapshot matches the model");
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void TheModel_ReadsTheSourceColumnsAsOptional(bool sqlServer)
     {
         using var provider = BuildProvider(sqlServer);
         using var context = provider.GetRequiredService<IDbContextFactory<BeaconContext>>().CreateDbContext();
         var source = context.Model.FindEntityType(typeof(ProjectKnowledgeSource))!;
         var document = context.Model.FindEntityType(typeof(ProjectImportedDocument))!;
 
-        source.FindProperty(nameof(ProjectKnowledgeSource.EncryptedCredentials))!.IsNullable.Should().BeFalse();
+        source.FindProperty(nameof(ProjectKnowledgeSource.EncryptedCredentials))!.IsNullable.Should().BeTrue("a push source has none");
         document.GetForeignKeys().Single(x => x.PrincipalEntityType == source).DeleteBehavior.Should().Be(DeleteBehavior.Restrict);
         document.GetIndexes().Should().Contain(x => x.Properties.Single().Name == nameof(ProjectImportedDocument.KnowledgeSourceId));
         var uniqueName = source.GetIndexes()
             .Where(x => x.Properties.Count == 2)
+            .Where(x => x.Properties[1].Name == nameof(ProjectKnowledgeSource.Name))
             .Should().ContainSingle().Subject;
+        source.GetIndexes().Should().Contain(x => x.IsUnique && x.Properties.Count == 2 && x.Properties[1].Name == nameof(ProjectKnowledgeSource.PushKey), "a push key is unique among a project's live sources");
         uniqueName.Properties.Select(x => x.Name).Should().Equal(nameof(ProjectKnowledgeSource.ProjectId), nameof(ProjectKnowledgeSource.Name));
         uniqueName.IsUnique.Should().BeTrue();
         uniqueName.GetFilter().Should().Be(sqlServer ? "[ArchivedTime] IS NULL" : "archived_time IS NULL");

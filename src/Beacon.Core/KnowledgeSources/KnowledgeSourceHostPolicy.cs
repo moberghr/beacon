@@ -28,6 +28,15 @@ internal sealed class KnowledgeSourceHostPolicy(IOptions<KnowledgeSourceOptions>
     internal const string DisabledMessage =
         $"Knowledge sources are turned off in this deployment ({KnowledgeSourceOptions.SectionName}:{nameof(KnowledgeSourceOptions.Enabled)} is false).";
 
+    internal const string PushDisabledMessage =
+        $"Pushing documents is turned off in this deployment ({KnowledgeSourceOptions.SectionName}:{nameof(KnowledgeSourceOptions.Push)}:{nameof(KnowledgeSourcePushOptions.Enabled)} is false).";
+
+    internal const string QuestionAnswersDisabledMessage =
+        $"Questions and answers are turned off in this deployment ({KnowledgeSourceOptions.SectionName}:{nameof(KnowledgeSourceOptions.QuestionAnswers)}:{nameof(KnowledgeSourceQuestionAnswerOptions.Enabled)} is false).";
+
+    internal const string UploadDisabledMessage =
+        $"Uploading documents is turned off in this deployment ({KnowledgeSourceOptions.SectionName}:{nameof(KnowledgeSourceOptions.Upload)}:{nameof(KnowledgeSourceUploadOptions.Enabled)} is false).";
+
     internal const string RequiredMessage = "A site URL is required.";
 
     internal const string TooLongMessage = "The site URL is too long.";

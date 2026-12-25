@@ -58,6 +58,7 @@ public class KnowledgeSourceHandlersTests
         ["POST /beacon/api/projects/{projectId:int}/knowledge-sources/"] = ("CreateKnowledgeSource", true),
         ["PUT /beacon/api/knowledge-sources/{id:int}"] = ("UpdateKnowledgeSource", true),
         ["PUT /beacon/api/knowledge-sources/{id:int}/enabled"] = ("SetKnowledgeSourceState", true),
+        ["PUT /beacon/api/knowledge-sources/{id:int}/audience"] = ("SetKnowledgeSourceAudience", true),
         ["DELETE /beacon/api/knowledge-sources/{id:int}"] = ("RemoveKnowledgeSource", true),
         ["POST /beacon/api/knowledge-sources/{id:int}/test"] = ("TestKnowledgeSource", true),
         ["POST /beacon/api/knowledge-sources/{id:int}/syncs"] = ("StartKnowledgeSourceSync", true),
@@ -80,6 +81,8 @@ public class KnowledgeSourceHandlersTests
         _world.Project(ProjectId);
         _sources = [];
         _world.Serve(_sources);
+        _world.Serve(new List<ProjectKnowledgeSourceApiKey>());
+        _world.Serve(new List<ProjectDocumentUpload>());
         _options = new KnowledgeSourceOptions { Enabled = true, AllowedHosts = ["acme.atlassian.net", "other.atlassian.net"] };
         _permissions = new BeaconPermissionSet(false, new HashSet<string> { BeaconPermissions.DataSourceAdmin });
         _encrypted = [];
@@ -348,6 +351,86 @@ public class KnowledgeSourceHandlersTests
     }
 
     [Test]
+    public async Task SetAudience_ChangesTheSource_AndRecordsTheTwoAudiencesOnly()
+    {
+        var source = Stored(10);
+        _sources.Add(source);
+
+        var changed = await AudienceHandler().Handle(new SetKnowledgeSourceAudienceCommand(10, DocumentAudience.Public, DocumentAudience.Project), CancellationToken.None);
+        await AudienceHandler().Handle(new SetKnowledgeSourceAudienceCommand(10, DocumentAudience.Public, DocumentAudience.Public), CancellationToken.None);
+
+        changed.Should().Be(new SetKnowledgeSourceAudienceResult(10, DocumentAudience.Public));
+        source.Audience.Should().Be(DocumentAudience.Public);
+        var auditEvent = _world.Audit.Single(source.Name, "acme.atlassian.net", CuratorExternalId);
+        auditEvent.Action.Should().Be("knowledge_sources.audience_changed");
+        auditEvent.ResourceType.Should().Be(SecurityAuditResources.KnowledgeSource);
+        auditEvent.ResourceId.Should().Be("10");
+        auditEvent.ProjectId.Should().Be(ProjectId);
+        auditEvent.DetailsJson.Should().Be("""{"previousAudience":"Project","audience":"Public"}""");
+    }
+
+    // The page showed Public, someone else restricted the source, and the page then asks for SignedIn: that would open it again.
+    [Test]
+    public async Task SetAudience_IsAConflict_WhenTheSourceIsNoLongerAsTheCallerSawIt()
+    {
+        var source = Stored(10);
+        source.Audience = DocumentAudience.Project;
+        _sources.Add(source);
+
+        var stale = () => AudienceHandler().Handle(new SetKnowledgeSourceAudienceCommand(10, DocumentAudience.SignedIn, DocumentAudience.Public), CancellationToken.None);
+        var unstated = () => AudienceHandler().Handle(new SetKnowledgeSourceAudienceCommand(10, DocumentAudience.SignedIn, null), CancellationToken.None);
+
+        (await stale.Should().ThrowAsync<BeaconConflictException>()).Which.Message.Should().Be(SetKnowledgeSourceAudienceHandler.AudienceChangedMessage);
+        await unstated.Should().ThrowAsync<BeaconValidationException>();
+        source.Audience.Should().Be(DocumentAudience.Project);
+        _world.Audit.Events.Should().BeEmpty();
+    }
+
+    // The check is part of the update itself, so a change that lands between the read and the write is not overwritten.
+    [Test]
+    public async Task SetAudience_ChecksTheExpectedAudience_InTheUpdateItself([Values] bool sqlServer)
+    {
+        var capture = sqlServer ? SqlCapture.OnSqlServer() : new SqlCapture();
+        capture
+            .ThenRow(10, ProjectId, (int)KnowledgeSourceType.Confluence, (int)DocumentAudience.Public)
+            .ThenRowsAffected(0);
+        var handler = new SetKnowledgeSourceAudienceHandler(
+            capture.Factory(),
+            Actors(),
+            Permissions(),
+            Options.Create(_options),
+            _world.Audit,
+            NullLogger<SetKnowledgeSourceAudienceHandler>.Instance);
+
+        var act = () => handler.Handle(new SetKnowledgeSourceAudienceCommand(10, DocumentAudience.SignedIn, DocumentAudience.Public), CancellationToken.None);
+
+        await act.Should().ThrowAsync<BeaconConflictException>("the row changed after it was read");
+        var update = capture.Commands[^1];
+        update.Should().StartWith("UPDATE").And.MatchRegex(sqlServer ? @"\[Audience\] = @\w+" : @"\.audience = @\w+");
+        _world.Audit.Events.Should().BeEmpty();
+    }
+
+    [Test]
+    public async Task SetAudience_IsRefused_WithoutDataSourceAdmin_WhileTheTypeIsOff_AndForNoOrAnUnknownAudience()
+    {
+        _sources.Add(Stored(10));
+        var change = (DocumentAudience? audience) => () => AudienceHandler().Handle(new SetKnowledgeSourceAudienceCommand(10, audience, DocumentAudience.Project), CancellationToken.None);
+
+        await change(null).Should().ThrowAsync<BeaconValidationException>();
+        await change((DocumentAudience)3).Should().ThrowAsync<BeaconValidationException>();
+        _permissions = BeaconPermissionSet.None;
+        await change(DocumentAudience.Public).Should().ThrowAsync<BeaconForbiddenException>();
+        _permissions = BeaconPermissionSet.Admin;
+        _options.Enabled = false;
+        await change(DocumentAudience.Public).Should().ThrowAsync<KnowledgeSourceRefusedException>();
+        _options.Push.Enabled = true;
+        await change(DocumentAudience.Public).Should().ThrowAsync<KnowledgeSourceRefusedException>("the lock of the source's own type is off");
+
+        _sources[0].Audience.Should().Be(DocumentAudience.Project);
+        _world.Audit.Events.Should().BeEmpty();
+    }
+
+    [Test]
     public async Task Remove_ArchivesTheSource_ReplacesItsCredentials_AndWipesEveryDocumentWithItsChunksAndVectors()
     {
         _sources.Add(Stored(10));
@@ -414,6 +497,45 @@ public class KnowledgeSourceHandlersTests
             .And.Contain("\"projectId\":1")
             .And.Contain("\"documents\":2");
         _world.Transactions.Commits.Should().Be(1);
+    }
+
+    [Test]
+    public async Task Remove_OfAnUploadSource_WipesFileNamesAndTheWaitingFile_ButNotWhileAFileIsRead()
+    {
+        _options.Upload.Enabled = true;
+        var source = Stored(10);
+        source.Type = KnowledgeSourceType.Upload;
+        source.EncryptedCredentials = null;
+        _sources.Add(source);
+        var document = Document(100, 10, "Runbook");
+        document.Path = "sentinel terms.docx";
+        _world.Serve(new List<ProjectImportedDocument> { document });
+        _world.Serve(new List<McpDocChunk>());
+        _world.Serve(new List<McpEmbedding>());
+        var waiting = new List<ProjectDocumentUpload>
+        {
+            new() { Id = 1, KnowledgeSourceId = 10, Payload = "enc:one" },
+            new() { Id = 2, KnowledgeSourceId = 11, Payload = "enc:two" }
+        };
+        _world.Serve(waiting);
+        var reading = true;
+        _tasks
+            .Setup(x => x.IsActiveAsync(BackgroundTaskKind.DocumentUpload, 10, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => reading);
+        var remove = () => RemoveHandler().Handle(new RemoveKnowledgeSourceCommand(10), CancellationToken.None);
+
+        await remove.Should().ThrowAsync<BeaconConflictException>().WithMessage(KnowledgeSourceInput.UploadActiveMessage);
+        waiting.Should().HaveCount(2);
+        source.ArchivedTime.Should().BeNull();
+
+        reading = false;
+        await remove();
+
+        source.ArchivedTime.Should().NotBeNull();
+        waiting.Should().ContainSingle("another source keeps its file").Which.KnowledgeSourceId.Should().Be(11);
+        document.Path.Should().Be("/removed/100", "a file name is text the uploader chose");
+        document.Content.Should().BeEmpty();
+        _world.Audit.Single("sentinel", "Runbook", "enc:").Action.Should().Be(SecurityAuditActions.KnowledgeSourceRemoved);
     }
 
     [Test]
@@ -661,6 +783,32 @@ public class KnowledgeSourceHandlersTests
     }
 
     [Test]
+    public async Task APushSource_HasNoSiteToUpdateTestOrSync()
+    {
+        _sources.Add(new ProjectKnowledgeSource
+        {
+            Id = 10,
+            ProjectId = ProjectId,
+            Type = KnowledgeSourceType.Push,
+            Name = "CRM",
+            PushKey = "crm"
+        });
+
+        var update = () => UpdateHandler().Handle(
+            new UpdateKnowledgeSourceCommand(10, "Wiki", "https://acme.atlassian.net/wiki", ["ENG"], null, null, Email, ApiToken),
+            CancellationToken.None);
+        var test = () => TestHandler().Handle(new TestKnowledgeSourceCommand(10, null, null, null, null), CancellationToken.None);
+        var start = () => StartSyncHandler().Handle(new StartKnowledgeSourceSyncCommand(10), CancellationToken.None);
+
+        await update.Should().ThrowAsync<InvalidOperationException>().WithMessage(KnowledgeSourceInput.NotConfluenceMessage);
+        await test.Should().ThrowAsync<InvalidOperationException>().WithMessage(KnowledgeSourceInput.NotConfluenceMessage);
+        await start.Should().ThrowAsync<InvalidOperationException>().WithMessage(KnowledgeSourceInput.NotConfluenceMessage);
+        AssertNothingSent();
+        _tasks.VerifyNoOtherCalls();
+        _sources.Single().BaseUrl.Should().BeNull();
+    }
+
+    [Test]
     public async Task GetSync_ReadsTheSourcesSyncTask()
     {
         var status = new BackgroundTaskStatus(51, "job-51", BackgroundTaskState.Succeeded, DateTime.UtcNow, DateTime.UtcNow, DateTime.UtcNow, null, 2);
@@ -709,6 +857,79 @@ public class KnowledgeSourceHandlersTests
 
         routes.Should().NotBeEmpty();
         routes.Should().NotContain(x => x.Pattern.Contains("knowledge-sources", StringComparison.Ordinal));
+    }
+
+    [Test]
+    public async Task WhileOnlyPushSourcesAreOn_TheSharedAndPushRoutesAreMapped_AndNoConfluenceRoute()
+    {
+        var routes = (await ReadRoutesAsync(knowledgeSourcesEnabled: false, pushEnabled: true))
+            .Where(x => x.Name?.Contains("Push", StringComparison.Ordinal) == true || x.Pattern.Contains("knowledge-sources", StringComparison.Ordinal))
+            .ToDictionary(x => x.Key, x => (x.Name, DataSourceAdmin: x.PermissionRequired));
+
+        routes.Should().BeEquivalentTo(new Dictionary<string, (string? Name, bool DataSourceAdmin)>
+        {
+            ["GET /beacon/api/projects/{projectId:int}/knowledge-sources/"] = ("GetKnowledgeSources", false),
+            ["PUT /beacon/api/knowledge-sources/{id:int}/enabled"] = ("SetKnowledgeSourceState", true),
+            ["PUT /beacon/api/knowledge-sources/{id:int}/audience"] = ("SetKnowledgeSourceAudience", true),
+            ["DELETE /beacon/api/knowledge-sources/{id:int}"] = ("RemoveKnowledgeSource", true),
+            ["POST /beacon/api/projects/{projectId:int}/push-sources"] = ("CreatePushSource", true),
+            ["PUT /beacon/api/push-sources/{id:int}"] = ("UpdatePushSource", true),
+            ["PUT /beacon/api/projects/{projectId:int}/documents/{sourceKey}/{**path}"] = ("PushDocument", false),
+            ["DELETE /beacon/api/projects/{projectId:int}/documents/{sourceKey}/{**path}"] = ("ArchivePushedDocument", false)
+        });
+    }
+
+    [Test]
+    public async Task WhileOnlyQuestionAnswersAreOn_TheSharedAndPairRoutesAreMapped_AndACuratorNeedsNoDataSourceAdmin()
+    {
+        var routes = (await ReadRoutesAsync(knowledgeSourcesEnabled: false, questionAnswersEnabled: true))
+            .Where(x => x.Name?.Contains("Push", StringComparison.Ordinal) == true
+                || x.Pattern.Contains("question-answers", StringComparison.Ordinal)
+                || x.Pattern.Contains("knowledge-sources", StringComparison.Ordinal))
+            .ToDictionary(x => x.Key, x => (x.Name, DataSourceAdmin: x.PermissionRequired));
+
+        routes.Should().BeEquivalentTo(new Dictionary<string, (string? Name, bool DataSourceAdmin)>
+        {
+            ["GET /beacon/api/projects/{projectId:int}/knowledge-sources/"] = ("GetKnowledgeSources", false),
+            ["PUT /beacon/api/knowledge-sources/{id:int}/enabled"] = ("SetKnowledgeSourceState", true),
+            ["PUT /beacon/api/knowledge-sources/{id:int}/audience"] = ("SetKnowledgeSourceAudience", true),
+            ["DELETE /beacon/api/knowledge-sources/{id:int}"] = ("RemoveKnowledgeSource", true),
+            ["GET /beacon/api/projects/{projectId:int}/question-answers/"] = ("GetQuestionAnswers", false),
+            ["POST /beacon/api/projects/{projectId:int}/question-answers/"] = ("CreateQuestionAnswer", false),
+            ["PUT /beacon/api/projects/{projectId:int}/question-answers/{documentId:int}"] = ("UpdateQuestionAnswer", false),
+            ["DELETE /beacon/api/projects/{projectId:int}/question-answers/{documentId:int}"] = ("DeleteQuestionAnswer", false)
+        });
+    }
+
+    [Test]
+    public async Task WhileOnlyUploadsAreOn_TheSharedAndUploadRoutesAreMapped_AndTheWritesNeedDataSourceAdmin()
+    {
+        var routes = (await ReadRoutesAsync(knowledgeSourcesEnabled: false, uploadEnabled: true))
+            .Where(x => x.Name?.Contains("Push", StringComparison.Ordinal) == true
+                || x.Pattern.Contains("upload", StringComparison.Ordinal)
+                || x.Pattern.Contains("knowledge-sources", StringComparison.Ordinal))
+            .ToDictionary(x => x.Key, x => (x.Name, DataSourceAdmin: x.PermissionRequired));
+
+        routes.Should().BeEquivalentTo(new Dictionary<string, (string? Name, bool DataSourceAdmin)>
+        {
+            ["GET /beacon/api/projects/{projectId:int}/knowledge-sources/"] = ("GetKnowledgeSources", false),
+            ["PUT /beacon/api/knowledge-sources/{id:int}/enabled"] = ("SetKnowledgeSourceState", true),
+            ["PUT /beacon/api/knowledge-sources/{id:int}/audience"] = ("SetKnowledgeSourceAudience", true),
+            ["DELETE /beacon/api/knowledge-sources/{id:int}"] = ("RemoveKnowledgeSource", true),
+            ["POST /beacon/api/projects/{projectId:int}/upload-sources"] = ("CreateUploadSource", true),
+            ["POST /beacon/api/upload-sources/{id:int}/uploads"] = ("UploadDocument", true),
+            ["GET /beacon/api/upload-sources/{id:int}/uploads/{taskId:int}"] = ("GetDocumentUpload", false),
+            ["GET /beacon/api/upload-sources/{knowledgeSourceId:int}/documents"] = ("GetUploadedDocuments", false),
+            ["DELETE /beacon/api/upload-sources/{id:int}/documents/{documentId:int}"] = ("DeleteUploadedDocument", true)
+        });
+    }
+
+    [Test]
+    public async Task WhilePushSourcesAreOff_NoPushRouteIsMapped()
+    {
+        var routes = await ReadRoutesAsync(knowledgeSourcesEnabled: true);
+
+        routes.Should().NotContain(x => x.Name != null && x.Name.Contains("Push", StringComparison.Ordinal));
     }
 
     // ---- input limits: each refusal names the rule and nothing is stored ----
@@ -815,7 +1036,7 @@ public class KnowledgeSourceHandlersTests
         using var context = sqlServer ? (BeaconContext)SqlServerTestContext.Create() : NpgsqlTestContext.Create();
 
         var sql = GetKnowledgeSourcesHandler.ListQuery(context, ProjectId)
-            .ApplyListRequest(new GetKnowledgeSourcesQuery(ProjectId), defaultSort: "name")
+            .ApplyListRequest(new GetKnowledgeSourcesQuery { ProjectId = ProjectId }, defaultSort: "name")
             .ToQueryString();
 
         sql.Should().NotContainEquivalentOf("encrypted");
@@ -825,7 +1046,11 @@ public class KnowledgeSourceHandlersTests
 
     // Every /beacon/api route MapBeaconApi maps, read from the endpoint data sources without starting a server (building
     // them also binds each handler's parameters, so a route that cannot bind its request fails here).
-    private static async Task<List<Route>> ReadRoutesAsync(bool knowledgeSourcesEnabled)
+    private static async Task<List<Route>> ReadRoutesAsync(
+        bool knowledgeSourcesEnabled,
+        bool pushEnabled = false,
+        bool questionAnswersEnabled = false,
+        bool uploadEnabled = false)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
         builder.WebHost.UseTestServer();
@@ -841,7 +1066,13 @@ public class KnowledgeSourceHandlersTests
         builder.Services.AddSingleton(Mock.Of<IUserManagementService>());
         builder.Services.AddSingleton(Mock.Of<IDbContextFactory<BeaconContext>>());
         builder.Services.AddSingleton(new BeaconApiOptions { Realtime = false });
-        builder.Services.AddSingleton(Options.Create(new KnowledgeSourceOptions { Enabled = knowledgeSourcesEnabled }));
+        builder.Services.AddSingleton(Options.Create(new KnowledgeSourceOptions
+        {
+            Enabled = knowledgeSourcesEnabled,
+            Push = { Enabled = pushEnabled },
+            QuestionAnswers = { Enabled = questionAnswersEnabled },
+            Upload = { Enabled = uploadEnabled }
+        }));
         builder.Services.AddAntiforgery();
         builder.Services.AddRouting();
         builder.Services.AddBeaconApiAuthorization();
@@ -902,6 +1133,17 @@ public class KnowledgeSourceHandlersTests
             _world.Audit,
             TimeProvider.System,
             NullLogger<SetKnowledgeSourceStateHandler>.Instance);
+    }
+
+    private SetKnowledgeSourceAudienceHandler AudienceHandler()
+    {
+        return new SetKnowledgeSourceAudienceHandler(
+            _world.Factory(),
+            Actors(),
+            Permissions(),
+            Options.Create(_options),
+            _world.Audit,
+            NullLogger<SetKnowledgeSourceAudienceHandler>.Instance);
     }
 
     private RemoveKnowledgeSourceHandler RemoveHandler()

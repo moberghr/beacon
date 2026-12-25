@@ -95,6 +95,57 @@ public sealed partial class SecretRecordPrintTests
         requests[0].ToString().Should().Contain("Name = Runbooks");
     }
 
+    [Test]
+    public void AnUploadedFile_IsPrintedRedacted_WhereverItPasses()
+    {
+        var file = System.Text.Encoding.UTF8.GetBytes(Sentinel);
+        object[] records =
+        [
+            new Beacon.Core.Handlers.KnowledgeSources.UploadDocumentCommand(5, Sentinel, file, true),
+            new Beacon.Core.Handlers.KnowledgeSources.UploadedDocumentPath(5, Sentinel),
+            new Beacon.Core.KnowledgeSources.Uploads.WaitingUpload(Sentinel, file, true),
+            new Beacon.Core.KnowledgeSources.Uploads.ExtractedDocument(Sentinel, Sentinel, 0)
+        ];
+
+        foreach (var record in records)
+        {
+            record.ToString().Should().NotContain(Sentinel, record.GetType().Name).And.Contain("***");
+        }
+    }
+
+    [Test]
+    public void QuestionAnswerRequests_PrintWhatTheCuratorWroteRedacted()
+    {
+        object[] requests =
+        [
+            new Beacon.Core.Handlers.KnowledgeSources.CreateQuestionAnswerCommand(5, Sentinel, Sentinel, Sentinel),
+            new Beacon.Core.Handlers.KnowledgeSources.UpdateQuestionAnswerCommand(5, 6, Sentinel, Sentinel, Sentinel),
+            new Beacon.Api.Endpoints.QuestionAnswerBody(Sentinel, Sentinel, Sentinel),
+            new Beacon.Core.Handlers.KnowledgeSources.QuestionAnswerText(Sentinel, Sentinel, Sentinel)
+        ];
+
+        foreach (var request in requests)
+        {
+            request.ToString().Should().NotContain(Sentinel, request.GetType().Name).And.Contain("***");
+        }
+    }
+
+    [Test]
+    public void PushRequests_PrintWhatThePushingSystemWroteRedacted()
+    {
+        object[] requests =
+        [
+            new Beacon.Core.Handlers.KnowledgeSources.PushDocumentCommand(5, Sentinel, Sentinel, Sentinel, Sentinel, Sentinel),
+            new Beacon.Core.Handlers.KnowledgeSources.ArchivePushedDocumentCommand(5, Sentinel, Sentinel),
+            new Beacon.Api.Endpoints.PushDocumentBody(Sentinel, Sentinel, Sentinel)
+        ];
+
+        foreach (var request in requests)
+        {
+            request.ToString().Should().NotContain(Sentinel, request.GetType().Name).And.Contain("***");
+        }
+    }
+
     [GeneratedRegex(
         "password|secret|apikey|api_key|apitoken|accesstoken|sessiontoken|refreshtoken|^token$|plaintextkey|connectionstring|connectiondata|privatekey|headersjson|credential|^destination$|^storeddestination$|^storedheadersjson$|endpoint$|accesskeyid|^headers$|^formfields$|^jsonbody$|^querystring$|bearer|jwt|^otp$|passcode|^pat$|^authorization$",
         RegexOptions.IgnoreCase)]

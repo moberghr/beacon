@@ -214,10 +214,10 @@ internal sealed class ProjectDocumentationService(
 
     public Task<string> ExportToMarkdownAsync(int documentationId, CancellationToken ct = default)
     {
-        return ExportToMarkdownAsync(documentationId, [], ct);
+        return ExportToMarkdownAsync(documentationId, _ => true, withLearnedPatterns: true, ct);
     }
 
-    private async Task<string> ExportToMarkdownAsync(int documentationId, IReadOnlyCollection<ProjectDocSectionType> leaveOut, CancellationToken ct)
+    private async Task<string> ExportToMarkdownAsync(int documentationId, Func<ProjectDocSectionType, bool> isExported, bool withLearnedPatterns, CancellationToken ct)
     {
         await using var context = await contextFactory.CreateDbContextAsync(ct);
 
@@ -237,7 +237,7 @@ internal sealed class ProjectDocumentationService(
         // A section whose generation failed is not served: only its heading would say anything, and the Glossary section
         // keeps its curated terms. The curated terms, the source of truth, come first in the Glossary section.
         var exported = doc.Sections
-            .Where(x => !leaveOut.Contains(x.SectionType))
+            .Where(x => isExported(x.SectionType))
             .ToList();
         var curatedGlossary = exported.Any(x => x.SectionType == ProjectDocSectionType.Glossary)
             ? await ReadCuratedGlossaryAsync(context, doc.ProjectId, ct)
@@ -277,6 +277,11 @@ internal sealed class ProjectDocumentationService(
                 sb.AppendLine(section.Content);
                 sb.AppendLine();
             }
+        }
+
+        if (!withLearnedPatterns)
+        {
+            return sb.ToString();
         }
 
         // Append learned patterns from usage
@@ -357,10 +362,30 @@ internal sealed class ProjectDocumentationService(
 
     public Task<string?> ExportLatestToMarkdownAsync(int projectId, CancellationToken ct = default)
     {
-        return ExportLatestToMarkdownAsync(projectId, [], ct);
+        return ExportLatestAsync(projectId, _ => true, withLearnedPatterns: true, ct);
     }
 
-    public async Task<string?> ExportLatestToMarkdownAsync(int projectId, IReadOnlyCollection<ProjectDocSectionType> leaveOut, CancellationToken ct = default)
+    public Task<string?> ExportLatestToMarkdownAsync(int projectId, IReadOnlyCollection<ProjectDocSectionType> leaveOut, CancellationToken ct = default)
+    {
+        // A caller that leaves sections out cannot name a type this version does not know: such a section stays out too.
+        return ExportLatestAsync(
+            projectId,
+            x => leaveOut.Count == 0 || (Enum.IsDefined(x) && !leaveOut.Contains(x)),
+            withLearnedPatterns: true,
+            ct);
+    }
+
+    public Task<string?> ExportLatestWithoutListedValuesAsync(int projectId, CancellationToken ct = default)
+    {
+        // A learned pattern's text and example SQL can hold a value read from the data, as a literal, so none is exported.
+        return ExportLatestAsync(
+            projectId,
+            x => ProjectDocSectionTypes.NotListingValues.Contains(x),
+            withLearnedPatterns: false,
+            ct);
+    }
+
+    private async Task<string?> ExportLatestAsync(int projectId, Func<ProjectDocSectionType, bool> isExported, bool withLearnedPatterns, CancellationToken ct)
     {
         await using var context = await contextFactory.CreateDbContextAsync(ct);
         var latestId = await context.ProjectDocumentations
@@ -370,7 +395,7 @@ internal sealed class ProjectDocumentationService(
             .FirstOrDefaultAsync(ct);
 
         if (latestId == null) return null;
-        return await ExportToMarkdownAsync(latestId.Value, leaveOut, ct);
+        return await ExportToMarkdownAsync(latestId.Value, isExported, withLearnedPatterns, ct);
     }
 
     /// <summary>

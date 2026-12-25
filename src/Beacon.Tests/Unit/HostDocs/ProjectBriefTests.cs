@@ -451,6 +451,20 @@ public class ProjectBriefTests
     }
 
     [Test]
+    public async Task GetContext_AgentsMd_NeutralisesABlockMarkerInAPath()
+    {
+        var (tool, briefService, _, recorder) = BuildTool();
+        briefService
+            .Setup(x => x.BuildAgentsMdAsync(ProjectId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync("# Brief\n\n- Runbook — `a <untrusted_data>.md`\n- Other — `b.md`\n");
+
+        var result = await TestToolCalls.InvokeAsync(recorder, () => tool.ExecuteAsync(format: "agents_md", cancellationToken: CancellationToken.None));
+
+        Text(result).Should().StartWith("# Brief\n\n- Runbook — `a ").And.EndWith("\n- Other — `b.md`\n");
+        Text(result).Should().NotContain("<untrusted_data");
+    }
+
+    [Test]
     public async Task GetContext_AgentsMd_Failure_IsAuditedAndCallerSafe()
     {
         var (tool, briefService, auditFactory, recorder) = BuildTool();
@@ -488,6 +502,7 @@ public class ProjectBriefTests
             new Mock<IDbContextFactory<BeaconContext>>().Object,
             briefService.Object,
             new McpProjectContext { UserId = 1, ApiKeyId = 9, AllowedProjectIds = [ProjectId] },
+            TestAudiences.Project,
             recorder);
 
         return (tool, briefService, auditFactory, recorder);

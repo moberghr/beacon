@@ -349,6 +349,39 @@ When you upgrade:
       `BeaconAuthenticationDefaults.OidcScheme` instead.
 - [ ] A sign-in started before the upgrade and finished after it fails once; the user signs in again.
 
+### Document retrieval states an audience
+
+Imported documents now have an audience: `Project` (the default), `SignedIn` or `Public`. A knowledge source has one for
+all its documents, a host document has its own. Everything stored keeps `Project`, and Beacon's own tools and API serve
+what they served before. A DataSourceAdmin who is a project admin changes a source's on the project's **Knowledge** tab
+([Audience](/mcp/confluence/#audience)); a host sets `ExposeDocs(o => o.Audience = …)`
+([Audience](/mcp/host-docs/#audience)). The migration `AddDocumentAudience` adds
+three columns, in both providers, and rewrites no row.
+
+A credential can be limited to an audience: an [API key](/security/api-keys/#keys-that-are-served-documents-only) when it
+is issued, and [Entra callers](/mcp/entra-callers/#callers-that-are-served-documents-only) in configuration. One narrower
+than `Project` is served imported documents and nothing else, on MCP and REST. `search`, `get_documentation` and
+`get_context` also take an `audience` argument, to ask for less than the credential allows; asking for more is refused.
+
+When you upgrade:
+
+- [ ] **Code that calls or implements Beacon's retrieval:** these members take a `DocumentAudienceScope`
+      (`Beacon.Core.HostDocs`), which is part of the search itself. Pass `DocumentAudienceScope.Project` to keep today's
+      results.
+  - `IKnowledgeGraphService.SearchProjectAsync(query, projectId, audience, maxResults, ct)`
+  - `IKnowledgeGraphService.GetRelevantDocChunksAsync(projectId, question, audience, topK, ct)`
+  - `ImportedDocumentServing.WhereServed(audience)`, for documents and for chunks
+  - `ImportedDocumentQueries.ListForProject`, `ById` and `ByPathOrTitle`, as the last argument
+- [ ] **Code that calls or implements `IApiKeyService`:** `GenerateApiKeyAsync` has a new parameter,
+      `maxDocumentAudience`, before the cancellation token. Name the token (`ct:`) or pass
+      `DocumentAudience.Project` before it.
+- [ ] **Code that mints Beacon's scoped principals itself** (`auth_method` `api_key` or `mcp_caller`): add the claim
+      `max_document_audience` with the value `Project`. A scoped caller without it is served public documents only.
+- [ ] **A custom `IMcpCallerMapper`:** nothing to change; `McpCaller.MaxDocumentAudience` is `Project` unless you set it.
+- [ ] **A custom `IImportedDocumentWriter`:** store `ImportedDocumentInput.HostAudience` on
+      `ProjectImportedDocument.HostAudience`, also for a document whose content did not change. A writer that does not
+      leaves a document's audience as it was.
+
 ## Release notes
 
 The full list of changes is on the [5.0.0.0 release](https://github.com/moberghr/beacon/releases/tag/5.0.0.0).

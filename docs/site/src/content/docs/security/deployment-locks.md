@@ -26,6 +26,9 @@ There are two kinds of protection:
 | `Beacon:Migrations:Enabled` | bool | `false` | The only write path | Feature hidden, routes unmapped | `data_sources.migration_writes_changed` when a target is marked |
 | `Beacon:Embed:Enabled` | bool | `false` | The anonymous embed surface | Routes unmapped | Embed audit actions |
 | `Beacon:KnowledgeSources:Enabled` | bool | `false` | Confluence knowledge sources | Routes unmapped; writes refused | Knowledge source audit actions |
+| `Beacon:KnowledgeSources:Push:Enabled` | bool | `false` | The document push API | Routes unmapped; writes refused | Knowledge source audit actions |
+| `Beacon:KnowledgeSources:QuestionAnswers:Enabled` | bool | `false` | Questions and answers curators write | Routes unmapped; writes refused | Knowledge source audit actions |
+| `Beacon:KnowledgeSources:Upload:Enabled` | bool | `false` | Uploading files as project documents | Routes unmapped; writes refused | Knowledge source audit actions |
 | `Beacon:RowSecurity:Enabled` | bool | `false` | Row-level security | Cannot be turned on | Startup failure |
 | `Beacon:UserManagement:LocalLogin:Enabled` | bool | `true` | Password sign-in on the login form | No password form | `auth.break_glass_signed_in` for a break-glass sign-in; `auth.password_sign_in_refused` (reason `local_login_off`) for any other account |
 | `Beacon:Retention:Locked` | bool | `false` | No retention window may keep data forever | Windows not editable at runtime | Startup failure |
@@ -126,7 +129,7 @@ The opposite of the lock above: pins `RetainQueryContent = true`, so no Admin ca
 
 ### `Beacon:Mcp:ForbidRowDataToLlm` (default `false`)
 
-One lock, three fields. It pins `EnableSampleValueCollection`, `EnableValueGrounding` and `EnableEvalJudge` to `false`, so no value read from a data source goes to the LLM provider: no sample values are collected or shown, no value is probed for grounding, documentation discovers no column values, and no eval judge sees result rows. See [LLM and prompt safety](/security/llm-data-safety/).
+One lock, three fields. It pins `EnableSampleValueCollection`, `EnableValueGrounding` and `EnableEvalJudge` to `false`: no sample values are collected or shown, no value is probed for grounding, documentation discovers no column values, and no eval judge sees result rows. It also leaves documentation sections that can list discovered values, or whose type is unknown, out of prompts, and cuts database errors to their class and code. Stored SQL and learned patterns, which can hold literal values, are still sent: see [What the lock does not cover](/security/llm-data-safety/#what-the-lock-does-not-cover).
 
 The regulated profile fills it with `true` when it is unset.
 
@@ -219,6 +222,22 @@ Off, no embed route is mapped. On, `Beacon:Embed:SigningKey` is required and che
 
 Off, no knowledge-source route is mapped and nobody can create, change, disable, test or sync a source, an Admin included. The nightly job starts nothing, and a sync that is already queued ends without reading the site. On, the settings `Beacon:KnowledgeSources:AllowedHosts` and `MaxPagesPerSync` apply, and the regulated profile requires a non-empty `AllowedHosts`. With `Enabled` on and `AllowedHosts` empty, startup logs one Warning (event 9125). See [Confluence knowledge sources](/mcp/confluence/) and [Settings reference](/security/settings-reference/#knowledge-sources).
 
+### Document push API: `Beacon:KnowledgeSources:Push:Enabled` (default `false`)
+
+Off, no push route is mapped and nobody can create a push source or push a document, an Admin included. Documents pushed earlier stay stored and are still served to agents: disable or remove their source to stop that, before you turn the lock off. The lock is independent of `Beacon:KnowledgeSources:Enabled`. On, only an API key a push source names can write to it. See [Document push API](/mcp/push-api/).
+
+### Questions and answers: `Beacon:KnowledgeSources:QuestionAnswers:Enabled` (default `false`)
+
+Off, no question-and-answer route is mapped and nobody can add, change or delete a pair, an Admin included. Pairs written
+earlier stay stored and are still served to agents: disable or remove their source first to stop that. See
+[Questions and Answers](/mcp/questions-and-answers/).
+
+### Document uploads: `Beacon:KnowledgeSources:Upload:Enabled` (default `false`)
+
+Off, no upload route is mapped and nobody can create an upload source, upload a file or delete an uploaded document, an
+Admin included. A file still waiting to be read is not read. Documents uploaded earlier stay stored and are still served to
+agents: disable or remove their source first to stop that. See [Document Uploads](/mcp/document-uploads/).
+
 ### Row-level security: `Beacon:RowSecurity:Enabled` (default `false`)
 
 The lock cannot be turned on in this release. Turning it on fails startup, so no deployment believes its rows are filtered when they are not:
@@ -284,6 +303,9 @@ To read the history, use `GET /beacon/api/admin-settings`, which returns the lat
 | `Beacon:Migrations:Enabled` | `true` when testing | `false` unless used | by decision (reported as event 9132) |
 | `Beacon:Embed:Enabled` | `false` | `false` unless used | by decision (reported as event 9132) |
 | `Beacon:KnowledgeSources:Enabled` | `false` | `false` unless used | by decision, with `AllowedHosts` set while on (required) |
+| `Beacon:KnowledgeSources:Push:Enabled` | `false` | `false` unless used | by decision |
+| `Beacon:KnowledgeSources:QuestionAnswers:Enabled` | `false` | `false` unless used | by decision |
+| `Beacon:KnowledgeSources:Upload:Enabled` | `false` | `false` unless used | by decision |
 | `Beacon:UserManagement:LocalLogin:Enabled` | `true` | `false` with SSO | `false` (required) |
 | `Beacon:Retention:Locked` | `false` | by decision | `true` (filled when unset) |
 | `Beacon:Authorization:RequireProjectMembership` | `false` | `true` | `true` (required) |

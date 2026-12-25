@@ -6,11 +6,14 @@ using System.Text.RegularExpressions;
 using Beacon.Api.Endpoints;
 using Beacon.Core.Authorization;
 using Beacon.Core.Authorization.ProjectAccess;
+using Beacon.Core.Configuration;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Entities;
 using Beacon.Core.Data.Entities.Projects;
 using Beacon.Core.Data.Enums;
+using Beacon.Core.Handlers.KnowledgeSources;
 using Beacon.Tests.Common;
+using Beacon.Tests.Unit.HostDocs;
 using FluentAssertions;
 using MediatR;
 using Microsoft.AspNetCore.Builder;
@@ -116,9 +119,18 @@ public class ByIdRouteDenialTests
             "CreateKnowledgeSource",
             "UpdateKnowledgeSource",
             "SetKnowledgeSourceState",
+            "SetKnowledgeSourceAudience",
             "RemoveKnowledgeSource",
             "TestKnowledgeSource",
-            "StartKnowledgeSourceSync");
+            "StartKnowledgeSourceSync",
+            "CreatePushSource",
+            "UpdatePushSource",
+            "CreateQuestionAnswer",
+            "UpdateQuestionAnswer",
+            "DeleteQuestionAnswer",
+            "CreateUploadSource",
+            "UploadDocument",
+            "DeleteUploadedDocument");
 
         await using var asEditor = await StartAsync(ResolvedProjectResource.InProject(ReadOnlyProject), Editor);
         var failures = new List<string>();
@@ -174,7 +186,7 @@ public class ByIdRouteDenialTests
             }
         }
 
-        curationRoutes.Should().HaveCount(14);
+        curationRoutes.Should().HaveCount(23);
         failures.Should().BeEmpty();
     }
 
@@ -212,7 +224,9 @@ public class ByIdRouteDenialTests
         using var message = new HttpRequestMessage(new HttpMethod(route.Method), path);
         if (route.Method is "POST" or "PUT")
         {
-            message.Content = new StringContent(Body(route), Encoding.UTF8, "application/json");
+            message.Content = route.Name == "UploadDocument"
+                ? new MultipartFormDataContent { { new StringContent("# t"), "file", "a.md" } }
+                : new StringContent(Body(route), Encoding.UTF8, "application/json");
         }
 
         using var response = await app.GetTestClient().SendAsync(message);
@@ -244,6 +258,12 @@ public class ByIdRouteDenialTests
             "RequestPlanRevision" => """{"feedback":"f"}""",
             "CreateSchemaRelationship" => """{"sourceSchema":"s","sourceTable":"t","sourceColumn":"c","targetSchema":"s","targetTable":"u","targetColumn":"d","cardinality":1}""",
             "CreateKnowledgeSource" or "UpdateKnowledgeSource" => """{"name":"n","baseUrl":"https://example.atlassian.net","spaceKeys":["K"]}""",
+            "CreateUploadSource" => """{"name":"n"}""",
+            "CreatePushSource" => """{"name":"n","key":"k"}""",
+            "UpdatePushSource" => """{"name":"n","apiKeyIds":[]}""",
+            "CreateQuestionAnswer" or "UpdateQuestionAnswer" => """{"question":"q","answer":"a"}""",
+            "PushDocument" => """{"title":"t","content":"c"}""",
+            "SetKnowledgeSourceAudience" => """{"audience":2,"expectedAudience":0}""",
             "SetKnowledgeSourceState" => """{"enabled":false}""",
             _ => "{}"
         };
@@ -265,6 +285,12 @@ public class ByIdRouteDenialTests
             x.AddOpenBehavior(typeof(ProjectAuthorizationBehavior<,>));
         });
         builder.Services.AddScoped(_ => TestProjectAccess.Authorizer(scope ?? Viewer, new FixedResolver(resolved), new SqlCapture().Factory()));
+
+        // The upload route also looks for its source before it reads the file: a live one, so only the project check refuses.
+        var uploads = new DocsStore();
+        uploads.ListFor<ProjectKnowledgeSource>().Add(new ProjectKnowledgeSource { Id = 5, ProjectId = ReadOnlyProject, Type = KnowledgeSourceType.Upload, Name = "Files" });
+        builder.Services.AddScoped(x => new UploadRequestCheck(x.GetRequiredService<ProjectRequestAuthorizer>(), uploads.Factory().Object));
+        builder.Services.AddSingleton(TestAudiences.Project);
         builder.Services.AddSingleton(Mock.Of<IActorUserResolver>());
         builder.Services.AddSingleton(Mock.Of<IBeaconUserContext>());
         var app = builder.Build();
@@ -294,7 +320,7 @@ public class ByIdRouteDenialTests
         api.MapSchemaRelationshipsEndpoints();
         api.MapTasksEndpoints();
         api.MapEvalEndpoints();
-        api.MapKnowledgeSourcesEndpoints();
+        api.MapKnowledgeSourcesEndpoints(new KnowledgeSourceOptions { Enabled = true, Push = { Enabled = true }, QuestionAnswers = { Enabled = true }, Upload = { Enabled = true } });
         await app.StartAsync();
 
         return app;

@@ -25,6 +25,7 @@ public abstract partial class BeaconContext
             entity.Property(e => e.KeyPrefix).HasMaxLength(16).IsRequired();
             entity.Property(e => e.Scopes).HasMaxLength(500);
             entity.Property(e => e.AllowedProjectIds).HasMaxLength(500);
+            entity.Property(e => e.MaxDocumentAudience).HasConversion<int>();
 
             entity.HasOne(e => e.User)
                 .WithMany()

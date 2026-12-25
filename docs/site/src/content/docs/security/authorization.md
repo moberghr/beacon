@@ -298,7 +298,7 @@ The realtime hub (`/beacon/api/hub`) admits a signed-in caller with read permiss
 
 ## MCP safety locks
 
-Read-only enforcement and PII detection are MCP settings, globally and per project, but by default the deployment pins both on: `Beacon:Mcp:ForceReadOnly` and `Beacon:Mcp:ForcePiiDetection` default to `true`. Two more locks are off by default: `ForceNoContentRetention` (questions, SQL and free-text errors never persisted) and `ForbidRowDataToLlm` (no value read from a data source reaches the LLM provider). `Beacon:Mcp:Audit:RequireContent` (off by default) pins content retention **on**, so the MCP audit keeps question and SQL text; it cannot be combined with `ForceNoContentRetention` (the host does not start with both on), see [Keeping audit content](/mcp/observability-and-audit/#keeping-audit-content-the-requirecontent-lock). While a lock is on, nobody can change the setting it pins, an Admin included (`409`, `/errors/setting-locked`); `GET /beacon/api/mcp/settings/locks` lists the pinned settings, and the MCP settings page shows them disabled. Stored values a lock overrides are kept, have no effect, and are listed in one startup warning. Only host configuration lifts a lock; see [Configuration → Deployment locks](/getting-started/configuration/#deployment-locks).
+Read-only enforcement and PII detection are MCP settings, globally and per project, but by default the deployment pins both on: `Beacon:Mcp:ForceReadOnly` and `Beacon:Mcp:ForcePiiDetection` default to `true`. Two more locks are off by default: `ForceNoContentRetention` (questions, SQL and free-text errors never persisted) and `ForbidRowDataToLlm` (no result rows, sample values or value matches reach the LLM provider; stored SQL and learned patterns, which can hold literal values, still do). `Beacon:Mcp:Audit:RequireContent` (off by default) pins content retention **on**, so the MCP audit keeps question and SQL text; it cannot be combined with `ForceNoContentRetention` (the host does not start with both on), see [Keeping audit content](/mcp/observability-and-audit/#keeping-audit-content-the-requirecontent-lock). While a lock is on, nobody can change the setting it pins, an Admin included (`409`, `/errors/setting-locked`); `GET /beacon/api/mcp/settings/locks` lists the pinned settings, and the MCP settings page shows them disabled. Stored values a lock overrides are kept, have no effect, and are listed in one startup warning. Only host configuration lifts a lock; see [Configuration → Deployment locks](/getting-started/configuration/#deployment-locks).
 
 ## Host seams
 
@@ -418,7 +418,7 @@ Existing Admins are unchanged: they hold every permission, and the new roles are
 
 - Host data sources are masked by output position; database errors are redacted by class before they reach prompts, signals, callers or the audit; sample values and value grounding are off for a new installation.
 - Banking identifiers (`iban`, `oib`, `jmbg`, account numbers) match the built-in PII pattern.
-- Every LLM request carrying row data logs `RowDataSentToLlm` (7123); `Beacon:Mcp:ForbidRowDataToLlm` locks row data out of prompts.
+- Every LLM request carrying row data logs `RowDataSentToLlm` (7123); `Beacon:Mcp:ForbidRowDataToLlm` keeps it out of prompts, except for literals in stored SQL and learned patterns, which are not logged either.
 - The `DefaultSampleValueCollectionOff` migration changes only a column default.
 
 ### Upgrading: change governance

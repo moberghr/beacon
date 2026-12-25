@@ -9,6 +9,7 @@ using NUnit.Framework;
 using Beacon.AI.Services.Knowledge;
 using Beacon.Core.Configuration;
 using Beacon.Core.Data;
+using Beacon.Core.HostDocs;
 using Beacon.MCP.Services;
 using Beacon.MCP.Tools;
 using Beacon.Tests.Common;
@@ -101,17 +102,17 @@ public class ProjectSearchToolPagingTests
 
         text.Should().Contain("**2 results found**");
         text.Should().Contain("table-1");
-        _knowledgeGraph.Verify(x => x.SearchProjectAsync(Query, ProjectId, 3, It.IsAny<CancellationToken>()), Times.Once);
+        _knowledgeGraph.Verify(x => x.SearchProjectAsync(Query, ProjectId, DocumentAudienceScope.Project, 3, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Test]
     public async Task OffsetOverCap_RejectsWithError()
     {
-        var result = await CreateTool().ExecuteAsync(Query, project_id: null, max_results: 2, offset: 201, CancellationToken.None);
+        var result = await CreateTool().ExecuteAsync(Query, project_id: null, max_results: 2, offset: 201, cancellationToken: CancellationToken.None);
 
         (result.IsError ?? false).Should().BeTrue();
         result.Content.OfType<TextContentBlock>().Single().Text.Should().Be("offset must be between 0 and 200.");
-        _knowledgeGraph.Verify(x => x.SearchProjectAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
+        _knowledgeGraph.Verify(x => x.SearchProjectAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<DocumentAudienceScope>(), It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Test]
@@ -149,13 +150,13 @@ public class ProjectSearchToolPagingTests
     private void SetupSearch(int expectedFetchCount, int returnedCount)
     {
         _knowledgeGraph
-            .Setup(x => x.SearchProjectAsync(Query, ProjectId, expectedFetchCount, It.IsAny<CancellationToken>()))
+            .Setup(x => x.SearchProjectAsync(Query, ProjectId, DocumentAudienceScope.Project, expectedFetchCount, It.IsAny<CancellationToken>()))
             .ReturnsAsync(MakeResults(returnedCount));
     }
 
     private async Task<string> ExecuteAsync(int? maxResults, int? offset)
     {
-        var result = await CreateTool().ExecuteAsync(Query, project_id: null, max_results: maxResults, offset: offset, CancellationToken.None);
+        var result = await CreateTool().ExecuteAsync(Query, project_id: null, max_results: maxResults, offset: offset, cancellationToken: CancellationToken.None);
 
         (result.IsError ?? false).Should().BeFalse();
         return result.Content.OfType<TextContentBlock>().Single().Text;
@@ -177,6 +178,7 @@ public class ProjectSearchToolPagingTests
         return new ProjectSearchTool(
             _knowledgeGraph.Object,
             projectContext,
+            TestAudiences.Project,
             TestToolCalls.Recorder(auditService));
     }
 

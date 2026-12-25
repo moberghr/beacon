@@ -1,4 +1,5 @@
 using System.Reflection;
+using Beacon.Core.Data.Enums;
 
 namespace Beacon.Core.HostDocs;
 
@@ -25,6 +26,13 @@ public sealed class HostDocsOptions
 
     /// <summary>Per-document size cap in bytes. Defaults to <see cref="DefaultMaxDocumentBytes"/>.</summary>
     public int MaxDocumentBytes { get; set; } = DefaultMaxDocumentBytes;
+
+    /// <summary>
+    /// Who the documents of this call are for. <see cref="DocumentAudience.Project"/>, the default: callers who can read the
+    /// project. <see cref="DocumentAudience.SignedIn"/> and <see cref="DocumentAudience.Public"/> also hand them to callers
+    /// outside it whose credential is limited to that audience. Call <c>ExposeDocs</c> once per audience.
+    /// </summary>
+    public DocumentAudience Audience { get; set; } = DocumentAudience.Project;
 
     internal IReadOnlyList<HostDocsSource> Sources => _sources;
 

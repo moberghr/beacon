@@ -80,16 +80,19 @@ public static class SetupEndpoints
             });
         }).WithName("CreateSuperAdmin").AllowAnonymous();
 
-        // Available roles: anonymous only while setup is open; afterwards only for a signed-in user.
+        // Available roles: anonymous only while setup is open; afterwards only for a signed-in user, and never for a caller
+        // served imported documents only (the route is anonymous and outside the /beacon/api group, so no filter checks it).
         group.MapGet("/roles", async (
             HttpContext http,
             IUserManagementService userService,
             IRoleService roleService,
             CancellationToken ct) =>
         {
-            if (http.User.Identity?.IsAuthenticated != true && !await userService.IsFirstRunAsync(ct))
+            var isAuthenticated = http.User.Identity?.IsAuthenticated == true;
+            var isDocumentsOnly = DocumentAudienceEndpointFilter.IsDocumentsOnly(http);
+            if ((!isAuthenticated || isDocumentsOnly) && !await userService.IsFirstRunAsync(ct))
             {
-                return Results.Unauthorized();
+                return isAuthenticated ? await DocumentAudienceEndpointFilter.RefuseAsync(http) : Results.Unauthorized();
             }
 
             var roles = await roleService.GetRolesAsync(ct);

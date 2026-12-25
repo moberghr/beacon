@@ -21,6 +21,9 @@ internal sealed class DocsStore
     /// <summary>When set, the next SaveChanges throws this (e.g. a unique violation from a lost race) and clears it.</summary>
     public Exception? FailNextSave { get; set; }
 
+    /// <summary>What another caller stored just before that failed save.</summary>
+    public Action? OnFailedSave { get; set; }
+
     public List<Project> Projects => ListFor<Project>();
 
     public List<ProjectImportedDocument> Documents => ListFor<ProjectImportedDocument>();
@@ -55,7 +58,7 @@ internal sealed class DocsStore
 
 /// <summary>
 /// BeaconContext over list-backed async doubles (no database, no UseInMemoryDatabase — §4.7). Add/AddRange append,
-/// Remove/RemoveRange delete, and SaveChanges assigns ids and fixes up the chunk → document foreign key the way EF
+/// Remove/RemoveRange and a bulk delete delete, and SaveChanges assigns ids and fixes up the chunk → document foreign key the way EF
 /// would. The global soft-delete filter is NOT applied in memory; tests filter archived rows explicitly.
 /// </summary>
 internal sealed class DocsTestContext(DocsStore store) : BeaconContext(Options, "beacon"), IObservableSaves
@@ -84,6 +87,8 @@ internal sealed class DocsTestContext(DocsStore store) : BeaconContext(Options, 
         {
             var failure = store.FailNextSave;
             store.FailNextSave = null;
+            store.ListFor<ProjectKnowledgeSource>().RemoveAll(x => x.Id == 0);
+            store.OnFailedSave?.Invoke();
             throw failure;
         }
 
@@ -92,9 +97,25 @@ internal sealed class DocsTestContext(DocsStore store) : BeaconContext(Options, 
             project.Id = store.NextId();
         }
 
+        var knowledgeSources = store.ListFor<ProjectKnowledgeSource>();
+        foreach (var source in knowledgeSources.Where(x => x.Id == 0))
+        {
+            source.Id = store.NextId();
+        }
+
+        foreach (var upload in store.ListFor<ProjectDocumentUpload>().Where(x => x.Id == 0))
+        {
+            upload.Id = store.NextId();
+        }
+
         foreach (var document in store.Documents.Where(x => x.Id == 0))
         {
             document.Id = store.NextId();
+        }
+
+        foreach (var document in store.Documents.Where(x => x.KnowledgeSourceId != null))
+        {
+            document.KnowledgeSource ??= knowledgeSources.Find(x => x.Id == document.KnowledgeSourceId);
         }
 
         foreach (var chunk in store.Chunks)
@@ -126,7 +147,15 @@ internal sealed class DocsTestContext(DocsStore store) : BeaconContext(Options, 
             .Returns(() => new TestAsyncEnumerator<T>(data.ToList().GetEnumerator()));
         set.As<IQueryable<T>>()
             .Setup(x => x.Provider)
-            .Returns(new TestAsyncQueryProvider<T>(queryable.Provider));
+            .Returns(new TestAsyncQueryProvider<T>(queryable.Provider, x =>
+            {
+                foreach (var item in x)
+                {
+                    data.Remove(item);
+                }
+
+                return x.Count;
+            }));
         set.As<IQueryable<T>>()
             .Setup(x => x.Expression)
             .Returns(queryable.Expression);

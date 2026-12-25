@@ -6,6 +6,7 @@ using Beacon.Core.Authorization;
 using Beacon.Core.BackgroundTasks;
 using Beacon.Core.Configuration;
 using Beacon.Core.Data;
+using Beacon.Core.Data.Entities.Projects;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.HostDocs;
 using Beacon.Core.KnowledgeSources;
@@ -26,7 +27,7 @@ internal sealed class RemoveKnowledgeSourceHandler(
 {
     public async Task Handle(RemoveKnowledgeSourceCommand request, CancellationToken cancellationToken)
     {
-        KnowledgeSourceInput.RequireEnabled(options.Value);
+        KnowledgeSourceInput.RequireAnyEnabled(options.Value);
         await KnowledgeSourceInput.RequireDataSourceAdminAsync(actorAccessor, permissionAccessor, request.KnowledgeSourceId, logger, cancellationToken);
 
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
@@ -50,6 +51,11 @@ internal sealed class RemoveKnowledgeSourceHandler(
                 throw new BeaconConflictException(KnowledgeSourceInput.SyncActiveMessage);
             }
 
+            if (await backgroundTasks.IsActiveAsync(BackgroundTaskKind.DocumentUpload, request.KnowledgeSourceId, cancellationToken))
+            {
+                throw new BeaconConflictException(KnowledgeSourceInput.UploadActiveMessage);
+            }
+
             var source = await context.ProjectKnowledgeSources
                 .Where(x => x.Id == request.KnowledgeSourceId)
                 .Where(x => x.ArchivedTime == null)
@@ -59,8 +65,14 @@ internal sealed class RemoveKnowledgeSourceHandler(
                 throw new BeaconNotFoundException("Knowledge source not found.");
             }
 
+            KnowledgeSourceInput.RequireEnabled(options.Value, source.Type);
+
             source.Archive();
-            source.EncryptedCredentials = KnowledgeSourceRemoval.RemovedCredentials;
+            if (source.EncryptedCredentials != null)
+            {
+                source.EncryptedCredentials = KnowledgeSourceRemoval.RemovedCredentials;
+            }
+
             var archivedTime = source.ArchivedTime!.Value;
 
             // Every document of the source, archived ones included: their text goes and their chunks and vectors with it.
@@ -69,17 +81,38 @@ internal sealed class RemoveKnowledgeSourceHandler(
                 .Where(x => x.KnowledgeSourceId == source.Id)
                 .Select(x => x.Id)
                 .ToListAsync(cancellationToken);
-            await WipeDocumentsAsync(context, source.Id, source.ProjectId, documentIds, archivedTime, cancellationToken);
+            await WipeDocumentsAsync(context, source, documentIds, archivedTime, cancellationToken);
+
+            // The keys that could write to it have nothing left to write to.
+            var apiKeyIds = await context.ProjectKnowledgeSourceApiKeys
+                .Where(x => x.KnowledgeSourceId == source.Id)
+                .OrderBy(x => x.ApiKeyId)
+                .Select(x => x.ApiKeyId)
+                .ToListAsync(cancellationToken);
+            await context.ProjectKnowledgeSourceApiKeys
+                .Where(x => x.KnowledgeSourceId == source.Id)
+                .ExecuteDeleteAsync(cancellationToken);
+
+            // A file whose upload never ran.
+            await context.ProjectDocumentUploads
+                .Where(x => x.KnowledgeSourceId == source.Id)
+                .ExecuteDeleteAsync(cancellationToken);
+
+            var details = new SecurityAuditDetails()
+                .Add("knowledgeSourceId", source.Id)
+                .Add("projectId", source.ProjectId)
+                .Add("documents", documentIds.Count);
+            if (apiKeyIds.Count > 0)
+            {
+                details.Add("apiKeysRemoved", apiKeyIds);
+            }
 
             await securityAudit.StageAsync(
                 context,
                 new SecurityAuditEntry(SecurityAuditActions.KnowledgeSourceRemoved)
                     .On(SecurityAuditResources.KnowledgeSource, source.Id)
                     .InProject(source.ProjectId)
-                    .With(new SecurityAuditDetails()
-                        .Add("knowledgeSourceId", source.Id)
-                        .Add("projectId", source.ProjectId)
-                        .Add("documents", documentIds.Count)),
+                    .With(details),
                 cancellationToken);
             await context.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
@@ -100,8 +133,7 @@ internal sealed class RemoveKnowledgeSourceHandler(
 
     private static async Task WipeDocumentsAsync(
         BeaconContext context,
-        int knowledgeSourceId,
-        int projectId,
+        ProjectKnowledgeSource source,
         List<int> documentIds,
         DateTime archivedTime,
         CancellationToken cancellationToken)
@@ -111,20 +143,20 @@ internal sealed class RemoveKnowledgeSourceHandler(
             return;
         }
 
-        var chunkIds = await ImportedDocumentChunks.Of(context, projectId, documentIds)
+        var chunkIds = await ImportedDocumentChunks.Of(context, source.ProjectId, documentIds)
             .Select(x => x.Id)
             .ToListAsync(cancellationToken);
         if (chunkIds.Count > 0)
         {
-            await ImportedDocumentChunks.EmbeddingsOf(context, projectId, chunkIds)
+            await ImportedDocumentChunks.EmbeddingsOf(context, source.ProjectId, chunkIds)
                 .ExecuteDeleteAsync(cancellationToken);
-            await ImportedDocumentChunks.Of(context, projectId, documentIds)
+            await ImportedDocumentChunks.Of(context, source.ProjectId, documentIds)
                 .ExecuteDeleteAsync(cancellationToken);
         }
 
         await context.ProjectImportedDocuments
             .IgnoreQueryFilters()
-            .Where(x => x.KnowledgeSourceId == knowledgeSourceId)
+            .Where(x => x.KnowledgeSourceId == source.Id)
             .ExecuteUpdateAsync(
                 x => x
                     .SetProperty(y => y.ArchivedTime, y => y.ArchivedTime ?? archivedTime)
@@ -132,17 +164,27 @@ internal sealed class RemoveKnowledgeSourceHandler(
                     .SetProperty(y => y.Content, string.Empty)
                     .SetProperty(y => y.ContentHash, string.Empty)
                     .SetProperty(y => y.FrontmatterJson, (string?)null)
+                    .SetProperty(y => y.ContentBytes, (int?)null)
                     .SetProperty(y => y.SourceUrl, (string?)null),
                 cancellationToken);
+
+        // A Confluence path is a page id; any other path is text its writer chose, so it goes too. The id keeps it unique.
+        if (source.Type != KnowledgeSourceType.Confluence)
+        {
+            await context.ProjectImportedDocuments
+                .IgnoreQueryFilters()
+                .Where(x => x.KnowledgeSourceId == source.Id)
+                .ExecuteUpdateAsync(x => x.SetProperty(y => y.Path, y => KnowledgeSourceRemoval.RemovedPathPrefix + y.Id), cancellationToken);
+        }
     }
 }
 
 /// <summary>
-/// Removes a knowledge source: it is archived and its stored credentials replaced, and every document it imported (archived
-/// ones included) is archived with its title, content, front matter and link wiped and its chunks and vectors deleted, in
-/// one transaction with the <c>knowledge_sources.source_removed</c> event. Refused (409) while a sync of it is queued or
+/// Removes a knowledge source: it is archived, its stored credentials replaced and its list of allowed API keys deleted, and every document it imported (archived
+/// ones included) is archived with its title, content, front matter and link (and every path but a Confluence page id) wiped and its chunks and vectors deleted, a file waiting to be read deleted, in
+/// one transaction with the <c>knowledge_sources.source_removed</c> event. Refused (409) while a sync of it or an upload to it is queued or
 /// running; a sync that ends after the removal writes nothing. Same access as changing one: Curate in its project and the
-/// DataSourceAdmin permission, and refused while <c>Beacon:KnowledgeSources:Enabled</c> is off. A removed source is not
+/// DataSourceAdmin permission, and refused while the deployment lock of the source's type is off. A removed source is not
 /// found again (404); its name can be used by a new source.
 /// </summary>
 public record RemoveKnowledgeSourceCommand(int KnowledgeSourceId) : IRequest, IProjectAuthorizedRequest

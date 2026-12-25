@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
+using Beacon.Core.Data.Enums;
 
 namespace Beacon.Core.Configuration;
 
@@ -8,11 +9,15 @@ namespace Beacon.Core.Configuration;
 /// those knowledge sources may reach, and how many pages one sync may import, bound from <c>Beacon:KnowledgeSources</c>.
 /// The switch is a deployment lock no Admin setting lifts: while it is off the knowledge-source routes are not mapped, no
 /// source is created, changed, tested or synced whoever asks (an Admin included, and any in-process caller), the nightly
-/// job runs nothing, and the host policy refuses every site.
+/// job runs nothing, and the host policy refuses every site. <see cref="Push"/> has a lock of its own: neither turns the
+/// other on.
 /// </summary>
 public sealed class KnowledgeSourceOptions
 {
     public const string SectionName = "Beacon:KnowledgeSources";
+
+    // How many times its longest permitted text one document's chunks may hold together.
+    internal const long MaxChunkOverlapFactor = 16;
 
     /// <summary>The default of <see cref="MaxPagesPerSync"/>.</summary>
     public const int DefaultMaxPagesPerSync = 5_000;
@@ -36,6 +41,31 @@ public sealed class KnowledgeSourceOptions
     /// <summary>The most pages one sync of a knowledge source imports. Default 5,000; between 1 and <see cref="MaxAllowedPagesPerSync"/>.</summary>
     public int MaxPagesPerSync { get; set; } = DefaultMaxPagesPerSync;
 
+    /// <summary>Documents external systems push into a project (<c>Beacon:KnowledgeSources:Push</c>).</summary>
+    public KnowledgeSourcePushOptions Push { get; set; } = new();
+
+    /// <summary>Question-and-answer pairs curators write for a project (<c>Beacon:KnowledgeSources:QuestionAnswers</c>).</summary>
+    public KnowledgeSourceQuestionAnswerOptions QuestionAnswers { get; set; } = new();
+
+    /// <summary>Files a DataSourceAdmin uploads as project documents (<c>Beacon:KnowledgeSources:Upload</c>).</summary>
+    public KnowledgeSourceUploadOptions Upload { get; set; } = new();
+
+    /// <summary>Whether any type of knowledge source is on, so the routes they share are mapped.</summary>
+    internal bool AnyEnabled => Enabled || Push.Enabled || QuestionAnswers.Enabled || Upload.Enabled;
+
+    /// <summary>Whether the deployment lock of <paramref name="type"/> is on; an unknown type never is.</summary>
+    internal bool IsEnabled(KnowledgeSourceType type)
+    {
+        return type switch
+        {
+            KnowledgeSourceType.Confluence => Enabled,
+            KnowledgeSourceType.Push => Push.Enabled,
+            KnowledgeSourceType.QuestionAnswers => QuestionAnswers.Enabled,
+            KnowledgeSourceType.Upload => Upload.Enabled,
+            _ => false
+        };
+    }
+
     /// <summary>Whether these options meet the regulated profile: knowledge sources off, or on with a host list.</summary>
     internal bool MeetsRegulatedProfile => !Enabled || AllowedHosts.Count > 0;
 
@@ -47,8 +77,138 @@ public sealed class KnowledgeSourceOptions
 }
 
 /// <summary>
+/// The push API: external systems write documents into a project with an API key its push source names. The switch is a
+/// deployment lock no Admin setting lifts: while it is off the push routes are not mapped, and no push source is created,
+/// changed or written to, whoever asks. The limits bound what one source may store; a write that lowers a source's
+/// size is accepted also above a limit that was lowered later.
+/// </summary>
+public sealed class KnowledgeSourcePushOptions
+{
+    public const int DefaultMaxDocumentBytes = 512 * 1024;
+
+    /// <summary>
+    /// The largest <see cref="MaxDocumentBytes"/> accepted: a request body on Beacon's API is at most 2 MiB by default, and
+    /// JSON escaping makes a document larger.
+    /// </summary>
+    public const int MaxAllowedDocumentBytes = 1024 * 1024;
+
+    public const int DefaultMaxDocumentsPerSource = 2_000;
+
+    public const int MaxAllowedDocumentsPerSource = 100_000;
+
+    public const int DefaultMaxChunksPerDocument = 2_000;
+
+    public const int MaxAllowedChunksPerDocument = 50_000;
+
+    public const long DefaultMaxSourceBytes = 50L * 1024 * 1024;
+
+    public const long MaxAllowedSourceBytes = 1024L * 1024 * 1024;
+
+    /// <summary>Maps the push routes and allows push sources. Default false.</summary>
+    public bool Enabled { get; set; }
+
+    /// <summary>The largest document, in UTF-8 bytes of its content. Default 512 KiB; between 1 and <see cref="MaxAllowedDocumentBytes"/>.</summary>
+    public int MaxDocumentBytes { get; set; } = DefaultMaxDocumentBytes;
+
+    /// <summary>
+    /// The most search chunks one document may make: groups of its sentences, each embedded on its own while the push waits.
+    /// Default 2,000; between 1 and <see cref="MaxAllowedChunksPerDocument"/>.
+    /// </summary>
+    public int MaxChunksPerDocument { get; set; } = DefaultMaxChunksPerDocument;
+
+    /// <summary>
+    /// The most characters one document's chunks hold together: 16 times <see cref="MaxDocumentBytes"/>. The default chunk
+    /// settings (5 sentences, 1 shared) need about 1.25 times the document; only an overlap close to the window passes it.
+    /// </summary>
+    internal long MaxChunkCharactersPerDocument => KnowledgeSourceOptions.MaxChunkOverlapFactor * MaxDocumentBytes;
+
+    /// <summary>The most live documents one push source holds. Default 2,000; between 1 and <see cref="MaxAllowedDocumentsPerSource"/>.</summary>
+    public int MaxDocumentsPerSource { get; set; } = DefaultMaxDocumentsPerSource;
+
+    /// <summary>The most content one push source's live documents hold together, in UTF-8 bytes. Default 50 MiB; between 1 and <see cref="MaxAllowedSourceBytes"/>.</summary>
+    public long MaxSourceBytes { get; set; } = DefaultMaxSourceBytes;
+}
+
+/// <summary>
+/// Question-and-answer pairs: a project's curators write them in the app. The switch is a deployment lock no Admin setting
+/// lifts: while it is off their routes are not mapped, and no pair is added, changed or deleted, whoever asks.
+/// </summary>
+public sealed class KnowledgeSourceQuestionAnswerOptions
+{
+    public const int DefaultMaxAnswerLength = 8_000;
+
+    public const int MaxAllowedAnswerLength = 100_000;
+
+    public const int DefaultMaxPairsPerProject = 1_000;
+
+    public const int MaxAllowedPairsPerProject = 10_000;
+
+    /// <summary>Maps the routes and allows pairs. Default false.</summary>
+    public bool Enabled { get; set; }
+
+    /// <summary>The longest answer, in characters. Default 8,000; between 1 and <see cref="MaxAllowedAnswerLength"/>.</summary>
+    public int MaxAnswerLength { get; set; } = DefaultMaxAnswerLength;
+
+    /// <summary>The most live pairs one project holds. Default 1,000; between 1 and <see cref="MaxAllowedPairsPerProject"/>.</summary>
+    public int MaxPairsPerProject { get; set; } = DefaultMaxPairsPerProject;
+}
+
+/// <summary>
+/// Uploading Markdown and Word files as project documents. The switch is a deployment lock no Admin setting lifts: while it
+/// is off the routes are not mapped, and no upload source is created and no file uploaded, read or deleted, whoever asks.
+/// The limits bound what one source may store, as for a push source.
+/// </summary>
+public sealed class KnowledgeSourceUploadOptions
+{
+    public const int DefaultMaxFileBytes = 10 * 1024 * 1024;
+
+    /// <summary>The largest <see cref="MaxFileBytes"/> accepted: a file is held in memory while it is stored and read.</summary>
+    public const int MaxAllowedFileBytes = 20 * 1024 * 1024;
+
+    public const int DefaultMaxDocumentBytes = 512 * 1024;
+
+    public const int MaxAllowedDocumentBytes = 4 * 1024 * 1024;
+
+    public const int DefaultMaxChunksPerDocument = 2_000;
+
+    public const int MaxAllowedChunksPerDocument = 50_000;
+
+    public const int DefaultMaxDocumentsPerSource = 2_000;
+
+    public const int MaxAllowedDocumentsPerSource = 100_000;
+
+    public const long DefaultMaxSourceBytes = 50L * 1024 * 1024;
+
+    public const long MaxAllowedSourceBytes = 1024L * 1024 * 1024;
+
+    /// <summary>Maps the upload routes and allows upload sources. Default false.</summary>
+    public bool Enabled { get; set; }
+
+    /// <summary>
+    /// The largest file, in bytes. Default 10 MiB; between 1 and <see cref="MaxAllowedFileBytes"/>. It also raises the
+    /// request body limit of the upload route alone; a lower limit of the host's server still wins.
+    /// </summary>
+    public int MaxFileBytes { get; set; } = DefaultMaxFileBytes;
+
+    /// <summary>The most text read from one file, in UTF-8 bytes. Default 512 KiB; between 1 and <see cref="MaxAllowedDocumentBytes"/>.</summary>
+    public int MaxDocumentBytes { get; set; } = DefaultMaxDocumentBytes;
+
+    /// <summary>The most search chunks one document may make. Default 2,000; between 1 and <see cref="MaxAllowedChunksPerDocument"/>.</summary>
+    public int MaxChunksPerDocument { get; set; } = DefaultMaxChunksPerDocument;
+
+    /// <summary>The most characters one document's chunks hold together: 16 times <see cref="MaxDocumentBytes"/>, as for a push source.</summary>
+    internal long MaxChunkCharactersPerDocument => KnowledgeSourceOptions.MaxChunkOverlapFactor * MaxDocumentBytes;
+
+    /// <summary>The most live documents one upload source holds. Default 2,000; between 1 and <see cref="MaxAllowedDocumentsPerSource"/>.</summary>
+    public int MaxDocumentsPerSource { get; set; } = DefaultMaxDocumentsPerSource;
+
+    /// <summary>The most text one upload source's live documents hold together, in UTF-8 bytes. Default 50 MiB; between 1 and <see cref="MaxAllowedSourceBytes"/>.</summary>
+    public long MaxSourceBytes { get; set; } = DefaultMaxSourceBytes;
+}
+
+/// <summary>
 /// Refuses at startup an <see cref="KnowledgeSourceOptions.AllowedHosts"/> entry that is not a site host name (named by
-/// its position, never its value) and a <see cref="KnowledgeSourceOptions.MaxPagesPerSync"/> out of range.
+/// its position, never its value) and a <see cref="KnowledgeSourceOptions.MaxPagesPerSync"/> or a push, question-and-answer or upload limit out of range.
 /// </summary>
 internal sealed class KnowledgeSourceOptionsValidator : IValidateOptions<KnowledgeSourceOptions>
 {
@@ -73,9 +233,39 @@ internal sealed class KnowledgeSourceOptionsValidator : IValidateOptions<Knowled
                 $"{KnowledgeSourceOptions.SectionName}:{nameof(KnowledgeSourceOptions.MaxPagesPerSync)} must be between 1 and {KnowledgeSourceOptions.MaxAllowedPagesPerSync}.");
         }
 
+        RequireRange(failures, nameof(KnowledgeSourceOptions.Push), nameof(KnowledgeSourcePushOptions.MaxDocumentBytes), options.Push.MaxDocumentBytes, KnowledgeSourcePushOptions.MaxAllowedDocumentBytes);
+        RequireRange(failures, nameof(KnowledgeSourceOptions.Push), nameof(KnowledgeSourcePushOptions.MaxChunksPerDocument), options.Push.MaxChunksPerDocument, KnowledgeSourcePushOptions.MaxAllowedChunksPerDocument);
+        RequireRange(failures, nameof(KnowledgeSourceOptions.Push), nameof(KnowledgeSourcePushOptions.MaxDocumentsPerSource), options.Push.MaxDocumentsPerSource, KnowledgeSourcePushOptions.MaxAllowedDocumentsPerSource);
+        RequireRange(failures, nameof(KnowledgeSourceOptions.Push), nameof(KnowledgeSourcePushOptions.MaxSourceBytes), options.Push.MaxSourceBytes, KnowledgeSourcePushOptions.MaxAllowedSourceBytes);
+        RequireRange(
+            failures,
+            nameof(KnowledgeSourceOptions.QuestionAnswers),
+            nameof(KnowledgeSourceQuestionAnswerOptions.MaxAnswerLength),
+            options.QuestionAnswers.MaxAnswerLength,
+            KnowledgeSourceQuestionAnswerOptions.MaxAllowedAnswerLength);
+        RequireRange(
+            failures,
+            nameof(KnowledgeSourceOptions.QuestionAnswers),
+            nameof(KnowledgeSourceQuestionAnswerOptions.MaxPairsPerProject),
+            options.QuestionAnswers.MaxPairsPerProject,
+            KnowledgeSourceQuestionAnswerOptions.MaxAllowedPairsPerProject);
+        RequireRange(failures, nameof(KnowledgeSourceOptions.Upload), nameof(KnowledgeSourceUploadOptions.MaxFileBytes), options.Upload.MaxFileBytes, KnowledgeSourceUploadOptions.MaxAllowedFileBytes);
+        RequireRange(failures, nameof(KnowledgeSourceOptions.Upload), nameof(KnowledgeSourceUploadOptions.MaxDocumentBytes), options.Upload.MaxDocumentBytes, KnowledgeSourceUploadOptions.MaxAllowedDocumentBytes);
+        RequireRange(failures, nameof(KnowledgeSourceOptions.Upload), nameof(KnowledgeSourceUploadOptions.MaxChunksPerDocument), options.Upload.MaxChunksPerDocument, KnowledgeSourceUploadOptions.MaxAllowedChunksPerDocument);
+        RequireRange(failures, nameof(KnowledgeSourceOptions.Upload), nameof(KnowledgeSourceUploadOptions.MaxDocumentsPerSource), options.Upload.MaxDocumentsPerSource, KnowledgeSourceUploadOptions.MaxAllowedDocumentsPerSource);
+        RequireRange(failures, nameof(KnowledgeSourceOptions.Upload), nameof(KnowledgeSourceUploadOptions.MaxSourceBytes), options.Upload.MaxSourceBytes, KnowledgeSourceUploadOptions.MaxAllowedSourceBytes);
+
         return failures.Count == 0
             ? ValidateOptionsResult.Success
             : ValidateOptionsResult.Fail(failures);
+    }
+
+    private static void RequireRange(List<string> failures, string section, string setting, long value, long max)
+    {
+        if (value < 1 || value > max)
+        {
+            failures.Add($"{KnowledgeSourceOptions.SectionName}:{section}:{setting} must be between 1 and {max}.");
+        }
     }
 
     private static bool IsHostPattern(string? entry)

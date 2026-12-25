@@ -58,6 +58,9 @@ public class OpenApiSnapshotTests
         _host = _factory.WithWebHostBuilder(x => x
             .UseSetting("Beacon:Migrations:Enabled", "true")
             .UseSetting("Beacon:KnowledgeSources:Enabled", "true")
+            .UseSetting("Beacon:KnowledgeSources:Push:Enabled", "true")
+            .UseSetting("Beacon:KnowledgeSources:QuestionAnswers:Enabled", "true")
+            .UseSetting("Beacon:KnowledgeSources:Upload:Enabled", "true")
             // The sample lists /openapi among Beacon's own paths, where a database without users answers every request
             // with the first-run setup redirect. Here the document is a plain host route (it is anonymous in this host).
             .UseSetting("Beacon:Authentication:AdditionalPaths:1", "/warp")

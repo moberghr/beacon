@@ -23,7 +23,7 @@ internal sealed class SetKnowledgeSourceStateHandler(
 {
     public async Task<SetKnowledgeSourceStateResult> Handle(SetKnowledgeSourceStateCommand request, CancellationToken cancellationToken)
     {
-        KnowledgeSourceInput.RequireEnabled(options.Value);
+        KnowledgeSourceInput.RequireAnyEnabled(options.Value);
         await KnowledgeSourceInput.RequireDataSourceAdminAsync(actorAccessor, permissionAccessor, request.KnowledgeSourceId, logger, cancellationToken);
 
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
@@ -35,6 +35,8 @@ internal sealed class SetKnowledgeSourceStateHandler(
         {
             throw new BeaconNotFoundException("Knowledge source not found.");
         }
+
+        KnowledgeSourceInput.RequireEnabled(options.Value, source.Type);
 
         // Already in the asked state: nothing to save or record.
         if ((source.DisabledTime == null) == request.Enabled)
@@ -58,8 +60,8 @@ internal sealed class SetKnowledgeSourceStateHandler(
 
 /// <summary>
 /// Disables or enables a knowledge source. A disabled source keeps its documents, and a sync of it ends without reading
-/// the site (<c>KnowledgeSourceSyncCodes.Disabled</c>). Same access as changing one: Curate in its project and the DataSourceAdmin
-/// permission, and refused while <c>Beacon:KnowledgeSources:Enabled</c> is off. A request for the state the source is
+/// the site (<c>KnowledgeSourceSyncCodes.Disabled</c>); a push to it is refused. Same access as changing one: Curate in its project and the DataSourceAdmin
+/// permission, and refused while the deployment lock of the source's type is off. A request for the state the source is
 /// already in changes and records nothing.
 /// </summary>
 public record SetKnowledgeSourceStateCommand(int KnowledgeSourceId, bool Enabled)

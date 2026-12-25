@@ -5,6 +5,7 @@ using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using Beacon.Core.Helpers;
+using Beacon.Core.HostDocs;
 using Beacon.Core.Mcp;
 using Beacon.Core.SecurityAudit;
 
@@ -16,12 +17,14 @@ namespace Beacon.MCP.Services;
 /// <see cref="McpScopeCallToolFilter.Refusal"/> refuses (a scoped caller without the Execute scope, a browser session, or
 /// an unauthenticated caller) gets a JSON-RPC error for every request except three: <c>initialize</c> and
 /// <c>ping</c>, which carry no Beacon data, and <c>tools/call</c>, which <see cref="McpScopeCallToolFilter"/> refuses
-/// and audits with a tool error. Notifications and responses pass; without a request a refused caller gets nothing.
+/// and audits with a tool error. A caller served imported documents only (<see cref="McpDocumentAudienceFilter"/>) gets
+/// the same error for every request but those, <c>tools/list</c> and the protocol's own, and the security audit records it. Notifications and responses pass; without a request a refused caller gets nothing.
 /// <para>
-/// A request refused here is recorded in the security audit trail (§1.7) as
+/// A request refused here for the caller's scope is recorded in the security audit trail (§1.7) as
 /// <see cref="SecurityAuditActions.McpRequestRefused"/>: the caller, the reason as a code and the method as one of
 /// <see cref="AuditedMethods"/> or <c>other</c> — the method is the caller's text and never reaches the trail. How often
-/// is bounded by <see cref="McpScopeRefusalAuditLimiter"/>. The refusal never depends on its record.
+/// is bounded by <see cref="McpScopeRefusalAuditLimiter"/>. The refusal never depends on its record. A request refused
+/// for the document audience is recorded by <see cref="DocumentAudienceRefusals"/> instead, never as both.
 /// </para>
 /// </summary>
 internal static class McpScopeMessageFilter
@@ -31,6 +34,15 @@ internal static class McpScopeMessageFilter
         RequestMethods.Initialize,
         RequestMethods.Ping,
         RequestMethods.ToolsCall
+    };
+
+    // Beside PassThroughMethods: what a caller served documents only may send. None of them carries data of a project but
+    // tools/list, which McpDocumentAudienceFilter narrows.
+    private static readonly HashSet<string> DocumentsOnlyMethods = new(StringComparer.Ordinal)
+    {
+        RequestMethods.ServerDiscover,
+        RequestMethods.LoggingSetLevel,
+        RequestMethods.ToolsList
     };
 
     public const string NoExecuteScopeReason = "no_execute_scope";
@@ -56,7 +68,7 @@ internal static class McpScopeMessageFilter
         [RequestMethods.LoggingSetLevel] = "logging_set_level",
 
         // The discovery request of a client on the stateless protocol revision.
-        ["server/discover"] = "server_discover"
+        [RequestMethods.ServerDiscover] = "server_discover"
     };
 
     public static McpMessageFilter Create()
@@ -69,7 +81,13 @@ internal static class McpScopeMessageFilter
                 return;
             }
 
-            var refusal = McpScopeCallToolFilter.Refusal(context.User);
+            // A caller served documents only lists and calls tools, and nothing else a host adds (resources, prompts,
+            // completions, subscriptions): those are not filtered by an audience.
+            var scopeRefusal = McpScopeCallToolFilter.Refusal(context.User);
+            var isRefusedByAudience = scopeRefusal == null
+                && !DocumentsOnlyMethods.Contains(request.Method)
+                && McpDocumentAudienceFilter.IsDocumentsOnly(context.User, context.Services);
+            var refusal = isRefusedByAudience ? McpDocumentAudienceFilter.RefusalMessage : scopeRefusal;
             if (refusal == null)
             {
                 await next(context, cancellationToken);
@@ -86,7 +104,17 @@ internal static class McpScopeMessageFilter
                 BoundedMethod(request.Method),
                 context.User?.FindFirst(McpCallerClaimTypes.ApiKeyId)?.Value);
 
-            await AuditRefusalAsync(context, request.Method, refusal, logger);
+            // A scope refusal is recorded here; an audience refusal by its own recorder below, never as both.
+            if (!isRefusedByAudience)
+            {
+                await AuditRefusalAsync(context, request.Method, refusal, logger);
+            }
+
+            // No tool call, so the MCP audit has no row for it: the security audit records it, as it does over REST.
+            if (isRefusedByAudience && context.Services?.GetService<DocumentAudienceRefusals>() is { } refusals)
+            {
+                await refusals.RefuseAsync("mcp_request", context.User, cancellationToken);
+            }
 
             throw new McpProtocolException(refusal, McpErrorCode.InvalidRequest);
         };
@@ -103,8 +131,8 @@ internal static class McpScopeMessageFilter
     }
 
     // One event per caller, reason and method code in the limiter's window; nothing here changes the refusal, and it
-    // is delayed by no more than the recorder's own bounded write. Written with CancellationToken.None: a client that disconnects right after the
-    // refusal must not take its event with it.
+    // is delayed by no more than the recorder's own bounded write. Written with CancellationToken.None: a client that
+    // disconnects right after the refusal must not take its event with it.
     private static async Task AuditRefusalAsync(MessageContext context, string method, string refusal, ILogger? logger)
     {
         try
