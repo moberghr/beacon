@@ -139,6 +139,7 @@ export const SECTIONS = [
       { label: 'AI providers', slug: 'integrate/ai' },
       { label: 'Embedding saved queries', slug: 'integrate/embedding' },
       { label: 'Extending Beacon', slug: 'integrate/extending' },
+      { label: 'Host services', slug: 'integrate/host-services' },
       { label: 'Production checklist', slug: 'integrate/production' },
       { label: 'Troubleshooting', slug: 'integrate/troubleshooting' },
     ],

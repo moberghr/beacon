@@ -48,6 +48,23 @@ public class DocumentationGroundingTests
         logs.Contains("never closed").Should().BeFalse("no SQL reaches the log");
     }
 
+    // A learned pattern's text and example SQL can hold values read from the data (a literal value grounding found): the
+    // export read under the row-data lock has none of them, every other export keeps them.
+    [Test]
+    public async Task TheSafeExport_HoldsNoLearnedPattern_TheOtherExportsDo()
+    {
+        var service = Service(Patterns(), new LogRecorder());
+
+        var safe = await service.ExportLatestWithoutListedValuesAsync(ProjectId, CancellationToken.None);
+        var whole = await service.ExportLatestToMarkdownAsync(ProjectId, CancellationToken.None);
+        var filtered = await service.ExportLatestToMarkdownAsync(ProjectId, ProjectDocSectionTypes.ListingValues, CancellationToken.None);
+
+        safe.Should().Contain("Project Documentation");
+        safe.Should().NotContain("Usage-Learned Insights").And.NotContain("lesson").And.NotContain("a--b");
+        whole.Should().Contain("lesson 4").And.Contain("WHERE note = 'a--b'");
+        filtered.Should().Contain("lesson 4").And.Contain("WHERE note = 'a--b'");
+    }
+
     [Test]
     public async Task TheDocumentationPrompt_IsGivenExampleSqlWithoutComments_AndQuestionsOnOneLine()
     {

@@ -42,7 +42,8 @@ public class McpToolEarlyReturnAuditTests
         var (logs, factory, projectContext, recorder) = Arrange();
         var tool = new GetContextTool(
             new Mock<IKnowledgeGraphService>().Object, factory, new Mock<IProjectBriefService>().Object,
-            projectContext, recorder);
+            projectContext,
+            TestAudiences.Project, recorder);
 
         var result = await TestToolCalls.InvokeAsync(recorder, () => tool.ExecuteAsync(project_id: ForbiddenProjectId, cancellationToken: CancellationToken.None));
 
@@ -135,7 +136,8 @@ public class McpToolEarlyReturnAuditTests
         {
             "get_context" => await new GetContextTool(
                 new Mock<IKnowledgeGraphService>().Object, factory, new Mock<IProjectBriefService>().Object,
-                projectContext, recorder).ExecuteAsync(project_id: ForbiddenProjectId, cancellationToken: CancellationToken.None),
+                projectContext,
+                TestAudiences.Project, recorder).ExecuteAsync(project_id: ForbiddenProjectId, cancellationToken: CancellationToken.None),
             "search" => await BuildSearchTool(projectContext, recorder)
                 .ExecuteAsync("customer", project_id: ForbiddenProjectId, cancellationToken: CancellationToken.None),
             _ => await BuildDocumentationTool(factory, projectContext, recorder)
@@ -171,7 +173,7 @@ public class McpToolEarlyReturnAuditTests
     private static ProjectSearchTool BuildSearchTool(McpProjectContext projectContext, McpToolCallRecorder recorder)
     {
         return new ProjectSearchTool(
-            new Mock<IKnowledgeGraphService>().Object, projectContext, recorder);
+            new Mock<IKnowledgeGraphService>().Object, projectContext, TestAudiences.Project, recorder);
     }
 
     private static ProjectGetDocumentationTool BuildDocumentationTool(
@@ -179,7 +181,7 @@ public class McpToolEarlyReturnAuditTests
     {
         return new ProjectGetDocumentationTool(
             new Mock<IKnowledgeGraphService>().Object, new Mock<IProjectDocumentationService>().Object,
-            factory, projectContext, SettingsProviderMock.Create().Object, recorder);
+            factory, projectContext, TestAudiences.Project, SettingsProviderMock.Create().Object, recorder);
     }
 
     private static (List<McpAuditLog> Logs, IDbContextFactory<BeaconContext> Factory, McpProjectContext ProjectContext, McpToolCallRecorder Recorder) Arrange()

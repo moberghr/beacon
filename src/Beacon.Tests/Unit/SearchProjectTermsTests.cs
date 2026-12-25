@@ -1,5 +1,6 @@
 using Beacon.AI.Services.Knowledge;
 using Beacon.Core.Data;
+using Beacon.Core.HostDocs;
 using Beacon.Tests.Common;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
@@ -57,7 +58,7 @@ public class SearchProjectTermsTests
         var tables = KnowledgeGraphService.BuildMatchingTablesQuery(context, [1, 2], terms, 20).ToQueryString();
         var columns = KnowledgeGraphService.BuildMatchingColumnsQuery(context, [1, 2], terms, 20).ToQueryString();
         var sections = KnowledgeGraphService.BuildDocSectionsQuery(context, 1, terms, 10).ToQueryString();
-        var documents = KnowledgeGraphService.BuildImportedDocsQuery(context, 1, terms, 10).ToQueryString();
+        var documents = KnowledgeGraphService.BuildImportedDocsQuery(context, 1, terms, DocumentAudienceScope.Project, 10).ToQueryString();
 
         foreach (var sql in new[] { tables, columns, sections, documents })
         {

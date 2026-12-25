@@ -94,6 +94,7 @@ internal sealed class RecordingBeaconContext(
         set.As<IQueryable<T>>().Setup(x => x.ElementType).Returns(data.ElementType);
         set.As<IQueryable<T>>().Setup(x => x.GetEnumerator()).Returns(() => data.GetEnumerator());
         set.Setup(x => x.Add(It.IsAny<T>())).Callback<T>(saved.Add);
+        set.Setup(x => x.AddRange(It.IsAny<IEnumerable<T>>())).Callback<IEnumerable<T>>(x => saved.AddRange(x));
         set.Setup(x => x.Remove(It.IsAny<T>())).Callback<T>(x => rows.Remove(x));
         set.Setup(x => x.RemoveRange(It.IsAny<IEnumerable<T>>())).Callback<IEnumerable<T>>(x =>
         {

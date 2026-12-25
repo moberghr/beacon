@@ -1,5 +1,6 @@
 using MediatR;
 using Beacon.Core.Authorization;
+using Beacon.Core.Data.Enums;
 using Beacon.Core.Models;
 using Beacon.Core.Models.UserManagement;
 using Beacon.Core.Services;
@@ -31,6 +32,11 @@ internal sealed class CreateApiKeyHandler(
             throw new BeaconValidationException($"The API key name is longer than {InputLimits.ApiKeyNameMaxLength} characters.");
         }
 
+        if (!Enum.IsDefined(request.MaxDocumentAudience))
+        {
+            throw new BeaconValidationException("The highest document audience must be Project, SignedIn or Public.");
+        }
+
         // Keys are issued from a signed-in session only (a key issuing keys could outlive the key that created it), to
         // the user that session belongs to, so the audit trail and scope enforcement (§1.4) correlate keys to a user.
         var user = await ApiKeyManagementCaller.ResolveAsync(requestPrincipal, userManagementService, cancellationToken);
@@ -59,6 +65,7 @@ internal sealed class CreateApiKeyHandler(
             allowedProjectIds: allowedProjectIds,
             expiresAt: request.ExpiresAt,
             ownerGeneration: user.ApiKeyGeneration,
+            maxDocumentAudience: request.MaxDocumentAudience,
             ct: cancellationToken);
 
         return new CreateApiKeyResult(plainTextKey);
@@ -100,14 +107,17 @@ internal sealed class CreateApiKeyHandler(
 /// Issues an API key for the signed-in user. Scopes: <c>Read</c> and/or <c>Execute</c> (Execute needs write
 /// permission). <c>AllowedProjectIds</c> names at least one project the user may read; the key works in those projects
 /// only. The expiry defaults to 90 days from now and may not exceed <c>Beacon:ApiKeys:MaxLifetimeDays</c> (365 by
-/// default).
+/// default). <c>MaxDocumentAudience</c> is the highest document audience the key may ever be served, fixed once it is
+/// issued: <c>Project</c> (default) for everything its projects allow, <c>SignedIn</c> or <c>Public</c> for imported
+/// documents of that audience and nothing else.
 /// </summary>
 [ProjectScopeExempt("owner-scoped: the caller's own key; the handler checks each listed project against the caller's access")]
 public record CreateApiKeyCommand(
     string Name,
     string[] Scopes,
     int[]? AllowedProjectIds,
-    DateTime? ExpiresAt) : IRequest<CreateApiKeyResult>;
+    DateTime? ExpiresAt,
+    DocumentAudience MaxDocumentAudience = DocumentAudience.Project) : IRequest<CreateApiKeyResult>;
 
 public record CreateApiKeyResult(string PlainTextKey)
 {

@@ -64,6 +64,7 @@ public class KnowledgeRetrievalTests
             SpaceKeys = "ENG",
             EncryptedCredentials = "cipher"
         };
+        _store.ListFor<ProjectKnowledgeSource>().Add(_source);
         _store.Documents.Add(HostDocument(1, ProjectId, "README.md", "Netgiro Platform", "Consumer financing."));
         _store.Documents.Add(ConfluenceDocument(11, ProjectId, "123456", "Payments runbook", PageUrl, _source));
         _store.Documents.Add(ConfluenceDocument(19, OtherProjectId, "999", "Other project page", "https://acme.atlassian.net/wiki/x/999", _source));
@@ -141,7 +142,7 @@ public class KnowledgeRetrievalTests
         _store.Chunks.Add(new McpDocChunk { Id = 41, ProjectId = OtherProjectId, ImportedDocumentId = 19, ChunkText = "Refunds elsewhere.", SortOrder = 0 });
 
         await using var context = new DocsTestContext(_store);
-        var rows = await KnowledgeGraphService.BuildImportedDocsQuery(context, ProjectId, ["refunds"], 10)
+        var rows = await KnowledgeGraphService.BuildImportedDocsQuery(context, ProjectId, ["refunds"], DocumentAudienceScope.Project, 10)
             .ToListAsync();
 
         rows.Should().ContainSingle()
@@ -159,7 +160,7 @@ public class KnowledgeRetrievalTests
         _store.Chunks.Add(new McpDocChunk { Id = 42, ProjectId = OtherProjectId, ImportedDocumentId = 19, ImportedDocument = other, ChunkText = "Elsewhere.", SortOrder = 0 });
 
         await using var context = new DocsTestContext(_store);
-        var rows = await KnowledgeGraphService.BuildDocChunkHitsQuery(context, ProjectId, [40, 41, 42])
+        var rows = await KnowledgeGraphService.BuildDocChunkHitsQuery(context, ProjectId, [40, 41, 42], DocumentAudienceScope.Project)
             .ToListAsync();
 
         rows.Should().BeEquivalentTo(
@@ -466,6 +467,47 @@ public class KnowledgeRetrievalTests
     }
 
     [Test]
+    public async Task ChunkIndexing_ADocumentDeletedWhileItsChunksAreEmbedded_LeavesNoVectorBehind()
+    {
+        AddDeletableChunk();
+        var embeddings = new CapturingEmbeddingService { OnEmbed = _store.Chunks.Clear };
+
+        await IndexingService(embeddings, new ListLogger<DocChunkIndexingService>()).ReindexProjectAsync(ProjectId, CancellationToken.None);
+
+        embeddings.Texts.Should().ContainSingle("the pass had read the chunk before the delete");
+        _store.Embeddings.Should().BeEmpty();
+    }
+
+    [Test]
+    public async Task ChunkIndexing_AfterAnImport_EmbedsTheWrittenDocumentsChunksOnly()
+    {
+        AddDeletableChunk();
+        _store.Chunks.Add(new McpDocChunk { Id = 41, ProjectId = ProjectId, ImportedDocumentId = 1, ImportedDocument = _store.Documents.Single(x => x.Id == 1), ChunkText = "Consumer financing.", SortOrder = 0 });
+        _store.ListFor<McpGlossaryTerm>().Add(new McpGlossaryTerm { Id = 70, ProjectId = ProjectId, Term = "Arrears", Definition = "Late.", IsActive = true });
+        var embeddings = new CapturingEmbeddingService();
+        var service = IndexingService(embeddings, new ListLogger<DocChunkIndexingService>());
+
+        await service.ReindexImportedDocumentsAsync(ProjectId, [11], CancellationToken.None);
+        await service.ReindexImportedDocumentsAsync(ProjectId, [11], CancellationToken.None);
+
+        embeddings.Texts.Should().ContainSingle("neither the glossary, nor another document, nor a chunk with a current vector is embedded")
+            .Which.Should().EndWith("Refunds take two days.");
+
+        await service.ReindexProjectAsync(ProjectId, CancellationToken.None);
+        embeddings.Texts.Should().HaveCount(3, "a whole project's run embeds the glossary and the other document too");
+    }
+
+    [Test]
+    public async Task ChunkIndexing_AProjectWithVectorsOnly_IsVisitedByTheRecurringRun_AndLosesThem()
+    {
+        _store.Embeddings.Add(new McpEmbedding { Id = 90, ProjectId = ProjectId, OwnerType = McpEmbeddingOwnerType.DocChunk, OwnerId = 40, EmbeddingBytes = [1], Model = "m", Dimensions = 1 });
+
+        await IndexingService(new CapturingEmbeddingService(), new ListLogger<DocChunkIndexingService>()).ReindexAsync(CancellationToken.None);
+
+        _store.Embeddings.Should().BeEmpty();
+    }
+
+    [Test]
     public async Task ChunkIndexing_UnreadableFrontmatter_EmbedsTheTitleOnly_AndWarnsWithACount()
     {
         var confluence = _store.Documents.Single(x => x.Id == 11);
@@ -514,10 +556,10 @@ public class KnowledgeRetrievalTests
         Stop(disabled, removed);
         await using var context = new DocsTestContext(_store);
 
-        var listed = await ImportedDocumentQueries.ListForProject(context, ProjectId).ToListAsync();
-        var byId = await ImportedDocumentQueries.ById(context, ProjectId, 11).ToListAsync();
-        var byPath = await ImportedDocumentQueries.ByPathOrTitle(context, ProjectId, "123456").ToListAsync();
-        var host = await ImportedDocumentQueries.ByPathOrTitle(context, ProjectId, "README.md").ToListAsync();
+        var listed = await ImportedDocumentQueries.ListForProject(context, ProjectId, DocumentAudienceScope.Project).ToListAsync();
+        var byId = await ImportedDocumentQueries.ById(context, ProjectId, 11, DocumentAudienceScope.Project).ToListAsync();
+        var byPath = await ImportedDocumentQueries.ByPathOrTitle(context, ProjectId, "123456", DocumentAudienceScope.Project).ToListAsync();
+        var host = await ImportedDocumentQueries.ByPathOrTitle(context, ProjectId, "README.md", DocumentAudienceScope.Project).ToListAsync();
 
         listed.Select(x => x.Id).Should().Equal(1);
         byId.Should().BeEmpty();
@@ -532,15 +574,15 @@ public class KnowledgeRetrievalTests
         Stop(disabled: true, removed: false);
         await using (var disabledContext = new DocsTestContext(_store))
         {
-            var whileDisabled = await ImportedDocumentQueries.ListForProject(disabledContext, ProjectId).ToListAsync();
+            var whileDisabled = await ImportedDocumentQueries.ListForProject(disabledContext, ProjectId, DocumentAudienceScope.Project).ToListAsync();
             whileDisabled.Select(x => x.Id).Should().Equal(1);
         }
 
         _source.DisabledTime = null;
         await using var context = new DocsTestContext(_store);
 
-        var listed = await ImportedDocumentQueries.ListForProject(context, ProjectId).ToListAsync();
-        var byPath = await ImportedDocumentQueries.ByPathOrTitle(context, ProjectId, "123456").ToListAsync();
+        var listed = await ImportedDocumentQueries.ListForProject(context, ProjectId, DocumentAudienceScope.Project).ToListAsync();
+        var byPath = await ImportedDocumentQueries.ByPathOrTitle(context, ProjectId, "123456", DocumentAudienceScope.Project).ToListAsync();
 
         listed.Select(x => x.Id).Should().BeEquivalentTo([1, 11]);
         byPath.Should().ContainSingle().Which.SourceUrl.Should().Be(PageUrl);
@@ -559,9 +601,9 @@ public class KnowledgeRetrievalTests
         _store.Chunks.Add(new McpDocChunk { Id = 42, ProjectId = ProjectId, SourceSectionId = 3, ChunkText = "Refunds section.", SortOrder = 0 });
 
         await using var context = new DocsTestContext(_store);
-        var keyword = await KnowledgeGraphService.BuildImportedDocsQuery(context, ProjectId, ["refunds"], 10).ToListAsync();
-        var semantic = await KnowledgeGraphService.BuildDocChunkHitsQuery(context, ProjectId, [40, 41, 42]).ToListAsync();
-        var ask = await KnowledgeGraphService.BuildAskDocChunksQuery(context, ProjectId, [40, 41, 42]).ToListAsync();
+        var keyword = await KnowledgeGraphService.BuildImportedDocsQuery(context, ProjectId, ["refunds"], DocumentAudienceScope.Project, 10).ToListAsync();
+        var semantic = await KnowledgeGraphService.BuildDocChunkHitsQuery(context, ProjectId, [40, 41, 42], DocumentAudienceScope.Project).ToListAsync();
+        var ask = await KnowledgeGraphService.BuildAskDocChunksQuery(context, ProjectId, [40, 41, 42], DocumentAudienceScope.Project).ToListAsync();
 
         keyword.Select(x => x.Id).Should().Equal(1);
         semantic.Select(x => x.Id).Should().BeEquivalentTo([41, 42]);
@@ -603,7 +645,7 @@ public class KnowledgeRetrievalTests
     {
         using var context = NpgsqlTestContext.Create();
 
-        var sql = ImportedDocumentQueries.ListForProject(context, ProjectId).ToQueryString();
+        var sql = ImportedDocumentQueries.ListForProject(context, ProjectId, DocumentAudienceScope.Project).ToQueryString();
 
         sql.Should().Contain("project_id");
         sql.Should().Contain("knowledge_source_id").And.Contain("source_url").And.Contain("source_version").And.Contain("source_modified_time");
@@ -615,8 +657,8 @@ public class KnowledgeRetrievalTests
     {
         using var context = NpgsqlTestContext.Create();
 
-        var byId = ImportedDocumentQueries.ById(context, ProjectId, 11).ToQueryString();
-        var byPath = ImportedDocumentQueries.ByPathOrTitle(context, ProjectId, "123456").ToQueryString();
+        var byId = ImportedDocumentQueries.ById(context, ProjectId, 11, DocumentAudienceScope.Project).ToQueryString();
+        var byPath = ImportedDocumentQueries.ByPathOrTitle(context, ProjectId, "123456", DocumentAudienceScope.Project).ToQueryString();
 
         foreach (var sql in new[] { byId, byPath })
         {
@@ -630,7 +672,7 @@ public class KnowledgeRetrievalTests
     {
         using var context = NpgsqlTestContext.Create();
 
-        var sql = KnowledgeGraphService.BuildImportedDocsQuery(context, ProjectId, ["refunds"], 10).ToQueryString();
+        var sql = KnowledgeGraphService.BuildImportedDocsQuery(context, ProjectId, ["refunds"], DocumentAudienceScope.Project, 10).ToQueryString();
 
         sql.Should().Contain("project_id");
         sql.Should().Contain("source_url").And.Contain("source_version").And.Contain("knowledge_source_id");
@@ -642,7 +684,7 @@ public class KnowledgeRetrievalTests
     {
         using var context = NpgsqlTestContext.Create();
 
-        var sql = KnowledgeGraphService.BuildDocChunkHitsQuery(context, ProjectId, [40, 41]).ToQueryString();
+        var sql = KnowledgeGraphService.BuildDocChunkHitsQuery(context, ProjectId, [40, 41], DocumentAudienceScope.Project).ToQueryString();
 
         sql.Should().Contain("mcp_doc_chunks");
         sql.Should().Contain("project_id");
@@ -683,8 +725,8 @@ public class KnowledgeRetrievalTests
     {
         using var context = NpgsqlTestContext.Create();
 
-        var hits = KnowledgeGraphService.BuildDocChunkHitsQuery(context, ProjectId, [40, 41]).ToQueryString();
-        var ask = KnowledgeGraphService.BuildAskDocChunksQuery(context, ProjectId, [40, 41]).ToQueryString();
+        var hits = KnowledgeGraphService.BuildDocChunkHitsQuery(context, ProjectId, [40, 41], DocumentAudienceScope.Project).ToQueryString();
+        var ask = KnowledgeGraphService.BuildAskDocChunksQuery(context, ProjectId, [40, 41], DocumentAudienceScope.Project).ToQueryString();
 
         foreach (var sql in new[] { hits, ask })
         {
@@ -802,13 +844,13 @@ public class KnowledgeRetrievalTests
 
     private static IEnumerable<(string Name, string Sql)> ServedDocumentQueries(BeaconContext context)
     {
-        yield return ("list", ImportedDocumentQueries.ListForProject(context, ProjectId).ToQueryString());
-        yield return ("by id", ImportedDocumentQueries.ById(context, ProjectId, 11).ToQueryString());
-        yield return ("by path or title", ImportedDocumentQueries.ByPathOrTitle(context, ProjectId, "123456").ToQueryString());
-        yield return ("document count", context.ProjectImportedDocuments.Where(x => x.ProjectId == ProjectId).WhereServed().Select(x => x.Id).ToQueryString());
-        yield return ("keyword search", KnowledgeGraphService.BuildImportedDocsQuery(context, ProjectId, ["refunds"], 10).ToQueryString());
-        yield return ("chunk hits", KnowledgeGraphService.BuildDocChunkHitsQuery(context, ProjectId, [40, 41]).ToQueryString());
-        yield return ("ask chunks", KnowledgeGraphService.BuildAskDocChunksQuery(context, ProjectId, [40, 41]).ToQueryString());
+        yield return ("list", ImportedDocumentQueries.ListForProject(context, ProjectId, DocumentAudienceScope.Project).ToQueryString());
+        yield return ("by id", ImportedDocumentQueries.ById(context, ProjectId, 11, DocumentAudienceScope.Project).ToQueryString());
+        yield return ("by path or title", ImportedDocumentQueries.ByPathOrTitle(context, ProjectId, "123456", DocumentAudienceScope.Project).ToQueryString());
+        yield return ("document count", context.ProjectImportedDocuments.Where(x => x.ProjectId == ProjectId).WhereServed(DocumentAudienceScope.Project).Select(x => x.Id).ToQueryString());
+        yield return ("keyword search", KnowledgeGraphService.BuildImportedDocsQuery(context, ProjectId, ["refunds"], DocumentAudienceScope.Project, 10).ToQueryString());
+        yield return ("chunk hits", KnowledgeGraphService.BuildDocChunkHitsQuery(context, ProjectId, [40, 41], DocumentAudienceScope.Project).ToQueryString());
+        yield return ("ask chunks", KnowledgeGraphService.BuildAskDocChunksQuery(context, ProjectId, [40, 41], DocumentAudienceScope.Project).ToQueryString());
     }
 
     private void SeedProjects()
@@ -825,11 +867,11 @@ public class KnowledgeRetrievalTests
     {
         var knowledgeGraph = new Mock<IKnowledgeGraphService>();
         knowledgeGraph
-            .Setup(x => x.SearchProjectAsync("refund", ProjectId, It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .Setup(x => x.SearchProjectAsync("refund", ProjectId, DocumentAudienceScope.Project, It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([result]);
 
         var recorder = Recorder();
-        var tool = new ProjectSearchTool(knowledgeGraph.Object, ProjectContext(), recorder);
+        var tool = new ProjectSearchTool(knowledgeGraph.Object, ProjectContext(), TestAudiences.Project, recorder);
 
         var callResult = await TestToolCalls.InvokeAsync(recorder, () => tool.ExecuteAsync("refund", cancellationToken: CancellationToken.None));
         callResult.IsError.Should().NotBe(true, Text(callResult));
@@ -845,6 +887,7 @@ public class KnowledgeRetrievalTests
             new Mock<IProjectDocumentationService>().Object,
             _store.Factory().Object,
             ProjectContext(),
+            TestAudiences.Project,
             SettingsProviderMock.Create().Object,
             recorder);
 
@@ -866,6 +909,7 @@ public class KnowledgeRetrievalTests
             _store.Factory().Object,
             new Mock<IProjectBriefService>().Object,
             ProjectContext(),
+            TestAudiences.Project,
             recorder);
 
         var result = await TestToolCalls.InvokeAsync(recorder, () => tool.ExecuteAsync(cancellationToken: CancellationToken.None));
@@ -887,6 +931,12 @@ public class KnowledgeRetrievalTests
             TestRowDataEgress.Discarding(),
             Options.Create(new McpDeploymentOptions()),
             logger);
+    }
+
+    private void AddDeletableChunk()
+    {
+        var document = _store.Documents.Single(x => x.Id == 11);
+        _store.Chunks.Add(new McpDocChunk { Id = 40, ProjectId = ProjectId, ImportedDocumentId = 11, ImportedDocument = document, ChunkText = "Refunds take two days.", SortOrder = 0 });
     }
 
     private McpToolCallRecorder Recorder() =>
@@ -917,6 +967,8 @@ public class KnowledgeRetrievalTests
 
         public List<string> Texts { get; } = [];
 
+        public Action? OnEmbed { get; init; }
+
         public int Dimensions => _inner.Dimensions;
 
         public bool IsAvailable => true;
@@ -926,6 +978,7 @@ public class KnowledgeRetrievalTests
         public Task<IReadOnlyList<float[]>> EmbedBatchAsync(IReadOnlyList<string> texts, CancellationToken ct)
         {
             Texts.AddRange(texts);
+            OnEmbed?.Invoke();
 
             return _inner.EmbedBatchAsync(texts, ct);
         }

@@ -312,7 +312,7 @@ public partial class McpAuditTelemetryTests
             var smartContext = knowledgeGraph
                 .Setup(x => x.GetSmartContextForAskAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()));
             var search = knowledgeGraph
-                .Setup(x => x.SearchProjectAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()));
+                .Setup(x => x.SearchProjectAsync(It.IsAny<string>(), It.IsAny<int>(), DocumentAudienceScope.Project, It.IsAny<int>(), It.IsAny<CancellationToken>()));
             if (throws)
             {
                 smartContext.ThrowsAsync(failure);
@@ -446,16 +446,19 @@ public partial class McpAuditTelemetryTests
                 toolFactory.Object,
                 brief.Object,
                 x.GetRequiredService<IProjectContext>(),
+                TestAudiences.Project,
                 x.GetRequiredService<McpToolCallRecorder>()));
             services.AddScoped(x => new ProjectSearchTool(
                 knowledgeGraph.Object,
                 x.GetRequiredService<IProjectContext>(),
+                TestAudiences.Project,
                 x.GetRequiredService<McpToolCallRecorder>()));
             services.AddScoped(x => new ProjectGetDocumentationTool(
                 knowledgeGraph.Object,
                 documentation.Object,
                 toolFactory.Object,
                 x.GetRequiredService<IProjectContext>(),
+                TestAudiences.Project,
                 settingsProvider.Object,
                 x.GetRequiredService<McpToolCallRecorder>()));
             services.AddScoped(x => new GetQueryContextTool(

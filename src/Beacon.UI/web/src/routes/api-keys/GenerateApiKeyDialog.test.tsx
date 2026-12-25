@@ -53,7 +53,23 @@ describe('GenerateApiKeyDialog', () => {
 
     expect(await screen.findByText('sk-sem_shown-once')).toBeInTheDocument();
     expect(payloads).toHaveLength(1);
-    expect(payloads[0]).toMatchObject({ name: 'Reporting', scopes: ['Read'], allowedProjectIds: [1], expiresAt: null });
+    expect(payloads[0]).toMatchObject({ name: 'Reporting', scopes: ['Read'], allowedProjectIds: [1], expiresAt: null, maxDocumentAudience: 0 });
+  });
+
+  it('issues a key for public documents only and says what it is refused', async () => {
+    mswServer.use(permissions(true));
+    const payloads = recordCreates();
+    renderWithProviders(<GenerateApiKeyDialog open onClose={() => {}} />);
+
+    typeName('Website assistant');
+    await pickProject();
+    expect(screen.queryByText(/and nothing else/)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '2' } });
+    expect(screen.getByText(/and nothing else/)).toBeInTheDocument();
+    submit();
+
+    await screen.findByText('sk-sem_shown-once');
+    expect(payloads[0]).toMatchObject({ name: 'Website assistant', maxDocumentAudience: 2 });
   });
 
   it("submits a writer's Read and Execute key", async () => {

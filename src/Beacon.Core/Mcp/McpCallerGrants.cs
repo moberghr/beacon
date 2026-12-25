@@ -226,6 +226,7 @@ internal static class McpCallerGrantRules
             AccessMappings = accessMappings,
             ManageMembership = configured.ManageMembership,
             Scope = configured.Scope,
+            MaxDocumentAudience = configured.MaxDocumentAudience,
             AutoProvision = configured.AutoProvision,
             DefaultRoleName = configured.DefaultRoleName
         };

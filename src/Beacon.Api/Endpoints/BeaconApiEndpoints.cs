@@ -42,7 +42,7 @@ public static class BeaconApiEndpoints
     /// </summary>
     internal static AuthorizationPolicy HubAccessPolicy { get; } = new AuthorizationPolicyBuilder()
         .RequireAuthenticatedUser()
-        .RequireAssertion(async x => x.Resource is HttpContext httpContext && await BeaconHubAccess.AllowsAsync(httpContext))
+        .RequireAssertion(async x => x.Resource is HttpContext httpContext && await BeaconHubAccess.AdmitsAsync(httpContext))
         .Build();
 
     public static IServiceCollection AddBeaconApiAuthorization(this IServiceCollection services)
@@ -184,6 +184,7 @@ public static class BeaconApiEndpoints
         // Endpoints opt out via .AllowAnonymous() (health, auth/me, csrf).
         // The rate-limit filter is outermost: a caller over its Beacon:RateLimits:Api limit gets 429 before anything runs.
         // The access-exception filter is next: it maps refused and missing resources to 403/404 problems.
+        // The audience filter lets a caller served imported documents only through to the endpoints that serve them.
         // The scope filter runs next: a scoped caller (API key, mapped MCP caller) needs the Execute scope for
         // every request that is not GET/HEAD/OPTIONS and for GETs marked RequiresExecuteScope().
         // The permission filter enforces Viewer (read) vs Editor (write) when authorization or user
@@ -192,6 +193,7 @@ public static class BeaconApiEndpoints
             .RequireAuthorization(AuthPolicyName)
             .AddEndpointFilter<BeaconApiRateLimitFilter>()
             .AddEndpointFilter<BeaconAccessExceptionEndpointFilter>()
+            .AddEndpointFilter<DocumentAudienceEndpointFilter>()
             .AddEndpointFilter<BeaconScopeEndpointFilter>()
             .AddEndpointFilter<AntiforgeryEndpointFilter>()
             .AddEndpointFilter<BeaconPermissionEndpointFilter>()
@@ -231,12 +233,13 @@ public static class BeaconApiEndpoints
             endpoints.MapEmbedEndpoints();
         }
 
-        // Knowledge sources reach external documentation sites with stored credentials: their routes exist only on a host that
-        // turned them on (Beacon:KnowledgeSources:Enabled, a deployment lock no Admin setting lifts). Unmapped, every
+        // Knowledge sources reach external documentation sites with stored credentials, or take documents an external system
+        // pushes: the routes of each type exist only on a host that turned it on (Beacon:KnowledgeSources:Enabled,
+        // :Push:Enabled, deployment locks no Admin setting lifts), and the ones they share while either is. Unmapped, a
         // knowledge-source route answers 404.
-        if (endpoints.ServiceProvider.GetService<IOptions<KnowledgeSourceOptions>>()?.Value.Enabled == true)
+        if (endpoints.ServiceProvider.GetService<IOptions<KnowledgeSourceOptions>>()?.Value is { } knowledgeSources)
         {
-            group.MapKnowledgeSourcesEndpoints();
+            group.MapKnowledgeSourcesEndpoints(knowledgeSources);
         }
 
         group.MapRecipientsEndpoints();

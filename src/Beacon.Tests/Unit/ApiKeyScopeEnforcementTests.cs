@@ -34,6 +34,10 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Moq;
 using NUnit.Framework;
+using Beacon.Core.Data.Enums;
+using Beacon.Core.HostDocs;
+using Beacon.Core.Mcp;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Beacon.Tests.Unit;
 
@@ -620,6 +624,34 @@ public class ApiKeyScopeEnforcementTests
         return app.GetTestClient().SendAsync(request);
     }
 
+    // Bound to the key when it was issued: the claim is what every audience check reads.
+    [Test]
+    public async Task AKeysPrincipal_CarriesItsHighestDocumentAudience([Values] DocumentAudience audience)
+    {
+        var apiKeys = new Mock<IApiKeyService>();
+        apiKeys
+            .Setup(x => x.ValidateApiKeyAsync(ReadKey, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiKeyCredential
+            {
+                Id = 3,
+                UserId = 7,
+                Name = "integration",
+                KeyHash = "hash",
+                KeyPrefix = ReadKey[..12],
+                Scopes = "[\"Read\"]",
+                AllowedProjectIds = "[1]",
+                MaxDocumentAudience = audience,
+                User = Owner(RoleService.RoleLevels.Editor)
+            });
+        var context = new DefaultHttpContext();
+        context.Request.Headers.Authorization = $"Bearer {ReadKey}";
+
+        var result = await ApiKeyAuthenticator.AuthenticateAsync(context, apiKeys.Object, NullLogger.Instance);
+
+        result.Principal!.FindAll(McpCallerClaimTypes.MaxDocumentAudience).Select(x => x.Value).Should().Equal(audience.ToString());
+        DocumentAudienceResolver.HighestOf(result.Principal).Audience.Should().Be(audience);
+    }
+
     // Stand-ins for the identities the cookie and JWT middlewares build, and forgeries of them.
     private static ClaimsPrincipal Principal(string kind) => kind switch
     {
@@ -628,15 +660,15 @@ public class ApiKeyScopeEnforcementTests
             [new Claim(ClaimTypes.NameIdentifier, "sub-ada"), new Claim("auth_method", "jwt")],
             "Bearer")),
         "apikey-identity-without-header" => new ClaimsPrincipal(new ClaimsIdentity(
-            [new Claim(ClaimTypes.NameIdentifier, "7"), new Claim("auth_method", "api_key"), new Claim("scope", "Execute")],
+            [new Claim(ClaimTypes.NameIdentifier, "7"), new Claim("auth_method", "api_key"), new Claim("scope", "Execute"), new Claim("max_document_audience", "Project")],
             "ApiKey")),
         "cookie-identity-apikey-marker" => new ClaimsPrincipal(new ClaimsIdentity(
-            [new Claim(ClaimTypes.NameIdentifier, "ext-ada"), new Claim("auth_method", "api_key"), new Claim("scope", "Execute")],
+            [new Claim(ClaimTypes.NameIdentifier, "ext-ada"), new Claim("auth_method", "api_key"), new Claim("scope", "Execute"), new Claim("max_document_audience", "Project")],
             "Beacon.Auth")),
         "unauthenticated-with-markers" => new ClaimsPrincipal(new ClaimsIdentity(
-            [new Claim(ClaimTypes.NameIdentifier, "7"), new Claim("auth_method", "api_key"), new Claim("scope", "Execute")])),
+            [new Claim(ClaimTypes.NameIdentifier, "7"), new Claim("auth_method", "api_key"), new Claim("scope", "Execute"), new Claim("max_document_audience", "Project")])),
         "mcp-caller-execute" => new ClaimsPrincipal(new ClaimsIdentity(
-            [new Claim(ClaimTypes.NameIdentifier, "7"), new Claim("auth_method", "mcp_caller"), new Claim("scope", "Execute")],
+            [new Claim(ClaimTypes.NameIdentifier, "7"), new Claim("auth_method", "mcp_caller"), new Claim("scope", "Execute"), new Claim("max_document_audience", "Project")],
             "Bearer")),
         _ => new ClaimsPrincipal(new ClaimsIdentity(
             [new Claim(ClaimTypes.NameIdentifier, "ext-ada"), new Claim("auth_method", "jwt")],
