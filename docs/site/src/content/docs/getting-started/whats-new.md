@@ -349,6 +349,14 @@ When you upgrade:
       `BeaconAuthenticationDefaults.OidcScheme` instead.
 - [ ] A sign-in started before the upgrade and finished after it fails once; the user signs in again.
 
+### Websites as a knowledge source
+
+A project can import the public pages of one website, from its sitemap or from a start address, next to Confluence pages.
+Beacon follows the site's `robots.txt`, signs in nowhere and runs no JavaScript. Off by default, with a lock of its own
+(`Beacon:KnowledgeSources:Website:Enabled`) and the host list knowledge sources share. See
+[Website knowledge sources](/mcp/website/). The migration `AddWebsiteKnowledgeSources` adds one nullable column, in both
+providers.
+
 ### Document retrieval states an audience
 
 Imported documents now have an audience: `Project` (the default), `SignedIn` or `Public`. A knowledge source has one for

@@ -5,7 +5,7 @@ import { ApiError, describeError, fetchJson, unwrap } from '@/lib/api';
 import { beaconFetch } from '@/lib/csrf';
 import { useBackgroundTaskStatus } from '@/lib/useBackgroundTask';
 import type { BackgroundTaskStatus, BackgroundTaskTicket } from '@/api/generated/beacon-api';
-import { BackgroundTaskState, type DocumentAudience, KnowledgeSourceType, KnowledgeSuggestionKind, ProjectMemberSource, ProjectMembershipManagement, ProjectRole } from '@/lib/enums';
+import { BackgroundTaskState, type DocumentAudience, KnowledgeSourceType, KnowledgeSuggestionKind, ProjectMemberSource, ProjectMembershipManagement, ProjectRole, type WebsiteReadMode } from '@/lib/enums';
 import { fetchPagedList } from '@/lib/paging';
 import { usePagedList } from '@/lib/usePagedList';
 import { createSimpleMutation } from '@/lib/mutations';
@@ -516,17 +516,19 @@ export function useRepositoryScanStatus(projectId: number, ticket: BackgroundTas
 // --- Knowledge sources ------------------------------------------------
 
 /**
- * A knowledge source as the list shows it: a Confluence site whose pages the project imports, or a push source an external
+ * A knowledge source as the list shows it: a Confluence site or website whose pages the project imports, or a push source an external
  * system writes documents to. The stored credentials are never returned.
  */
 export interface KnowledgeSourceEntry {
   id: number;
   type: KnowledgeSourceType;
   name: string;
-  /** The Confluence site; null for a push source. */
+  /** The Confluence site, or a website's start address or sitemap; null for other types. */
   baseUrl: string | null;
+  /** How a website's pages are found; null for other types. */
+  websiteMode: WebsiteReadMode | null;
   spaceKeys: string[];
-  /** The key that names a push source in the push API; null for a Confluence source. */
+  /** The key that names a push source in the push API; null for other types. */
   pushKey: string | null;
   /** The ids of the API keys that may write to a push source. */
   apiKeyIds: number[];
@@ -787,6 +789,53 @@ export function useUpdateKnowledgeSource(projectId: number) {
       errorToast: false,
     }),
   );
+}
+
+/** What the website form sends. */
+export interface WebsiteSourceInput {
+  name: string;
+  baseUrl: string;
+  mode: WebsiteReadMode;
+}
+
+/** Adds a website. The form shows a refusal itself, so no error toast. */
+export function useCreateWebsiteSource(projectId: number) {
+  const qc = useQueryClient();
+  return useMutation(
+    createSimpleMutation<WebsiteSourceInput, unknown>({
+      qc,
+      mutationFn: (input) => apiResult(beaconApi().POST('/beacon/api/projects/{projectId}/website-sources', { params: { path: { projectId } }, body: input })),
+      invalidate: [knowledgeSourcesKey(projectId)],
+      successMsg: 'Website added. Test its connection, then sync it.',
+      errorFallback: 'Adding the website failed',
+      errorToast: false,
+    }),
+  );
+}
+
+/** Changes a website. The form shows a refusal itself, so no error toast. */
+export function useUpdateWebsiteSource(projectId: number) {
+  const qc = useQueryClient();
+  return useMutation(
+    createSimpleMutation<{ id: number; input: WebsiteSourceInput }, unknown>({
+      qc,
+      mutationFn: ({ id, input }) => apiResult(beaconApi().PUT('/beacon/api/website-sources/{id}', { params: { path: { id } }, body: input })),
+      invalidate: [knowledgeSourcesKey(projectId)],
+      successMsg: 'Website saved',
+      errorFallback: 'Saving the website failed',
+      errorToast: false,
+    }),
+  );
+}
+
+/** Asks the site for its robots.txt and address: the stored address, or the one given. The caller shows the answer. */
+export function useTestWebsiteSource() {
+  return useMutation({
+    mutationFn: async ({ id, overrides }: { id: number; overrides?: Partial<Pick<WebsiteSourceInput, 'baseUrl' | 'mode'>> }) =>
+      unwrap<KnowledgeSourceTestResult>(
+        await apiResult(beaconApi().POST('/beacon/api/website-sources/{id}/test', { params: { path: { id } }, body: overrides ?? {} })),
+      ),
+  });
 }
 
 /** Adds a push source. The form shows a refusal itself, so no error toast. */

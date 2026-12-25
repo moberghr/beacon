@@ -173,7 +173,7 @@ public static class SecurityAuditActions
     public const string DataSourceDisabled = "data_sources.data_source_disabled";
     public const string DataSourceEnabled = "data_sources.data_source_enabled";
 
-    // Knowledge sources: external documentation sites (Confluence) whose pages a project imports
+    // Knowledge sources: external sites (Confluence, public websites) whose pages a project imports
     public const string KnowledgeSourceCreated = "knowledge_sources.source_created";
     public const string KnowledgeSourceUpdated = "knowledge_sources.source_updated";
     public const string KnowledgeSourceDisabled = "knowledge_sources.source_disabled";

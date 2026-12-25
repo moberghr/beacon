@@ -127,7 +127,8 @@ internal static class AuthEndpoints
             knowledgeSources?.Push.Enabled == true,
             knowledgeSources?.QuestionAnswers.Enabled == true,
             knowledgeSources?.Upload.Enabled == true,
-            knowledgeSources?.Suggestions.Enabled == true);
+            knowledgeSources?.Suggestions.Enabled == true,
+            knowledgeSources?.Website.Enabled == true);
     }
 }
 
@@ -164,9 +165,9 @@ internal sealed record ExternalLoginResponse(string LoginUrl, string ReturnUrlPa
 /// holds (<see cref="BeaconPermissions"/>; an Admin holds every one), and whether this deployment runs data migrations
 /// (<c>Beacon:Migrations:Enabled</c>; the shell hides the feature when it does not), whether it imports knowledge sources
 /// (<c>Beacon:KnowledgeSources:Enabled</c>), takes pushed documents (<c>Beacon:KnowledgeSources:Push:Enabled</c>),
-/// holds question-and-answer pairs (<c>Beacon:KnowledgeSources:QuestionAnswers:Enabled</c>) or takes uploaded files
-/// (<c>Beacon:KnowledgeSources:Upload:Enabled</c>; the shell shows a project's
-/// Knowledge tab only while one of them is on), whether it takes knowledge suggestions
+/// holds question-and-answer pairs (<c>Beacon:KnowledgeSources:QuestionAnswers:Enabled</c>), takes uploaded files
+/// (<c>Beacon:KnowledgeSources:Upload:Enabled</c>) or reads websites (<c>Beacon:KnowledgeSources:Website:Enabled</c>; the
+/// shell shows a project's Knowledge tab only while one of them is on), whether it takes knowledge suggestions
 /// (<c>Beacon:KnowledgeSources:Suggestions:Enabled</c>), and the running build (<see cref="BuildInfoResponse"/>), which is served to signed-in callers only.
 /// </summary>
 internal sealed record CurrentPermissionsResponse(
@@ -182,7 +183,8 @@ internal sealed record CurrentPermissionsResponse(
     bool PushSourcesEnabled = false,
     bool QuestionAnswersEnabled = false,
     bool UploadSourcesEnabled = false,
-    bool KnowledgeSuggestionsEnabled = false);
+    bool KnowledgeSuggestionsEnabled = false,
+    bool WebsiteSourcesEnabled = false);
 
 /// <summary>
 /// The running build: the Beacon.Api assembly's informational version split into the release version and the source

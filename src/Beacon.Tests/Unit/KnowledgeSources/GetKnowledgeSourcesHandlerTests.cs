@@ -54,8 +54,8 @@ public class GetKnowledgeSourcesHandlerTests
         var capture = new SqlCapture()
             .ThenScalar(2)
             .ThenRows(
-                [7, (int)KnowledgeSourceType.Confluence, "Engineering wiki", "https://acme.atlassian.net/wiki", "ENG,OPS", "runbook,loans", "12345", DBNull.Value, DBNull.Value, DBNull.Value, Synced, Synced.AddHours(-1), Disabled, (int)DocumentAudience.SignedIn, Created, 14, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value],
-                [8, (int)KnowledgeSourceType.Confluence, "Support wiki", "https://acme.atlassian.net/wiki", "SUP", DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, (int)DocumentAudience.Project, Created, 0, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value]);
+                [7, (int)KnowledgeSourceType.Confluence, "Engineering wiki", "https://acme.atlassian.net/wiki", DBNull.Value, "ENG,OPS", "runbook,loans", "12345", DBNull.Value, DBNull.Value, DBNull.Value, Synced, Synced.AddHours(-1), Disabled, (int)DocumentAudience.SignedIn, Created, 14, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value],
+                [8, (int)KnowledgeSourceType.Confluence, "Support wiki", "https://acme.atlassian.net/wiki", DBNull.Value, "SUP", DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, (int)DocumentAudience.Project, Created, 0, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value]);
 
         var page = await new GetKnowledgeSourcesHandler(capture.Factory())
             .Handle(new GetKnowledgeSourcesQuery { ProjectId = 4 }, CancellationToken.None);
@@ -113,7 +113,7 @@ public class GetKnowledgeSourcesHandlerTests
     {
         return
         [
-            9, (int)KnowledgeSourceType.Push, "CRM", DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, "crm", apiKeyId, 100 + apiKeyId, DBNull.Value, DBNull.Value, DBNull.Value, (int)DocumentAudience.Project, Created, 3,
+            9, (int)KnowledgeSourceType.Push, "CRM", DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, "crm", apiKeyId, 100 + apiKeyId, DBNull.Value, DBNull.Value, DBNull.Value, (int)DocumentAudience.Project, Created, 3,
             DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value
         ];
     }
@@ -148,11 +148,32 @@ public class GetKnowledgeSourcesHandlerTests
         skipped.LastSyncFailureCode.Should().Be("forbidden");
     }
 
+    [Test]
+    public async Task AWebsite_IsMapped_WithItsAddressAndHowItsPagesAreFound()
+    {
+        var row = Row(9, 41, BackgroundTaskState.Succeeded, DBNull.Value, DBNull.Value);
+        row[1] = (int)KnowledgeSourceType.Website;
+        row[3] = "https://docs.example.com/sitemap.xml";
+        row[4] = (int)WebsiteReadMode.Sitemap;
+        row[5] = DBNull.Value;
+        var capture = new SqlCapture()
+            .ThenScalar(1)
+            .ThenRows(row);
+
+        var page = await new GetKnowledgeSourcesHandler(capture.Factory())
+            .Handle(new GetKnowledgeSourcesQuery { ProjectId = 4 }, CancellationToken.None);
+
+        var source = page.Items.Single();
+        source.BaseUrl.Should().Be("https://docs.example.com/sitemap.xml");
+        source.WebsiteMode.Should().Be(WebsiteReadMode.Sitemap);
+        source.SpaceKeys.Should().BeEmpty();
+    }
+
     private static object[] Row(int id, int taskId, BackgroundTaskState state, object failureCode, object warningCount)
     {
         return
         [
-            id, (int)KnowledgeSourceType.Confluence, "Wiki " + id, "https://acme.atlassian.net/wiki", "ENG", DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, Synced, DBNull.Value, DBNull.Value, (int)DocumentAudience.Project, Created, 1,
+            id, (int)KnowledgeSourceType.Confluence, "Wiki " + id, "https://acme.atlassian.net/wiki", DBNull.Value, "ENG", DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, Synced, DBNull.Value, DBNull.Value, (int)DocumentAudience.Project, Created, 1,
             taskId, (int)state, Synced.AddMinutes(-2), Synced.AddMinutes(-1), Synced, failureCode, warningCount, 1
         ];
     }

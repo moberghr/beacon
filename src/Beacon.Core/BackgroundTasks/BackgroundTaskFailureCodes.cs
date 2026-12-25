@@ -1,4 +1,5 @@
 using Beacon.Core.KnowledgeSources;
+using Beacon.Core.KnowledgeSources.Websites;
 using Beacon.Core.Models;
 
 namespace Beacon.Core.BackgroundTasks;
@@ -62,6 +63,21 @@ public static class BackgroundTaskFailureCodes
     /// <summary>An external site answered with another error status (the server log has the status code).</summary>
     public const string SiteError = "site_error";
 
+    /// <summary>A website redirects to an address its source does not cover, often another host.</summary>
+    public const string SiteMoved = "site_moved";
+
+    /// <summary>A website's robots.txt does not let Beacon read the source's address.</summary>
+    public const string SiteRobotsDisallowed = "site_robots_disallowed";
+
+    /// <summary>A website's robots.txt could not be read, so nothing else was.</summary>
+    public const string SiteRobotsUnreadable = "site_robots_unreadable";
+
+    /// <summary>No page of a website had any text: it often needs JavaScript, which Beacon does not run.</summary>
+    public const string SiteNoText = "site_no_text";
+
+    /// <summary>A website's sitemap lists no page on its own host.</summary>
+    public const string SiteNoPages = "site_no_pages";
+
     /// <summary>
     /// Beacon's outbound policy refused the site (its host is not allowed or resolves to a refused address), or the stored
     /// source names a value the client refuses.
@@ -82,6 +98,7 @@ public static class BackgroundTaskFailureCodes
         BeaconNotFoundException => NotFound,
         BeaconForbiddenException => Forbidden,
         ConfluenceRequestException site => SiteCodeOf(site),
+        WebsiteRequestException site => SiteCodeOf(site),
         KnowledgeSourceRefusedException => HostNotAllowed,
         _ => Failed
     };
@@ -90,13 +107,27 @@ public static class BackgroundTaskFailureCodes
     {
         ConfluenceFailureKind.Unreachable or ConfluenceFailureKind.TimedOut => SiteUnreachable,
         ConfluenceFailureKind.Unreadable or ConfluenceFailureKind.Malformed => SiteMalformed,
-        _ => exception.StatusCode switch
-        {
-            401 => SiteUnauthorized,
-            403 => SiteForbidden,
-            429 or 503 => SiteRateLimited,
-            _ => SiteError
-        }
+        _ => SiteCodeOf(exception.StatusCode)
+    };
+
+    private static string SiteCodeOf(WebsiteRequestException exception) => exception.Kind switch
+    {
+        WebsiteFailureKind.Unreachable or WebsiteFailureKind.TimedOut => SiteUnreachable,
+        WebsiteFailureKind.Unreadable or WebsiteFailureKind.Malformed => SiteMalformed,
+        WebsiteFailureKind.Moved => SiteMoved,
+        WebsiteFailureKind.RobotsDisallowed => SiteRobotsDisallowed,
+        WebsiteFailureKind.RobotsUnreadable => SiteRobotsUnreadable,
+        WebsiteFailureKind.NoText => SiteNoText,
+        WebsiteFailureKind.NoPages => SiteNoPages,
+        _ => SiteCodeOf(exception.StatusCode)
+    };
+
+    private static string SiteCodeOf(int? statusCode) => statusCode switch
+    {
+        401 => SiteUnauthorized,
+        403 => SiteForbidden,
+        429 or 503 => SiteRateLimited,
+        _ => SiteError
     };
 }
 

@@ -7,6 +7,7 @@ using Beacon.Core.BackgroundTasks;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.KnowledgeSources;
 using Beacon.Core.KnowledgeSources.Uploads;
+using Beacon.Core.KnowledgeSources.Websites;
 using Beacon.Core.PostgreSql;
 using Beacon.Core.Worker;
 using Beacon.Tests.Common;
@@ -29,6 +30,8 @@ public class KnowledgeSourceRegistrationTests
 
         scope.ServiceProvider.GetRequiredService<IKnowledgeSourceHostPolicy>().Should().BeOfType<KnowledgeSourceHostPolicy>();
         scope.ServiceProvider.GetRequiredService<IKnowledgeSourceSyncService>().Should().BeOfType<KnowledgeSourceSyncService>();
+        scope.ServiceProvider.GetRequiredService<IWebsiteSyncService>().Should().BeOfType<WebsiteSyncService>();
+        scope.ServiceProvider.GetRequiredService<WebsiteRequestPacer>().Should().BeSameAs(provider.GetRequiredService<WebsiteRequestPacer>(), "one pace per host for the whole process");
         scope.ServiceProvider.GetRequiredService<IKnowledgeSourceScheduledSync>().Should().BeOfType<KnowledgeSourceScheduledSync>();
         scope.ServiceProvider.GetRequiredService<IConfluenceClient>().Should().BeOfType<ConfluenceClient>();
     }

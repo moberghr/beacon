@@ -8,7 +8,7 @@ import { EmptyState } from '@/components/data/EmptyState';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import type { BackgroundTaskStatus, BackgroundTaskTicket } from '@/api/generated/beacon-api';
 import { describeError, httpErrorInfo } from '@/lib/api';
-import { BackgroundTaskState, DocumentAudience, KnowledgeSourceType } from '@/lib/enums';
+import { BackgroundTaskState, DocumentAudience, KnowledgeSourceType, WebsiteReadMode } from '@/lib/enums';
 import { formatDateTime, formatNumber, formatRelativeTime } from '@/lib/format';
 import { isBackgroundTaskFinished } from '@/lib/useBackgroundTask';
 import { audienceLabel, KnowledgeSourceAudienceDialog } from './KnowledgeSourceAudienceDialog';
@@ -17,6 +17,7 @@ import { KnowledgeSuggestions } from './KnowledgeSuggestions';
 import { PushSourceDialog } from './PushSourceDialog';
 import { QuestionAnswers } from './QuestionAnswers';
 import { AddUploadSourceDialog, UploadedFilesDialog } from './UploadSourceDialog';
+import { describeWebsiteTestStatus, WebsiteSourceDialog } from './WebsiteSourceDialog';
 import {
   useKnowledgeSources,
   useKnowledgeSourceSyncStatus,
@@ -24,6 +25,7 @@ import {
   useSetKnowledgeSourceEnabled,
   useStartKnowledgeSourceSync,
   useTestKnowledgeSource,
+  useTestWebsiteSource,
   type KnowledgeSourceEntry,
 } from './queries';
 
@@ -53,6 +55,11 @@ function isUpload(source: KnowledgeSourceEntry): boolean {
   return source.type === KnowledgeSourceType.Upload;
 }
 
+/** A website whose public pages are read: tested and synced like a Confluence site, without spaces, labels or credentials. */
+function isWebsite(source: KnowledgeSourceEntry): boolean {
+  return source.type === KnowledgeSourceType.Website;
+}
+
 /** The host of a site URL, for the list; the URL as given when it does not parse. */
 function siteHost(baseUrl: string): string {
   try {
@@ -66,11 +73,49 @@ function siteHost(baseUrl: string): string {
 const REMOVE_BLOCKED_BY_SYNC =
   'A sync of this knowledge source is queued or running: remove it once the sync has finished.';
 
+/** Why a website's sync did not finish, for the codes that say something else about a Confluence site. */
+function describeWebsiteFailure(code: string | null | undefined): string | null {
+  switch (code) {
+    case 'site_unauthorized':
+    case 'site_forbidden':
+      return 'The website refused the request or asks for a sign-in. Beacon reads public pages only.';
+    case 'site_unreachable':
+      return 'The website could not be reached. Try again later.';
+    case 'site_rate_limited':
+      return 'The website is limiting requests right now. Try again later.';
+    case 'site_error':
+      return 'The website answered its address with an error. Check the address, or try again later.';
+    case 'site_malformed':
+      return 'The address does not lead to a web page or a sitemap Beacon can read. Check the address and how the pages are found.';
+    case 'site_moved':
+      return 'The website redirects to an address this source does not cover. Edit the source and enter the address it leads to.';
+    case 'site_robots_disallowed':
+      return "The website's robots.txt does not allow Beacon to read this address.";
+    case 'site_robots_unreadable':
+      return "The website's robots.txt could not be read, so nothing else was. Try again later.";
+    case 'site_no_text':
+      return 'No page had any text to import. A website that shows its pages with JavaScript cannot be read.';
+    case 'site_no_pages':
+      return 'The sitemap lists no page on its own host. Edit the source and enter the sitemap of the host whose pages you want.';
+    case 'knowledge_sources_off':
+      return 'Reading websites is turned off on this server, so the sync did not run.';
+    default:
+      return null;
+  }
+}
+
 /**
  * A sync that did not finish says why by its code; the server log has the rest. One map for the live toast and the
  * stored outcome of a row.
  */
-export function describeSyncFailure(status: Pick<BackgroundTaskStatus, 'state' | 'failureCode'>): string {
+export function describeSyncFailure(
+  status: Pick<BackgroundTaskStatus, 'state' | 'failureCode'>,
+  type: KnowledgeSourceType = KnowledgeSourceType.Confluence,
+): string {
+  const ofWebsite = type === KnowledgeSourceType.Website ? describeWebsiteFailure(status.failureCode) : null;
+  if (ofWebsite != null) {
+    return ofWebsite;
+  }
   switch (status.failureCode) {
     case 'site_unauthorized':
       return 'Confluence rejected the e-mail or API token; the token may have expired. Edit the source, enter new credentials, and sync again.';
@@ -141,7 +186,7 @@ function LastSync({ source, liveState }: { source: KnowledgeSourceEntry; liveSta
     : null;
   const failure =
     stored && (state === BackgroundTaskState.Failed || state === BackgroundTaskState.Skipped)
-      ? describeSyncFailure({ state, failureCode: source.lastSyncFailureCode })
+      ? describeSyncFailure({ state, failureCode: source.lastSyncFailureCode }, source.type)
       : null;
 
   let pill;
@@ -185,7 +230,7 @@ function LastSync({ source, liveState }: { source: KnowledgeSourceEntry; liveSta
 }
 
 /**
- * The project's knowledge sources (Confluence sites whose pages it imports, push sources other systems write documents
+ * The project's knowledge sources (Confluence sites and websites whose pages it imports, push sources other systems write documents
  * to, upload sources, the one that holds its questions and answers), a page of 20 at a time, below the pairs themselves. Everyone who reads the project sees them; `canManage` (DataSourceAdmin and a project admin
  * of the project, or an Admin) manages the ones whose type the deployment has on, and `canCurate` (a project admin, or an
  * Admin) writes the pairs and reviews what others suggested. The stored credentials are never shown.
@@ -198,6 +243,7 @@ export function KnowledgeTab({
   questionAnswersEnabled = false,
   suggestionsEnabled = false,
   uploadsEnabled = false,
+  websitesEnabled = false,
   canCurate = false,
 }: {
   projectId: number;
@@ -207,15 +253,19 @@ export function KnowledgeTab({
   questionAnswersEnabled?: boolean;
   suggestionsEnabled?: boolean;
   uploadsEnabled?: boolean;
+  websitesEnabled?: boolean;
   canCurate?: boolean;
 }) {
   const sources = useKnowledgeSources(projectId);
   const setEnabled = useSetKnowledgeSourceEnabled(projectId);
   const test = useTestKnowledgeSource();
+  const testWebsite = useTestWebsiteSource();
   const [editing, setEditing] = useState<KnowledgeSourceEntry | null>(null);
   const [adding, setAdding] = useState(false);
   const [editingPush, setEditingPush] = useState<KnowledgeSourceEntry | null>(null);
   const [addingPush, setAddingPush] = useState(false);
+  const [editingWebsite, setEditingWebsite] = useState<KnowledgeSourceEntry | null>(null);
+  const [addingWebsite, setAddingWebsite] = useState(false);
   const [addingUpload, setAddingUpload] = useState(false);
   const [filesOf, setFilesOf] = useState<KnowledgeSourceEntry | null>(null);
   const [changingAudience, setChangingAudience] = useState<KnowledgeSourceEntry | null>(null);
@@ -258,8 +308,9 @@ export function KnowledgeTab({
   const onTest = async (source: KnowledgeSourceEntry) => {
     setTestingId(source.id);
     try {
-      const result = await test.mutateAsync({ id: source.id });
-      const message = `${source.name}: ${describeTestStatus(result.status)}`;
+      const website = isWebsite(source);
+      const result = await (website ? testWebsite : test).mutateAsync({ id: source.id });
+      const message = `${source.name}: ${website ? describeWebsiteTestStatus(result.status) : describeTestStatus(result.status)}`;
       if (result.success) {
         toast.success(message);
       } else {
@@ -315,6 +366,13 @@ export function KnowledgeTab({
         if (isQuestionAnswers(r) || isUpload(r)) {
           return <span className="text-text-muted">–</span>;
         }
+        if (isWebsite(r)) {
+          return (
+            <span className="text-text-muted">
+              {r.websiteMode === WebsiteReadMode.Sitemap ? 'Pages of the sitemap' : 'Pages below the address'}
+            </span>
+          );
+        }
         if (!isPush(r)) {
           return <span className="mono">{r.spaceKeys.join(', ')}</span>;
         }
@@ -333,7 +391,7 @@ export function KnowledgeTab({
       key: 'labels',
       header: 'Labels',
       render: (r) => {
-        if (isPush(r) || isQuestionAnswers(r) || isUpload(r)) {
+        if (isPush(r) || isQuestionAnswers(r) || isUpload(r) || isWebsite(r)) {
           return <span className="text-text-muted">–</span>;
         }
         return r.labelFilter.length > 0 ? (
@@ -386,13 +444,16 @@ export function KnowledgeTab({
               const push = isPush(r);
               const pairs = isQuestionAnswers(r);
               const uploads = isUpload(r);
+              const website = isWebsite(r);
               const typeEnabled = uploads
                 ? uploadsEnabled
                 : pairs
                   ? questionAnswersEnabled
                   : push
                     ? pushEnabled
-                    : confluenceEnabled;
+                    : website
+                      ? websitesEnabled
+                      : confluenceEnabled;
               if (!typeEnabled) {
                 return <span className="text-xs text-text-muted">Turned off on this server</span>;
               }
@@ -417,7 +478,7 @@ export function KnowledgeTab({
                       icon={<Pencil />}
                       title="Edit"
                       aria-label={`Edit ${r.name}`}
-                      onClick={() => (push ? setEditingPush(r) : setEditing(r))}
+                      onClick={() => (push ? setEditingPush(r) : website ? setEditingWebsite(r) : setEditing(r))}
                     />
                   )}
                   {!push && !pairs && !uploads && (
@@ -488,6 +549,7 @@ export function KnowledgeTab({
             <h3 className="m-0 text-sm font-semibold text-text">Knowledge sources</h3>
             <p className="m-0 mt-1 text-xs text-text-muted">
               {confluenceEnabled && 'Confluence spaces whose pages Beacon imports into this project. '}
+              {websitesEnabled && 'Websites whose public pages Beacon imports. '}
               {pushEnabled && 'Push sources other systems write documents to through the API. '}
               {uploadsEnabled && 'Upload sources for Markdown and Word files. '}
               {questionAnswersEnabled && 'The source that holds the questions and answers, once there is one. '}
@@ -499,6 +561,11 @@ export function KnowledgeTab({
               {confluenceEnabled && (
                 <Button size="sm" icon={<Plus />} onClick={() => setAdding(true)}>
                   Add knowledge source
+                </Button>
+              )}
+              {websitesEnabled && (
+                <Button size="sm" icon={<Plus />} onClick={() => setAddingWebsite(true)}>
+                  Add website
                 </Button>
               )}
               {pushEnabled && (
@@ -541,7 +608,11 @@ export function KnowledgeTab({
                 icon={<Library />}
                 title="No knowledge sources yet"
                 description={
-                  !confluenceEnabled && uploadsEnabled
+                  !confluenceEnabled && websitesEnabled
+                    ? canManage
+                      ? 'Add a website to import its public pages into this project.'
+                      : 'Nobody has added a knowledge source to this project yet.'
+                    : !confluenceEnabled && uploadsEnabled
                     ? canManage
                       ? 'Add an upload source to upload Markdown and Word files to this project.'
                       : 'Nobody has added a knowledge source to this project yet.'
@@ -576,6 +647,12 @@ export function KnowledgeTab({
                 Remove <strong>{removing.name}</strong>? Its documents are removed from Beacon (their text is wiped, and
                 agents no longer get them) and its API keys can no longer write here. This cannot be undone. The keys
                 themselves are not changed.
+              </>
+            ) : removing && isWebsite(removing) ? (
+              <>
+                Remove <strong>{removing.name}</strong>? Its pages are removed from Beacon (their text is wiped, and
+                agents no longer get them). This cannot be undone. The website itself is not changed, and you can add it
+                again under the same name.
               </>
             ) : removing && isUpload(removing) ? (
               <>
@@ -617,6 +694,18 @@ export function KnowledgeTab({
           onClose={() => {
             setAdding(false);
             setEditing(null);
+          }}
+        />
+      )}
+
+      {canManage && websitesEnabled && (
+        <WebsiteSourceDialog
+          open={addingWebsite || editingWebsite != null}
+          projectId={projectId}
+          source={editingWebsite}
+          onClose={() => {
+            setAddingWebsite(false);
+            setEditingWebsite(null);
           }}
         />
       )}
@@ -690,12 +779,12 @@ function SyncButton({
         toast.success(`${source.name} synced`);
       }
     } else if (finished != null) {
-      toast.error(describeSyncFailure(finished));
+      toast.error(describeSyncFailure(finished, source.type));
     } else {
       toast.error(SYNC_PROGRESS_UNKNOWN);
     }
     setTicket(null);
-  }, [ticket, finished, readFailed, task.error, projectId, source.name, queryClient]);
+  }, [ticket, finished, readFailed, task.error, projectId, source.name, source.type, queryClient]);
 
   const syncing = ticket != null || start.isPending;
   const liveState = !syncing

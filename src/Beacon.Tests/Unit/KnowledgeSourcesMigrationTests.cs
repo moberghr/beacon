@@ -296,6 +296,28 @@ public class KnowledgeSourcesMigrationTests
             : name;
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public void TheWebsiteMigration_AddsTheReadMode_Up_AndRemovesItDown(bool sqlServer)
+    {
+        using var provider = BuildProvider(sqlServer);
+        using var context = provider.GetRequiredService<IDbContextFactory<BeaconContext>>().CreateDbContext();
+        var migrations = context.GetService<IMigrationsAssembly>();
+        var initializer = context.GetService<IModelRuntimeInitializer>();
+        var differ = context.GetService<IMigrationsModelDiffer>();
+        var column = $"{Named(sqlServer, "project_knowledge_sources")}.{Named(sqlServer, "website_mode")}";
+
+        var migration = MigrationNamed(context, migrations, "_AddWebsiteKnowledgeSources");
+        var before = Initialized(MigrationNamed(context, migrations, "_AddKnowledgeSuggestions").TargetModel!, initializer).GetRelationalModel();
+        var target = Initialized(migration.TargetModel!, initializer).GetRelationalModel();
+
+        Names(migration.UpOperations).Should().Equal($"add {column}:True");
+        Names(migration.DownOperations).Should().Equal($"drop {column}");
+        Names(migration.UpOperations).Should().BeEquivalentTo(Names(differ.GetDifferences(before, target)));
+        Names(migration.DownOperations).Should().BeEquivalentTo(Names(differ.GetDifferences(target, before)));
+        context.Database.HasPendingModelChanges().Should().BeFalse("the snapshot matches the model");
+    }
+
     // What each operation touches, by kind, table and name: enough to see that two lists change the same things.
     private static List<string> Names(IEnumerable<MigrationOperation> operations)
     {

@@ -8,6 +8,7 @@ using Beacon.Core.Data.Entities.Projects;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Helpers;
 using Beacon.Core.HostDocs;
+using Beacon.Core.KnowledgeSources.Websites;
 using Beacon.Core.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -72,7 +73,7 @@ internal static class KnowledgeSourceSyncCodes
     /// <summary>A full pass whose read of the pages to import stopped early (the log names why).</summary>
     public const string ReimportStopped = "reimport_stopped";
 
-    /// <summary>The deployment lock (<c>Beacon:KnowledgeSources:Enabled</c>) is off.</summary>
+    /// <summary>The deployment lock of the source's type (<c>Beacon:KnowledgeSources:Enabled</c>, <c>:Website:Enabled</c>) is off.</summary>
     public const string FeatureOff = "knowledge_sources_off";
 
     public const string NotFound = "not_found";
@@ -139,6 +140,9 @@ internal sealed record KnowledgeSourceSyncResult(string Code)
     /// <summary>The pages whose restriction this run could not tell (and that no listing found restricted).</summary>
     public int UnverifiedPages { get; init; }
 
+    /// <summary>The pages of a website its robots.txt keeps Beacon from: not requested, a stored document archived.</summary>
+    public int ExcludedByRobotsPages { get; init; }
+
     /// <summary>The pages left out because even alone their answer exceeded the client's response size cap.</summary>
     public int OversizedPages { get; init; }
 
@@ -156,6 +160,12 @@ internal sealed record KnowledgeSourceSyncResult(string Code)
     public bool ListingComplete { get; init; }
 
     public ConfluenceListingStop ListingStop { get; init; }
+
+    /// <summary>Why the read of a website stopped; null for a Confluence sync.</summary>
+    public WebsiteListingStop? WebsiteStop { get; init; }
+
+    /// <summary>The stable code of why the listing stopped, whatever the source's type.</summary>
+    public string ListingStopCode => WebsiteStop is { } stop ? WebsiteListingStops.CodeOf(stop) : ConfluenceListingStops.CodeOf(ListingStop);
 
     public KnowledgeSourceFullPass FullPass { get; init; }
 
