@@ -134,7 +134,7 @@ Clearing first means a long row window can keep evidence that something ran, wit
 | Error class | Free-text error replaced by its class. |
 | Structural | Always kept: names, flags, timings, hashes, configuration. |
 
-The content stores outside MCP (`ContentStores`) are `QueryExecutionHistory`, `Notification`, `ManualQueryExecutionLog`, `AiActorExecution`, `AiActorConversation` and `MigrationExecutionHistory`. A test fails when a string property is not classified, so a new store cannot ship unclassified.
+The content stores outside MCP (`ContentStores`) are `QueryExecutionHistory`, `Notification`, `ManualQueryExecutionLog`, `AiActorExecution`, `AiActorConversation`, `MigrationExecutionHistory` and `ProjectDocumentUpload` (an uploaded file waiting to be read, stored encrypted and deleted when its task ends). A test fails when a string property is not classified, so a new store cannot ship unclassified.
 
 ### Error text becomes its class
 
@@ -164,7 +164,7 @@ It is on when the effective MCP setting `RetainQueryContent` is off:
 
 While it is on:
 
-- `ContentRetentionInterceptor` strips content-classified properties from every added or modified `Mcp*` row of a locked project, and from every content store outside MCP under the **global** decision (their rows carry no single project).
+- `ContentRetentionInterceptor` strips content-classified properties from every added or modified `Mcp*` row of a locked project, and from every content store outside MCP under the **global** decision (their rows carry no single project). An uploaded file waiting to be read is left alone while it is encrypted, or no file could be uploaded under the lock.
 - It never touches structural properties.
 - If the settings cannot be resolved, it fails closed and treats the row as locked.
 - The retention job clears every stored result snapshot (subscription run results and notifications) whatever its age, in addition to `ContentDays`.

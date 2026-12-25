@@ -397,6 +397,48 @@
         }
       }
     },
+    "/beacon/api/projects/{projectId}/upload-sources": {
+      "post": {
+        "tags": [
+          "KnowledgeSources"
+        ],
+        "operationId": "CreateUploadSource",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateUploadSourceBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateUploadSourceResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/beacon/api/home/trends": {
       "get": {
         "tags": [
@@ -6995,6 +7037,194 @@
         }
       }
     },
+    "/beacon/api/upload-sources/{id}/uploads": {
+      "post": {
+        "tags": [
+          "KnowledgeSources"
+        ],
+        "operationId": "UploadDocument",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentUploadForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackgroundTaskTicket"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/beacon/api/upload-sources/{id}/uploads/{taskId}": {
+      "get": {
+        "tags": [
+          "KnowledgeSources"
+        ],
+        "operationId": "GetDocumentUpload",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackgroundTaskStatus"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/beacon/api/upload-sources/{knowledgeSourceId}/documents": {
+      "get": {
+        "tags": [
+          "KnowledgeSources"
+        ],
+        "operationId": "GetUploadedDocuments",
+        "parameters": [
+          {
+            "name": "knowledgeSourceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "Page",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "PageSize",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "Sort",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedListOfUploadedDocumentItem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/beacon/api/upload-sources/{id}/documents/{documentId}": {
+      "delete": {
+        "tags": [
+          "KnowledgeSources"
+        ],
+        "operationId": "DeleteUploadedDocument",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "documentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
     "/beacon/api/recipients": {
       "get": {
         "tags": [
@@ -13235,6 +13465,33 @@
           }
         }
       },
+      "CreateUploadSourceBody": {
+        "required": [
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "CreateUploadSourceResult": {
+        "required": [
+          "knowledgeSourceId"
+        ],
+        "type": "object",
+        "properties": {
+          "knowledgeSourceId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "CurrentPermissionsResponse": {
         "required": [
           "canRead",
@@ -13290,6 +13547,10 @@
             "default": false
           },
           "questionAnswersEnabled": {
+            "type": "boolean",
+            "default": false
+          },
+          "uploadSourcesEnabled": {
             "type": "boolean",
             "default": false
           }
@@ -14485,6 +14746,33 @@
           "SignedIn",
           "Public"
         ]
+      },
+      "DocumentUploadForm": {
+        "required": [
+          "file"
+        ],
+        "type": "object",
+        "properties": {
+          "file": {
+            "$ref": "#/components/schemas/IFormFile"
+          },
+          "replace": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "expectedAudience": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DocumentAudience"
+              }
+            ]
+          }
+        }
       },
       "EmbedGrantListItem": {
         "type": "object",
@@ -17148,6 +17436,10 @@
           }
         }
       },
+      "IFormFile": {
+        "type": "string",
+        "format": "binary"
+      },
       "ImportedDocumentContent": {
         "required": [
           "id",
@@ -17571,13 +17863,15 @@
         "enum": [
           1,
           2,
-          3
+          3,
+          4
         ],
         "type": "integer",
         "x-enumNames": [
           "Confluence",
           "Push",
-          "QuestionAnswers"
+          "QuestionAnswers",
+          "Upload"
         ]
       },
       "LearnedPatternEntry": {
@@ -21046,6 +21340,38 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/TaskEntry"
+            }
+          },
+          "totalCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "pageCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "PagedListOfUploadedDocumentItem": {
+        "required": [
+          "items",
+          "totalCount",
+          "pageCount"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UploadedDocumentItem"
             }
           },
           "totalCount": {
@@ -26939,6 +27265,44 @@
           },
           "isEnabled": {
             "type": "boolean"
+          }
+        }
+      },
+      "UploadedDocumentItem": {
+        "required": [
+          "id",
+          "fileName",
+          "title",
+          "uploadedTime"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "contentBytes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "uploadedTime": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },

@@ -173,6 +173,7 @@ public class DataRetentionTests
             .ThenRowsAffected(1)
             .ThenNoRows()
             .ThenNoRows()
+            .ThenNoRows()
             .ThenNoRows();
         await using var context = await capture.Factory().CreateDbContextAsync();
 
@@ -213,13 +214,14 @@ public class DataRetentionTests
             .ThenNoRows()
             .ThenNoRows()
             .ThenNoRows()
+            .ThenNoRows()
             .ThenNoRows();
         await using var context = await capture.Factory().CreateDbContextAsync();
 
         var cleared = await ContentExpiry.ClearAsync(context, Cutoff, CancellationToken.None);
 
         cleared[nameof(Beacon.Core.Data.Entities.QueryExecutionHistory)].Should().Be(1);
-        capture.Commands.Should().HaveCount(7, "one short batch on the run history is its last, then one empty read per store");
+        capture.Commands.Should().HaveCount(8, "one short batch on the run history is its last, then one empty read per store");
         capture.Commands[0].Should().Contain(sql).And.Contain(results);
         var update = capture.Commands[1];
         update.Should().StartWith("UPDATE").And.Contain(sql).And.Contain(results);
@@ -268,6 +270,7 @@ public class DataRetentionTests
             .ThenNoRows()
             .ThenNoRows()
             .ThenNoRows()
+            .ThenNoRows()
             .ThenNoRows();
         var commandsBeforeTarget = -1;
         var target = Target("any");
@@ -280,7 +283,7 @@ public class DataRetentionTests
 
         await service.RunAsync(CancellationToken.None);
 
-        commandsBeforeTarget.Should().Be(6, "every content store was read before the first target ran");
+        commandsBeforeTarget.Should().Be(7, "every content store was read before the first target ran");
     }
 
     [Test]

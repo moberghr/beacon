@@ -94,5 +94,6 @@ there is no such pair, and `409` while the source is disabled.
 ## Related pages
 
 - [Document Push API](/mcp/push-api/): documents another system writes into a project.
+- [Document Uploads](/mcp/document-uploads/): Markdown and Word files uploaded in Beacon.
 - [Confluence Knowledge Sources](/mcp/confluence/): pages Beacon reads from Confluence Cloud.
 - [Deployment locks](/security/deployment-locks/) and [Settings reference](/security/settings-reference/#knowledge-sources).

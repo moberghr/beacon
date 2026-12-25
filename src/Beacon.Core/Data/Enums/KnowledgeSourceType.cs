@@ -18,5 +18,10 @@ public enum KnowledgeSourceType
     /// <summary>
     /// Question-and-answer pairs the project's curators write in the app: one live source per project
     /// </summary>
-    QuestionAnswers = 3
+    QuestionAnswers = 3,
+
+    /// <summary>
+    /// Markdown and Word files a DataSourceAdmin uploads in the app
+    /// </summary>
+    Upload = 4
 }

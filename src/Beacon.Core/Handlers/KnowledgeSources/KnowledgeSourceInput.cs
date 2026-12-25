@@ -36,6 +36,8 @@ internal static class KnowledgeSourceInput
 
     internal const string SyncActiveMessage = "A sync of this knowledge source is queued or running: remove it once the sync has finished.";
 
+    internal const string UploadActiveMessage = "A file is being uploaded to this knowledge source: remove it once the upload has finished.";
+
     internal const string SiteChangeNeedsCredentialsMessage =
         "Enter the account e-mail and API token again when the site's host changes: stored credentials are never sent to another site.";
 
@@ -68,6 +70,7 @@ internal static class KnowledgeSourceInput
             {
                 KnowledgeSourceType.Push => KnowledgeSourceHostPolicy.PushDisabledMessage,
                 KnowledgeSourceType.QuestionAnswers => KnowledgeSourceHostPolicy.QuestionAnswersDisabledMessage,
+                KnowledgeSourceType.Upload => KnowledgeSourceHostPolicy.UploadDisabledMessage,
                 _ => KnowledgeSourceHostPolicy.DisabledMessage
             });
         }

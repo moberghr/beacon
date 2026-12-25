@@ -37,7 +37,8 @@ internal static class ContentExpiry
         SealedStore(x => x.ManualQueryExecutionLogs, AuditTableStores.ExecutionLog),
         Store(x => x.AiActorExecutions),
         Store(x => x.AiActorConversations),
-        Store(x => x.MigrationExecutions)
+        Store(x => x.MigrationExecutions),
+        Store(x => x.ProjectDocumentUploads)
     ];
 
     /// <summary>The stores the content expiry covers, by entity type; the registry's <c>ContentStores</c> must match.</summary>

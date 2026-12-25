@@ -1,6 +1,7 @@
 using System.Reflection;
 using Beacon.Core.Data.Entities;
 using Beacon.Core.Data.Entities.DataMigration;
+using Beacon.Core.Data.Entities.Projects;
 
 namespace Beacon.Core.Services.Retention;
 
@@ -30,7 +31,7 @@ public sealed record McpRetentionRule(Type Entity, string Property, RetentionKin
 
 /// <summary>
 /// The single place every string property of every <c>Mcp*</c> entity, and of every content store outside MCP
-/// (<see cref="ContentStores"/>: run history, notifications, the execution log, AI actor output, migration runs), is
+/// (<see cref="ContentStores"/>: run history, notifications, the execution log, AI actor output, migration runs, uploaded files), is
 /// classified. The reflection test (<c>McpRetentionDenyListTests</c>) fails if a new column ships unclassified;
 /// <c>ContentRetentionInterceptor</c> and the data retention job's content expiry are driven entirely by this table.
 /// </summary>
@@ -189,7 +190,15 @@ public static class McpRetentionDenyList
         // Data migration runs: the statement that read the source and its parameters are content.
         Rule<MigrationExecutionHistory>(nameof(MigrationExecutionHistory.ErrorMessage), RetentionKind.ErrorClass),
         Rule<MigrationExecutionHistory>(nameof(MigrationExecutionHistory.ExecutedQuery), RetentionKind.Content),
-        Rule<MigrationExecutionHistory>(nameof(MigrationExecutionHistory.QueryParameters), RetentionKind.Content)
+        Rule<MigrationExecutionHistory>(nameof(MigrationExecutionHistory.QueryParameters), RetentionKind.Content),
+
+        // An uploaded file waiting to be read: the write-time lock leaves the encrypted form alone, or no file could ever be
+        // uploaded under it (the document it becomes is documentation, kept like every imported one). The content expiry
+        // clears it, and its task then finds no file.
+        Rule<ProjectDocumentUpload>(
+            nameof(ProjectDocumentUpload.Payload),
+            RetentionKind.Content,
+            x => x.StartsWith(ProjectDocumentUpload.EncryptedPrefix, StringComparison.Ordinal))
     ];
 
     /// <summary>
@@ -204,7 +213,8 @@ public static class McpRetentionDenyList
         typeof(ManualQueryExecutionLog),
         typeof(AiActorExecution),
         typeof(AiActorConversation),
-        typeof(MigrationExecutionHistory)
+        typeof(MigrationExecutionHistory),
+        typeof(ProjectDocumentUpload)
     ];
 
     /// <summary>Content properties declared <c>required</c>: they get <c>""</c> instead of <c>null</c>.</summary>
@@ -216,7 +226,8 @@ public static class McpRetentionDenyList
         Key(typeof(QueryExecutionHistory), nameof(QueryExecutionHistory.CompiledSql)),
         Key(typeof(ManualQueryExecutionLog), nameof(ManualQueryExecutionLog.QueryText)),
         Key(typeof(AiActorConversation), nameof(AiActorConversation.MessageContent)),
-        Key(typeof(MigrationExecutionHistory), nameof(MigrationExecutionHistory.ExecutedQuery))
+        Key(typeof(MigrationExecutionHistory), nameof(MigrationExecutionHistory.ExecutedQuery)),
+        Key(typeof(ProjectDocumentUpload), nameof(ProjectDocumentUpload.Payload))
     };
 
     private static readonly Dictionary<Type, Func<object, int?>> ProjectIdSelectors = new()
