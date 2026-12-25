@@ -189,6 +189,11 @@ public static class SecurityAuditActions
     public const string QuestionAnswerUpdated = "knowledge_sources.pair_updated";
     public const string QuestionAnswerDeleted = "knowledge_sources.pair_deleted";
 
+    // Upload sources: Markdown and Word files a DataSourceAdmin uploads (a deleted one is document_archived)
+    public const string DocumentUploadRequested = "knowledge_sources.upload_requested";
+    public const string DocumentUploaded = "knowledge_sources.document_uploaded";
+    public const string DocumentUploadFailed = "knowledge_sources.upload_failed";
+
     // Delivery
     public const string RecipientCreated = "delivery.recipient_created";
     public const string RecipientUpdated = "delivery.recipient_updated";

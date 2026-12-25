@@ -51,6 +51,11 @@ internal sealed class RemoveKnowledgeSourceHandler(
                 throw new BeaconConflictException(KnowledgeSourceInput.SyncActiveMessage);
             }
 
+            if (await backgroundTasks.IsActiveAsync(BackgroundTaskKind.DocumentUpload, request.KnowledgeSourceId, cancellationToken))
+            {
+                throw new BeaconConflictException(KnowledgeSourceInput.UploadActiveMessage);
+            }
+
             var source = await context.ProjectKnowledgeSources
                 .Where(x => x.Id == request.KnowledgeSourceId)
                 .Where(x => x.ArchivedTime == null)
@@ -85,6 +90,11 @@ internal sealed class RemoveKnowledgeSourceHandler(
                 .Select(x => x.ApiKeyId)
                 .ToListAsync(cancellationToken);
             await context.ProjectKnowledgeSourceApiKeys
+                .Where(x => x.KnowledgeSourceId == source.Id)
+                .ExecuteDeleteAsync(cancellationToken);
+
+            // A file whose upload never ran.
+            await context.ProjectDocumentUploads
                 .Where(x => x.KnowledgeSourceId == source.Id)
                 .ExecuteDeleteAsync(cancellationToken);
 
@@ -171,8 +181,8 @@ internal sealed class RemoveKnowledgeSourceHandler(
 
 /// <summary>
 /// Removes a knowledge source: it is archived, its stored credentials replaced and its list of allowed API keys deleted, and every document it imported (archived
-/// ones included) is archived with its title, content, front matter and link (and a pushed document's path) wiped and its chunks and vectors deleted, in
-/// one transaction with the <c>knowledge_sources.source_removed</c> event. Refused (409) while a sync of it is queued or
+/// ones included) is archived with its title, content, front matter and link (and every path but a Confluence page id) wiped and its chunks and vectors deleted, a file waiting to be read deleted, in
+/// one transaction with the <c>knowledge_sources.source_removed</c> event. Refused (409) while a sync of it or an upload to it is queued or
 /// running; a sync that ends after the removal writes nothing. Same access as changing one: Curate in its project and the
 /// DataSourceAdmin permission, and refused while the deployment lock of the source's type is off. A removed source is not
 /// found again (404); its name can be used by a new source.
