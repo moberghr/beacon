@@ -141,9 +141,13 @@ public class JwtBearerMcpCallerMiddlewareTests
     }
 
     [Test]
-    public async Task OtherRoute_IsTheBeaconUser_WithNoTokenClaims_AndSkipsTheMapper()
+    public async Task OtherRoute_IsTheBeaconUser_WithNoTokenClaims_AndIsNotMapped()
     {
+        // Strict: MapAsync fails the test's session, only the audience is asked.
         var mapper = new Mock<IMcpCallerMapper>(MockBehavior.Strict);
+        mapper
+            .Setup(x => x.GetMaxDocumentAudienceAsync(It.IsAny<ClaimsPrincipal>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(DocumentAudience.Project);
         var userService = new Mock<IUserManagementService>();
         userService
             .Setup(x => x.GetBearerUserCandidatesAsync("pairwise-sub", Issuer, true, It.IsAny<CancellationToken>()))
