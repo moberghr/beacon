@@ -162,7 +162,7 @@ public class SearchProjectTermsTests
     public void ContainsAnyTerm_ReadsAnImportedChunkUnescaped(string chunkText, string query, bool expected)
     {
         var terms = KnowledgeGraphService.SearchTermsOf(query);
-        var imported = new AskDocChunkRow(1, chunkText, null, 0, "Guide", "guide.docx", "upload:1", null);
+        var imported = new AskDocChunkRow(1, chunkText, null, 0, "Guide", "guide.docx", "upload:1", null, 5);
 
         KnowledgeGraphService.ContainsAnyTerm(imported, terms).Should().Be(expected);
     }
@@ -171,7 +171,7 @@ public class SearchProjectTermsTests
     [Test]
     public void ContainsAnyTerm_ReadsAChunkOfGeneratedDocumentationAsStored()
     {
-        var section = new AskDocChunkRow(1, @"Call \_\_init\_\_ first.", null, 7, null, null, null, null);
+        var section = new AskDocChunkRow(1, @"Call \_\_init\_\_ first.", null, 7, null, null, null, null, null);
 
         KnowledgeGraphService.ContainsAnyTerm(section, ["__init__"]).Should().BeFalse();
         KnowledgeGraphService.ContainsAnyTerm(section, ["init"]).Should().BeTrue();
