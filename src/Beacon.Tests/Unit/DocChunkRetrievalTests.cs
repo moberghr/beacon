@@ -130,7 +130,7 @@ public class DocChunkRetrievalTests
     }
 
     // A caller below Project gets the documents its audience is served, each with its source and score, and nothing of the
-    // generated documentation: also not a section's title when a row, which no writer makes, names a section and a document.
+    // generated documentation: a row that names a section and a document, which no writer makes, is served to nobody.
     [TestCase(DocumentAudience.SignedIn, new[] { 2, 3, 4 })]
     [TestCase(DocumentAudience.Public, new[] { 2, 4 })]
     public async Task GetRelevantDocChunks_ForANarrowAudience_CarriesTheDocumentsSourceAndScore_AndNoSection(DocumentAudience audience, int[] expected)
@@ -149,10 +149,11 @@ public class DocChunkRetrievalTests
         var chunks = new List<McpDocChunk>
         {
             new() { Id = 1, ProjectId = ProjectId, SourceSectionId = 10, ChunkText = "Orders are immutable." },
-            new() { Id = 2, ProjectId = ProjectId, SourceSectionId = 10, ImportedDocumentId = 7, ImportedDocument = page, ChunkText = "Refunds take two days." },
-            new() { Id = 3, ProjectId = ProjectId, SourceSectionId = 11, ImportedDocumentId = 8, ImportedDocument = memberPage, ChunkText = "Members only." },
+            new() { Id = 2, ProjectId = ProjectId, ImportedDocumentId = 7, ImportedDocument = page, ChunkText = "Refunds take two days." },
+            new() { Id = 3, ProjectId = ProjectId, ImportedDocumentId = 8, ImportedDocument = memberPage, ChunkText = "Members only." },
             new() { Id = 4, ProjectId = ProjectId, ImportedDocumentId = 7, ImportedDocument = page, ChunkText = "Unrelated." },
-            new() { Id = 5, ProjectId = ProjectId, ImportedDocumentId = 9, ImportedDocument = projectPage, ChunkText = "Orders, internal." }
+            new() { Id = 5, ProjectId = ProjectId, ImportedDocumentId = 9, ImportedDocument = projectPage, ChunkText = "Orders, internal." },
+            new() { Id = 6, ProjectId = ProjectId, SourceSectionId = 10, ImportedDocumentId = 7, ImportedDocument = page, ChunkText = "Orders, of both." }
         };
         var embeddings = new List<McpEmbedding>
         {
@@ -160,7 +161,8 @@ public class DocChunkRetrievalTests
             NewDocChunkEmbedding(3, half),
             NewDocChunkEmbedding(2, question),
             NewDocChunkEmbedding(1, question),
-            NewDocChunkEmbedding(5, question)
+            NewDocChunkEmbedding(5, question),
+            NewDocChunkEmbedding(6, question)
         };
         var service = BuildService(embedder, chunks, embeddings);
 

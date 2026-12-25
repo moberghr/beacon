@@ -60,7 +60,8 @@ public static class ImportedDocumentServing
     /// <summary>
     /// The chunks a call serving <paramref name="audience"/> may return: a chunk of a document
     /// <see cref="WhereServed(IQueryable{ProjectImportedDocument}, DocumentAudienceScope)"/> serves, and, unless the call
-    /// serves documents only, a generated documentation chunk (no imported document).
+    /// serves documents only, a generated documentation chunk (no imported document). A chunk that names a documentation
+    /// section and an imported document is no valid chunk (Beacon writes none): its origin is not known, so no call gets it.
     /// </summary>
     public static IQueryable<McpDocChunk> WhereServed(this IQueryable<McpDocChunk> chunks, DocumentAudienceScope audience)
     {
@@ -69,7 +70,9 @@ public static class ImportedDocumentServing
         var document = Expression.Property(chunk, nameof(McpDocChunk.ImportedDocument));
         Expression served = Expression.AndAlso(
             Expression.NotEqual(document, Expression.Constant(null, typeof(ProjectImportedDocument))),
-            ReplacingExpressionVisitor.Replace(documentServed.Parameters[0], document, documentServed.Body));
+            Expression.AndAlso(
+                Expression.Equal(Expression.Property(chunk, nameof(McpDocChunk.SourceSectionId)), Expression.Constant(0)),
+                ReplacingExpressionVisitor.Replace(documentServed.Parameters[0], document, documentServed.Body)));
 
         if (!audience.DocumentsOnly)
         {

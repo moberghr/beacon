@@ -7,6 +7,7 @@ using Beacon.AI.Services.Knowledge;
 using Beacon.AI.Services.LlmProviders;
 using Beacon.AI.Services.Mcp;
 using Beacon.Core.Configuration;
+using Beacon.Core.Data.Entities.Projects;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.HostDocs;
 using Beacon.Core.Models;
@@ -131,6 +132,7 @@ public class KnowledgeAnswerTopKTests
     [TestCase(ProjectDocSectionType.BusinessDomains, true)]
     [TestCase(ProjectDocSectionType.ProjectOverview, false)]
     [TestCase(ProjectDocSectionType.DataFlows, false)]
+    [TestCase((ProjectDocSectionType)99, true)]
     public async Task AnswerAsync_LogsAPromptCarryingAValueListingSection(ProjectDocSectionType sectionType, bool logged)
     {
         var log = new LogRecorder();
@@ -159,7 +161,7 @@ public class KnowledgeAnswerTopKTests
         var log = new LogRecorder();
         var documentation = new Mock<IProjectDocumentationService>();
         documentation
-            .Setup(x => x.ExportLatestToMarkdownAsync(ProjectId, It.IsAny<IReadOnlyCollection<ProjectDocSectionType>>(), It.IsAny<CancellationToken>()))
+            .Setup(x => x.ExportLatestWithoutListedValuesAsync(ProjectId, It.IsAny<CancellationToken>()))
             .ReturnsAsync("EXPORT_WITHOUT_VALUE_SECTIONS");
         var service = BuildService(
             [
@@ -176,22 +178,78 @@ public class KnowledgeAnswerTopKTests
         answer.Should().Contain("CHUNK_OVERVIEW").And.NotContain("CHUNK_MODEL");
         log.Entries.Should().BeEmpty();
         documentation.Verify(
-            x => x.ExportLatestToMarkdownAsync(ProjectId, ProjectDocSectionTypes.ListingValues, It.IsAny<CancellationToken>()),
+            x => x.ExportLatestWithoutListedValuesAsync(ProjectId, It.IsAny<CancellationToken>()),
             Times.Once);
         documentation.Verify(x => x.ExportLatestToMarkdownAsync(ProjectId, It.IsAny<CancellationToken>()), Times.Never);
+        documentation.Verify(
+            x => x.ExportLatestToMarkdownAsync(ProjectId, It.IsAny<IReadOnlyCollection<ProjectDocSectionType>>(), It.IsAny<CancellationToken>()),
+            Times.Never);
     }
 
-    // A chunk whose section is not found in the project has no section type, so it may list values: it stays out of the
-    // prompt under the row-data lock, and a prompt that carries it is logged. An imported document's chunk is neither.
+    // Without safe chunks the documentation is the fallback: under the lock the safe export, which is no row data; without
+    // it the whole documentation, which is logged as row data.
     [TestCase(true)]
     [TestCase(false)]
-    public async Task AnswerAsync_AChunkWhoseSectionIsNotInTheProject_IsTreatedAsListingValues(bool forbidRowData)
+    public async Task AnswerAsync_TheDocumentationFallback_IsTheSafeExportUnderTheLock_AndLoggedOnlyWithoutIt(bool forbidRowData)
+    {
+        var log = new LogRecorder();
+        var documentation = new Mock<IProjectDocumentationService>();
+        documentation
+            .Setup(x => x.ExportLatestWithoutListedValuesAsync(ProjectId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync("SAFE_EXPORT");
+        var service = BuildService(
+            [],
+            out var llm,
+            egress: TestRowDataEgress.Logging(log.For<LlmRowDataEgress>()),
+            forbidRowData: forbidRowData,
+            documentation: documentation);
+
+        var answer = await service.AnswerAsync(llm, ProjectId, Question, new McpSettingsData(), CancellationToken.None);
+
+        answer.Contains("SAFE_EXPORT").Should().Be(forbidRowData);
+        answer.Contains(FallbackSentinel).Should().Be(!forbidRowData);
+        log.Entries.Should().HaveCount(forbidRowData ? 0 : 1);
+    }
+
+    // A host's own documentation service from before the safe export filters only by the types it is given, so its export can
+    // hold a section of a type it could not name. Under the lock that export is not read; without it, it is sent and logged.
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task AnswerAsync_AHostServiceWithoutTheSafeExport_SendsNoDocumentationUnderTheLock(bool forbidRowData)
+    {
+        var log = new LogRecorder();
+        var service = BuildService(
+            [],
+            out var llm,
+            egress: TestRowDataEgress.Logging(log.For<LlmRowDataEgress>()),
+            forbidRowData: forbidRowData,
+            searchResults: [new SearchResult { Type = "table", DataSourceName = "warehouse", SchemaName = "public", TableName = "orders", Description = "RESULT_TEXT" }],
+            documentationService: new HostDocumentationService());
+
+        var answer = await service.AnswerAsync(llm, ProjectId, Question, new McpSettingsData(), CancellationToken.None);
+
+        answer.Should().Contain("RESULT_TEXT");
+        answer.Contains("open, shipped").Should().Be(!forbidRowData);
+        log.Entries.Should().HaveCount(forbidRowData ? 0 : 1);
+    }
+
+    // A chunk without a section type may list values, whether its section is not found in the project or it does not say
+    // where it comes from (a host's own service that sets no metadata): it stays out of the prompt under the row-data lock,
+    // and a prompt that carries it is logged. A chunk marked as an imported document's is neither, unless it names a section
+    // as well: then the section decides.
+    [TestCase(true, false, true)]
+    [TestCase(true, false, false)]
+    [TestCase(true, true, true)]
+    [TestCase(true, true, false)]
+    [TestCase(false, false, true)]
+    [TestCase(false, false, false)]
+    public async Task AnswerAsync_AChunkWithoutASectionType_IsTreatedAsListingValues_UnlessMarkedAsImported(bool namesASection, bool markedAsImported, bool forbidRowData)
     {
         var log = new LogRecorder();
         var service = BuildService(
             [
-                new DocChunkHit("CHUNK_UNKNOWN status values: open, shipped", null) { FromSection = true },
-                new DocChunkHit("CHUNK_IMPORTED the shop sells books", null) { DocumentTitle = "Readme" }
+                new DocChunkHit("CHUNK_UNKNOWN status values: open, shipped", null) { FromSection = namesASection, FromImportedDocument = markedAsImported },
+                new DocChunkHit("CHUNK_IMPORTED the shop sells books", null) { FromImportedDocument = true }
             ],
             out var llm,
             egress: TestRowDataEgress.Logging(log.For<LlmRowDataEgress>()),
@@ -204,12 +262,33 @@ public class KnowledgeAnswerTopKTests
         log.Entries.Should().HaveCount(forbidRowData ? 0 : 1);
     }
 
+    // Tables, columns and imported documents come from no documentation section: under the lock they are still sent.
+    [TestCase("table", true)]
+    [TestCase("column", true)]
+    [TestCase("imported_doc", true)]
+    [TestCase("documentation", false)]
+    [TestCase("a_kind_added_later", false)]
+    public async Task AnswerAsync_UnderTheRowDataLock_AResultWithoutASectionType_IsSentOnlyWhenItsKindHasNone(string type, bool sent)
+    {
+        var service = BuildService(
+            [],
+            out var llm,
+            forbidRowData: true,
+            searchResults: [new SearchResult { Type = type, DataSourceName = "warehouse", SchemaName = "public", TableName = "orders", Description = "RESULT_TEXT" }]);
+
+        var answer = await service.AnswerAsync(llm, ProjectId, Question, new McpSettingsData(), CancellationToken.None);
+
+        answer.Contains("RESULT_TEXT").Should().Be(sent);
+    }
+
     private static KnowledgeAnswerService BuildService(
         IReadOnlyList<DocChunkHit> chunks,
         out ILlmProvider llmProvider,
         ILlmRowDataEgress? egress = null,
         bool forbidRowData = false,
-        Mock<IProjectDocumentationService>? documentation = null)
+        Mock<IProjectDocumentationService>? documentation = null,
+        List<SearchResult>? searchResults = null,
+        IProjectDocumentationService? documentationService = null)
     {
         var knowledgeGraph = new Mock<IKnowledgeGraphService>();
         knowledgeGraph
@@ -220,10 +299,10 @@ public class KnowledgeAnswerTopKTests
             .ReturnsAsync(string.Empty);
         knowledgeGraph
             .Setup(x => x.SearchProjectAsync(Question, ProjectId, DocumentAudienceScope.Project, It.IsAny<int>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync([]);
+            .ReturnsAsync(searchResults ?? []);
 
-        var documentationService = documentation ?? new Mock<IProjectDocumentationService>();
-        documentationService
+        documentation ??= new Mock<IProjectDocumentationService>();
+        documentation
             .Setup(x => x.ExportLatestToMarkdownAsync(ProjectId, It.IsAny<CancellationToken>()))
             .ReturnsAsync($"{FallbackSentinel}\n\nThe orders table stores order rows.");
 
@@ -236,8 +315,47 @@ public class KnowledgeAnswerTopKTests
         llmProvider = llm.Object;
         return new KnowledgeAnswerService(
             knowledgeGraph.Object,
-            documentationService.Object,
+            documentationService ?? documentation.Object,
             egress ?? TestRowDataEgress.Discarding(),
             Options.Create(new McpDeploymentOptions { ForbidRowDataToLlm = forbidRowData }));
+    }
+
+    // Written against the interface as released before the safe export: it filters by the listed types only.
+    private sealed class HostDocumentationService : IProjectDocumentationService
+    {
+        private static readonly (ProjectDocSectionType Type, string Content)[] Sections =
+        [
+            (ProjectDocSectionType.ProjectOverview, "The shop sells books."),
+            ((ProjectDocSectionType)99, "Status values: open, shipped.")
+        ];
+
+        public Task<string?> ExportLatestToMarkdownAsync(int projectId, CancellationToken ct = default)
+        {
+            return ExportLatestToMarkdownAsync(projectId, [], ct);
+        }
+
+        public Task<string?> ExportLatestToMarkdownAsync(int projectId, IReadOnlyCollection<ProjectDocSectionType> leaveOut, CancellationToken ct = default)
+        {
+            var exported = Sections
+                .Where(x => !leaveOut.Contains(x.Type))
+                .Select(x => x.Content);
+
+            return Task.FromResult<string?>(string.Join("\n\n", exported));
+        }
+
+        public Task<ProjectDocumentation> GenerateDocumentationAsync(int projectId, int userId, CancellationToken ct = default)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<string> ExportToMarkdownAsync(int documentationId, CancellationToken ct = default)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<string> ExportToHtmlAsync(int documentationId, CancellationToken ct = default)
+        {
+            throw new NotSupportedException();
+        }
     }
 }

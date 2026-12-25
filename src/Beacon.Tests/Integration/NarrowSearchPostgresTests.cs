@@ -39,7 +39,7 @@ public class NarrowSearchPostgresTests
     private const string Tables = """
         CREATE TEMP TABLE project_knowledge_sources (id int PRIMARY KEY, audience int NOT NULL, disabled_time timestamptz, archived_time timestamptz);
         CREATE TEMP TABLE project_imported_documents (id int PRIMARY KEY, knowledge_source_id int, host_audience int NOT NULL, archived_time timestamptz);
-        CREATE TEMP TABLE mcp_doc_chunks (id int PRIMARY KEY, project_id int NOT NULL, imported_document_id int);
+        CREATE TEMP TABLE mcp_doc_chunks (id int PRIMARY KEY, project_id int NOT NULL, imported_document_id int, source_section_id int NOT NULL DEFAULT 0);
         CREATE TEMP TABLE mcp_embeddings (id int GENERATED ALWAYS AS IDENTITY PRIMARY KEY, data_source_id int, project_id int, owner_type int NOT NULL, owner_id int NOT NULL,
             embedding_bytes bytea NOT NULL DEFAULT '', model varchar(200) NOT NULL DEFAULT 'test', dimensions int NOT NULL DEFAULT 384, embedding_version int NOT NULL DEFAULT 1,
             content_hash varchar(64), created_time timestamptz NOT NULL DEFAULT now(), embedding vector(384));
@@ -53,12 +53,14 @@ public class NarrowSearchPostgresTests
     // Chunk ids: 10,001 to 15,000 the crowd (document 1, project only), added after the others, whose links in the index it
     // then displaces. One chunk each: 2 signed-in; 3 and 6 public; 4, 5, 7 and 8 of a disabled source, a removed source, a
     // project-only host document and a removed document; 9 a public document in another project; 10 generated
-    // documentation; 11 public without a vector. A metadata vector, of data source 7, has the owner id of chunk 3. Every vector is
-    // the question's plus noise of its own from a hash, the same on every run: the crowd's is small, and that of the others
-    // grows with the id.
+    // documentation; 11 public without a vector; 1 names a public document and a section, so it is no valid chunk, and it is
+    // the nearest but for the crowd. A metadata vector, of data source 7, has the owner id of chunk 3. Every vector is the
+    // question's plus noise of its own from a hash, the same on every run: the crowd's is small, and that of the others grows
+    // with the id.
     private const string Rows = """
         CREATE INDEX ON mcp_embeddings USING hnsw (embedding vector_cosine_ops);
         INSERT INTO mcp_doc_chunks VALUES (2, 4, 2), (3, 4, 3), (4, 4, 4), (5, 4, 5), (6, 4, 6), (7, 4, 7), (8, 4, 8), (9, 5, 9), (10, 4, NULL), (11, 4, 3);
+        INSERT INTO mcp_doc_chunks VALUES (1, 4, 3, 77);
         INSERT INTO mcp_embeddings (data_source_id, project_id, owner_type, owner_id, embedding)
         SELECT CASE WHEN t.owner_type = 1 THEN 7 END, c.project_id, t.owner_type, c.id,
                CASE WHEN c.id = 11 THEN NULL ELSE
@@ -120,14 +122,39 @@ public class NarrowSearchPostgresTests
         byBothElsewhere.Should().BeEmpty();
     }
 
+    // With room for one hit: the nearest chunk names a section and a document, so none of a project caller's statements gives
+    // it that place. Beacon's chunk vectors have no data source; these do, so that every statement reads them.
+    [TestCase(true, false)]
+    [TestCase(false, true)]
+    [TestCase(true, true)]
+    public async Task TheProjectStatements_GiveNoPlaceToAChunkNamingASectionAndADocument(bool byProject, bool byDataSource)
+    {
+        await using var context = await ConnectAsync();
+        await using var transaction = await context.Database.BeginTransactionAsync();
+        foreach (var sql in new[] { Extension, Tables, Rows, "UPDATE mcp_embeddings SET data_source_id = 7;", FavourTheIndex })
+        {
+            await context.Database.ExecuteSqlRawAsync(sql);
+        }
+
+        await WriteEmbeddingBytesAsync(context);
+        var nearest = await context.Database
+            .SqlQueryRaw<int>("SELECT owner_id AS \"Value\" FROM mcp_embeddings WHERE owner_type = 3 AND embedding IS NOT NULL ORDER BY embedding <=> ('[1' || repeat(',0', 383) || ']')::vector(384) LIMIT 2")
+            .ToListAsync();
+        nearest.Should().Equal([1, 2], "without the condition the chunk naming both would take the place");
+
+        var hits = await NearestAsync(context, byDataSource ? [7] : [], [McpEmbeddingOwnerType.DocChunk], DocumentAudienceScope.Project, byProject ? ProjectId : null, limit: 1);
+
+        hits.Select(x => x.OwnerId).Should().Equal(2);
+    }
+
     private static async Task<List<(int OwnerId, double? Similarity)>> NearestAsync(
-        NpgsqlTestContext context, int[] dataSourceIds, McpEmbeddingOwnerType[] ownerTypes, DocumentAudienceScope audience, int? projectId)
+        NpgsqlTestContext context, int[] dataSourceIds, McpEmbeddingOwnerType[] ownerTypes, DocumentAudienceScope audience, int? projectId, int limit = 10)
     {
         var question = new float[384];
         question[0] = 1;
         var types = ownerTypes.Select(x => (int)x).ToArray();
         var nearest = typeof(KnowledgeGraphService).GetMethod("GetNearestPostgresAsync", BindingFlags.NonPublic | BindingFlags.Static)!;
-        var search = (Task)nearest.Invoke(null, [context, question, dataSourceIds, types, audience, 10, CancellationToken.None, projectId])!;
+        var search = (Task)nearest.Invoke(null, [context, question, dataSourceIds, types, audience, limit, CancellationToken.None, projectId])!;
         await search;
 
         return ((System.Collections.IEnumerable)search.GetType().GetProperty("Result")!.GetValue(search)!)

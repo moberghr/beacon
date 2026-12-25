@@ -339,7 +339,8 @@ internal sealed partial class KnowledgeGraphService
         // a host document's chunk, or one of a live, enabled knowledge source's live document, whose audience the call
         // serves, or a generated documentation chunk unless the call serves documents only — in the kNN statement itself,
         // before its LIMIT, so a vector the call may not return never takes a top-k place. Other owner types pass the
-        // condition unchanged. A call that serves documents only has its own statement (NearestServedChunksStatement).
+        // condition unchanged. A chunk that names a section and a document is no valid chunk and is never served. A call that
+        // serves documents only has its own statement (NearestServedChunksStatement).
         var docChunk = (int)McpEmbeddingOwnerType.DocChunk;
         var generatedServed = !audience.DocumentsOnly;
         var audiences = audience.Served
@@ -362,6 +363,7 @@ internal sealed partial class KnowledgeGraphService
                       WHERE c.id = mcp_embeddings.owner_id
                         AND (({generatedServed} AND c.imported_document_id IS NULL)
                              OR (d.id IS NOT NULL
+                                 AND c.source_section_id = 0
                                  AND ((d.knowledge_source_id IS NULL AND d.host_audience = ANY({audiences}))
                                       OR (s.id IS NOT NULL AND s.disabled_time IS NULL AND s.audience = ANY({audiences})))))))
                 ORDER BY embedding <=> {vectorLiteral}::vector(384)
@@ -382,6 +384,7 @@ internal sealed partial class KnowledgeGraphService
                       WHERE c.id = mcp_embeddings.owner_id
                         AND (({generatedServed} AND c.imported_document_id IS NULL)
                              OR (d.id IS NOT NULL
+                                 AND c.source_section_id = 0
                                  AND ((d.knowledge_source_id IS NULL AND d.host_audience = ANY({audiences}))
                                       OR (s.id IS NOT NULL AND s.disabled_time IS NULL AND s.audience = ANY({audiences})))))))
                 ORDER BY embedding <=> {vectorLiteral}::vector(384)
@@ -402,6 +405,7 @@ internal sealed partial class KnowledgeGraphService
                       WHERE c.id = mcp_embeddings.owner_id
                         AND (({generatedServed} AND c.imported_document_id IS NULL)
                              OR (d.id IS NOT NULL
+                                 AND c.source_section_id = 0
                                  AND ((d.knowledge_source_id IS NULL AND d.host_audience = ANY({audiences}))
                                       OR (s.id IS NOT NULL AND s.disabled_time IS NULL AND s.audience = ANY({audiences})))))))
                 ORDER BY embedding <=> {vectorLiteral}::vector(384)
@@ -451,6 +455,7 @@ internal sealed partial class KnowledgeGraphService
                   LEFT JOIN project_knowledge_sources s ON s.id = d.knowledge_source_id AND s.archived_time IS NULL
                   WHERE c.id = mcp_embeddings.owner_id
                     AND c.project_id = {projectId}
+                    AND c.source_section_id = 0
                     AND ((d.knowledge_source_id IS NULL AND d.host_audience = ANY({audiences}))
                          OR (s.id IS NOT NULL AND s.disabled_time IS NULL AND s.audience = ANY({audiences}))))
             ORDER BY (embedding <=> {vectorLiteral}::vector(384)) + 0
@@ -807,23 +812,17 @@ internal sealed partial class KnowledgeGraphService
         var chunksById = chunks.ToDictionary(x => x.Id);
 
         // A chunk of generated documentation carries its section's type, which says whether its text can list values
-        // discovered in the data; an imported document's chunk has no section.
+        // discovered in the data; an imported document's chunk has no section. The type is read inside the caller's project
+        // (§1.12): a section not found there leaves it null, which counts as listing values (SearchResult.MayListValues).
         var sectionIds = chunks
             .Select(x => x.SourceSectionId)
             .Where(x => x != 0)
             .Distinct()
             .ToList();
-        var sectionTypes = sectionIds.Count == 0
-            ? new Dictionary<int, ProjectDocSectionType>()
-            : await context.ProjectDocumentationSections
-                .Where(x => sectionIds.Contains(x.Id))
-                .Select(x =>
-                    new
-                    {
-                        x.Id,
-                        x.SectionType
-                    })
-                .ToDictionaryAsync(x => x.Id, x => x.SectionType, ct);
+        var sectionsById = sectionIds.Count == 0
+            ? new Dictionary<int, DocChunkSectionRow>()
+            : await BuildDocChunkSectionsQuery(context, projectId, sectionIds)
+                .ToDictionaryAsync(x => x.Id, ct);
 
         var results = new List<SearchResult>();
         foreach (var hit in hits)
@@ -867,7 +866,7 @@ internal sealed partial class KnowledgeGraphService
                 Description = TruncateContent(chunk.ChunkText, 200),
                 Relevance = 0,
                 DocIdentity = $"docsection:{chunk.SourceSectionId}",
-                SectionType = sectionTypes.TryGetValue(chunk.SourceSectionId, out var sectionType) ? sectionType : null
+                SectionType = sectionsById.GetValueOrDefault(chunk.SourceSectionId)?.SectionType
             });
         }
 
@@ -1004,6 +1003,7 @@ internal sealed partial class KnowledgeGraphService
                                             x.Path.ToLower().Contains(y) ||
                                             context.McpDocChunks
                                                 .Where(z => z.ImportedDocumentId == x.Id)
+                                                .Where(z => z.SourceSectionId == 0)
                                                 .Any(z => z.ChunkText.ToLower().Contains(y)))
                 })
             .Where(x => x.Hits > 0)
@@ -1018,6 +1018,7 @@ internal sealed partial class KnowledgeGraphService
                     x.Document.Title,
                     context.McpDocChunks
                         .Where(y => y.ImportedDocumentId == x.Document.Id)
+                        .Where(y => y.SourceSectionId == 0)
                         .Select(y =>
                             new
                             {
@@ -1151,7 +1152,8 @@ internal sealed record AskDocChunkRow(
     string? ImportedTitle,
     string? ImportedPath,
     string? ImportedSourceKey,
-    string? ImportedSourceUrl);
+    string? ImportedSourceUrl,
+    int? ImportedDocumentId);
 
 // The documentation section a hit's chunk was cut from (BuildDocChunkSectionsQuery).
 internal sealed record DocChunkSectionRow(int Id, string Title, ProjectDocSectionType SectionType);

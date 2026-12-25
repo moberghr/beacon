@@ -129,10 +129,10 @@ public class QueryTranslationTests : QueryTranslationTestBase
     [Test]
     public void ProjectsWithValueListingDocumentation_Translates()
     {
-        var listingValues = ProjectDocSectionTypes.ListingValues.ToList();
+        var notListingValues = ProjectDocSectionTypes.NotListingValues.ToList();
 
         AssertQueryTranslates(ctx => ctx.ProjectDocumentationSections
-            .Where(x => listingValues.Contains(x.SectionType))
+            .Where(x => !notListingValues.Contains(x.SectionType))
             .Select(x => x.Documentation.ProjectId)
             .Distinct()
             .OrderBy(x => x));

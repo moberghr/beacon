@@ -694,6 +694,7 @@ internal sealed partial class KnowledgeGraphService
                         ChunkId = chunk.Id,
                         SectionType = section?.SectionType,
                         FromSection = !audience.DocumentsOnly && chunk.SourceSectionId != 0,
+                        FromImportedDocument = chunk.ImportedDocumentId != null,
                         SectionTitle = section?.Title,
                         DocumentTitle = chunk.ImportedTitle,
                         DocumentPath = chunk.ImportedPath,
@@ -735,7 +736,8 @@ internal sealed partial class KnowledgeGraphService
                     x.ImportedDocument != null ? x.ImportedDocument.Title : null,
                     x.ImportedDocument != null ? x.ImportedDocument.Path : null,
                     x.ImportedDocument != null ? x.ImportedDocument.SourceKey : null,
-                    x.ImportedDocument != null ? x.ImportedDocument.SourceUrl : null));
+                    x.ImportedDocument != null ? x.ImportedDocument.SourceUrl : null,
+                    x.ImportedDocumentId));
     }
 
     // The sections the hit chunks were cut from, inside the caller's project (§1.12). Internal for translation tests.
