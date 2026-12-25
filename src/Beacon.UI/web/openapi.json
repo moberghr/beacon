@@ -313,6 +313,48 @@
         }
       }
     },
+    "/beacon/api/projects/{projectId}/website-sources": {
+      "post": {
+        "tags": [
+          "KnowledgeSources"
+        ],
+        "operationId": "CreateWebsiteSource",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebsiteSourceBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateWebsiteSourceResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/beacon/api/projects/{projectId}/push-sources": {
       "post": {
         "tags": [
@@ -6738,6 +6780,90 @@
           },
           "404": {
             "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/beacon/api/website-sources/{id}": {
+      "put": {
+        "tags": [
+          "KnowledgeSources"
+        ],
+        "operationId": "UpdateWebsiteSource",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebsiteSourceBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateWebsiteSourceResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/beacon/api/website-sources/{id}/test": {
+      "post": {
+        "tags": [
+          "KnowledgeSources"
+        ],
+        "operationId": "TestWebsiteSource",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestWebsiteSourceBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestKnowledgeSourceResult"
+                }
+              }
+            }
           }
         }
       }
@@ -13492,6 +13618,22 @@
           }
         }
       },
+      "CreateWebsiteSourceResult": {
+        "required": [
+          "knowledgeSourceId"
+        ],
+        "type": "object",
+        "properties": {
+          "knowledgeSourceId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "CurrentPermissionsResponse": {
         "required": [
           "canRead",
@@ -13551,6 +13693,10 @@
             "default": false
           },
           "uploadSourcesEnabled": {
+            "type": "boolean",
+            "default": false
+          },
+          "websiteSourcesEnabled": {
             "type": "boolean",
             "default": false
           }
@@ -17731,6 +17877,16 @@
               "string"
             ]
           },
+          "websiteMode": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WebsiteReadMode"
+              }
+            ]
+          },
           "spaceKeys": {
             "type": "array",
             "items": {
@@ -17864,14 +18020,16 @@
           1,
           2,
           3,
-          4
+          4,
+          5
         ],
         "type": "integer",
         "x-enumNames": [
           "Confluence",
           "Push",
           "QuestionAnswers",
-          "Upload"
+          "Upload",
+          "Website"
         ]
       },
       "LearnedPatternEntry": {
@@ -26488,6 +26646,27 @@
           }
         }
       },
+      "TestWebsiteSourceBody": {
+        "type": "object",
+        "properties": {
+          "baseUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "mode": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WebsiteReadMode"
+              }
+            ]
+          }
+        }
+      },
       "ToggleQueryLockRequest": {
         "required": [
           "lock"
@@ -27268,6 +27447,26 @@
           }
         }
       },
+      "UpdateWebsiteSourceResult": {
+        "required": [
+          "knowledgeSourceId",
+          "changed"
+        ],
+        "type": "object",
+        "properties": {
+          "knowledgeSourceId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "changed": {
+            "type": "boolean"
+          }
+        }
+      },
       "UploadedDocumentItem": {
         "required": [
           "id",
@@ -27571,6 +27770,36 @@
             "items": {
               "$ref": "#/components/schemas/SecurityAuditEventVerdict"
             }
+          }
+        }
+      },
+      "WebsiteReadMode": {
+        "enum": [
+          1,
+          2
+        ],
+        "type": "integer",
+        "x-enumNames": [
+          "StartUrl",
+          "Sitemap"
+        ]
+      },
+      "WebsiteSourceBody": {
+        "required": [
+          "name",
+          "baseUrl",
+          "mode"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "baseUrl": {
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/WebsiteReadMode"
           }
         }
       }

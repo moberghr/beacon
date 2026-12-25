@@ -21,6 +21,12 @@ internal interface IKnowledgeSourceHostPolicy
     /// trailing slash), or a <see cref="KnowledgeSourceRefusedException"/> naming the rule it breaks.
     /// </summary>
     Uri EnsureAllowed(string? siteUrl);
+
+    /// <summary>
+    /// The start address or sitemap of a public website, by the same rules under the lock of its own type
+    /// (<c>Beacon:KnowledgeSources:Website:Enabled</c>). Keeps a trailing slash, which on a website can name another page.
+    /// </summary>
+    Uri EnsureWebsiteAllowed(string? address);
 }
 
 internal sealed class KnowledgeSourceHostPolicy(IOptions<KnowledgeSourceOptions> options) : IKnowledgeSourceHostPolicy
@@ -37,6 +43,9 @@ internal sealed class KnowledgeSourceHostPolicy(IOptions<KnowledgeSourceOptions>
     internal const string UploadDisabledMessage =
         $"Uploading documents is turned off in this deployment ({KnowledgeSourceOptions.SectionName}:{nameof(KnowledgeSourceOptions.Upload)}:{nameof(KnowledgeSourceUploadOptions.Enabled)} is false).";
 
+    internal const string WebsiteDisabledMessage =
+        $"Reading websites is turned off in this deployment ({KnowledgeSourceOptions.SectionName}:{nameof(KnowledgeSourceOptions.Website)}:{nameof(KnowledgeSourceWebsiteOptions.Enabled)} is false).";
+
     internal const string RequiredMessage = "A site URL is required.";
 
     internal const string TooLongMessage = "The site URL is too long.";
@@ -44,6 +53,8 @@ internal sealed class KnowledgeSourceHostPolicy(IOptions<KnowledgeSourceOptions>
     internal const string NotAbsoluteHttpsMessage = "The site URL must be an absolute https URL.";
 
     internal const string UserInfoMessage = "The site URL must not carry a user name or password; enter the account e-mail and API token as the credentials.";
+
+    internal const string WebsiteUserInfoMessage = "The address must not carry a user name or password: only public pages are read.";
 
     internal const string PortMessage = "The site URL must use the default https port.";
 
@@ -70,59 +81,24 @@ internal sealed class KnowledgeSourceHostPolicy(IOptions<KnowledgeSourceOptions>
 
     public Uri EnsureAllowed(string? siteUrl)
     {
-        var settings = options.Value;
-        if (!settings.Enabled)
+        if (!options.Value.Enabled)
         {
             throw new KnowledgeSourceRefusedException(DisabledMessage);
         }
 
-        var text = siteUrl?.Trim();
-        if (string.IsNullOrEmpty(text))
+        var (host, path) = Judge(siteUrl, UserInfoMessage);
+
+        return new Uri($"https://{host}{path.TrimEnd('/')}", UriKind.Absolute);
+    }
+
+    public Uri EnsureWebsiteAllowed(string? address)
+    {
+        if (!options.Value.Website.Enabled)
         {
-            throw new KnowledgeSourceRefusedException(RequiredMessage);
+            throw new KnowledgeSourceRefusedException(WebsiteDisabledMessage);
         }
 
-        if (text.Length > ProjectKnowledgeSource.MaxBaseUrlLength)
-        {
-            throw new KnowledgeSourceRefusedException(TooLongMessage);
-        }
-
-        if (!Uri.TryCreate(text, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
-        {
-            throw new KnowledgeSourceRefusedException(NotAbsoluteHttpsMessage);
-        }
-
-        if (!string.IsNullOrEmpty(uri.UserInfo))
-        {
-            throw new KnowledgeSourceRefusedException(UserInfoMessage);
-        }
-
-        if (!uri.IsDefaultPort)
-        {
-            throw new KnowledgeSourceRefusedException(PortMessage);
-        }
-
-        if (!string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment))
-        {
-            throw new KnowledgeSourceRefusedException(QueryMessage);
-        }
-
-        var host = DataSourceHostName.IsIpAddress(uri.Host) ? null : DataSourceHostName.Name(uri.Host);
-        if (host == null)
-        {
-            throw new KnowledgeSourceRefusedException(HostNameMessage);
-        }
-
-        var path = uri.AbsolutePath.TrimEnd('/');
-        if (!IsPlainPath(path))
-        {
-            throw new KnowledgeSourceRefusedException(PathMessage);
-        }
-
-        if (settings.AllowedHosts.Count > 0 && !DataSourceConnectionOptionCheck.IsAllowed(host, settings.AllowedHosts))
-        {
-            throw new KnowledgeSourceRefusedException(NotListedMessage);
-        }
+        var (host, path) = Judge(address, WebsiteUserInfoMessage);
 
         return new Uri($"https://{host}{path}", UriKind.Absolute);
     }
@@ -144,6 +120,60 @@ internal sealed class KnowledgeSourceHostPolicy(IOptions<KnowledgeSourceOptions>
             _ =>
                 "The knowledge source's site resolves to an unspecified, multicast or reserved address, which outbound connections never reach.",
         });
+    }
+
+    // The host and path of an address that breaks no rule.
+    private (string Host, string Path) Judge(string? address, string userInfoMessage)
+    {
+        var allowedHosts = options.Value.AllowedHosts;
+        var text = address?.Trim();
+        if (string.IsNullOrEmpty(text))
+        {
+            throw new KnowledgeSourceRefusedException(RequiredMessage);
+        }
+
+        if (text.Length > ProjectKnowledgeSource.MaxBaseUrlLength)
+        {
+            throw new KnowledgeSourceRefusedException(TooLongMessage);
+        }
+
+        if (!Uri.TryCreate(text, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
+        {
+            throw new KnowledgeSourceRefusedException(NotAbsoluteHttpsMessage);
+        }
+
+        if (!string.IsNullOrEmpty(uri.UserInfo))
+        {
+            throw new KnowledgeSourceRefusedException(userInfoMessage);
+        }
+
+        if (!uri.IsDefaultPort)
+        {
+            throw new KnowledgeSourceRefusedException(PortMessage);
+        }
+
+        if (!string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment))
+        {
+            throw new KnowledgeSourceRefusedException(QueryMessage);
+        }
+
+        var host = DataSourceHostName.IsIpAddress(uri.Host) ? null : DataSourceHostName.Name(uri.Host);
+        if (host == null)
+        {
+            throw new KnowledgeSourceRefusedException(HostNameMessage);
+        }
+
+        if (!IsPlainPath(uri.AbsolutePath.TrimEnd('/')))
+        {
+            throw new KnowledgeSourceRefusedException(PathMessage);
+        }
+
+        if (allowedHosts.Count > 0 && !DataSourceConnectionOptionCheck.IsAllowed(host, allowedHosts))
+        {
+            throw new KnowledgeSourceRefusedException(NotListedMessage);
+        }
+
+        return (host, uri.AbsolutePath);
     }
 
     // Segments of ASCII letters, digits and - _ . ~ only, none of them "." or "..": nothing escaped, nothing that walks up.

@@ -117,7 +117,7 @@ that ends after the removal writes nothing.
 ## Audience
 
 A source's documents are for callers who can read the project. You can open them to readers outside it, one audience per
-source, for sources of every kind (Confluence, [push](/mcp/push-api/), [uploads](/mcp/document-uploads/), [questions and answers](/mcp/questions-and-answers/)):
+source, for sources of every kind (Confluence, [websites](/mcp/website/), [push](/mcp/push-api/), [uploads](/mcp/document-uploads/), [questions and answers](/mcp/questions-and-answers/)):
 
 | Audience | Who reads the documents |
 |---|---|
@@ -291,6 +291,7 @@ callers of the project the source belongs to.
 
 ## Related pages
 
+- [Website Knowledge Sources](/mcp/website/): the public pages of one website.
 - [Host Docs](/mcp/host-docs/): documents a host application ships with its code.
 - [Document push API](/mcp/push-api/): documents another system writes into a project.
 - [Document Uploads](/mcp/document-uploads/): Markdown and Word files uploaded in Beacon.

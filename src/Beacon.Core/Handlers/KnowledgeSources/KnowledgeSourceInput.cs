@@ -32,7 +32,13 @@ internal static class KnowledgeSourceInput
 
     internal const string DisabledSourceMessage = "The knowledge source is disabled: enable it to test or sync it.";
 
-    internal const string NotConfluenceMessage = "Only a Confluence knowledge source has a site to edit, test or sync.";
+    internal const string NotConfluenceMessage = "This knowledge source is not a Confluence site.";
+
+    internal const string NotWebsiteMessage = "This knowledge source is not a website.";
+
+    internal const string NotSyncedMessage = "Only a Confluence site or a website is synced: this knowledge source has no site to read.";
+
+    internal const string WebsiteModeMessage = "Choose how the pages are found: 1 from a start address, 2 from a sitemap.";
 
     internal const string SyncActiveMessage = "A sync of this knowledge source is queued or running: remove it once the sync has finished.";
 
@@ -71,18 +77,42 @@ internal static class KnowledgeSourceInput
                 KnowledgeSourceType.Push => KnowledgeSourceHostPolicy.PushDisabledMessage,
                 KnowledgeSourceType.QuestionAnswers => KnowledgeSourceHostPolicy.QuestionAnswersDisabledMessage,
                 KnowledgeSourceType.Upload => KnowledgeSourceHostPolicy.UploadDisabledMessage,
+                KnowledgeSourceType.Website => KnowledgeSourceHostPolicy.WebsiteDisabledMessage,
                 _ => KnowledgeSourceHostPolicy.DisabledMessage
             });
         }
     }
 
-    /// <summary>Refuses a source that is no Confluence site: it has no site, scope, credentials or sync.</summary>
+    /// <summary>Refuses a source that is no Confluence site: it has no scope or credentials.</summary>
     public static void RequireConfluence(KnowledgeSourceType type)
     {
         if (type != KnowledgeSourceType.Confluence)
         {
             throw new InvalidOperationException(NotConfluenceMessage);
         }
+    }
+
+    public static void RequireWebsite(KnowledgeSourceType type)
+    {
+        if (type != KnowledgeSourceType.Website)
+        {
+            throw new InvalidOperationException(NotWebsiteMessage);
+        }
+    }
+
+    /// <summary>Refuses a source of a type that has no site to sync.</summary>
+    public static void RequireSynced(KnowledgeSourceType type)
+    {
+        if (type is not (KnowledgeSourceType.Confluence or KnowledgeSourceType.Website))
+        {
+            throw new InvalidOperationException(NotSyncedMessage);
+        }
+    }
+
+    /// <summary>A website's read mode, refused when it is none of the known ones.</summary>
+    public static WebsiteReadMode Mode(WebsiteReadMode mode)
+    {
+        return Enum.IsDefined(mode) ? mode : throw new BeaconValidationException(WebsiteModeMessage);
     }
 
     /// <summary>The caller, after checking it holds DataSourceAdmin now (403 otherwise, logged by ids).</summary>

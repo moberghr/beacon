@@ -26,6 +26,7 @@ There are two kinds of protection:
 | `Beacon:Migrations:Enabled` | bool | `false` | The only write path | Feature hidden, routes unmapped | `data_sources.migration_writes_changed` when a target is marked |
 | `Beacon:Embed:Enabled` | bool | `false` | The anonymous embed surface | Routes unmapped | Embed audit actions |
 | `Beacon:KnowledgeSources:Enabled` | bool | `false` | Confluence knowledge sources | Routes unmapped; writes refused | Knowledge source audit actions |
+| `Beacon:KnowledgeSources:Website:Enabled` | bool | `false` | Reading public websites as project documents | Routes unmapped; writes refused | Knowledge source audit actions |
 | `Beacon:KnowledgeSources:Push:Enabled` | bool | `false` | The document push API | Routes unmapped; writes refused | Knowledge source audit actions |
 | `Beacon:KnowledgeSources:QuestionAnswers:Enabled` | bool | `false` | Questions and answers curators write | Routes unmapped; writes refused | Knowledge source audit actions |
 | `Beacon:KnowledgeSources:Upload:Enabled` | bool | `false` | Uploading files as project documents | Routes unmapped; writes refused | Knowledge source audit actions |
@@ -222,6 +223,14 @@ Off, no embed route is mapped. On, `Beacon:Embed:SigningKey` is required and che
 
 Off, no knowledge-source route is mapped and nobody can create, change, disable, test or sync a source, an Admin included. The nightly job starts nothing, and a sync that is already queued ends without reading the site. On, the settings `Beacon:KnowledgeSources:AllowedHosts` and `MaxPagesPerSync` apply, and the regulated profile requires a non-empty `AllowedHosts`. With `Enabled` on and `AllowedHosts` empty, startup logs one Warning (event 9125). See [Confluence knowledge sources](/mcp/confluence/) and [Settings reference](/security/settings-reference/#knowledge-sources).
 
+### Websites: `Beacon:KnowledgeSources:Website:Enabled` (default `false`)
+
+Off, no website route is mapped, nobody can create, change, test or sync a website source, an Admin included, and no website
+is read, also not by the nightly job or a sync that is already queued. Pages read earlier stay stored and are still served to
+agents: disable or remove their source to stop that, before you turn the lock off. The lock is independent of
+`Beacon:KnowledgeSources:Enabled` and shares `AllowedHosts` and `MaxPagesPerSync` with it: an empty `AllowedHosts` logs the same
+Warning (event 9125) and fails the regulated profile. See [Website knowledge sources](/mcp/website/).
+
 ### Document push API: `Beacon:KnowledgeSources:Push:Enabled` (default `false`)
 
 Off, no push route is mapped and nobody can create a push source or push a document, an Admin included. Documents pushed earlier stay stored and are still served to agents: disable or remove their source to stop that, before you turn the lock off. The lock is independent of `Beacon:KnowledgeSources:Enabled`. On, only an API key a push source names can write to it. See [Document push API](/mcp/push-api/).
@@ -303,6 +312,7 @@ To read the history, use `GET /beacon/api/admin-settings`, which returns the lat
 | `Beacon:Migrations:Enabled` | `true` when testing | `false` unless used | by decision (reported as event 9132) |
 | `Beacon:Embed:Enabled` | `false` | `false` unless used | by decision (reported as event 9132) |
 | `Beacon:KnowledgeSources:Enabled` | `false` | `false` unless used | by decision, with `AllowedHosts` set while on (required) |
+| `Beacon:KnowledgeSources:Website:Enabled` | `false` | `false` unless used | by decision, with `AllowedHosts` set while on (required) |
 | `Beacon:KnowledgeSources:Push:Enabled` | `false` | `false` unless used | by decision |
 | `Beacon:KnowledgeSources:QuestionAnswers:Enabled` | `false` | `false` unless used | by decision |
 | `Beacon:KnowledgeSources:Upload:Enabled` | `false` | `false` unless used | by decision |

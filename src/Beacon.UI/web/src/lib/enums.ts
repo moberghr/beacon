@@ -44,4 +44,5 @@ export {
   ProjectRole,
   QueryVersionStatus,
   TaskPriority,
+  WebsiteReadMode,
 } from '@/api/generated/beacon-api';

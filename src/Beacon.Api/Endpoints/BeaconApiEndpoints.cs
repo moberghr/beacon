@@ -134,7 +134,7 @@ public static class BeaconApiEndpoints
         services.TryAddEnumerable(ServiceDescriptor.Transient<IStartupFilter, RetentionStartupNote>());
         services.TryAddEnumerable(ServiceDescriptor.Transient<IStartupFilter, RetentionScheduleStartupCheck>());
 
-        // Warns at startup when knowledge sources are on with no AllowedHosts list (any https Confluence host is accepted).
+        // Warns at startup when knowledge sources are on with no AllowedHosts list (any https host is accepted).
         services.TryAddEnumerable(ServiceDescriptor.Transient<IStartupFilter, KnowledgeSourceStartupWarning>());
 
         // Warns at startup when the identity-provider access mappings are on but cannot take (full) effect.
@@ -235,7 +235,7 @@ public static class BeaconApiEndpoints
 
         // Knowledge sources reach external documentation sites with stored credentials, or take documents an external system
         // pushes or a person writes or uploads: the routes of each type exist only on a host that turned it on
-        // (Beacon:KnowledgeSources:Enabled, :Push:Enabled, :QuestionAnswers:Enabled, :Upload:Enabled, deployment locks no
+        // (Beacon:KnowledgeSources:Enabled, :Push:Enabled, :QuestionAnswers:Enabled, :Upload:Enabled, :Website:Enabled, deployment locks no
         // Admin setting lifts), and the ones they share while any is. Unmapped, a
         // knowledge-source route answers 404.
         if (endpoints.ServiceProvider.GetService<IOptions<KnowledgeSourceOptions>>()?.Value is { } knowledgeSources)

@@ -130,7 +130,8 @@ export default function ProjectDetailPage() {
     (access.knowledgeSourcesEnabled ||
       access.pushSourcesEnabled ||
       access.questionAnswersEnabled ||
-      access.uploadSourcesEnabled) &&
+      access.uploadSourcesEnabled ||
+      access.websiteSourcesEnabled) &&
     !access.gatewayMode;
   const canManageKnowledge = project.myRole === ProjectRole.ProjectAdmin && access.hasPermission('DataSourceAdmin');
 
@@ -225,6 +226,7 @@ export default function ProjectDetailPage() {
             pushEnabled={access.pushSourcesEnabled}
             questionAnswersEnabled={access.questionAnswersEnabled}
             uploadsEnabled={access.uploadSourcesEnabled}
+            websitesEnabled={access.websiteSourcesEnabled}
             canCurate={project.myRole === ProjectRole.ProjectAdmin}
           />
         )}

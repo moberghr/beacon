@@ -189,6 +189,7 @@ public abstract partial class BeaconContext
             entity.Property(e => e.Type).HasConversion<int>();
             entity.Property(e => e.Name).HasMaxLength(ProjectKnowledgeSource.MaxNameLength).IsRequired();
             entity.Property(e => e.BaseUrl).HasMaxLength(ProjectKnowledgeSource.MaxBaseUrlLength);
+            entity.Property(e => e.WebsiteMode).HasConversion<int?>();
             entity.Property(e => e.SpaceKeys).HasMaxLength(ProjectKnowledgeSource.MaxSpaceKeysLength);
             entity.Property(e => e.LabelFilter).HasMaxLength(ProjectKnowledgeSource.MaxLabelFilterLength);
             entity.Property(e => e.RootPageId).HasMaxLength(ProjectKnowledgeSource.MaxRootPageIdLength);

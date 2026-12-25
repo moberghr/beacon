@@ -22,6 +22,7 @@ public class BeaconOutboundHttpClientTests
     [TestCase(BeaconHttpClients.Databricks)]
     [TestCase(BeaconHttpClients.GitHub)]
     [TestCase(BeaconHttpClients.Confluence)]
+    [TestCase(BeaconHttpClients.Website)]
     public void NamedClient_NeverFollowsRedirectsOrKeepsCookies(string name)
     {
         using var provider = Services();
@@ -107,6 +108,32 @@ public class BeaconOutboundHttpClientTests
         var client = provider.GetRequiredService<IHttpClientFactory>().CreateClient(BeaconHttpClients.Confluence);
 
         var act = () => client.GetAsync(server.Url("/wiki/rest/api/space"));
+
+        await act.Should().ThrowExactlyAsync<KnowledgeSourceRefusedException>();
+        server.Requests.Should().BeEmpty();
+    }
+
+    [Test]
+    public void WebsiteClient_TimesOut_CapsTheBody_AndLogsNoRequest()
+    {
+        using var provider = Services();
+
+        provider.GetRequiredService<IHttpClientFactory>().CreateClient(BeaconHttpClients.Website).Timeout.Should().Be(BeaconHttpClients.WebsiteTimeout);
+        var chain = HandlerChain(provider, BeaconHttpClients.Website);
+        chain.OfType<ResponseSizeLimitHandler>().Should().ContainSingle().Which.MaxBytes.Should().Be(BeaconHttpClients.WebsiteMaxResponseBytes);
+        chain.Should().NotContain(
+            x => x is Microsoft.Extensions.Http.Logging.LoggingHttpMessageHandler || x is Microsoft.Extensions.Http.Logging.LoggingScopeHttpMessageHandler,
+            "its request URIs name the site and its pages");
+    }
+
+    [Test]
+    public async Task WebsiteClient_RefusesALoopbackHost_OutsideDevelopmentHosts_WithoutConnecting()
+    {
+        using var server = new LoopbackServer(_ => Respond("{}"));
+        using var provider = Services();
+        var client = provider.GetRequiredService<IHttpClientFactory>().CreateClient(BeaconHttpClients.Website);
+
+        var act = () => client.GetAsync(server.Url("/"));
 
         await act.Should().ThrowExactlyAsync<KnowledgeSourceRefusedException>();
         server.Requests.Should().BeEmpty();

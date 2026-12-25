@@ -57,6 +57,7 @@ public class OpenApiSnapshotTests
             .UseSetting("Beacon:KnowledgeSources:Push:Enabled", "true")
             .UseSetting("Beacon:KnowledgeSources:QuestionAnswers:Enabled", "true")
             .UseSetting("Beacon:KnowledgeSources:Upload:Enabled", "true")
+            .UseSetting("Beacon:KnowledgeSources:Website:Enabled", "true")
             .UseSetting("Beacon:Embed:Enabled", "true")
             .UseSetting("Beacon:Embed:SigningKey", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))));
         _client = _host.CreateClient();

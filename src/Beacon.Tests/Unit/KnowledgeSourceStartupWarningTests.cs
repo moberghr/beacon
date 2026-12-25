@@ -25,7 +25,18 @@ public class KnowledgeSourceStartupWarningTests
         configured.Should().BeSameAs(next);
         var entry = logs.Entries.Should().ContainSingle().Subject;
         entry.Level.Should().Be(LogLevel.Warning);
-        entry.Message.Should().Contain("Beacon:KnowledgeSources:Enabled").And.Contain("Beacon:KnowledgeSources:AllowedHosts").And.Contain("any https Confluence host");
+        entry.Message.Should().Contain("Beacon:KnowledgeSources:Enabled").And.Contain("Beacon:KnowledgeSources:AllowedHosts").And.Contain("any https host");
+    }
+
+    [Test]
+    public void OnlyWebsitesOnWithAnEmptyHostList_WarnsWithTheirKey()
+    {
+        var logs = new LogRecorder();
+        var options = new KnowledgeSourceOptions { Website = { Enabled = true } };
+
+        new KnowledgeSourceStartupWarning(Options.Create(options), logs.For<KnowledgeSourceStartupWarning>()).Configure(_ => { });
+
+        logs.Entries.Should().ContainSingle().Which.Message.Should().Contain("Beacon:KnowledgeSources:Website:Enabled");
     }
 
     [TestCase(false, false)]

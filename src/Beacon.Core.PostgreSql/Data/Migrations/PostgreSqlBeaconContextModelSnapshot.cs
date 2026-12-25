@@ -4724,6 +4724,10 @@ namespace Beacon.Core.PostgreSql.Data.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("type");
 
+                    b.Property<int?>("WebsiteMode")
+                        .HasColumnType("integer")
+                        .HasColumnName("website_mode");
+
                     b.HasKey("Id")
                         .HasName("pk_project_knowledge_sources");
 

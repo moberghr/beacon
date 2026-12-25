@@ -802,7 +802,7 @@ public class KnowledgeSourceHandlersTests
 
         await update.Should().ThrowAsync<InvalidOperationException>().WithMessage(KnowledgeSourceInput.NotConfluenceMessage);
         await test.Should().ThrowAsync<InvalidOperationException>().WithMessage(KnowledgeSourceInput.NotConfluenceMessage);
-        await start.Should().ThrowAsync<InvalidOperationException>().WithMessage(KnowledgeSourceInput.NotConfluenceMessage);
+        await start.Should().ThrowAsync<InvalidOperationException>().WithMessage(KnowledgeSourceInput.NotSyncedMessage);
         AssertNothingSent();
         _tasks.VerifyNoOtherCalls();
         _sources.Single().BaseUrl.Should().BeNull();
@@ -921,6 +921,29 @@ public class KnowledgeSourceHandlersTests
             ["GET /beacon/api/upload-sources/{id:int}/uploads/{taskId:int}"] = ("GetDocumentUpload", false),
             ["GET /beacon/api/upload-sources/{knowledgeSourceId:int}/documents"] = ("GetUploadedDocuments", false),
             ["DELETE /beacon/api/upload-sources/{id:int}/documents/{documentId:int}"] = ("DeleteUploadedDocument", true)
+        });
+    }
+
+    [Test]
+    public async Task WhileOnlyWebsitesAreOn_TheSharedSyncAndWebsiteRoutesAreMapped_AndNoConfluenceRoute()
+    {
+        var routes = (await ReadRoutesAsync(knowledgeSourcesEnabled: false, websiteEnabled: true))
+            .Where(x => x.Name?.Contains("Push", StringComparison.Ordinal) == true
+                || x.Pattern.Contains("website", StringComparison.Ordinal)
+                || x.Pattern.Contains("knowledge-sources", StringComparison.Ordinal))
+            .ToDictionary(x => x.Key, x => (x.Name, DataSourceAdmin: x.PermissionRequired));
+
+        routes.Should().BeEquivalentTo(new Dictionary<string, (string? Name, bool DataSourceAdmin)>
+        {
+            ["GET /beacon/api/projects/{projectId:int}/knowledge-sources/"] = ("GetKnowledgeSources", false),
+            ["PUT /beacon/api/knowledge-sources/{id:int}/enabled"] = ("SetKnowledgeSourceState", true),
+            ["PUT /beacon/api/knowledge-sources/{id:int}/audience"] = ("SetKnowledgeSourceAudience", true),
+            ["DELETE /beacon/api/knowledge-sources/{id:int}"] = ("RemoveKnowledgeSource", true),
+            ["POST /beacon/api/knowledge-sources/{id:int}/syncs"] = ("StartKnowledgeSourceSync", true),
+            ["GET /beacon/api/knowledge-sources/{id:int}/syncs/{taskId:int}"] = ("GetKnowledgeSourceSync", false),
+            ["POST /beacon/api/projects/{projectId:int}/website-sources"] = ("CreateWebsiteSource", true),
+            ["PUT /beacon/api/website-sources/{id:int}"] = ("UpdateWebsiteSource", true),
+            ["POST /beacon/api/website-sources/{id:int}/test"] = ("TestWebsiteSource", true)
         });
     }
 
@@ -1050,7 +1073,8 @@ public class KnowledgeSourceHandlersTests
         bool knowledgeSourcesEnabled,
         bool pushEnabled = false,
         bool questionAnswersEnabled = false,
-        bool uploadEnabled = false)
+        bool uploadEnabled = false,
+        bool websiteEnabled = false)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
         builder.WebHost.UseTestServer();
@@ -1071,7 +1095,8 @@ public class KnowledgeSourceHandlersTests
             Enabled = knowledgeSourcesEnabled,
             Push = { Enabled = pushEnabled },
             QuestionAnswers = { Enabled = questionAnswersEnabled },
-            Upload = { Enabled = uploadEnabled }
+            Upload = { Enabled = uploadEnabled },
+            Website = { Enabled = websiteEnabled }
         }));
         builder.Services.AddAntiforgery();
         builder.Services.AddRouting();

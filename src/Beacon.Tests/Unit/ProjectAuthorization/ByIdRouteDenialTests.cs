@@ -130,7 +130,10 @@ public class ByIdRouteDenialTests
             "DeleteQuestionAnswer",
             "CreateUploadSource",
             "UploadDocument",
-            "DeleteUploadedDocument");
+            "DeleteUploadedDocument",
+            "CreateWebsiteSource",
+            "UpdateWebsiteSource",
+            "TestWebsiteSource");
 
         await using var asEditor = await StartAsync(ResolvedProjectResource.InProject(ReadOnlyProject), Editor);
         var failures = new List<string>();
@@ -186,7 +189,7 @@ public class ByIdRouteDenialTests
             }
         }
 
-        curationRoutes.Should().HaveCount(23);
+        curationRoutes.Should().HaveCount(26);
         failures.Should().BeEmpty();
     }
 
@@ -259,6 +262,7 @@ public class ByIdRouteDenialTests
             "CreateSchemaRelationship" => """{"sourceSchema":"s","sourceTable":"t","sourceColumn":"c","targetSchema":"s","targetTable":"u","targetColumn":"d","cardinality":1}""",
             "CreateKnowledgeSource" or "UpdateKnowledgeSource" => """{"name":"n","baseUrl":"https://example.atlassian.net","spaceKeys":["K"]}""",
             "CreateUploadSource" => """{"name":"n"}""",
+            "CreateWebsiteSource" or "UpdateWebsiteSource" => """{"name":"n","baseUrl":"https://docs.example.com","mode":1}""",
             "CreatePushSource" => """{"name":"n","key":"k"}""",
             "UpdatePushSource" => """{"name":"n","apiKeyIds":[]}""",
             "CreateQuestionAnswer" or "UpdateQuestionAnswer" => """{"question":"q","answer":"a"}""",
@@ -320,7 +324,7 @@ public class ByIdRouteDenialTests
         api.MapSchemaRelationshipsEndpoints();
         api.MapTasksEndpoints();
         api.MapEvalEndpoints();
-        api.MapKnowledgeSourcesEndpoints(new KnowledgeSourceOptions { Enabled = true, Push = { Enabled = true }, QuestionAnswers = { Enabled = true }, Upload = { Enabled = true } });
+        api.MapKnowledgeSourcesEndpoints(new KnowledgeSourceOptions { Enabled = true, Push = { Enabled = true }, QuestionAnswers = { Enabled = true }, Upload = { Enabled = true }, Website = { Enabled = true } });
         await app.StartAsync();
 
         return app;

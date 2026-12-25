@@ -18,6 +18,7 @@ export interface PermissionsFixture {
   pushSourcesEnabled?: boolean;
   questionAnswersEnabled?: boolean;
   uploadSourcesEnabled?: boolean;
+  websiteSourcesEnabled?: boolean;
   /** The running build the server reports; none unless a test sets one. */
   build?: BuildInfo;
 }
@@ -41,6 +42,7 @@ export function permissionsHandler(fixture: PermissionsFixture = {}) {
       pushSourcesEnabled: fixture.pushSourcesEnabled ?? false,
       questionAnswersEnabled: fixture.questionAnswersEnabled ?? false,
       uploadSourcesEnabled: fixture.uploadSourcesEnabled ?? false,
+      websiteSourcesEnabled: fixture.websiteSourcesEnabled ?? false,
       build: fixture.build ?? null,
     }),
   );
