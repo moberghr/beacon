@@ -7,6 +7,8 @@ using Beacon.Core.Data.Entities.Projects;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.HostDocs;
 using Beacon.Core.HostEndpoints;
+using Beacon.Core.KnowledgeSources;
+using Beacon.Core.KnowledgeSources.Websites;
 using Beacon.MCP.HostEndpoints;
 using Beacon.MCP.Services;
 using Beacon.MCP.Tools;
@@ -268,6 +270,22 @@ public class ImportedDocumentToolTests
         Text(await ExecuteResultAsync(document: "50-data/contexts.md", audience: "public")).Should().Contain("The NetgiroContext.");
         (await ExecuteResultAsync(document: "docs:dir:internal#50-data/contexts.md", audience: "public")).IsError.Should().BeTrue();
         (await ExecuteAsync(document: "docs:dir:internal#50-data/contexts.md")).Should().Contain("Internal.");
+    }
+
+    // Two website sources of one project can cover the same page, whose address is the path of both documents.
+    [Test]
+    public async Task Document_APageTwoWebsiteSourcesCover_IsListedAndReadByItsName()
+    {
+        _store.Documents.Add(Page(40, 16, "First source"));
+        _store.Documents.Add(Page(41, 17, "Second source"));
+
+        var listing = await ExecuteAsync();
+        var byPath = await ExecuteResultAsync(document: "www.example.com/help/refunds");
+
+        listing.Should().Contain("- First source — `website:16#www.example.com/help/refunds`").And.Contain("- Second source — `website:17#www.example.com/help/refunds`");
+        byPath.IsError.Should().BeTrue();
+        Text(byPath).Should().Contain(": `website:16#www.example.com/help/refunds`, `website:17#www.example.com/help/refunds`. ");
+        (await ExecuteAsync(document: "website:17#www.example.com/help/refunds")).Should().StartWith("# Second source");
     }
 
     [TestCase("push:7", "readme.md", "push:7#readme.md")]
@@ -572,6 +590,16 @@ public class ImportedDocumentToolTests
         document.SourceKey = "push:7";
         document.KnowledgeSourceId = 7;
         document.KnowledgeSource = new ProjectKnowledgeSource { Id = 7, ProjectId = ProjectId, Name = "Wiki", Type = Beacon.Core.Data.Enums.KnowledgeSourceType.Push };
+
+        return document;
+    }
+
+    private static ProjectImportedDocument Page(int id, int sourceId, string title)
+    {
+        var document = Document(id, ProjectId, WebsiteAddress.PathOf(new Uri("https://www.example.com/help/refunds/")), title, "Refunds take two days.");
+        document.SourceKey = KnowledgeSourceKeys.Of(KnowledgeSourceType.Website, sourceId);
+        document.KnowledgeSourceId = sourceId;
+        document.KnowledgeSource = new ProjectKnowledgeSource { Id = sourceId, ProjectId = ProjectId, Name = title, Type = KnowledgeSourceType.Website };
 
         return document;
     }

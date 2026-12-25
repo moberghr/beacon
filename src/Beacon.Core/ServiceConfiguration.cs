@@ -471,6 +471,11 @@ public static class ServiceConfiguration
         services.TryAddSingleton<KnowledgeSources.IKnowledgeSourceHostPolicy, KnowledgeSources.KnowledgeSourceHostPolicy>();
         services.TryAddTransient<KnowledgeSources.IConfluenceClient, KnowledgeSources.ConfluenceClient>();
         services.TryAddTransient<KnowledgeSources.IKnowledgeSourceSyncService, KnowledgeSources.KnowledgeSourceSyncService>();
+        services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton<KnowledgeSources.Websites.WebsiteRequestPacer>();
+        services.TryAddTransient<KnowledgeSources.Websites.IWebsiteClient, KnowledgeSources.Websites.WebsiteClient>();
+        services.TryAddTransient<KnowledgeSources.Websites.IWebsiteReader, KnowledgeSources.Websites.WebsiteReader>();
+        services.TryAddTransient<KnowledgeSources.Websites.IWebsiteSyncService, KnowledgeSources.Websites.WebsiteSyncService>();
         services.TryAddTransient<KnowledgeSources.IKnowledgeSourceScheduledSync, KnowledgeSources.KnowledgeSourceScheduledSync>();
         services.TryAddTransient<KnowledgeSources.Suggestions.IKnowledgeSuggestionService, KnowledgeSources.Suggestions.KnowledgeSuggestionService>();
 

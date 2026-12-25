@@ -114,6 +114,22 @@ public class KnowledgeSourceJobTests
         requested[1].ActorUserId.Should().Be(EditorId);
     }
 
+    [TestCase(true, false, 1)]
+    [TestCase(false, true, 2)]
+    public async Task OnlySourcesWhoseOwnLockIsOn_AreStarted(bool confluence, bool website, int started)
+    {
+        _options.Enabled = confluence;
+        _options.Website.Enabled = website;
+        _sources.Add(Source(1, ProjectId, "ext-curator"));
+        var site = Source(2, ProjectId, "ext-curator");
+        site.Type = KnowledgeSourceType.Website;
+        _sources.Add(site);
+
+        await Service().RunAsync(CancellationToken.None);
+
+        _starts.Calls.Select(x => x.SubjectId).Should().Equal(started);
+    }
+
     [Test]
     public async Task DisabledSources_AreLeftOut()
     {

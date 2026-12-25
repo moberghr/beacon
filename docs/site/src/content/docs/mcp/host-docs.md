@@ -205,6 +205,7 @@ show a document by its **name**: the source key, `#` and the path.
 | A directory registered with `FromDirectory` | `docs:dir:docs/wiki#readme.md` |
 | A [push source](/mcp/push-api/) | `push:13#readme.md` |
 | A [Confluence source](/mcp/confluence/) | `confluence:12#123456` |
+| A [website source](/mcp/website/) | `website:16#www.example.com/help/refunds` |
 
 In the source key, `#` is written `%23` and `%` is written `%25`; the path is written as it is.
 

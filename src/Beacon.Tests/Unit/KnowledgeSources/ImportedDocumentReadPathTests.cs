@@ -30,6 +30,7 @@ public class ImportedDocumentReadPathTests
         ["src/Beacon.Core/HostDocs/ImportedDocumentWriter.cs"] = (5, 0, 0, "the writer of documents and chunks"),
         ["src/Beacon.Core/HostDocs/HostDocsSynchronizer.cs"] = (2, 0, 0, "the startup import's comparison with what is stored, and the count of open documents its Warning gives"),
         ["src/Beacon.Core/KnowledgeSources/KnowledgeSourceSyncService.cs"] = (1, 0, 0, "the sync's comparison with what is stored"),
+        ["src/Beacon.Core/KnowledgeSources/Websites/WebsiteSyncService.cs"] = (1, 0, 0, "a website sync's comparison with what is stored: paths and links"),
         ["src/Beacon.Core/Handlers/KnowledgeSources/RemoveKnowledgeSourceHandler.cs"] = (3, 0, 0, "wipes a removed source's documents"),
         ["src/Beacon.Core/Handlers/KnowledgeSources/QuestionAnswerSource.cs"] = (1, 0, 0, "finds the pair a curator changes"),
         ["src/Beacon.Core/Handlers/KnowledgeSources/GetKnowledgeSourcesHandler.cs"] = (1, 0, 0, "how many documents a source holds, in the project's source list: a count, no document"),

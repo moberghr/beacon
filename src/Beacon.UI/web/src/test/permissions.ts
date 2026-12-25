@@ -19,6 +19,7 @@ export interface PermissionsFixture {
   questionAnswersEnabled?: boolean;
   uploadSourcesEnabled?: boolean;
   knowledgeSuggestionsEnabled?: boolean;
+  websiteSourcesEnabled?: boolean;
   /** The running build the server reports; none unless a test sets one. */
   build?: BuildInfo;
 }
@@ -43,6 +44,7 @@ export function permissionsHandler(fixture: PermissionsFixture = {}) {
       questionAnswersEnabled: fixture.questionAnswersEnabled ?? false,
       uploadSourcesEnabled: fixture.uploadSourcesEnabled ?? false,
       knowledgeSuggestionsEnabled: fixture.knowledgeSuggestionsEnabled ?? false,
+      websiteSourcesEnabled: fixture.websiteSourcesEnabled ?? false,
       build: fixture.build ?? null,
     }),
   );

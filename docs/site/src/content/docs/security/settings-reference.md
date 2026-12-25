@@ -251,8 +251,10 @@ Off by default. `Beacon:KnowledgeSources:Enabled` is a deployment lock: while of
 | Key | Type | Default | Allowed | Effect | Regulated profile |
 |---|---|---|---|---|---|
 | `Beacon:KnowledgeSources:Enabled` | bool | `false` | `true`, `false` | Maps the knowledge-source routes and allows sources to connect and sync. | not judged on its own |
-| `Beacon:KnowledgeSources:AllowedHosts` | list of string | empty (unrestricted) | Host names or `*.example.com` (at least two labels after `*.`), ASCII only, without scheme, port, path or IP address; an invalid entry fails startup | The hosts a source's site URL may name. While `Enabled` is `true` and the list is empty, startup logs one Warning (event 9125). | requires at least one entry while `Enabled` is `true` |
+| `Beacon:KnowledgeSources:AllowedHosts` | list of string | empty (unrestricted) | Host names or `*.example.com` (at least two labels after `*.`), ASCII only, without scheme, port, path or IP address; an invalid entry fails startup | The hosts a source's site URL may name. Shared by Confluence and website sources. While `Enabled` or `Website:Enabled` is `true` and the list is empty, startup logs one Warning (event 9125). | requires at least one entry while `Enabled` or `Website:Enabled` is `true` |
 | `Beacon:KnowledgeSources:MaxPagesPerSync` | int | `5000` | 1 to 100000 | The most pages one sync reads, pages re-imported by the full pass included. A larger scope is read over several syncs. | not judged |
+| `Beacon:KnowledgeSources:Website:Enabled` | bool | `false` | `true`, `false` | Deployment lock of its own: maps the website routes and allows public websites to be read. Independent of `Beacon:KnowledgeSources:Enabled`. | not judged on its own |
+| `Beacon:KnowledgeSources:Website:RequestIntervalMilliseconds` | int | `500` | 100 to 60000 | The time between two requests to one host, shared by all website sources of a process. A longer `Crawl-delay` in the site's `robots.txt` wins. | not judged |
 | `Beacon:KnowledgeSources:Push:Enabled` | bool | `false` | `true`, `false` | Deployment lock of its own: maps the document push routes. Independent of `Beacon:KnowledgeSources:Enabled`. | not judged |
 | `Beacon:KnowledgeSources:Push:MaxDocumentBytes` | int | `524288` | 1 to 1048576 | The largest content of one pushed document, in UTF-8 bytes. | not judged |
 | `Beacon:KnowledgeSources:Push:MaxChunksPerDocument` | int | `2000` | 1 to 50000 | The most search chunks one pushed document or question-and-answer pair may make. | not judged |
@@ -271,7 +273,7 @@ Off by default. `Beacon:KnowledgeSources:Enabled` is a deployment lock: while of
 | `Beacon:KnowledgeSources:Upload:MaxDocumentsPerSource` | int | `2000` | 1 to 100000 | The most live documents one upload source holds. | not judged |
 | `Beacon:KnowledgeSources:Upload:MaxSourceBytes` | long | `52428800` | 1 to 1073741824 | The most live text one upload source holds, in UTF-8 bytes. | not judged |
 
-Details: [Confluence knowledge sources](/mcp/confluence/), [Document push API](/mcp/push-api/), [Document Uploads](/mcp/document-uploads/), [Questions and Answers](/mcp/questions-and-answers/) and [Deployment locks](/security/deployment-locks/).
+Details: [Confluence knowledge sources](/mcp/confluence/), [Website knowledge sources](/mcp/website/), [Document push API](/mcp/push-api/), [Document Uploads](/mcp/document-uploads/), [Questions and Answers](/mcp/questions-and-answers/) and [Deployment locks](/security/deployment-locks/).
 
 ## Audit
 

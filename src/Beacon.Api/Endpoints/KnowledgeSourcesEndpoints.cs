@@ -17,7 +17,8 @@ namespace Beacon.Api.Endpoints;
 /// <c>Beacon:KnowledgeSources:Push:Enabled</c> is, question-and-answer pairs a project's curators write, mapped only
 /// while <c>Beacon:KnowledgeSources:QuestionAnswers:Enabled</c> is, the gaps and pairs suggested to those curators, mapped only
 /// while <c>Beacon:KnowledgeSources:Suggestions:Enabled</c> is too, upload sources a DataSourceAdmin uploads files to, mapped
-/// only while <c>Beacon:KnowledgeSources:Upload:Enabled</c> is, and the list, disable, audience and remove routes they share. Readers of a
+/// only while <c>Beacon:KnowledgeSources:Upload:Enabled</c> is, public websites, mapped only while
+/// <c>Beacon:KnowledgeSources:Website:Enabled</c> is, the sync routes of the types that read a site, and the list, disable, audience and remove routes they share. Readers of a
 /// project list its sources and read a sync's state; managing a source needs the DataSourceAdmin permission here and
 /// Curate in the project in the handler; documents are written only with an API key their push source names. The stored
 /// credentials are never returned.
@@ -65,6 +66,16 @@ internal static class KnowledgeSourcesEndpoints
         if (options.Enabled)
         {
             MapConfluence(projectSources, sources);
+        }
+
+        if (options.Website.Enabled)
+        {
+            MapWebsites(group);
+        }
+
+        if (options.ReachesSites)
+        {
+            MapSyncs(sources);
         }
 
         if (options.Push.Enabled)
@@ -130,7 +141,34 @@ internal static class KnowledgeSourcesEndpoints
                 m.Send(new TestKnowledgeSourceCommand(id, body.BaseUrl, body.SpaceKeys, body.Email, body.ApiToken), ct))
             .WithName("TestKnowledgeSource")
             .RequireBeaconPermission(BeaconPermissions.DataSourceAdminPolicy);
+    }
 
+    // Public pages only: no credentials anywhere.
+    private static void MapWebsites(RouteGroupBuilder group)
+    {
+        group.MapPost("/projects/{projectId:int}/website-sources", (int projectId, WebsiteSourceBody body, IMediator m, CancellationToken ct) =>
+                m.Send(new CreateWebsiteSourceCommand(projectId, body.Name, body.BaseUrl, body.Mode), ct))
+            .WithName("CreateWebsiteSource")
+            .WithTags("KnowledgeSources")
+            .RequireBeaconPermission(BeaconPermissions.DataSourceAdminPolicy);
+
+        var sources = group.MapGroup("/website-sources").WithTags("KnowledgeSources");
+
+        sources.MapPut("/{id:int}", (int id, WebsiteSourceBody body, IMediator m, CancellationToken ct) =>
+                m.Send(new UpdateWebsiteSourceCommand(id, body.Name, body.BaseUrl, body.Mode), ct))
+            .WithName("UpdateWebsiteSource")
+            .RequireBeaconPermission(BeaconPermissions.DataSourceAdminPolicy);
+
+        // Asks the site for its robots.txt and the address; saves nothing and answers a status code only.
+        sources.MapPost("/{id:int}/test", (int id, TestWebsiteSourceBody body, IMediator m, CancellationToken ct) =>
+                m.Send(new TestWebsiteSourceCommand(id, body.BaseUrl, body.Mode), ct))
+            .WithName("TestWebsiteSource")
+            .RequireBeaconPermission(BeaconPermissions.DataSourceAdminPolicy);
+    }
+
+    // Shared by Confluence and websites; the handler checks the lock of the source's own type.
+    private static void MapSyncs(RouteGroupBuilder sources)
+    {
         // Starts a sync as a background task: 202 with the task (its job id correlates JobStatusChanged), read below.
         sources.MapPost("/{id:int}/syncs", async (int id, IMediator m, CancellationToken ct) =>
             {
@@ -385,6 +423,33 @@ internal sealed record KnowledgeSourceBody(
     private bool PrintMembers(System.Text.StringBuilder builder)
     {
         builder.Append($"Name = {Name}, BaseUrl = {RedactedPrint.Of(BaseUrl)}, SpaceKeys = {SpaceKeys}, LabelFilter = {LabelFilter}, RootPageId = {RootPageId}, Email = {RedactedPrint.Of(Email)}, ApiToken = {RedactedPrint.Of(ApiToken)}");
+
+        return true;
+    }
+}
+
+/// <summary>
+/// A website source's settings: its name, its address (https) and how its pages are found: 1 following links from the address
+/// and staying below it, 2 from the sitemap at the address.
+/// </summary>
+internal sealed record WebsiteSourceBody(string Name, string BaseUrl, WebsiteReadMode Mode)
+{
+    // The compiler-generated ToString prints every member; the address is printed redacted (§1.11, §1.18).
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append($"Name = {Name}, BaseUrl = {RedactedPrint.Of(BaseUrl)}, Mode = {Mode}");
+
+        return true;
+    }
+}
+
+/// <summary>What to test instead of the stored values: each left out (null) tests the stored one.</summary>
+internal sealed record TestWebsiteSourceBody(string? BaseUrl = null, WebsiteReadMode? Mode = null)
+{
+    // The compiler-generated ToString prints every member; the address is printed redacted (§1.11, §1.18).
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append($"BaseUrl = {RedactedPrint.Of(BaseUrl)}, Mode = {Mode}");
 
         return true;
     }
