@@ -100,6 +100,8 @@ public class AdminGatedRoutesTests
         ["DELETE /beacon/api/knowledge-sources/{id:int}"] = BeaconPermissions.DataSourceAdminPolicy,
         ["POST /beacon/api/knowledge-sources/{id:int}/test"] = BeaconPermissions.DataSourceAdminPolicy,
         ["POST /beacon/api/knowledge-sources/{id:int}/syncs"] = BeaconPermissions.DataSourceAdminPolicy,
+        ["POST /beacon/api/projects/{projectId:int}/push-sources"] = BeaconPermissions.DataSourceAdminPolicy,
+        ["PUT /beacon/api/push-sources/{id:int}"] = BeaconPermissions.DataSourceAdminPolicy,
 
         ["GET /beacon/api/migrations/jobs"] = BeaconPermissions.MigrationOperatorPolicy,
         ["GET /beacon/api/migrations/jobs/{id:int}"] = BeaconPermissions.MigrationOperatorPolicy,

@@ -2,6 +2,8 @@ using Beacon.AI;
 using Beacon.AI.Services.Eval;
 using Beacon.Api.Endpoints;
 using Beacon.Core;
+using Beacon.Core.Handlers.KnowledgeSources;
+using Beacon.Core.HostDocs;
 using Beacon.Core.Services;
 using Beacon.Gateway;
 using Beacon.MCP;
@@ -161,6 +163,27 @@ public class BeaconHostChainTests
         services.AddBeacon(Configuration(), x => x.AddBeaconScheduler<NoScheduler>()).AddAI();
 
         ImplementationOf<IMcpEvalService>(services).Should().Be(typeof(HostEvalService));
+    }
+
+    // A host's writer cannot see the internal parts of a set (access check, limits, wipe, audit), so these never use it.
+    [Test]
+    public void AHostsOwnDocumentWriter_IsKept_AndThePushAndPairHandlersStillUseBeacons()
+    {
+        var services = new ServiceCollection();
+        services.AddTransient<IImportedDocumentWriter, HostDocumentWriter>();
+
+        services.AddBeacon(Configuration(), x => x.AddBeaconScheduler<NoScheduler>());
+
+        ImplementationOf<IImportedDocumentWriter>(services).Should().Be(typeof(HostDocumentWriter));
+        ImplementationOf<IKnowledgeDocumentWriter>(services).Should().Be(typeof(ImportedDocumentWriter));
+        var writers = typeof(PushDocumentCommand).Assembly.GetTypes()
+            .Where(x => x.Namespace == typeof(PushDocumentCommand).Namespace)
+            .SelectMany(x => x.GetConstructors())
+            .SelectMany(x => x.GetParameters())
+            .Select(x => x.ParameterType)
+            .Where(x => x.IsAssignableTo(typeof(IImportedDocumentWriter)))
+            .ToList();
+        writers.Should().HaveCount(5).And.OnlyContain(x => x == typeof(IKnowledgeDocumentWriter));
     }
 
     [Test]
@@ -360,5 +383,13 @@ public class BeaconHostChainTests
 
         public Task<GoldSqlReplay> ReplayGoldSqlAsync(int dataSourceId, int? projectId, string sql, CancellationToken ct) =>
             throw new NotSupportedException();
+    }
+
+    private sealed class HostDocumentWriter : IImportedDocumentWriter
+    {
+        public Task<ImportedDocumentWriteResult> WriteAsync(int projectId, IReadOnlyList<ImportedDocumentSet> sets, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(new ImportedDocumentWriteResult(0, 0, 0, 0, 0));
+        }
     }
 }

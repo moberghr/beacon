@@ -64,6 +64,7 @@ public class KnowledgeRetrievalTests
             SpaceKeys = "ENG",
             EncryptedCredentials = "cipher"
         };
+        _store.ListFor<ProjectKnowledgeSource>().Add(_source);
         _store.Documents.Add(HostDocument(1, ProjectId, "README.md", "Netgiro Platform", "Consumer financing."));
         _store.Documents.Add(ConfluenceDocument(11, ProjectId, "123456", "Payments runbook", PageUrl, _source));
         _store.Documents.Add(ConfluenceDocument(19, OtherProjectId, "999", "Other project page", "https://acme.atlassian.net/wiki/x/999", _source));
@@ -463,6 +464,47 @@ public class KnowledgeRetrievalTests
             "Netgiro Platform\n\nConsumer financing.");
         _store.Chunks.Select(x => x.ChunkText).Should().Equal(["Refunds take two days.", "Consumer financing."], "the stored chunk text is not changed");
         logger.Entries.Should().NotContain(x => x.Level >= LogLevel.Warning);
+    }
+
+    [Test]
+    public async Task ChunkIndexing_ADocumentDeletedWhileItsChunksAreEmbedded_LeavesNoVectorBehind()
+    {
+        AddDeletableChunk();
+        var embeddings = new CapturingEmbeddingService { OnEmbed = _store.Chunks.Clear };
+
+        await IndexingService(embeddings, new ListLogger<DocChunkIndexingService>()).ReindexProjectAsync(ProjectId, CancellationToken.None);
+
+        embeddings.Texts.Should().ContainSingle("the pass had read the chunk before the delete");
+        _store.Embeddings.Should().BeEmpty();
+    }
+
+    [Test]
+    public async Task ChunkIndexing_AfterAnImport_EmbedsTheWrittenDocumentsChunksOnly()
+    {
+        AddDeletableChunk();
+        _store.Chunks.Add(new McpDocChunk { Id = 41, ProjectId = ProjectId, ImportedDocumentId = 1, ImportedDocument = _store.Documents.Single(x => x.Id == 1), ChunkText = "Consumer financing.", SortOrder = 0 });
+        _store.ListFor<McpGlossaryTerm>().Add(new McpGlossaryTerm { Id = 70, ProjectId = ProjectId, Term = "Arrears", Definition = "Late.", IsActive = true });
+        var embeddings = new CapturingEmbeddingService();
+        var service = IndexingService(embeddings, new ListLogger<DocChunkIndexingService>());
+
+        await service.ReindexImportedDocumentsAsync(ProjectId, [11], CancellationToken.None);
+        await service.ReindexImportedDocumentsAsync(ProjectId, [11], CancellationToken.None);
+
+        embeddings.Texts.Should().ContainSingle("neither the glossary, nor another document, nor a chunk with a current vector is embedded")
+            .Which.Should().EndWith("Refunds take two days.");
+
+        await service.ReindexProjectAsync(ProjectId, CancellationToken.None);
+        embeddings.Texts.Should().HaveCount(3, "a whole project's run embeds the glossary and the other document too");
+    }
+
+    [Test]
+    public async Task ChunkIndexing_AProjectWithVectorsOnly_IsVisitedByTheRecurringRun_AndLosesThem()
+    {
+        _store.Embeddings.Add(new McpEmbedding { Id = 90, ProjectId = ProjectId, OwnerType = McpEmbeddingOwnerType.DocChunk, OwnerId = 40, EmbeddingBytes = [1], Model = "m", Dimensions = 1 });
+
+        await IndexingService(new CapturingEmbeddingService(), new ListLogger<DocChunkIndexingService>()).ReindexAsync(CancellationToken.None);
+
+        _store.Embeddings.Should().BeEmpty();
     }
 
     [Test]
@@ -889,6 +931,12 @@ public class KnowledgeRetrievalTests
             logger);
     }
 
+    private void AddDeletableChunk()
+    {
+        var document = _store.Documents.Single(x => x.Id == 11);
+        _store.Chunks.Add(new McpDocChunk { Id = 40, ProjectId = ProjectId, ImportedDocumentId = 11, ImportedDocument = document, ChunkText = "Refunds take two days.", SortOrder = 0 });
+    }
+
     private McpToolCallRecorder Recorder() =>
         TestToolCalls.Recorder(new McpAuditService(_auditFactory.Object, SettingsProviderMock.Create().Object, new HttpContextAccessor(), Options.Create(new McpDeploymentOptions()), NullLogger<McpAuditService>.Instance, new McpAuditOutcome(), Options.Create(new BeaconTelemetryOptions()), NullLoggerFactory.Instance, TestMcpAudit.ContentHasher, new McpStatementLog()));
 
@@ -917,6 +965,8 @@ public class KnowledgeRetrievalTests
 
         public List<string> Texts { get; } = [];
 
+        public Action? OnEmbed { get; init; }
+
         public int Dimensions => _inner.Dimensions;
 
         public bool IsAvailable => true;
@@ -926,6 +976,7 @@ public class KnowledgeRetrievalTests
         public Task<IReadOnlyList<float[]>> EmbedBatchAsync(IReadOnlyList<string> texts, CancellationToken ct)
         {
             Texts.AddRange(texts);
+            OnEmbed?.Invoke();
 
             return _inner.EmbedBatchAsync(texts, ct);
         }

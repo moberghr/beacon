@@ -215,6 +215,41 @@ public class KnowledgeSourceHostPolicyTests
     }
 
     [Test]
+    public void QuestionAnswers_AreOffByDefault_AndTheirLimitsAreRefusedOutOfRange()
+    {
+        new KnowledgeSourceOptions().QuestionAnswers.Enabled.Should().BeFalse();
+
+        var result = new KnowledgeSourceOptionsValidator().Validate(null, new KnowledgeSourceOptions
+        {
+            QuestionAnswers = { MaxAnswerLength = 0, MaxPairsPerProject = 10_001 }
+        });
+
+        result.Failed.Should().BeTrue();
+        result.FailureMessage.Should().Contain("Beacon:KnowledgeSources:QuestionAnswers:MaxAnswerLength")
+            .And.Contain("Beacon:KnowledgeSources:QuestionAnswers:MaxPairsPerProject");
+    }
+
+    [Test]
+    public void ThePushApi_IsOffByDefault_AndItsLimitsAreRefusedOutOfRange()
+    {
+        var defaults = new KnowledgeSourceOptions();
+        defaults.Push.Enabled.Should().BeFalse();
+        defaults.AnyEnabled.Should().BeFalse();
+        new KnowledgeSourceOptionsValidator().Validate(null, defaults).Succeeded.Should().BeTrue();
+
+        var result = new KnowledgeSourceOptionsValidator().Validate(null, new KnowledgeSourceOptions
+        {
+            Push = { MaxDocumentBytes = 0, MaxChunksPerDocument = 50_001, MaxDocumentsPerSource = 100_001, MaxSourceBytes = long.MaxValue }
+        });
+
+        result.Failed.Should().BeTrue();
+        result.FailureMessage.Should().Contain("Beacon:KnowledgeSources:Push:MaxDocumentBytes")
+            .And.Contain("Beacon:KnowledgeSources:Push:MaxChunksPerDocument")
+            .And.Contain("Beacon:KnowledgeSources:Push:MaxDocumentsPerSource")
+            .And.Contain("Beacon:KnowledgeSources:Push:MaxSourceBytes");
+    }
+
+    [Test]
     public void TheRegulatedProfile_RequiresAHostList_WhileKnowledgeSourcesAreOn()
     {
         var findings = RegulatedProfile.Assess(Settings(new Dictionary<string, string?> { ["Beacon:KnowledgeSources:Enabled"] = "true" }));

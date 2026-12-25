@@ -80,6 +80,7 @@ public class KnowledgeSourceHandlersTests
         _world.Project(ProjectId);
         _sources = [];
         _world.Serve(_sources);
+        _world.Serve(new List<ProjectKnowledgeSourceApiKey>());
         _options = new KnowledgeSourceOptions { Enabled = true, AllowedHosts = ["acme.atlassian.net", "other.atlassian.net"] };
         _permissions = new BeaconPermissionSet(false, new HashSet<string> { BeaconPermissions.DataSourceAdmin });
         _encrypted = [];
@@ -661,6 +662,32 @@ public class KnowledgeSourceHandlersTests
     }
 
     [Test]
+    public async Task APushSource_HasNoSiteToUpdateTestOrSync()
+    {
+        _sources.Add(new ProjectKnowledgeSource
+        {
+            Id = 10,
+            ProjectId = ProjectId,
+            Type = KnowledgeSourceType.Push,
+            Name = "CRM",
+            PushKey = "crm"
+        });
+
+        var update = () => UpdateHandler().Handle(
+            new UpdateKnowledgeSourceCommand(10, "Wiki", "https://acme.atlassian.net/wiki", ["ENG"], null, null, Email, ApiToken),
+            CancellationToken.None);
+        var test = () => TestHandler().Handle(new TestKnowledgeSourceCommand(10, null, null, null, null), CancellationToken.None);
+        var start = () => StartSyncHandler().Handle(new StartKnowledgeSourceSyncCommand(10), CancellationToken.None);
+
+        await update.Should().ThrowAsync<InvalidOperationException>().WithMessage(KnowledgeSourceInput.NotConfluenceMessage);
+        await test.Should().ThrowAsync<InvalidOperationException>().WithMessage(KnowledgeSourceInput.NotConfluenceMessage);
+        await start.Should().ThrowAsync<InvalidOperationException>().WithMessage(KnowledgeSourceInput.NotConfluenceMessage);
+        AssertNothingSent();
+        _tasks.VerifyNoOtherCalls();
+        _sources.Single().BaseUrl.Should().BeNull();
+    }
+
+    [Test]
     public async Task GetSync_ReadsTheSourcesSyncTask()
     {
         var status = new BackgroundTaskStatus(51, "job-51", BackgroundTaskState.Succeeded, DateTime.UtcNow, DateTime.UtcNow, DateTime.UtcNow, null, 2);
@@ -709,6 +736,54 @@ public class KnowledgeSourceHandlersTests
 
         routes.Should().NotBeEmpty();
         routes.Should().NotContain(x => x.Pattern.Contains("knowledge-sources", StringComparison.Ordinal));
+    }
+
+    [Test]
+    public async Task WhileOnlyPushSourcesAreOn_TheSharedAndPushRoutesAreMapped_AndNoConfluenceRoute()
+    {
+        var routes = (await ReadRoutesAsync(knowledgeSourcesEnabled: false, pushEnabled: true))
+            .Where(x => x.Name?.Contains("Push", StringComparison.Ordinal) == true || x.Pattern.Contains("knowledge-sources", StringComparison.Ordinal))
+            .ToDictionary(x => x.Key, x => (x.Name, DataSourceAdmin: x.PermissionRequired));
+
+        routes.Should().BeEquivalentTo(new Dictionary<string, (string? Name, bool DataSourceAdmin)>
+        {
+            ["GET /beacon/api/projects/{projectId:int}/knowledge-sources/"] = ("GetKnowledgeSources", false),
+            ["PUT /beacon/api/knowledge-sources/{id:int}/enabled"] = ("SetKnowledgeSourceState", true),
+            ["DELETE /beacon/api/knowledge-sources/{id:int}"] = ("RemoveKnowledgeSource", true),
+            ["POST /beacon/api/projects/{projectId:int}/push-sources"] = ("CreatePushSource", true),
+            ["PUT /beacon/api/push-sources/{id:int}"] = ("UpdatePushSource", true),
+            ["PUT /beacon/api/projects/{projectId:int}/documents/{sourceKey}/{**path}"] = ("PushDocument", false),
+            ["DELETE /beacon/api/projects/{projectId:int}/documents/{sourceKey}/{**path}"] = ("ArchivePushedDocument", false)
+        });
+    }
+
+    [Test]
+    public async Task WhileOnlyQuestionAnswersAreOn_TheSharedAndPairRoutesAreMapped_AndACuratorNeedsNoDataSourceAdmin()
+    {
+        var routes = (await ReadRoutesAsync(knowledgeSourcesEnabled: false, questionAnswersEnabled: true))
+            .Where(x => x.Name?.Contains("Push", StringComparison.Ordinal) == true
+                || x.Pattern.Contains("question-answers", StringComparison.Ordinal)
+                || x.Pattern.Contains("knowledge-sources", StringComparison.Ordinal))
+            .ToDictionary(x => x.Key, x => (x.Name, DataSourceAdmin: x.PermissionRequired));
+
+        routes.Should().BeEquivalentTo(new Dictionary<string, (string? Name, bool DataSourceAdmin)>
+        {
+            ["GET /beacon/api/projects/{projectId:int}/knowledge-sources/"] = ("GetKnowledgeSources", false),
+            ["PUT /beacon/api/knowledge-sources/{id:int}/enabled"] = ("SetKnowledgeSourceState", true),
+            ["DELETE /beacon/api/knowledge-sources/{id:int}"] = ("RemoveKnowledgeSource", true),
+            ["GET /beacon/api/projects/{projectId:int}/question-answers/"] = ("GetQuestionAnswers", false),
+            ["POST /beacon/api/projects/{projectId:int}/question-answers/"] = ("CreateQuestionAnswer", false),
+            ["PUT /beacon/api/projects/{projectId:int}/question-answers/{documentId:int}"] = ("UpdateQuestionAnswer", false),
+            ["DELETE /beacon/api/projects/{projectId:int}/question-answers/{documentId:int}"] = ("DeleteQuestionAnswer", false)
+        });
+    }
+
+    [Test]
+    public async Task WhilePushSourcesAreOff_NoPushRouteIsMapped()
+    {
+        var routes = await ReadRoutesAsync(knowledgeSourcesEnabled: true);
+
+        routes.Should().NotContain(x => x.Name != null && x.Name.Contains("Push", StringComparison.Ordinal));
     }
 
     // ---- input limits: each refusal names the rule and nothing is stored ----
@@ -815,7 +890,7 @@ public class KnowledgeSourceHandlersTests
         using var context = sqlServer ? (BeaconContext)SqlServerTestContext.Create() : NpgsqlTestContext.Create();
 
         var sql = GetKnowledgeSourcesHandler.ListQuery(context, ProjectId)
-            .ApplyListRequest(new GetKnowledgeSourcesQuery(ProjectId), defaultSort: "name")
+            .ApplyListRequest(new GetKnowledgeSourcesQuery { ProjectId = ProjectId }, defaultSort: "name")
             .ToQueryString();
 
         sql.Should().NotContainEquivalentOf("encrypted");
@@ -825,7 +900,10 @@ public class KnowledgeSourceHandlersTests
 
     // Every /beacon/api route MapBeaconApi maps, read from the endpoint data sources without starting a server (building
     // them also binds each handler's parameters, so a route that cannot bind its request fails here).
-    private static async Task<List<Route>> ReadRoutesAsync(bool knowledgeSourcesEnabled)
+    private static async Task<List<Route>> ReadRoutesAsync(
+        bool knowledgeSourcesEnabled,
+        bool pushEnabled = false,
+        bool questionAnswersEnabled = false)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
         builder.WebHost.UseTestServer();
@@ -841,7 +919,12 @@ public class KnowledgeSourceHandlersTests
         builder.Services.AddSingleton(Mock.Of<IUserManagementService>());
         builder.Services.AddSingleton(Mock.Of<IDbContextFactory<BeaconContext>>());
         builder.Services.AddSingleton(new BeaconApiOptions { Realtime = false });
-        builder.Services.AddSingleton(Options.Create(new KnowledgeSourceOptions { Enabled = knowledgeSourcesEnabled }));
+        builder.Services.AddSingleton(Options.Create(new KnowledgeSourceOptions
+        {
+            Enabled = knowledgeSourcesEnabled,
+            Push = { Enabled = pushEnabled },
+            QuestionAnswers = { Enabled = questionAnswersEnabled }
+        }));
         builder.Services.AddAntiforgery();
         builder.Services.AddRouting();
         builder.Services.AddBeaconApiAuthorization();

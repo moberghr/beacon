@@ -10,7 +10,7 @@ namespace Beacon.Api.Endpoints;
 /// may not see from a missing one); <see cref="BeaconConflictException"/> → 409 and
 /// <see cref="BeaconRateLimitedException"/> → 429 and <see cref="BeaconValidationException"/> → 400 with theirs. Only these Beacon exceptions: any other exception (an
 /// <see cref="UnauthorizedAccessException"/> from file access, say) is left to the host's exception handling. Each
-/// mapping is logged with the exception type, the route name and the route's ids only. The outermost filter of the
+/// mapping is logged with the exception type, the route name and the route's ids (its int-constrained values) only. The outermost filter of the
 /// group, so it also covers the filters after it.
 /// </summary>
 internal sealed class BeaconAccessExceptionEndpointFilter(ILogger<BeaconAccessExceptionEndpointFilter> logger) : IEndpointFilter
@@ -46,8 +46,12 @@ internal sealed class BeaconAccessExceptionEndpointFilter(ILogger<BeaconAccessEx
     private IResult Mapped(EndpointFilterInvocationContext context, Exception exception, int statusCode, string title)
     {
         var httpContext = context.HttpContext;
-        var routeName = httpContext.GetEndpoint()?.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName;
+        var endpoint = httpContext.GetEndpoint();
+        var routeName = endpoint?.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName;
+        var routePattern = (endpoint as RouteEndpoint)?.RoutePattern;
+        // Only a value the route itself constrains to an int is an id; any other may be text the caller wrote, digits or not.
         var routeIds = httpContext.Request.RouteValues
+            .Where(x => routePattern?.GetParameter(x.Key)?.ParameterPolicies.Any(y => y.Content == "int") == true)
             .Where(x => int.TryParse(x.Value?.ToString(), NumberStyles.None, CultureInfo.InvariantCulture, out _))
             .Select(x => $"{x.Key}={x.Value}")
             .ToList();

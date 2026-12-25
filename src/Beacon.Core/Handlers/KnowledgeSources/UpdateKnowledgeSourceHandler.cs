@@ -43,9 +43,11 @@ internal sealed class UpdateKnowledgeSourceHandler(
             throw new BeaconNotFoundException("Knowledge source not found.");
         }
 
+        KnowledgeSourceInput.RequireConfluence(source.Type);
+
         var nameChanged = source.Name != name;
         var siteChanged = source.BaseUrl != site;
-        var hostChanged = KnowledgeSourceHostPolicy.HostOf(source.BaseUrl) != KnowledgeSourceHostPolicy.HostOf(site);
+        var hostChanged = KnowledgeSourceHostPolicy.HostOf(source.BaseUrl!) != KnowledgeSourceHostPolicy.HostOf(site);
         var scopeChanged = !scope.Matches(source);
         if (hostChanged && credentials == null)
         {

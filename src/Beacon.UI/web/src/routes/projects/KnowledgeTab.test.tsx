@@ -16,6 +16,7 @@ vi.mock('sonner', () => ({
 }));
 
 const LIST = '*/beacon/api/projects/5/knowledge-sources';
+const PAIRS = '*/beacon/api/projects/5/question-answers';
 
 function source(overrides: Record<string, unknown> = {}) {
   return {
@@ -124,6 +125,37 @@ describe('ProjectDetailPage Knowledge tab', () => {
     expect(screen.queryByRole('tab', { name: /knowledge/i })).not.toBeInTheDocument();
   });
 
+  it('shows the tab while only push sources are on, and offers only those', async () => {
+    mswServer.use(
+      permissionsHandler({ isAdmin: true, knowledgeSourcesEnabled: false, pushSourcesEnabled: true }),
+      http.get('*/beacon/api/projects/5', () => HttpResponse.json(project(ProjectRole.ProjectAdmin))),
+      http.get(LIST, () => HttpResponse.json(page([]))),
+    );
+
+    renderPage();
+    fireEvent.click(await screen.findByRole('tab', { name: /knowledge/i }));
+
+    expect(await screen.findByRole('button', { name: 'Add push source' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add knowledge source' })).not.toBeInTheDocument();
+  });
+
+  it('shows the tab while only questions and answers are on, and lets a project admin without DataSourceAdmin write them', async () => {
+    mswServer.use(
+      permissionsHandler({ knowledgeSourcesEnabled: false, questionAnswersEnabled: true }),
+      http.get('*/beacon/api/projects/5', () => HttpResponse.json(project(ProjectRole.ProjectAdmin))),
+      http.get(LIST, () => HttpResponse.json(page([]))),
+      http.get(PAIRS, () => HttpResponse.json(page([]))),
+    );
+
+    renderPage();
+    fireEvent.click(await screen.findByRole('tab', { name: /knowledge/i }));
+
+    expect(await screen.findByRole('button', { name: 'Add question' })).toBeInTheDocument();
+    expect(await screen.findByText('No questions and answers yet')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add knowledge source' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add push source' })).not.toBeInTheDocument();
+  });
+
   it('shows the tab to a reader, without the actions that change a source', async () => {
     mswServer.use(
       permissionsHandler({ knowledgeSourcesEnabled: true }),
@@ -161,6 +193,307 @@ describe('ProjectDetailPage Knowledge tab', () => {
     fireEvent.click(await screen.findByRole('tab', { name: /knowledge/i }));
     expect(await screen.findByRole('button', { name: /add knowledge source/i })).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: /sync engineering wiki now/i })).toBeEnabled();
+  });
+});
+
+describe('push sources', () => {
+  const push = (overrides: Record<string, unknown> = {}) =>
+    source({
+      id: 40,
+      type: 2,
+      name: 'CRM handbook',
+      baseUrl: null,
+      spaceKeys: [],
+      pushKey: 'crm-handbook',
+      apiKeyIds: [7, 9],
+      ...overrides,
+    });
+
+  function renderPush(confluenceEnabled = false, pushEnabled = true) {
+    return renderWithProviders(
+      <KnowledgeTab projectId={5} canManage confluenceEnabled={confluenceEnabled} pushEnabled={pushEnabled} />,
+    );
+  }
+
+  it('lists a push source with its key and API key ids, and offers no test or sync', async () => {
+    mswServer.use(http.get(LIST, () => HttpResponse.json(page([push(), push({ id: 41, name: 'Empty', apiKeyIds: [] })]))));
+
+    renderPush();
+
+    expect(await screen.findByText('CRM handbook')).toBeInTheDocument();
+    expect(screen.getAllByText('crm-handbook').length).toBeGreaterThan(0);
+    expect(screen.getByText('7, 9')).toBeInTheDocument();
+    expect(screen.getByText('No API key')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /sync crm handbook now/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /test connection/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add knowledge source' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Disable CRM handbook' })).toBeEnabled();
+  });
+
+  it('offers no actions on a source whose type is turned off', async () => {
+    mswServer.use(http.get(LIST, () => HttpResponse.json(page([source(), push()]))));
+
+    renderPush(true, false);
+
+    expect(await screen.findByText('Turned off on this server')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit CRM handbook' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit Engineering wiki' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add push source' })).not.toBeInTheDocument();
+  });
+
+  it('adds a push source with its key and API key ids, after checking them', async () => {
+    let sent: unknown = null;
+    mswServer.use(
+      http.get(LIST, () => HttpResponse.json(page([]))),
+      http.post('*/beacon/api/projects/5/push-sources', async ({ request }) => {
+        sent = await request.json();
+        return HttpResponse.json({ knowledgeSourceId: 40 });
+      }),
+    );
+
+    renderPush();
+    fireEvent.click(await screen.findByRole('button', { name: 'Add push source' }));
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: ' CRM handbook ' } });
+    fireEvent.change(screen.getByLabelText(/^Key/), { target: { value: 'CRM Handbook' } });
+    fireEvent.change(screen.getByLabelText(/^API key ids/), { target: { value: 'crm' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add source' }));
+
+    expect(await screen.findByText(/Use lower-case letters/)).toBeInTheDocument();
+    expect(screen.getByText(/Enter the ids of the API keys as numbers/)).toBeInTheDocument();
+    expect(sent).toBeNull();
+
+    fireEvent.change(screen.getByLabelText(/^Key/), { target: { value: 'crm-handbook' } });
+    fireEvent.change(screen.getByLabelText(/^API key ids/), { target: { value: '7, 9 7' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add source' }));
+
+    await waitFor(() => expect(sent).toEqual({ name: 'CRM handbook', key: 'crm-handbook', apiKeyIds: [7, 9] }));
+  });
+
+  it('sends the whole key list on an edit, keeps the key, and shows a refusal in the form', async () => {
+    let sent: unknown = null;
+    mswServer.use(
+      http.get(LIST, () => HttpResponse.json(page([push()]))),
+      http.put('*/beacon/api/push-sources/40', async ({ request }) => {
+        sent = await request.json();
+        return HttpResponse.json({ title: 'Every API key must be active.' }, { status: 400 });
+      }),
+    );
+
+    renderPush();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit CRM handbook' }));
+    expect(screen.getByLabelText(/^Key/)).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/^API key ids/), { target: { value: '9' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(sent).toEqual({ name: 'CRM handbook', apiKeyIds: [9] }));
+    expect(await screen.findByText('The push source was not saved')).toBeInTheDocument();
+    expect(screen.getByText('Every API key must be active.')).toBeInTheDocument();
+  });
+});
+
+describe('questions and answers', () => {
+  const pair = (overrides: Record<string, unknown> = {}) => ({
+    id: 70,
+    question: 'What is an arrear?',
+    answer: 'A payment more than 30 days late.',
+    link: 'https://wiki.example.com/arrears',
+    updatedTime: '2026-12-01T08:00:00Z',
+    ...overrides,
+  });
+
+  function renderPairs(canCurate = true, canManage = false) {
+    return renderWithProviders(
+      <KnowledgeTab
+        projectId={5}
+        canManage={canManage}
+        confluenceEnabled={false}
+        questionAnswersEnabled
+        canCurate={canCurate}
+      />,
+    );
+  }
+
+  it('lists the pairs with their link, and offers a reader no changes', async () => {
+    mswServer.use(
+      http.get(LIST, () => HttpResponse.json(page([]))),
+      http.get(PAIRS, () => HttpResponse.json(page([pair()]))),
+    );
+
+    renderPairs(false);
+
+    const table = await screen.findByRole('table', { name: 'Questions and answers' });
+    expect(await within(table).findByText('What is an arrear?')).toBeInTheDocument();
+    expect(within(table).getByText('A payment more than 30 days late.')).toBeInTheDocument();
+    expect(within(table).getByRole('link', { name: 'Link of What is an arrear?' })).toHaveAttribute(
+      'href',
+      'https://wiki.example.com/arrears',
+    );
+    expect(screen.queryByRole('button', { name: 'Add question' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Edit / })).not.toBeInTheDocument();
+    expect(screen.getByText(/Only a project admin of this project/)).toBeInTheDocument();
+  });
+
+  it('lets a reader expand an answer that is cut off, and offers nothing on one that fits', async () => {
+    // jsdom lays nothing out: the long answer is given a taller content than its box.
+    const long = 'First line.\nSecond line.\nThird line.\nFourth line.';
+    const height = vi
+      .spyOn(Element.prototype, 'scrollHeight', 'get')
+      .mockImplementation(function (this: Element) {
+        return this.textContent === long ? 80 : 0;
+      });
+    mswServer.use(
+      http.get(LIST, () => HttpResponse.json(page([]))),
+      http.get(PAIRS, () => HttpResponse.json(page([pair({ answer: long }), pair({ id: 71, question: 'Short?' })]))),
+    );
+
+    renderPairs(false);
+
+    const expand = await screen.findByRole('button', { name: 'Show full answer: What is an arrear?' });
+    expect(screen.queryByRole('button', { name: 'Show full answer: Short?' })).not.toBeInTheDocument();
+    const answer = screen.getByText(/Fourth line/);
+    expect(answer).toHaveClass('line-clamp-3');
+    expect(expand).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.click(expand);
+    expect(answer).not.toHaveClass('line-clamp-3');
+    fireEvent.click(screen.getByRole('button', { name: 'Show less: What is an arrear?' }));
+    expect(answer).toHaveClass('line-clamp-3');
+    height.mockRestore();
+  });
+
+  it('adds a pair after checking it, trimmed and without an empty link', async () => {
+    let sent: unknown = null;
+    mswServer.use(
+      http.get(LIST, () => HttpResponse.json(page([]))),
+      http.get(PAIRS, () => HttpResponse.json(page([]))),
+      http.post(PAIRS, async ({ request }) => {
+        sent = await request.json();
+        return HttpResponse.json({ documentId: 70, reindexFailed: false });
+      }),
+    );
+
+    renderPairs();
+    fireEvent.click(await screen.findByRole('button', { name: 'Add question' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText(/^Link/), { target: { value: 'http://example.com' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add question' }));
+
+    expect(await within(dialog).findByText('Enter the question.')).toBeInTheDocument();
+    expect(within(dialog).getByText('Enter the answer.')).toBeInTheDocument();
+    expect(within(dialog).getByText(/Enter a full https address/)).toBeInTheDocument();
+    expect(sent).toBeNull();
+
+    fireEvent.change(within(dialog).getByLabelText(/^Question/), { target: { value: ' What is an arrear? ' } });
+    fireEvent.change(within(dialog).getByLabelText(/^Answer/), { target: { value: 'A late payment.' } });
+    fireEvent.change(within(dialog).getByLabelText(/^Link/), { target: { value: ' ' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add question' }));
+
+    await waitFor(() => expect(sent).toEqual({ question: 'What is an arrear?', answer: 'A late payment.', link: null }));
+  });
+
+  it('edits a pair from its stored values and shows a refusal in the form', async () => {
+    let sent: unknown = null;
+    mswServer.use(
+      http.get(LIST, () => HttpResponse.json(page([]))),
+      http.get(PAIRS, () => HttpResponse.json(page([pair()]))),
+      http.put(`${PAIRS}/70`, async ({ request }) => {
+        sent = await request.json();
+        return HttpResponse.json({ title: 'The answer is too long.' }, { status: 400 });
+      }),
+    );
+
+    renderPairs();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit What is an arrear?' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByLabelText(/^Question/)).toHaveValue('What is an arrear?');
+    fireEvent.change(within(dialog).getByLabelText(/^Answer/), { target: { value: 'New answer.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() =>
+      expect(sent).toEqual({
+        question: 'What is an arrear?',
+        answer: 'New answer.',
+        link: 'https://wiki.example.com/arrears',
+      }),
+    );
+    expect(await screen.findByText('The answer is too long.')).toBeInTheDocument();
+  });
+
+  it('saves a pair whose link has the scheme in upper case, as the server accepts it', async () => {
+    const link = 'HTTPS://wiki.example.com/arrears';
+    let sent: unknown = null;
+    mswServer.use(
+      http.get(LIST, () => HttpResponse.json(page([]))),
+      http.get(PAIRS, () => HttpResponse.json(page([pair({ link })]))),
+      http.put(`${PAIRS}/70`, async ({ request }) => {
+        sent = await request.json();
+        return HttpResponse.json({ documentId: 70, reindexFailed: false });
+      }),
+    );
+
+    renderPairs();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit What is an arrear?' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText(/^Answer/), { target: { value: 'New answer.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(sent).toEqual({ question: 'What is an arrear?', answer: 'New answer.', link }));
+  });
+
+  it('deletes a pair only after it is confirmed', async () => {
+    let deleted = 0;
+    mswServer.use(
+      http.get(LIST, () => HttpResponse.json(page([]))),
+      http.get(PAIRS, () => HttpResponse.json(page(deleted === 0 ? [pair()] : []))),
+      http.delete(`${PAIRS}/70`, () => {
+        deleted += 1;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+
+    renderPairs();
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete What is an arrear?' }));
+    expect(deleted).toBe(0);
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+
+    await waitFor(() => expect(deleted).toBe(1));
+    expect(await screen.findByText('No questions and answers yet')).toBeInTheDocument();
+  });
+
+  it('sends the search to the server', async () => {
+    let searched: string | null = null;
+    mswServer.use(
+      http.get(LIST, () => HttpResponse.json(page([]))),
+      http.get(PAIRS, ({ request }) => {
+        searched = new URL(request.url).searchParams.get('search');
+        return HttpResponse.json(page([]));
+      }),
+    );
+
+    renderPairs(false);
+    fireEvent.change(await screen.findByLabelText('Search questions and answers'), { target: { value: 'arrear' } });
+
+    await waitFor(() => expect(searched).toBe('arrear'));
+    expect(await screen.findByText('No question or answer matches')).toBeInTheDocument();
+  });
+
+  it('lets a DataSourceAdmin disable or remove the source of the pairs, but not edit, test or sync it', async () => {
+    mswServer.use(
+      http.get(PAIRS, () => HttpResponse.json(page([]))),
+      http.get(LIST, () =>
+        HttpResponse.json(
+          page([source({ id: 50, type: 3, name: 'Questions and answers', baseUrl: null, spaceKeys: [], documentCount: 1 })]),
+        ),
+      ),
+    );
+
+    renderPairs(true, true);
+
+    expect(await screen.findByRole('button', { name: 'Disable Questions and answers' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Remove Questions and answers' })).toBeEnabled();
+    expect(screen.getByText('Written in Beacon')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit Questions and answers' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /sync|test connection/i })).not.toBeInTheDocument();
   });
 });
 

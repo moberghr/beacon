@@ -1,7 +1,9 @@
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using NUnit.Framework;
+using Beacon.Core.Data;
 using Beacon.Core.Data.Enums;
+using Beacon.Core.Handlers.KnowledgeSources;
 using Beacon.Tests.Common;
 
 namespace Beacon.Tests.Integration;
@@ -60,6 +62,139 @@ public class KnowledgeSourceQueryTranslationTests : QueryTranslationTestBase
         sql.Should().Contain("archived_time IS NULL");
         sql.Should().Contain("last_full_pass_time");
         sql.Should().Contain("created_by_user_id");
+    }
+
+    // Mirrors PushSourceAccess.RequireWritableAsync.
+    [TestCase(false)]
+    [TestCase(true)]
+    public void PushSourceAccess_Translates(bool sqlServer)
+    {
+        using BeaconContext context = sqlServer ? SqlServerTestContext.Create() : NpgsqlTestContext.Create();
+
+        var sql = context.ProjectKnowledgeSources
+            .Where(x => x.ProjectId == 1)
+            .Where(x => x.Type == KnowledgeSourceType.Push)
+            .Where(x => x.PushKey == "crm")
+            .Select(x =>
+                new
+                {
+                    x.Id,
+                    x.DisabledTime,
+                    IsAllowed = context.ProjectKnowledgeSourceApiKeys
+                        .Where(y => y.KnowledgeSourceId == x.Id)
+                        .Where(y => y.ApiKeyId == 40)
+                        .Any()
+                })
+            .ToQueryString();
+
+        sql.Should().Contain("EXISTS");
+        sql.Should().Contain(sqlServer ? "[ArchivedTime] IS NULL" : "archived_time IS NULL");
+        sql.Should().Contain(sqlServer ? "[PushKey] = N'crm'" : "push_key = 'crm'");
+    }
+
+    // Mirrors PushSourceInput.RequireUsableKeysAsync.
+    [TestCase(false)]
+    [TestCase(true)]
+    public void PushSourceUsableKeys_Translates(bool sqlServer)
+    {
+        using BeaconContext context = sqlServer ? SqlServerTestContext.Create() : NpgsqlTestContext.Create();
+        List<int> apiKeyIds = [40, 41];
+        var now = new DateTime(2026, 12, 23, 0, 0, 0, DateTimeKind.Utc);
+
+        var sql = context.ApiKeyCredentials
+            .Where(x => apiKeyIds.Contains(x.Id))
+            .Where(x => !x.IsRevoked)
+            .Where(x => x.ExpiresAt == null || x.ExpiresAt > now)
+            .Select(x =>
+                new
+                {
+                    x.Scopes,
+                    x.AllowedProjectIds
+                })
+            .ToQueryString();
+
+        sql.Should().Contain(sqlServer ? "[ExpiresAt] IS NULL" : "expires_at IS NULL");
+        sql.Should().Contain(sqlServer ? "[IsRevoked]" : "is_revoked");
+    }
+
+    // Mirrors the rows ImportedDocumentWriter reads for partial sets: archived ones included, without their text.
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ImportedDocumentRowsOfASource_Translates(bool sqlServer)
+    {
+        using BeaconContext context = sqlServer ? SqlServerTestContext.Create() : NpgsqlTestContext.Create();
+        List<string> sourceKeys = ["push:12"];
+        List<int> namedIds = [1, 2];
+
+        var stored = context.ProjectImportedDocuments
+            .IgnoreQueryFilters()
+            .Where(x => x.ProjectId == 1)
+            .Where(x => sourceKeys.Contains(x.SourceKey.ToLower()));
+        var rows = stored
+            .Select(x =>
+                new
+                {
+                    x.Id,
+                    x.SourceKey,
+                    x.Path,
+                    x.ContentBytes,
+                    x.ArchivedTime
+                })
+            .ToQueryString();
+        var named = stored
+            .Where(x => namedIds.Contains(x.Id))
+            .ToQueryString();
+
+        rows.Should().Contain(sqlServer ? "[ContentBytes]" : "content_bytes");
+        rows.Should().NotContain(sqlServer ? "[Content]" : "p.content,").And.NotContain("IS NULL");
+        named.Should().Contain(sqlServer ? "LOWER([p].[SourceKey])" : "lower(p.source_key)");
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void QuestionAnswerList_Translates_AndServesOnlyALiveEnabledSourcesPairs(bool sqlServer)
+    {
+        using BeaconContext context = sqlServer ? SqlServerTestContext.Create() : NpgsqlTestContext.Create();
+
+        var sql = GetQuestionAnswersHandler.ListQuery(context, 1, "Arrears")
+            .OrderBy(x => x.Question)
+            .Take(20)
+            .ToQueryString();
+
+        sql.Should().Contain(sqlServer ? "[Type] = 3" : "type = 3");
+        sql.Should().Contain(sqlServer ? "[DisabledTime] IS NULL" : "disabled_time IS NULL");
+        sql.Should().Contain(sqlServer ? "[ArchivedTime] IS NULL" : "archived_time IS NULL");
+        sql.Should().Contain("arrears", "the search ignores case").And.NotContain("WHERE FALSE");
+    }
+
+    // Mirrors QuestionAnswerSource.RequirePairAsync and the names EnsureAsync reads.
+    [TestCase(false)]
+    [TestCase(true)]
+    public void QuestionAnswerPairAndSourceNames_Translate(bool sqlServer)
+    {
+        using BeaconContext context = sqlServer ? SqlServerTestContext.Create() : NpgsqlTestContext.Create();
+
+        var pair = context.ProjectImportedDocuments
+            .Where(x => x.ProjectId == 1)
+            .Where(x => x.Id == 2)
+            .Where(x => x.KnowledgeSource!.Type == KnowledgeSourceType.QuestionAnswers)
+            .Select(x =>
+                new
+                {
+                    x.Path,
+                    KnowledgeSourceId = x.KnowledgeSource!.Id,
+                    x.KnowledgeSource.DisabledTime
+                })
+            .ToQueryString();
+        var names = context.ProjectKnowledgeSources
+            .Where(x => x.ProjectId == 1)
+            .Where(x => x.Name.StartsWith(QuestionAnswerSource.Name))
+            .Select(x => x.Name)
+            .ToQueryString();
+
+        pair.Should().Contain(sqlServer ? "[Type] = 3" : "type = 3");
+        pair.Should().Contain(sqlServer ? "[ArchivedTime] IS NULL" : "archived_time IS NULL");
+        names.Should().Contain("LIKE");
     }
 
     [Test]

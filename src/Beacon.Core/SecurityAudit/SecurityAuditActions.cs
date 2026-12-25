@@ -174,6 +174,17 @@ public static class SecurityAuditActions
     public const string KnowledgeSourceSyncSkipped = "knowledge_sources.sync_skipped";
     public const string KnowledgeSourceRemoved = "knowledge_sources.source_removed";
 
+    // Push sources: documents an external system writes with an API key the source names
+    public const string PushSourceCreated = "knowledge_sources.push_source_created";
+    public const string PushSourceUpdated = "knowledge_sources.push_source_updated";
+    public const string DocumentPushed = "knowledge_sources.document_pushed";
+    public const string DocumentArchived = "knowledge_sources.document_archived";
+
+    // Question-and-answer pairs a project's curators write
+    public const string QuestionAnswerCreated = "knowledge_sources.pair_created";
+    public const string QuestionAnswerUpdated = "knowledge_sources.pair_updated";
+    public const string QuestionAnswerDeleted = "knowledge_sources.pair_deleted";
+
     // Delivery
     public const string RecipientCreated = "delivery.recipient_created";
     public const string RecipientUpdated = "delivery.recipient_updated";

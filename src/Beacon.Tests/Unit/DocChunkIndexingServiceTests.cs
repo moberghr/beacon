@@ -472,18 +472,39 @@ public class DocChunkIndexingServiceTests
         var kept = NewExistingDocChunkEmbedding(id: 501, ownerId: imported.Id);
         var duplicate = NewExistingDocChunkEmbedding(id: 502, ownerId: imported.Id);
         var embeddings = new CapturingEmbeddingService();
-        var removedEmbeddings = new List<McpEmbedding>();
+        var stored = new List<McpEmbedding> { duplicate, kept };
 
         var service = BuildService(
             settings, embeddings, new Mock<ILlmProvider>().Object,
-            existingChunks: [imported], existingEmbeddings: [duplicate, kept],
-            capturedChunks: [], capturedEmbeddings: [], removedChunks: [], removedEmbeddings);
+            existingChunks: [imported], existingEmbeddings: stored,
+            capturedChunks: [], capturedEmbeddings: [], removedChunks: [], removedEmbeddings: []);
 
         await service.ReindexProjectAsync(ProjectId, CancellationToken.None);
 
-        // The mocked set keeps a removed row readable, so the section pass that follows meets (and removes) it again.
-        removedEmbeddings.Select(x => x.Id).Distinct().Should().Equal(duplicate.Id);
+        stored.Select(x => x.Id).Should().Equal(kept.Id);
         embeddings.BatchTexts.Should().NotContain(x => x.StartsWith("A\n\n"), "the kept vector is current, nothing is embedded again");
+    }
+
+    [Test]
+    public async Task ReindexAsync_AVectorWhoseChunkIsGone_IsRemoved_AndTheOthersStay()
+    {
+        var settings = new McpSettingsData { EnableSemanticRetrieval = true, EnableContextualRetrieval = false, DocChunkWindowSentences = 3, DocChunkOverlapSentences = 1 };
+        var document = new ProjectImportedDocument { Id = 70, ProjectId = ProjectId, SourceKey = "docs", Path = "a.md", Title = "A", ContentHash = "h", Content = "Text." };
+        var imported = new McpDocChunk { Id = 950, ProjectId = ProjectId, ImportedDocumentId = document.Id, ImportedDocument = document, SortOrder = 0, ChunkText = "Text." };
+        var orphan = NewExistingDocChunkEmbedding(id: 502, ownerId: 951);
+        var ofAnotherProject = NewExistingDocChunkEmbedding(id: 503, ownerId: 952);
+        ofAnotherProject.ProjectId = ProjectId + 1;
+        var glossary = NewExistingGlossaryEmbedding(id: 504, ownerId: 953);
+        var stored = new List<McpEmbedding> { NewExistingDocChunkEmbedding(id: 501, ownerId: imported.Id), orphan, ofAnotherProject, glossary };
+
+        var service = BuildService(
+            settings, new CapturingEmbeddingService(), new Mock<ILlmProvider>().Object,
+            existingChunks: [imported], existingEmbeddings: stored,
+            capturedChunks: [], capturedEmbeddings: [], removedChunks: [], removedEmbeddings: []);
+
+        await service.ReindexProjectAsync(ProjectId, CancellationToken.None);
+
+        stored.Select(x => x.Id).Should().Equal(501, 503, 504);
     }
 
     // A write's re-index overlapping another run of the same project waits for it instead of reading the same rows and
@@ -806,14 +827,22 @@ public class DocChunkIndexingServiceTests
             logger ?? NullLogger<DocChunkIndexingService>.Instance);
     }
 
-    private static Mock<DbSet<T>> BuildDbSet<T>(IEnumerable<T> data) where T : class
+    private static Mock<DbSet<T>> BuildDbSet<T>(List<T> data) where T : class
     {
         var queryable = data.AsQueryable();
         var set = new Mock<DbSet<T>>();
         set.As<IAsyncEnumerable<T>>()
             .Setup(x => x.GetAsyncEnumerator(It.IsAny<CancellationToken>()))
             .Returns(() => new TestAsyncEnumerator<T>(data.GetEnumerator()));
-        set.As<IQueryable<T>>().Setup(x => x.Provider).Returns(new TestAsyncQueryProvider<T>(queryable.Provider));
+        set.As<IQueryable<T>>().Setup(x => x.Provider).Returns(new TestAsyncQueryProvider<T>(queryable.Provider, x =>
+            {
+                foreach (var item in x)
+                {
+                    data.Remove(item);
+                }
+
+                return x.Count;
+            }));
         set.As<IQueryable<T>>().Setup(x => x.Expression).Returns(queryable.Expression);
         set.As<IQueryable<T>>().Setup(x => x.ElementType).Returns(queryable.ElementType);
         set.As<IQueryable<T>>().Setup(x => x.GetEnumerator()).Returns(() => data.GetEnumerator());

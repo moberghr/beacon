@@ -5,7 +5,7 @@ import { ApiError, describeError, fetchJson, unwrap } from '@/lib/api';
 import { beaconFetch } from '@/lib/csrf';
 import { useBackgroundTaskStatus } from '@/lib/useBackgroundTask';
 import type { BackgroundTaskStatus, BackgroundTaskTicket } from '@/api/generated/beacon-api';
-import { BackgroundTaskState, ProjectMemberSource, ProjectMembershipManagement, ProjectRole } from '@/lib/enums';
+import { BackgroundTaskState, KnowledgeSourceType, ProjectMemberSource, ProjectMembershipManagement, ProjectRole } from '@/lib/enums';
 import { fetchPagedList } from '@/lib/paging';
 import { usePagedList } from '@/lib/usePagedList';
 import { createSimpleMutation } from '@/lib/mutations';
@@ -515,12 +515,21 @@ export function useRepositoryScanStatus(projectId: number, ticket: BackgroundTas
 
 // --- Knowledge sources ------------------------------------------------
 
-/** A Confluence site whose pages the project imports, as the list shows it. The stored credentials are never returned. */
+/**
+ * A knowledge source as the list shows it: a Confluence site whose pages the project imports, or a push source an external
+ * system writes documents to. The stored credentials are never returned.
+ */
 export interface KnowledgeSourceEntry {
   id: number;
+  type: KnowledgeSourceType;
   name: string;
-  baseUrl: string;
+  /** The Confluence site; null for a push source. */
+  baseUrl: string | null;
   spaceKeys: string[];
+  /** The key that names a push source in the push API; null for a Confluence source. */
+  pushKey: string | null;
+  /** The ids of the API keys that may write to a push source. */
+  apiKeyIds: number[];
   /** Empty when the source imports pages whatever their labels. */
   labelFilter: string[];
   rootPageId: string | null;
@@ -568,6 +577,85 @@ export interface KnowledgeSourceTestResult {
 
 const knowledgeSourcesKey = (projectId: number) => ['projects', projectId, 'knowledge-sources'] as const;
 
+/** A question-and-answer pair of a project. */
+export interface QuestionAnswerEntry {
+  id: number;
+  question: string;
+  /** Markdown. */
+  answer: string;
+  /** Where the answer comes from (https), or null. */
+  link: string | null;
+  updatedTime: string;
+}
+
+export interface QuestionAnswerInput {
+  question: string;
+  answer: string;
+  link: string | null;
+}
+
+/**
+ * A project's question-and-answer pairs: server-paged, by question; empty while their source is disabled. The key is
+ * below the sources' key: a change of a source reads the pairs again.
+ */
+export function useQuestionAnswers(projectId: number) {
+  return usePagedList<QuestionAnswerEntry, { search: string }>({
+    queryKey: [...knowledgeSourcesKey(projectId), 'question-answers'],
+    path: `/beacon/api/projects/${projectId}/question-answers`,
+    defaultSort: { column: 'question', direction: 'asc' },
+    filters: { search: '' },
+    mapFilters: (f) => ({ search: f.search === '' ? undefined : f.search }),
+    urlPrefix: 'qa',
+  });
+}
+
+/** Adds a pair (the first one also creates its knowledge source). The form shows a refusal itself, so no error toast. */
+export function useCreateQuestionAnswer(projectId: number) {
+  const qc = useQueryClient();
+  return useMutation(
+    createSimpleMutation<QuestionAnswerInput, unknown>({
+      qc,
+      mutationFn: (input) => apiResult(beaconApi().POST('/beacon/api/projects/{projectId}/question-answers', { params: { path: { projectId } }, body: input })),
+      invalidate: [knowledgeSourcesKey(projectId), ['projects', projectId, 'imported-documents']],
+      successMsg: 'Question added',
+      errorFallback: 'Adding the question failed',
+      errorToast: false,
+    }),
+  );
+}
+
+/** Replaces a pair. The form shows a refusal itself, so no error toast. */
+export function useUpdateQuestionAnswer(projectId: number) {
+  const qc = useQueryClient();
+  return useMutation(
+    createSimpleMutation<QuestionAnswerInput & { documentId: number }, unknown>({
+      qc,
+      mutationFn: ({ documentId, ...input }) =>
+        apiResult(beaconApi().PUT('/beacon/api/projects/{projectId}/question-answers/{documentId}', { params: { path: { projectId, documentId } }, body: input })),
+      invalidate: [knowledgeSourcesKey(projectId), ['projects', projectId, 'imported-documents']],
+      successMsg: 'Question saved',
+      errorFallback: 'Saving the question failed',
+      errorToast: false,
+    }),
+  );
+}
+
+/** Deletes a pair. The dialog's caller shows a refusal, so no error toast here. */
+export function useDeleteQuestionAnswer(projectId: number) {
+  const qc = useQueryClient();
+  return useMutation(
+    createSimpleMutation<number, unknown>({
+      qc,
+      mutationFn: (documentId) =>
+        apiResult(beaconApi().DELETE('/beacon/api/projects/{projectId}/question-answers/{documentId}', { params: { path: { projectId, documentId } } })),
+      invalidate: [knowledgeSourcesKey(projectId), ['projects', projectId, 'imported-documents']],
+      successMsg: 'Question deleted',
+      errorFallback: 'Deleting the question failed',
+      errorToast: false,
+    }),
+  );
+}
+
 /** A project's knowledge sources: server-paged (20 rows), by name. */
 export function useKnowledgeSources(projectId: number) {
   return usePagedList<KnowledgeSourceEntry>({
@@ -602,6 +690,36 @@ export function useUpdateKnowledgeSource(projectId: number) {
       invalidate: [knowledgeSourcesKey(projectId)],
       successMsg: 'Knowledge source saved',
       errorFallback: 'Saving the knowledge source failed',
+      errorToast: false,
+    }),
+  );
+}
+
+/** Adds a push source. The form shows a refusal itself, so no error toast. */
+export function useCreatePushSource(projectId: number) {
+  const qc = useQueryClient();
+  return useMutation(
+    createSimpleMutation<{ name: string; key: string; apiKeyIds: number[] }, unknown>({
+      qc,
+      mutationFn: (input) => apiResult(beaconApi().POST('/beacon/api/projects/{projectId}/push-sources', { params: { path: { projectId } }, body: input })),
+      invalidate: [knowledgeSourcesKey(projectId)],
+      successMsg: 'Push source added',
+      errorFallback: 'Adding the push source failed',
+      errorToast: false,
+    }),
+  );
+}
+
+/** Changes a push source's name and the whole list of API keys that may write to it. The form shows a refusal itself. */
+export function useUpdatePushSource(projectId: number) {
+  const qc = useQueryClient();
+  return useMutation(
+    createSimpleMutation<{ id: number; name: string; apiKeyIds: number[] }, unknown>({
+      qc,
+      mutationFn: ({ id, name, apiKeyIds }) => apiResult(beaconApi().PUT('/beacon/api/push-sources/{id}', { params: { path: { id } }, body: { name, apiKeyIds } })),
+      invalidate: [knowledgeSourcesKey(projectId)],
+      successMsg: 'Push source saved',
+      errorFallback: 'Saving the push source failed',
       errorToast: false,
     }),
   );

@@ -106,6 +106,10 @@ source: DataSourceAdmin and Curate in the project. In one step Beacon:
 Removing cannot be undone. A removed source is gone from the list and its pages cannot be brought back; add the source
 again and sync to import them anew. Confluence itself is not changed. The name of a removed source can be used again.
 
+Removing does not change the [MCP audit](/security/data-retention/#purges-that-are-not-retention-targets). While the project
+retains query content, it can hold a page title or id an agent used to select a page, until the audit's own retention
+deletes the row (by default never).
+
 Removing is refused with `409` while a sync of the source is queued or running; try again when it has finished. A sync
 that ends after the removal writes nothing.
 
@@ -252,5 +256,7 @@ callers of the project the source belongs to.
 ## Related pages
 
 - [Host Docs](/mcp/host-docs/): documents a host application ships with its code.
+- [Document push API](/mcp/push-api/): documents another system writes into a project.
+- [Questions and Answers](/mcp/questions-and-answers/): short answers curators write in Beacon.
 - [Deployment locks](/security/deployment-locks/) and [Settings reference](/security/settings-reference/).
 - [Data-source connections](/security/data-source-connections/): the outbound address rules.

@@ -231,12 +231,13 @@ public static class BeaconApiEndpoints
             endpoints.MapEmbedEndpoints();
         }
 
-        // Knowledge sources reach external documentation sites with stored credentials: their routes exist only on a host that
-        // turned them on (Beacon:KnowledgeSources:Enabled, a deployment lock no Admin setting lifts). Unmapped, every
+        // Knowledge sources reach external documentation sites with stored credentials, or take documents an external system
+        // pushes: the routes of each type exist only on a host that turned it on (Beacon:KnowledgeSources:Enabled,
+        // :Push:Enabled, deployment locks no Admin setting lifts), and the ones they share while either is. Unmapped, a
         // knowledge-source route answers 404.
-        if (endpoints.ServiceProvider.GetService<IOptions<KnowledgeSourceOptions>>()?.Value.Enabled == true)
+        if (endpoints.ServiceProvider.GetService<IOptions<KnowledgeSourceOptions>>()?.Value is { } knowledgeSources)
         {
-            group.MapKnowledgeSourcesEndpoints();
+            group.MapKnowledgeSourcesEndpoints(knowledgeSources);
         }
 
         group.MapRecipientsEndpoints();

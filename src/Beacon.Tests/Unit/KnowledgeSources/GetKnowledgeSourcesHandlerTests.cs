@@ -25,7 +25,7 @@ public class GetKnowledgeSourcesHandlerTests
         var capture = (sqlServer ? SqlCapture.OnSqlServer() : new SqlCapture()).AnsweringCountsWithOne();
 
         var page = await new GetKnowledgeSourcesHandler(capture.Factory())
-            .Handle(new GetKnowledgeSourcesQuery(4), CancellationToken.None);
+            .Handle(new GetKnowledgeSourcesQuery { ProjectId = 4 }, CancellationToken.None);
 
         capture.Commands.Should().HaveCount(2, "the count, then the page");
         capture.Commands.Should().OnlyContain(x => x.Contains(project));
@@ -43,7 +43,7 @@ public class GetKnowledgeSourcesHandlerTests
         var capture = new SqlCapture().AnsweringCountsWithOne();
 
         await new GetKnowledgeSourcesHandler(capture.Factory())
-            .Handle(new GetKnowledgeSourcesQuery(4) { Page = 2 }, CancellationToken.None);
+            .Handle(new GetKnowledgeSourcesQuery { ProjectId = 4, Page = 2 }, CancellationToken.None);
 
         capture.CommandParameters[1].Values.Should().Contain(20, "page 2 starts after the first 20");
     }
@@ -54,11 +54,11 @@ public class GetKnowledgeSourcesHandlerTests
         var capture = new SqlCapture()
             .ThenScalar(2)
             .ThenRows(
-                [7, (int)KnowledgeSourceType.Confluence, "Engineering wiki", "https://acme.atlassian.net/wiki", "ENG,OPS", "runbook,loans", "12345", Synced, Synced.AddHours(-1), Disabled, Created, 14, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value],
-                [8, (int)KnowledgeSourceType.Confluence, "Support wiki", "https://acme.atlassian.net/wiki", "SUP", DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, Created, 0, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value]);
+                [7, (int)KnowledgeSourceType.Confluence, "Engineering wiki", "https://acme.atlassian.net/wiki", "ENG,OPS", "runbook,loans", "12345", DBNull.Value, DBNull.Value, DBNull.Value, Synced, Synced.AddHours(-1), Disabled, Created, 14, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value],
+                [8, (int)KnowledgeSourceType.Confluence, "Support wiki", "https://acme.atlassian.net/wiki", "SUP", DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, Created, 0, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value]);
 
         var page = await new GetKnowledgeSourcesHandler(capture.Factory())
-            .Handle(new GetKnowledgeSourcesQuery(4), CancellationToken.None);
+            .Handle(new GetKnowledgeSourcesQuery { ProjectId = 4 }, CancellationToken.None);
 
         page.TotalCount.Should().Be(2);
         var first = page.Items[0];
@@ -90,6 +90,34 @@ public class GetKnowledgeSourcesHandlerTests
     }
 
     [Test]
+    public async Task APushSource_IsMapped_WithItsKeyAndTheApiKeysThatMayWrite_AndWithoutASite()
+    {
+        var capture = new SqlCapture()
+            .ThenScalar(1)
+            .ThenRows(PushRow(40), PushRow(41));
+
+        var page = await new GetKnowledgeSourcesHandler(capture.Factory())
+            .Handle(new GetKnowledgeSourcesQuery { ProjectId = 4 }, CancellationToken.None);
+
+        var source = page.Items.Should().ContainSingle("two keys are two rows of one source").Subject;
+        source.Type.Should().Be(KnowledgeSourceType.Push);
+        source.PushKey.Should().Be("crm");
+        source.ApiKeyIds.Should().Equal(40, 41);
+        source.BaseUrl.Should().BeNull();
+        source.SpaceKeys.Should().BeEmpty();
+        source.DocumentCount.Should().Be(3);
+    }
+
+    private static object[] PushRow(int apiKeyId)
+    {
+        return
+        [
+            9, (int)KnowledgeSourceType.Push, "CRM", DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, "crm", apiKeyId, 100 + apiKeyId, DBNull.Value, DBNull.Value, DBNull.Value, Created, 3,
+            DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value
+        ];
+    }
+
+    [Test]
     public async Task TheLastSync_IsMapped_ForAFailedOne_WithItsCode_AndForASucceededOneWithWarnings_WithTheirCount()
     {
         var capture = new SqlCapture()
@@ -100,7 +128,7 @@ public class GetKnowledgeSourcesHandlerTests
                 Row(9, 43, BackgroundTaskState.Skipped, "forbidden", DBNull.Value));
 
         var page = await new GetKnowledgeSourcesHandler(capture.Factory())
-            .Handle(new GetKnowledgeSourcesQuery(4), CancellationToken.None);
+            .Handle(new GetKnowledgeSourcesQuery { ProjectId = 4 }, CancellationToken.None);
 
         var failed = page.Items[1];
         failed.LastSyncTaskId.Should().Be(41);
@@ -123,7 +151,7 @@ public class GetKnowledgeSourcesHandlerTests
     {
         return
         [
-            id, (int)KnowledgeSourceType.Confluence, "Wiki " + id, "https://acme.atlassian.net/wiki", "ENG", DBNull.Value, DBNull.Value, Synced, DBNull.Value, DBNull.Value, Created, 1,
+            id, (int)KnowledgeSourceType.Confluence, "Wiki " + id, "https://acme.atlassian.net/wiki", "ENG", DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, Synced, DBNull.Value, DBNull.Value, Created, 1,
             taskId, (int)state, Synced.AddMinutes(-2), Synced.AddMinutes(-1), Synced, failureCode, warningCount, 1
         ];
     }
@@ -134,7 +162,7 @@ public class GetKnowledgeSourcesHandlerTests
         var capture = new SqlCapture().AnsweringCountsWithOne();
 
         await new GetKnowledgeSourcesHandler(capture.Factory())
-            .Handle(new GetKnowledgeSourcesQuery(4), CancellationToken.None);
+            .Handle(new GetKnowledgeSourcesQuery { ProjectId = 4 }, CancellationToken.None);
 
         capture.Commands[1].Should().Contain("project_imported_documents").And.Contain("knowledge_source_id")
             .And.Contain("archived_time IS NULL", "an archived document is not counted, nor an archived source listed");
@@ -147,7 +175,7 @@ public class GetKnowledgeSourcesHandlerTests
         var capture = (sqlServer ? SqlCapture.OnSqlServer() : new SqlCapture()).AnsweringCountsWithOne();
 
         await new GetKnowledgeSourcesHandler(capture.Factory())
-            .Handle(new GetKnowledgeSourcesQuery(4), CancellationToken.None);
+            .Handle(new GetKnowledgeSourcesQuery { ProjectId = 4 }, CancellationToken.None);
 
         capture.Commands.Should().HaveCount(2, "the count, then one page query that carries the last sync: no statement per row");
         capture.Commands[1].Should().Contain(table).And.Contain(newest).And.Contain(kind).And.Contain(join);

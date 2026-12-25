@@ -87,6 +87,20 @@ public class AccessExceptionMappingTests
         mapping.FullText.Should().NotContain("secret-project");
     }
 
+    [Test]
+    public async Task ARouteValueThatIsNotConstrainedToAnInt_IsNeverLogged_AlsoWhenItIsANumber()
+    {
+        var logs = new LogRecorder();
+        await using var app = await StartAsync(logs);
+
+        await app.GetTestClient().PutAsync("/beacon/api/projects/5/documents/4711/12345678", null);
+
+        var mapping = logs.Entries
+            .Where(x => x.Category == typeof(BeaconAccessExceptionEndpointFilter).FullName)
+            .Should().ContainSingle().Subject;
+        mapping.FullText.Should().Contain("projectId=5").And.NotContain("4711").And.NotContain("12345678");
+    }
+
     private static async Task<WebApplication> StartAsync(LogRecorder logs)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
@@ -113,6 +127,7 @@ public class AccessExceptionMappingTests
 
         var api = app.MapGroup("/beacon/api").AddEndpointFilter<BeaconAccessExceptionEndpointFilter>();
         api.MapGet("/forbidden/{id:int}", IResult (int id) => throw new BeaconForbiddenException($"secret-project {id} refused")).WithName("RefuseSeven");
+        api.MapPut("/projects/{projectId:int}/documents/{sourceKey}/{**path}", IResult (int projectId, string sourceKey, string? path) => throw new BeaconForbiddenException("refused"));
         api.MapGet("/missing", IResult () => throw new BeaconNotFoundException("secret-project 7 not found"));
         api.MapGet("/conflict", IResult () => throw new BeaconConflictException("Project membership is managed by the host."));
         api.MapGet("/limited", IResult () => throw new BeaconRateLimitedException("Too many member searches."));
