@@ -5,7 +5,7 @@ namespace Beacon.Core.KnowledgeSources;
 
 /// <summary>
 /// The source keys knowledge sources store their documents under: the type's prefix and the source's id
-/// (<c>confluence:12</c>, <c>push:13</c>, <c>qa:14</c>). The prefixes are reserved: a host documentation source may not use one
+/// (<c>confluence:12</c>, <c>push:13</c>, <c>qa:14</c>, <c>upload:15</c>). The prefixes are reserved: a host documentation source may not use one
 /// (<see cref="HostDocs.HostDocsRegistration"/>, compared ignoring case), so host documents, and the documents of two
 /// sources, never share a key.
 /// </summary>
@@ -17,7 +17,9 @@ internal static class KnowledgeSourceKeys
 
     internal const string QuestionAnswersPrefix = "qa:";
 
-    private static readonly string[] Prefixes = [ConfluencePrefix, PushPrefix, QuestionAnswersPrefix];
+    internal const string UploadPrefix = "upload:";
+
+    private static readonly string[] Prefixes = [ConfluencePrefix, PushPrefix, QuestionAnswersPrefix, UploadPrefix];
 
     public static string Of(KnowledgeSourceType type, int knowledgeSourceId)
     {
@@ -26,6 +28,7 @@ internal static class KnowledgeSourceKeys
             KnowledgeSourceType.Confluence => ConfluencePrefix,
             KnowledgeSourceType.Push => PushPrefix,
             KnowledgeSourceType.QuestionAnswers => QuestionAnswersPrefix,
+            KnowledgeSourceType.Upload => UploadPrefix,
             _ => throw new ArgumentOutOfRangeException(nameof(type), type, "This knowledge source type has no source key.")
         };
 

@@ -82,6 +82,7 @@ public class KnowledgeSourceHandlersTests
         _sources = [];
         _world.Serve(_sources);
         _world.Serve(new List<ProjectKnowledgeSourceApiKey>());
+        _world.Serve(new List<ProjectDocumentUpload>());
         _options = new KnowledgeSourceOptions { Enabled = true, AllowedHosts = ["acme.atlassian.net", "other.atlassian.net"] };
         _permissions = new BeaconPermissionSet(false, new HashSet<string> { BeaconPermissions.DataSourceAdmin });
         _encrypted = [];
@@ -499,6 +500,45 @@ public class KnowledgeSourceHandlersTests
     }
 
     [Test]
+    public async Task Remove_OfAnUploadSource_WipesFileNamesAndTheWaitingFile_ButNotWhileAFileIsRead()
+    {
+        _options.Upload.Enabled = true;
+        var source = Stored(10);
+        source.Type = KnowledgeSourceType.Upload;
+        source.EncryptedCredentials = null;
+        _sources.Add(source);
+        var document = Document(100, 10, "Runbook");
+        document.Path = "sentinel terms.docx";
+        _world.Serve(new List<ProjectImportedDocument> { document });
+        _world.Serve(new List<McpDocChunk>());
+        _world.Serve(new List<McpEmbedding>());
+        var waiting = new List<ProjectDocumentUpload>
+        {
+            new() { Id = 1, KnowledgeSourceId = 10, Payload = "enc:one" },
+            new() { Id = 2, KnowledgeSourceId = 11, Payload = "enc:two" }
+        };
+        _world.Serve(waiting);
+        var reading = true;
+        _tasks
+            .Setup(x => x.IsActiveAsync(BackgroundTaskKind.DocumentUpload, 10, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => reading);
+        var remove = () => RemoveHandler().Handle(new RemoveKnowledgeSourceCommand(10), CancellationToken.None);
+
+        await remove.Should().ThrowAsync<BeaconConflictException>().WithMessage(KnowledgeSourceInput.UploadActiveMessage);
+        waiting.Should().HaveCount(2);
+        source.ArchivedTime.Should().BeNull();
+
+        reading = false;
+        await remove();
+
+        source.ArchivedTime.Should().NotBeNull();
+        waiting.Should().ContainSingle("another source keeps its file").Which.KnowledgeSourceId.Should().Be(11);
+        document.Path.Should().Be("/removed/100", "a file name is text the uploader chose");
+        document.Content.Should().BeEmpty();
+        _world.Audit.Single("sentinel", "Runbook", "enc:").Action.Should().Be(SecurityAuditActions.KnowledgeSourceRemoved);
+    }
+
+    [Test]
     public async Task Remove_WhileASyncOfTheSourceIsQueuedOrRunning_IsAConflict_AndChangesNothing()
     {
         _sources.Add(Stored(10));
@@ -862,6 +902,29 @@ public class KnowledgeSourceHandlersTests
     }
 
     [Test]
+    public async Task WhileOnlyUploadsAreOn_TheSharedAndUploadRoutesAreMapped_AndTheWritesNeedDataSourceAdmin()
+    {
+        var routes = (await ReadRoutesAsync(knowledgeSourcesEnabled: false, uploadEnabled: true))
+            .Where(x => x.Name?.Contains("Push", StringComparison.Ordinal) == true
+                || x.Pattern.Contains("upload", StringComparison.Ordinal)
+                || x.Pattern.Contains("knowledge-sources", StringComparison.Ordinal))
+            .ToDictionary(x => x.Key, x => (x.Name, DataSourceAdmin: x.PermissionRequired));
+
+        routes.Should().BeEquivalentTo(new Dictionary<string, (string? Name, bool DataSourceAdmin)>
+        {
+            ["GET /beacon/api/projects/{projectId:int}/knowledge-sources/"] = ("GetKnowledgeSources", false),
+            ["PUT /beacon/api/knowledge-sources/{id:int}/enabled"] = ("SetKnowledgeSourceState", true),
+            ["PUT /beacon/api/knowledge-sources/{id:int}/audience"] = ("SetKnowledgeSourceAudience", true),
+            ["DELETE /beacon/api/knowledge-sources/{id:int}"] = ("RemoveKnowledgeSource", true),
+            ["POST /beacon/api/projects/{projectId:int}/upload-sources"] = ("CreateUploadSource", true),
+            ["POST /beacon/api/upload-sources/{id:int}/uploads"] = ("UploadDocument", true),
+            ["GET /beacon/api/upload-sources/{id:int}/uploads/{taskId:int}"] = ("GetDocumentUpload", false),
+            ["GET /beacon/api/upload-sources/{knowledgeSourceId:int}/documents"] = ("GetUploadedDocuments", false),
+            ["DELETE /beacon/api/upload-sources/{id:int}/documents/{documentId:int}"] = ("DeleteUploadedDocument", true)
+        });
+    }
+
+    [Test]
     public async Task WhilePushSourcesAreOff_NoPushRouteIsMapped()
     {
         var routes = await ReadRoutesAsync(knowledgeSourcesEnabled: true);
@@ -986,7 +1049,8 @@ public class KnowledgeSourceHandlersTests
     private static async Task<List<Route>> ReadRoutesAsync(
         bool knowledgeSourcesEnabled,
         bool pushEnabled = false,
-        bool questionAnswersEnabled = false)
+        bool questionAnswersEnabled = false,
+        bool uploadEnabled = false)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
         builder.WebHost.UseTestServer();
@@ -1006,7 +1070,8 @@ public class KnowledgeSourceHandlersTests
         {
             Enabled = knowledgeSourcesEnabled,
             Push = { Enabled = pushEnabled },
-            QuestionAnswers = { Enabled = questionAnswersEnabled }
+            QuestionAnswers = { Enabled = questionAnswersEnabled },
+            Upload = { Enabled = uploadEnabled }
         }));
         builder.Services.AddAntiforgery();
         builder.Services.AddRouting();

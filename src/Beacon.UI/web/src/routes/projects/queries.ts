@@ -712,6 +712,86 @@ export function useCreatePushSource(projectId: number) {
   );
 }
 
+/** Adds an upload source. The form shows a refusal itself, so no error toast. */
+export function useCreateUploadSource(projectId: number) {
+  const qc = useQueryClient();
+  return useMutation(
+    createSimpleMutation<{ name: string }, unknown>({
+      qc,
+      mutationFn: (input) => apiResult(beaconApi().POST('/beacon/api/projects/{projectId}/upload-sources', { params: { path: { projectId } }, body: input })),
+      invalidate: [knowledgeSourcesKey(projectId)],
+      successMsg: 'Upload source added. Open its files to upload one.',
+      errorFallback: 'Adding the upload source failed',
+      errorToast: false,
+    }),
+  );
+}
+
+/** A document of an upload source: its file name, the title read from it, and the size of its text. */
+export interface UploadedDocumentEntry {
+  id: number;
+  fileName: string;
+  title: string;
+  contentBytes: number | null;
+  uploadedTime: string;
+}
+
+/** An upload source's documents: server-paged, by file name; empty while the source is disabled. */
+export function useUploadedDocuments(projectId: number, knowledgeSourceId: number) {
+  return usePagedList<UploadedDocumentEntry>({
+    queryKey: [...knowledgeSourcesKey(projectId), knowledgeSourceId, 'uploaded-documents'],
+    path: `/beacon/api/upload-sources/${knowledgeSourceId}/documents`,
+    defaultSort: { column: 'fileName', direction: 'asc' },
+    urlPrefix: 'files',
+  });
+}
+
+/**
+ * Uploads one file; it is read as a background task (202 with its ticket). Sent as a form without the typed client, which
+ * sends a body as text and would damage a binary file.
+ */
+export function useUploadDocument(knowledgeSourceId: number) {
+  return useMutation({
+    mutationFn: async ({ file, replace, expectedAudience }: { file: File; replace: boolean; expectedAudience: DocumentAudience }) => {
+      const form = new FormData();
+      form.append('file', file, file.name);
+      form.append('replace', String(replace));
+      form.append('expectedAudience', String(expectedAudience));
+      const response = await beaconFetch(`/beacon/api/upload-sources/${knowledgeSourceId}/uploads`, { method: 'POST', body: form });
+      const body = await response.text();
+      if (!response.ok) {
+        throw new ApiError(response.status, body);
+      }
+      return JSON.parse(body) as BackgroundTaskTicket;
+    },
+  });
+}
+
+export function useDocumentUploadStatus(knowledgeSourceId: number, ticket: BackgroundTaskTicket | null) {
+  return useBackgroundTaskStatus(
+    ['upload-sources', knowledgeSourceId, 'upload'] as const,
+    ticket,
+    async (taskId) => unwrap<BackgroundTaskStatus>(await apiResult(beaconApi().GET('/beacon/api/upload-sources/{id}/uploads/{taskId}', { params: { path: { id: knowledgeSourceId, taskId } } }))),
+    { retryReads: 3, retryDelayMs: 1000 },
+  );
+}
+
+/** Deletes an uploaded document. The dialog shows a refusal, so no error toast here. */
+export function useDeleteUploadedDocument(projectId: number, knowledgeSourceId: number) {
+  const qc = useQueryClient();
+  return useMutation(
+    createSimpleMutation<number, unknown>({
+      qc,
+      mutationFn: (documentId) =>
+        apiResult(beaconApi().DELETE('/beacon/api/upload-sources/{id}/documents/{documentId}', { params: { path: { id: knowledgeSourceId, documentId } } })),
+      invalidate: [knowledgeSourcesKey(projectId), ['projects', projectId, 'imported-documents']],
+      successMsg: 'Document deleted',
+      errorFallback: 'Deleting the document failed',
+      errorToast: false,
+    }),
+  );
+}
+
 /** Changes a push source's name and the whole list of API keys that may write to it. The form shows a refusal itself. */
 export function useUpdatePushSource(projectId: number) {
   const qc = useQueryClient();

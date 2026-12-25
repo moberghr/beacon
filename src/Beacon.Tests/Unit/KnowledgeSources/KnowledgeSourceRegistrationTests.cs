@@ -6,6 +6,7 @@ using Beacon.Core;
 using Beacon.Core.BackgroundTasks;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.KnowledgeSources;
+using Beacon.Core.KnowledgeSources.Uploads;
 using Beacon.Core.PostgreSql;
 using Beacon.Core.Worker;
 using Beacon.Tests.Common;
@@ -52,6 +53,7 @@ public class KnowledgeSourceRegistrationTests
             .ToList();
 
         executors.Should().ContainSingle(x => x == typeof(KnowledgeSourceSyncTaskExecutor));
+        executors.Should().ContainSingle(x => x == typeof(DocumentUploadTaskExecutor));
         executors.Should().HaveCountGreaterThan(1, "the other task kinds keep theirs");
         executors.Should().OnlyHaveUniqueItems();
     }

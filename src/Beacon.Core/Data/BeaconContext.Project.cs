@@ -250,5 +250,19 @@ public abstract partial class BeaconContext
                 .HasForeignKey(e => e.ApiKeyId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
+
+        modelBuilder.Entity<ProjectDocumentUpload>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Payload).IsRequired();
+
+            // One file waits per source; the task it waits for is named by TaskId.
+            entity.HasIndex(e => e.KnowledgeSourceId).IsUnique();
+
+            entity.HasOne(e => e.KnowledgeSource)
+                .WithMany()
+                .HasForeignKey(e => e.KnowledgeSourceId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
     }
 }

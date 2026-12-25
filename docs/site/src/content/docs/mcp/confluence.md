@@ -117,7 +117,7 @@ that ends after the removal writes nothing.
 ## Audience
 
 A source's documents are for callers who can read the project. You can open them to readers outside it, one audience per
-source, for sources of every kind (Confluence, [push](/mcp/push-api/), [questions and answers](/mcp/questions-and-answers/)):
+source, for sources of every kind (Confluence, [push](/mcp/push-api/), [uploads](/mcp/document-uploads/), [questions and answers](/mcp/questions-and-answers/)):
 
 | Audience | Who reads the documents |
 |---|---|
@@ -293,6 +293,7 @@ callers of the project the source belongs to.
 
 - [Host Docs](/mcp/host-docs/): documents a host application ships with its code.
 - [Document push API](/mcp/push-api/): documents another system writes into a project.
+- [Document Uploads](/mcp/document-uploads/): Markdown and Word files uploaded in Beacon.
 - [Questions and Answers](/mcp/questions-and-answers/): short answers curators write in Beacon.
 - [Deployment locks](/security/deployment-locks/) and [Settings reference](/security/settings-reference/).
 - [Data-source connections](/security/data-source-connections/): the outbound address rules.

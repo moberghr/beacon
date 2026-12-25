@@ -96,6 +96,24 @@ public sealed partial class SecretRecordPrintTests
     }
 
     [Test]
+    public void AnUploadedFile_IsPrintedRedacted_WhereverItPasses()
+    {
+        var file = System.Text.Encoding.UTF8.GetBytes(Sentinel);
+        object[] records =
+        [
+            new Beacon.Core.Handlers.KnowledgeSources.UploadDocumentCommand(5, Sentinel, file, true),
+            new Beacon.Core.Handlers.KnowledgeSources.UploadedDocumentPath(5, Sentinel),
+            new Beacon.Core.KnowledgeSources.Uploads.WaitingUpload(Sentinel, file, true),
+            new Beacon.Core.KnowledgeSources.Uploads.ExtractedDocument(Sentinel, Sentinel, 0)
+        ];
+
+        foreach (var record in records)
+        {
+            record.ToString().Should().NotContain(Sentinel, record.GetType().Name).And.Contain("***");
+        }
+    }
+
+    [Test]
     public void QuestionAnswerRequests_PrintWhatTheCuratorWroteRedacted()
     {
         object[] requests =
