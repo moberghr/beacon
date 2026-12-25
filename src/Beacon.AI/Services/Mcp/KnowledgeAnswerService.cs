@@ -3,6 +3,7 @@ using Beacon.AI.Services.Documentation;
 using Beacon.AI.Services.Knowledge;
 using Beacon.AI.Services.LlmProviders;
 using Beacon.Core.Configuration;
+using Beacon.Core.HostDocs;
 using Beacon.Core.Models;
 
 namespace Beacon.AI.Services.Mcp;
@@ -10,7 +11,8 @@ namespace Beacon.AI.Services.Mcp;
 /// <summary>
 /// Answers a knowledge question from the project's stored documentation, schema and search results. Stored documentation
 /// of the sections that can list values discovered in the data (<see cref="ProjectDocSectionTypes.ListingValues"/>) is row
-/// data — as the export, as chunks and as search results cut from it: a prompt that carries it is logged by the row-data
+/// data — as the export, as chunks and as search results cut from it, a chunk or result whose section type cannot be told
+/// included (<see cref="DocChunkHit.MayListValues"/>, <see cref="SearchResult.MayListValues"/>): a prompt that carries it is logged by the row-data
 /// egress log, and while row data may not reach the LLM provider (<c>Beacon:Mcp:ForbidRowDataToLlm</c>) those sections stay
 /// out of the prompt.
 /// </summary>
@@ -29,25 +31,29 @@ internal sealed class KnowledgeAnswerService(
     {
         var forbidRowData = deploymentOptions.Value.ForbidRowDataToLlm;
         var projectContextTask = knowledgeGraph.GetProjectContextForLlmAsync(projectId, ct);
-        var searchTask = knowledgeGraph.SearchProjectAsync(question, projectId, 10, ct);
-        var docChunksTask = knowledgeGraph.GetRelevantDocChunksAsync(projectId, question, settings.DocChunkTopK, ct);
+        // The answer is written from tables, generated documentation and glossary as well, so ask only ever serves callers
+        // of the whole project.
+        var searchTask = knowledgeGraph.SearchProjectAsync(question, projectId, DocumentAudienceScope.Project, 10, ct);
+        var docChunksTask = knowledgeGraph.GetRelevantDocChunksAsync(projectId, question, DocumentAudienceScope.Project, settings.DocChunkTopK, ct);
+        // Under the lock only the export that holds no value-listing section is read: a host's own service that does not
+        // provide it gives no documentation.
         var docTask = forbidRowData
-            ? documentationService.ExportLatestToMarkdownAsync(projectId, ProjectDocSectionTypes.ListingValues, ct)
+            ? documentationService.ExportLatestWithoutListedValuesAsync(projectId, ct)
             : documentationService.ExportLatestToMarkdownAsync(projectId, ct);
 
         await Task.WhenAll(projectContextTask, searchTask, docChunksTask, docTask);
 
         var projectContext = projectContextTask.Result;
         var searchResults = searchTask.Result
-            .Where(x => !forbidRowData || x.SectionType?.ListsValues() != true)
+            .Where(x => !forbidRowData || !x.MayListValues)
             .ToList();
         var docChunks = docChunksTask.Result
-            .Where(x => !forbidRowData || x.SectionType?.ListsValues() != true)
+            .Where(x => !forbidRowData || !x.MayListValues)
             .ToList();
         var documentation = docTask.Result;
 
         // A search result's snippet is the stored text of its section, so one cut from a value-listing section carries it.
-        var sendsListedValues = searchResults.Any(x => x.SectionType?.ListsValues() == true);
+        var sendsListedValues = searchResults.Any(x => x.MayListValues);
 
         var context = "";
 
@@ -56,7 +62,7 @@ internal sealed class KnowledgeAnswerService(
         // documentation. Fall back to today's char-truncation when nothing is indexed / the embedder is off.
         if (docChunks.Count > 0)
         {
-            sendsListedValues |= docChunks.Any(x => x.SectionType?.ListsValues() == true);
+            sendsListedValues |= docChunks.Any(x => x.MayListValues);
             context += "## Project Documentation\n\n";
             foreach (var chunk in docChunks)
             {
@@ -68,7 +74,8 @@ internal sealed class KnowledgeAnswerService(
         }
         else if (!string.IsNullOrEmpty(documentation))
         {
-            // The whole documentation holds the sections that can list values, unless the lock left them out.
+            // The whole documentation can hold sections that list values, so sending it is logged. The export read under the
+            // lock holds only sections of the types known not to.
             sendsListedValues |= !forbidRowData;
             context += "## Project Documentation\n\n";
             context += documentation.Length > 6000 ? documentation[..6000] + "\n\n[... truncated ...]\n" : documentation;

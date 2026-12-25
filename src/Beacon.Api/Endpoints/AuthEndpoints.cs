@@ -62,7 +62,8 @@ internal static class AuthEndpoints
         var externalLogin = ExternalLoginResponse.From(apiOptions?.ExternalLogin);
         var gatewayMode = apiOptions?.GatewayMode ?? false;
 
-        if (!userContext.IsAuthenticated)
+        // A caller served imported documents only learns nothing about the key's owner.
+        if (!userContext.IsAuthenticated || DocumentAudienceEndpointFilter.IsDocumentsOnly(httpContext))
         {
             return CurrentUserResponse.Anonymous(realtime, externalLogin, gatewayMode);
         }
@@ -103,7 +104,7 @@ internal static class AuthEndpoints
     {
         var migrationsEnabled = httpContext.RequestServices.GetService<IOptions<MigrationOptions>>()?.Value.Enabled == true;
         var embedEnabled = BeaconEmbedPaths.IsEnabled(httpContext.RequestServices);
-        var knowledgeSourcesEnabled = httpContext.RequestServices.GetService<IOptions<KnowledgeSourceOptions>>()?.Value.Enabled == true;
+        var knowledgeSources = httpContext.RequestServices.GetService<IOptions<KnowledgeSourceOptions>>()?.Value;
         var canRead = await authorization.HasReadPermissionAsync(cancellationToken);
         var canWrite = await authorization.HasWritePermissionAsync(cancellationToken);
         var accessor = httpContext.RequestServices.GetService<IBeaconPermissionAccessor>();
@@ -121,8 +122,10 @@ internal static class AuthEndpoints
             migrationsEnabled,
             httpContext.RequestServices.GetService<BeaconApiOptions>()?.GatewayMode == true,
             embedEnabled,
-            knowledgeSourcesEnabled,
-            BuildInfoResponse.Current);
+            knowledgeSources?.Enabled == true,
+            BuildInfoResponse.Current,
+            knowledgeSources?.Push.Enabled == true,
+            knowledgeSources?.QuestionAnswers.Enabled == true);
     }
 }
 
@@ -158,8 +161,9 @@ internal sealed record ExternalLoginResponse(string LoginUrl, string ReturnUrlPa
 /// What the caller may do now: read and write (its global role), whether it is an Admin, the functional permissions it
 /// holds (<see cref="BeaconPermissions"/>; an Admin holds every one), and whether this deployment runs data migrations
 /// (<c>Beacon:Migrations:Enabled</c>; the shell hides the feature when it does not), whether it imports knowledge sources
-/// (<c>Beacon:KnowledgeSources:Enabled</c>; the shell shows a project's Knowledge tab only then), and the running build
-/// (<see cref="BuildInfoResponse"/>), which is served to signed-in callers only.
+/// (<c>Beacon:KnowledgeSources:Enabled</c>), takes pushed documents (<c>Beacon:KnowledgeSources:Push:Enabled</c>) or
+/// holds question-and-answer pairs (<c>Beacon:KnowledgeSources:QuestionAnswers:Enabled</c>; the shell shows a project's
+/// Knowledge tab only while one of them is on), and the running build (<see cref="BuildInfoResponse"/>), which is served to signed-in callers only.
 /// </summary>
 internal sealed record CurrentPermissionsResponse(
     bool CanRead,
@@ -170,7 +174,9 @@ internal sealed record CurrentPermissionsResponse(
     bool GatewayMode = false,
     bool EmbedEnabled = false,
     bool KnowledgeSourcesEnabled = false,
-    BuildInfoResponse? Build = null);
+    BuildInfoResponse? Build = null,
+    bool PushSourcesEnabled = false,
+    bool QuestionAnswersEnabled = false);
 
 /// <summary>
 /// The running build: the Beacon.Api assembly's informational version split into the release version and the source

@@ -254,19 +254,27 @@ public class KnowledgeDocumentationContextTests
         result.RowDataCategories.Should().Contain(LlmRowDataCategories.StoredDocumentation);
     }
 
-    // A chunk naming a section that is no longer found may list values (its section's type cannot be told): it is left out,
-    // and otherwise tagged, like a value-listing one. An imported document's chunk names no section and is still shown.
-    [TestCase(false)]
-    [TestCase(true)]
-    public async Task AskContext_AChunkWhoseSectionIsNotFound_IsLeftOutWhileRowDataMayNotReachTheProvider_AnImportedOneIsNot(bool forbidRowData)
+    // A chunk naming a section that is not found in the project (gone, or another project's) may list values (its section's
+    // type cannot be told): it is left out, and otherwise tagged, like a value-listing one. An imported document's chunk
+    // names no section and is still shown.
+    [TestCase(false, false)]
+    [TestCase(false, true)]
+    [TestCase(true, false)]
+    [TestCase(true, true)]
+    public async Task AskContext_AChunkWhoseSectionIsNotFound_IsLeftOutWhileRowDataMayNotReachTheProvider_AnImportedOneIsNot(bool sectionOfAnotherProject, bool forbidRowData)
     {
         var world = await DocChunkWorldAsync(indexChunks: false);
         world.Settings.EnableDocChunksInAsk = true;
+        if (sectionOfAnotherProject)
+        {
+            world.Sections.Add(new ProjectDocumentationSection { Id = 599, SectionType = ProjectDocSectionType.ProjectOverview, Title = "Overview", Content = "", Documentation = new ProjectDocumentation { ProjectId = OtherProjectId } });
+        }
+
         var questionVector = await world.Embedder.EmbedAsync(Question, CancellationToken.None);
         world.Chunks.AddRange(
         [
-            Chunk(66, ProjectId, 599, "documentation chunk 66: cut from a section that is gone"),
-            Chunk(64, ProjectId, 0, "documentation chunk 64: the warehouse ships orders")
+            Chunk(66, ProjectId, 599, "documentation chunk 66: cut from a section the project does not have"),
+            ImportedChunk(64, "documentation chunk 64: the warehouse ships orders")
         ]);
         world.Embeddings.AddRange(
         [
@@ -293,6 +301,22 @@ public class KnowledgeDocumentationContextTests
         chunkIds.Should().BeEquivalentTo([66, 64]);
         result.FullContext.Should().Contain("documentation chunk 66");
         result.RowDataCategories.Should().Contain(LlmRowDataCategories.StoredDocumentation);
+    }
+
+    // A stored chunk with neither a section nor an imported document does not say where it comes from: it may list values.
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task AskContext_AChunkOfUnknownOrigin_IsLeftOutWhileRowDataMayNotReachTheProvider_AndOtherwiseTagged(bool forbidRowData)
+    {
+        var world = await DocChunkWorldAsync(indexChunks: false);
+        world.Settings.EnableDocChunksInAsk = true;
+        world.Chunks.Add(Chunk(67, ProjectId, 0, "documentation chunk 67: of no known origin"));
+        world.Embeddings.Add(Embedding(17, McpEmbeddingOwnerType.DocChunk, 67, await world.Embedder.EmbedAsync(Question, CancellationToken.None), ProjectId));
+
+        var result = await world.Service(forbidRowData: forbidRowData).GetSmartContextForAskAsync(DataSourceId, ProjectId, Question, liveValueProbes: true, CancellationToken.None);
+
+        result.FullContext.Contains("documentation chunk 67").Should().Be(!forbidRowData);
+        result.RowDataCategories.Contains(LlmRowDataCategories.StoredDocumentation).Should().Be(!forbidRowData);
     }
 
     // The rank boost covers golden cases, learned patterns and glossary terms only: stats that would move a description or a
@@ -491,8 +515,8 @@ public class KnowledgeDocumentationContextTests
 
         world.Sections.AddRange(
         [
-            new ProjectDocumentationSection { Id = 501, SectionType = ProjectDocSectionType.DataModel, Title = "Data model", Content = "" },
-            new ProjectDocumentationSection { Id = 502, SectionType = ProjectDocSectionType.ProjectOverview, Title = "Overview", Content = "" }
+            new ProjectDocumentationSection { Id = 501, SectionType = ProjectDocSectionType.DataModel, Title = "Data model", Content = "", Documentation = new ProjectDocumentation { ProjectId = ProjectId } },
+            new ProjectDocumentationSection { Id = 502, SectionType = ProjectDocSectionType.ProjectOverview, Title = "Overview", Content = "", Documentation = new ProjectDocumentation { ProjectId = ProjectId } }
         ]);
         if (!indexChunks)
         {
@@ -505,7 +529,7 @@ public class KnowledgeDocumentationContextTests
             Chunk(61, ProjectId, 501, $"documentation chunk 61: a refund reverses an order. {Filler}", "Situating blurb for chunk 61"),
             Chunk(62, ProjectId, 502, $"documentation chunk 62: orders are placed by customers. {Filler}"),
             Chunk(63, ProjectId, 502, $"documentation chunk 63: refunds are processed weekly. {Filler}"),
-            Chunk(64, ProjectId, 0, "documentation chunk 64: the warehouse ships orders"),
+            ImportedChunk(64, "documentation chunk 64: the warehouse ships orders"),
             Chunk(65, OtherProjectId, 502, "other project's chunk")
         ]);
         world.Embeddings.AddRange(
@@ -596,6 +620,18 @@ public class KnowledgeDocumentationContextTests
             SourceSectionId = sectionId,
             ChunkText = text,
             ContextualBlurb = blurb
+        };
+    }
+
+    private static McpDocChunk ImportedChunk(int id, string text)
+    {
+        return new McpDocChunk
+        {
+            Id = id,
+            ProjectId = ProjectId,
+            ImportedDocumentId = 1,
+            ImportedDocument = new ProjectImportedDocument { Id = 1, ProjectId = ProjectId, Path = "warehouse.md", Title = "Warehouse", SourceKey = "docs", ContentHash = "hash", Content = "" },
+            ChunkText = text
         };
     }
 

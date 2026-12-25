@@ -7,6 +7,9 @@ using Microsoft.Extensions.Options;
 using Beacon.Core.Authentication;
 using Beacon.Core.Authentication.Providers;
 using Beacon.Core.Authorization;
+using Beacon.Core.Configuration;
+using Beacon.Core.Data.Enums;
+using Beacon.Core.HostDocs;
 using Beacon.Core.Mcp;
 using Beacon.Core.Models.UserManagement;
 using Beacon.Core.Services;
@@ -107,6 +110,10 @@ internal sealed class BeaconJwtAuthenticator(JwtAuthenticationOptions options, I
             var userClaims = BearerUserBinding.ToAuthenticatedUser(binding.User).ToClaims();
             userClaims.Add(new Claim(McpCallerClaimTypes.AuthMethod, McpCallerClaimTypes.JwtAuthMethod));
 
+            // The highest audience configured for the token holds on every route, or the token that is limited on
+            // /beacon/mcp would read everything here.
+            userClaims.Add(new Claim(McpCallerClaimTypes.MaxDocumentAudience, RestAudience(context, result.TokenPrincipal).ToString()));
+
             logger.LogDebug("JWT bearer authentication successful for Beacon user {UserId}", binding.User.Id);
 
             return Success(new ClaimsPrincipal(new ClaimsIdentity(userClaims, AuthenticationType)));
@@ -132,6 +139,14 @@ internal sealed class BeaconJwtAuthenticator(JwtAuthenticationOptions options, I
 
         if (caller != null)
         {
+            // Whatever the mapper decided (a host's own and the gateway's know nothing of the setting), a user is served no
+            // more than what is configured for all Entra users. A value that is no audience is the narrowest, never the setting.
+            var mapped = DocumentAudienceScope.Of(caller.MaxDocumentAudience).Audience;
+            var narrowed = caller.Kind == McpCallerKind.User && !DocumentAudienceScope.Of(UsersAudience(context)).Allows(mapped)
+                ? UsersAudience(context)
+                : mapped;
+            caller = caller with { MaxDocumentAudience = narrowed };
+
             AddCallerClaims(claims, caller);
             context.Items[typeof(McpCaller)] = caller;
 
@@ -153,6 +168,27 @@ internal sealed class BeaconJwtAuthenticator(JwtAuthenticationOptions options, I
         context.Features.Set(new McpCallerAuthenticationFeature(principal));
 
         return Success(principal);
+    }
+
+    private static DocumentAudience UsersAudience(HttpContext context)
+    {
+        return context.RequestServices.GetService<IOptions<McpCallerOptions>>()?.Value.Users.MaxDocumentAudience ?? DocumentAudience.Project;
+    }
+
+    // The users' audience, or that of the Systems entry the token belongs to (a service user with a Beacon account) when it
+    // is narrower. The mapper is not asked: it may provision a user or change roles, so what a host's own mapper decides
+    // does not reach a REST session.
+    private static DocumentAudience RestAudience(HttpContext context, ClaimsPrincipal token)
+    {
+        var users = UsersAudience(context);
+        var systems = context.RequestServices.GetService<IOptions<McpCallerOptions>>()?.Value.Systems ?? [];
+        var system = ConfiguredMcpCallerMapper.SystemOf(token, systems);
+        if (system == null)
+        {
+            return users;
+        }
+
+        return DocumentAudienceScope.Of(users).Allows(system.MaxDocumentAudience) ? system.MaxDocumentAudience : users;
     }
 
     private static AuthenticateResult Success(ClaimsPrincipal principal)
@@ -243,6 +279,7 @@ internal sealed class BeaconJwtAuthenticator(JwtAuthenticationOptions options, I
         claims.Add(new Claim(McpCallerClaimTypes.Scope, caller.Scope.ToString()));
         claims.Add(new Claim(McpCallerClaimTypes.CallerKind, caller.Kind.ToString()));
         claims.Add(new Claim(McpCallerClaimTypes.CallerHash, caller.SubjectHash));
+        claims.Add(new Claim(McpCallerClaimTypes.MaxDocumentAudience, caller.MaxDocumentAudience.ToString()));
 
         // A system's configured name, for the audit; a user caller's name may be a person's and is never minted.
         if (caller.Kind == McpCallerKind.System && !string.IsNullOrEmpty(caller.Name))

@@ -1,3 +1,5 @@
+using Beacon.Core.HostDocs;
+
 namespace Beacon.AI.Services.Knowledge;
 
 public interface IKnowledgeGraphService
@@ -21,7 +23,14 @@ public interface IKnowledgeGraphService
     /// does not link it), otherwise all of them. A data source the project does not link is never searched.
     /// </summary>
     Task<List<SearchResult>> SearchAsync(string query, int projectId, int? dataSourceId = null, int maxResults = 20, CancellationToken ct = default);
-    Task<List<SearchResult>> SearchProjectAsync(string query, int projectId, int maxResults = 20, CancellationToken ct = default);
+
+    /// <summary>
+    /// Tables, columns, generated documentation and imported documents of the caller's AUTHORIZED
+    /// <paramref name="projectId"/> matching <paramref name="query"/>. The call states the audience it serves: only
+    /// documents for that audience take part in the search, and an <paramref name="audience"/> narrower than the project
+    /// (<see cref="DocumentAudienceScope.DocumentsOnly"/>) finds imported documents and nothing else.
+    /// </summary>
+    Task<List<SearchResult>> SearchProjectAsync(string query, int projectId, DocumentAudienceScope audience, int maxResults = 20, CancellationToken ct = default);
 
     /// <summary>
     /// One table's lineage. Code references come only from the repositories of the caller's AUTHORIZED
@@ -75,16 +84,26 @@ public interface IKnowledgeGraphService
 
     /// <summary>
     /// Embeds the RAW question (doc chunks are embedded RAW at index time — no masking) and returns the
-    /// top-K project documentation chunks nearest to it (Tier-3 ⑨), in similarity order. Empty when the
+    /// top-K project documentation chunks nearest to it (Tier-3 ⑨), in similarity order, each with where it came from and
+    /// how well it matched (<see cref="DocChunkHit"/>). Only the project's chunks are searched, and of a knowledge source's
+    /// documents only those of a live, enabled source. The nearest chunks are returned however weak they are: a caller that
+    /// wants relevant ones only applies a threshold to <see cref="DocChunkHit.Score"/>. Empty when the
     /// embedder is unavailable, semantic retrieval is disabled, nothing is indexed for the project, or a
     /// transient retrieval error occurs — the caller then falls back to char-truncated documentation.
+    /// Only chunks a call serving <paramref name="audience"/> may return are ranked; one narrower than the project gets no
+    /// chunk of generated documentation, and its caller must not fall back to the generated documentation either: an empty
+    /// answer means no document was found.
     /// </summary>
-    Task<IReadOnlyList<DocChunkHit>> GetRelevantDocChunksAsync(int projectId, string question, int topK, CancellationToken ct = default);
+    Task<IReadOnlyList<DocChunkHit>> GetRelevantDocChunksAsync(int projectId, string question, DocumentAudienceScope audience, int topK, CancellationToken ct = default);
 }
 
 /// <summary>
 /// A documentation chunk retrieved for the knowledge-answer path. <see cref="ContextualBlurb"/> is the
 /// LLM-generated situating sentence (Tier-3 ⑩) when contextual retrieval indexed it, otherwise null.
+/// <para>
+/// The chunk's text, titles, path and source key are data, a knowledge source's written outside Beacon: before a title, path
+/// or source key enters a prompt or a tool result, render it through <see cref="PromptData.OneLine"/>.
+/// </para>
 /// </summary>
 public record DocChunkHit(string ChunkText, string? ContextualBlurb)
 {
@@ -99,4 +118,64 @@ public record DocChunkHit(string ChunkText, string? ContextualBlurb)
 
     /// <summary>Whether the chunk names the documentation section it was cut from; false for a chunk of an imported document.</summary>
     public bool FromSection { get; init; }
+
+    /// <summary>
+    /// Whether the chunk was cut from an imported document, which lists no values Beacon read from the data. A service that
+    /// returns such a chunk sets it: without it, and without a <see cref="SectionType"/>, the chunk's origin is not known, so
+    /// it counts as one that may list values (<see cref="MayListValues"/>). A chunk that also names a section
+    /// (<see cref="FromSection"/>) is judged by the section.
+    /// </summary>
+    public bool FromImportedDocument { get; init; }
+
+    /// <summary>
+    /// Whether the chunk may list values found in the data, which makes its text row data
+    /// (<c>Beacon:Mcp:ForbidRowDataToLlm</c>): cut from a section that can list them, or without a section type unless it is
+    /// marked as an imported document's (<see cref="FromImportedDocument"/>) and names no section.
+    /// </summary>
+    public bool MayListValues => SectionType?.ListsValues() ?? (FromSection || !FromImportedDocument);
+
+    /// <summary>The title of that documentation section; null for a chunk of an imported document, and when the section was not found.</summary>
+    public string? SectionTitle { get; init; }
+
+    /// <summary>The title of the imported document the chunk was cut from; null for a chunk of generated documentation.</summary>
+    public string? DocumentTitle { get; init; }
+
+    /// <summary>The imported document's path (a knowledge source's page id); null for a chunk of generated documentation.</summary>
+    public string? DocumentPath { get; init; }
+
+    /// <summary>The key of the registration or knowledge source the document came from; null for a chunk of generated documentation.</summary>
+    public string? SourceKey { get; init; }
+
+    /// <summary>The https link to the document's page; null when it has none that may be rendered (<c>ImportedDocumentSource.LinkOf</c>).</summary>
+    public string? SourceLink { get; init; }
+
+    /// <summary>
+    /// The cosine similarity of the chunk to the question, at most 1 (the same meaning on every database); null when it
+    /// could not be computed. What counts as a strong match depends on the embedding model.
+    /// </summary>
+    public double? Score { get; init; }
+
+    /// <summary>
+    /// Which searches find the chunk. Chunks are retrieved by the vector search alone, so a hit is
+    /// <see cref="DocChunkMatch.Vector"/>, or <see cref="DocChunkMatch.Both"/> when its text, or its document's title or
+    /// path, also contains one of the question's search terms.
+    /// </summary>
+    public DocChunkMatch MatchedBy { get; init; }
+}
+
+/// <summary>The searches that find a <see cref="DocChunkHit"/>.</summary>
+[Flags]
+public enum DocChunkMatch
+{
+    /// <summary>Not stated: a hit Beacon's search did not build.</summary>
+    None = 0,
+
+    /// <summary>A search term of the question occurs in it.</summary>
+    Keyword = 1,
+
+    /// <summary>Its embedding is among the nearest to the question's.</summary>
+    Vector = 2,
+
+    /// <summary>Both.</summary>
+    Both = Keyword | Vector
 }

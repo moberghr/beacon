@@ -73,7 +73,8 @@ test.describe('dialog', () => {
     expect(await opacity()).toBe('0');
     await opener.focus();
     await expect(opener).toBeFocused();
-    expect(await opacity()).toBe('1');
+    // Reduced motion gives every element a 0.01 ms transition: until the next frame the old value is still read.
+    await expect.poll(opacity).toBe('1');
 
     await page.keyboard.press('Enter');
     const dialog = page.getByRole('dialog', { name: 'Move query to folder' });

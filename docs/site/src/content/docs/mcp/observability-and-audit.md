@@ -286,7 +286,9 @@ if (!string.IsNullOrWhiteSpace(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOIN
     builder.Services.AddOpenTelemetry()
         .ConfigureResource(x => x.AddService(serviceName: builder.Configuration["OTEL_SERVICE_NAME"] ?? "beacon"))
         .WithTracing(x => x
-            .AddAspNetCoreInstrumentation(y => y.Filter = z => !z.Request.Path.StartsWithSegments("/beacon/api/health"))
+            // A pushed document's URL holds its path, text the caller wrote.
+            .AddAspNetCoreInstrumentation(y => y.Filter = z =>
+                !z.Request.Path.StartsWithSegments("/beacon/api/health") && !PushedDocumentRequests.IsPushedDocumentRequest(z.Request))
             .AddHttpClientInstrumentation()
             .AddBeaconInstrumentation()
             .AddBeaconMcpSdkTracing()
@@ -298,6 +300,10 @@ if (!string.IsNullOrWhiteSpace(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOIN
             .AddOtlpExporter());
 }
 ```
+
+`PushedDocumentRequests.IsPushedDocumentRequest` (`Beacon.Api.Telemetry`) recognises requests that push or delete a document
+through the [push API](/mcp/push-api/), so that their document paths do not reach your tracing backend. The trade-off: these
+requests have no HTTP span at all. Their HTTP metrics stay, with the route pattern instead of the path.
 
 With no `OTEL_EXPORTER_OTLP_ENDPOINT`, none of this runs: there is no OpenTelemetry registration at all. Everything else is driven by the standard `OTEL_*` environment variables Beacon never reads
 itself: `OTEL_SERVICE_NAME`, `OTEL_TRACES_SAMPLER`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, and
@@ -329,6 +335,26 @@ or spans to the MCP call has to read `HttpContext.TraceIdentifier` and parse out
 including `TraceId`/`SpanId`/`ParentId`, so every log line (including `Beacon.Audit` events) carries them once
 scopes are on. Ship that JSON stream with `awslogs` (or any agent that reads container stdout) straight into
 CloudWatch Logs; this path needs no OTel exporter at all.
+
+### Request paths in log scopes
+
+ASP.NET Core writes request URLs to your logs in two ways, and a path can hold text a caller wrote, such as a document's
+path in the [push API](/mcp/push-api/).
+
+**Its own request messages, with or without scopes.** At `Information`, the level when you configure none,
+`Microsoft.AspNetCore.Hosting.Diagnostics` logs the full URL, query string included, when a request starts and finishes.
+Set `"Microsoft.AspNetCore": "Warning"` under `Logging:LogLevel`, as the sample hosts do, or redact these messages in your
+log pipeline. This level keeps the trace ids.
+
+**The request scope.** With scopes on, ASP.NET Core also adds `RequestPath`, the full path without the query string, to every log line written
+during a request, Beacon's included. There are two ways to keep it out of your logs:
+
+- **Drop the field in your log pipeline.** Remove `RequestPath`, and the scope's `Message` that repeats it, before the
+  logs are stored. The trace ids stay. This does not touch the request messages above: they need the `Warning` level or
+  redaction as well.
+- **Turn the scope off** with `"Microsoft.AspNetCore.Hosting.Diagnostics": "None"` under `Logging:LogLevel`. This also
+  removes `RequestId`, ASP.NET Core's own request start and finish messages, and, unless OpenTelemetry tracing is on,
+  `TraceId` and `SpanId`.
 
 **An ADOT collector**, receiving OTLP from Beacon and exporting to X-Ray/CloudWatch (or to Phoenix for local/dev
 tracing), looks like:

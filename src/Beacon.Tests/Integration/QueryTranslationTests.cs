@@ -1,5 +1,7 @@
+using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using NUnit.Framework;
+using Beacon.AI.Services.Knowledge;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Models.Ai;
 using Beacon.Core.Services;
@@ -109,20 +111,17 @@ public class QueryTranslationTests : QueryTranslationTestBase
                 }));
     }
 
-    // The section types of retrieved doc chunks (KnowledgeGraphService.GetRelevantDocChunksAsync).
+    // The sections of retrieved doc chunks (KnowledgeGraphService.GetRelevantDocChunksAsync), inside the project (§1.12).
     [Test]
-    public void DocChunkSectionTypes_Translates()
+    public void DocChunkSections_Translates()
     {
         var sectionIds = new List<int> { 1, 2 };
 
-        AssertQueryTranslates(ctx => ctx.ProjectDocumentationSections
-            .Where(x => sectionIds.Contains(x.Id))
-            .Select(x =>
-                new
-                {
-                    x.Id,
-                    x.SectionType
-                }));
+        AssertQueryTranslates(ctx => KnowledgeGraphService.BuildDocChunkSectionsQuery(ctx, 1, sectionIds));
+
+        using var context = NpgsqlTestContext.Create();
+        var sql = KnowledgeGraphService.BuildDocChunkSectionsQuery(context, 1, sectionIds).ToQueryString();
+        sql.Should().Contain("project_id = @");
     }
 
     // The projects whose stored documentation holds sections that can list discovered values (the row-data lock's
@@ -130,10 +129,10 @@ public class QueryTranslationTests : QueryTranslationTestBase
     [Test]
     public void ProjectsWithValueListingDocumentation_Translates()
     {
-        var listingValues = ProjectDocSectionTypes.ListingValues.ToList();
+        var notListingValues = ProjectDocSectionTypes.NotListingValues.ToList();
 
         AssertQueryTranslates(ctx => ctx.ProjectDocumentationSections
-            .Where(x => listingValues.Contains(x.SectionType))
+            .Where(x => !notListingValues.Contains(x.SectionType))
             .Select(x => x.Documentation.ProjectId)
             .Distinct()
             .OrderBy(x => x));

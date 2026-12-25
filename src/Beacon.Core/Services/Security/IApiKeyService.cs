@@ -1,4 +1,5 @@
 using Beacon.Core.Data.Entities;
+using Beacon.Core.Data.Enums;
 
 namespace Beacon.Core.Services.Security;
 
@@ -12,6 +13,8 @@ public interface IApiKeyService
     /// <paramref name="ownerGeneration"/> is the owner's <c>BeaconUser.ApiKeyGeneration</c> read together with the
     /// checks that approved the key: the key works only while it is still the owner's, so a key approved before the
     /// owner was disabled, archived or re-enabled, and stored after, never works.
+    /// <paramref name="maxDocumentAudience"/> is the highest document audience the key may be served; it is never changed
+    /// afterwards.
     /// </summary>
     Task<(ApiKeyCredential Credential, string PlainTextKey)> GenerateApiKeyAsync(
         int userId,
@@ -20,6 +23,7 @@ public interface IApiKeyService
         int[]? allowedProjectIds = null,
         DateTime? expiresAt = null,
         int ownerGeneration = 0,
+        DocumentAudience maxDocumentAudience = DocumentAudience.Project,
         CancellationToken ct = default);
     /// <summary>
     /// The credential for <paramref name="apiKey"/>, or <c>null</c> when it is unknown, revoked or expired, or when its

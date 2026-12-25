@@ -10,6 +10,7 @@ using Beacon.Core.Authorization;
 using Beacon.Core.Configuration;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Entities;
+using Beacon.Core.Data.Enums;
 using Beacon.Core.Handlers.ApiKeys;
 using Beacon.Core.Helpers;
 using Beacon.Core.Mcp;
@@ -228,12 +229,12 @@ public class ApiKeyLifecycleTests
         var apiKeys = BuildApiKeys(store, logs: logs);
         var stalled = new Mock<IApiKeyService>();
         stalled
-            .Setup(x => x.GenerateApiKeyAsync(It.IsAny<int>(), It.IsAny<string>(), It.IsAny<string[]>(), It.IsAny<int[]?>(), It.IsAny<DateTime?>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
-            .Returns(async (int userId, string name, string[] scopes, int[]? projects, DateTime? expiresAt, int generation, CancellationToken ct) =>
+            .Setup(x => x.GenerateApiKeyAsync(It.IsAny<int>(), It.IsAny<string>(), It.IsAny<string[]>(), It.IsAny<int[]?>(), It.IsAny<DateTime?>(), It.IsAny<int>(), It.IsAny<DocumentAudience>(), It.IsAny<CancellationToken>()))
+            .Returns(async (int userId, string name, string[] scopes, int[]? projects, DateTime? expiresAt, int generation, DocumentAudience audience, CancellationToken ct) =>
             {
                 await users.ToggleUserEnabledAsync(1, ct);
                 await users.ToggleUserEnabledAsync(1, ct);
-                return await apiKeys.GenerateApiKeyAsync(userId, name, scopes, projects, expiresAt, generation, ct);
+                return await apiKeys.GenerateApiKeyAsync(userId, name, scopes, projects, expiresAt, generation, audience, ct);
             });
         var handler = new CreateApiKeyHandler(stalled.Object, users, Mock.Of<IBeaconAuthorizationProvider>(), TestProjectAccess.Actors(), TestProjectAccess.Evaluator(TestProjectAccess.ReadableIn(1, 4, 5)), requestPrincipal: Principal(CookiePrincipal("editor")));
 
@@ -904,6 +905,7 @@ public class ApiKeyLifecycleTests
         sql.Should().Contain("LEFT JOIN beacon.users");
         sql.Should().Contain("user_id");
         sql.Should().Contain("archived_time IS NOT NULL");
+        sql.Should().Contain("max_document_audience", "the list says what a key is served");
         sql.Should().NotContain("archived_time IS NULL");
     }
 

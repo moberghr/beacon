@@ -23,6 +23,7 @@ using Beacon.Core.Models;
 using Beacon.Core.SecurityAudit;
 using Beacon.Core.Services;
 using Beacon.Tests.Common;
+using Beacon.Core.Data.Enums;
 
 namespace Beacon.Tests.Unit.ExternalAccess;
 
@@ -96,6 +97,7 @@ public class McpCallerGrantsTests
             HostClaimMappings = { ["Mcp.Analyst"] = [new McpHostClaimOptions { Type = "permission", Value = "read" }] },
             ManageMembership = McpMembershipManagement.Managed,
             Scope = McpCallerScope.Read,
+            MaxDocumentAudience = DocumentAudience.Public,
             AutoProvision = false,
             DefaultRoleName = "Editor"
         };
@@ -112,7 +114,7 @@ public class McpCallerGrantsTests
                 nameof(McpUserCallerOptions.Enabled), nameof(McpUserCallerOptions.RequiredRoles), nameof(McpUserCallerOptions.RequiredGroups),
                 nameof(McpUserCallerOptions.AllowAnyTenantUser), nameof(McpUserCallerOptions.ProjectIds), nameof(McpUserCallerOptions.GroupProjects),
                 nameof(McpUserCallerOptions.HostClaimMappings), nameof(McpUserCallerOptions.AccessMappings), nameof(McpUserCallerOptions.ManageMembership),
-                nameof(McpUserCallerOptions.Scope), nameof(McpUserCallerOptions.AutoProvision), nameof(McpUserCallerOptions.DefaultRoleName)
+                nameof(McpUserCallerOptions.Scope), nameof(McpUserCallerOptions.MaxDocumentAudience), nameof(McpUserCallerOptions.AutoProvision), nameof(McpUserCallerOptions.DefaultRoleName)
             ],
             "Merge copies each property by name: copy a new one there and list it here");
     }
