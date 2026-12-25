@@ -63,10 +63,12 @@ internal sealed class StartKnowledgeSourceSyncHandler(
                 new
                 {
                     x.ProjectId,
+                    x.Type,
                     x.DisabledTime
                 })
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new BeaconNotFoundException("Knowledge source not found.");
+        KnowledgeSourceInput.RequireConfluence(source.Type);
         if (source.DisabledTime != null)
         {
             throw new InvalidOperationException(KnowledgeSourceInput.DisabledSourceMessage);

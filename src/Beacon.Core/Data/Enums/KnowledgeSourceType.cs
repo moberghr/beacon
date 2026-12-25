@@ -1,12 +1,22 @@
 namespace Beacon.Core.Data.Enums;
 
 /// <summary>
-/// The kind of external system a project knowledge source reads documents from.
+/// What a project knowledge source's documents come from.
 /// </summary>
 public enum KnowledgeSourceType
 {
     /// <summary>
     /// A Confluence Cloud site
     /// </summary>
-    Confluence = 1
+    Confluence = 1,
+
+    /// <summary>
+    /// Documents an external system writes through the push API with an API key the source names
+    /// </summary>
+    Push = 2,
+
+    /// <summary>
+    /// Question-and-answer pairs the project's curators write in the app: one live source per project
+    /// </summary>
+    QuestionAnswers = 3
 }

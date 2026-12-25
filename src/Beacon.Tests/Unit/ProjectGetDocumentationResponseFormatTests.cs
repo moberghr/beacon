@@ -49,6 +49,7 @@ public class ProjectGetDocumentationResponseFormatTests
             documentationService: null!,
             contextFactory: null!,
             projectContext,
+            TestAudiences.Project,
             SettingsProviderMock.Create().Object,
             recorder);
 
@@ -199,6 +200,7 @@ public class ProjectGetDocumentationResponseFormatTests
             documentationService.Object,
             new HostDocs.DocsStore().Factory().Object,
             projectContext,
+            TestAudiences.Project,
             SettingsProviderMock.Create().Object,
             TestToolCalls.Recorder(auditService));
 

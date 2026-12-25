@@ -33,6 +33,7 @@ using Beacon.Core.Services;
 using Beacon.Tests.Common;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Beacon.Core.SecurityAudit;
+using Beacon.Core.Data.Enums;
 
 namespace Beacon.Tests.Unit;
 
@@ -70,6 +71,57 @@ public class RestBearerUserBindingTests
         ]
     };
 
+    // The token limited by its Systems entry on /beacon/mcp keeps that limit here, and an entry never widens the users' one.
+    [Test]
+    public async Task ABoundServiceUser_CarriesTheNarrowerOfItsEntryAndTheUsersAudience(
+        [Values] DocumentAudience forUsers,
+        [Values] DocumentAudience ofEntry)
+    {
+        DocumentAudience[] narrowestFirst = [DocumentAudience.Public, DocumentAudience.SignedIn, DocumentAudience.Project];
+        var mapper = new Mock<IMcpCallerMapper>(MockBehavior.Strict);
+        var users = Store(Row(External(UserSub, Issuer, "Viewer")));
+        var callers = new McpCallerOptions { AllowedTenants = [TenantId], Users = { MaxDocumentAudience = forUsers }, Systems = [ServiceUser(ofEntry)] };
+
+        var outcome = await RunAsync("/beacon/api/projects", MintToken(UserClaims()), mapper.Object, users.Object, callers: callers);
+
+        outcome.User!.FindAll(McpCallerClaimTypes.MaxDocumentAudience).Select(x => x.Value)
+            .Should().Equal(narrowestFirst.First(x => x == forUsers || x == ofEntry).ToString());
+        outcome.User.FindAll(ClaimTypes.Role).Select(x => x.Value).Should().Equal("Viewer");
+        outcome.User.FindFirst(McpCallerClaimTypes.AllowedProjects).Should().BeNull("only the audience of the entry reaches a REST session");
+        mapper.Invocations.Should().BeEmpty("the mapper may provision a user or change roles");
+    }
+
+    // Matched as on /beacon/mcp: an app-only token by its client, a person's token through that client not.
+    [TestCase(true, "Public")]
+    [TestCase(false, "Project")]
+    public async Task AnEntryOfAClient_LimitsItsAppOnlyToken_AndNoUsersToken(bool appOnly, string expected)
+    {
+        var users = Store(Row(External(UserSub, Issuer, "Viewer")));
+        var callers = new McpCallerOptions
+        {
+            AllowedTenants = [TenantId],
+            Systems = [new McpSystemCallerOptions { Name = "app", ClientId = AiProxyClientId, MaxDocumentAudience = DocumentAudience.Public }]
+        };
+        var claims = UserClaims()
+            .Where(x => !appOnly || x.Type != "scp")
+            .Concat(appOnly ? [new Claim("idtyp", "app"), new Claim("roles", "Docs.Read")] : []);
+
+        var outcome = await RunAsync("/beacon/api/projects", MintToken(claims), CreateMapper(), users.Object, callers: callers);
+
+        outcome.User!.FindAll(McpCallerClaimTypes.MaxDocumentAudience).Select(x => x.Value).Should().Equal(expected);
+    }
+
+    [Test]
+    public async Task AnEntryOfAnotherServiceUser_LimitsNobodyElse()
+    {
+        var users = Store(Row(External(UserSub, Issuer, "Viewer")));
+        var callers = new McpCallerOptions { AllowedTenants = [TenantId], Systems = [ServiceUser(DocumentAudience.Public, "other-oid")] };
+
+        var outcome = await RunAsync("/beacon/api/projects", MintToken(UserClaims()), CreateMapper(), users.Object, callers: callers);
+
+        outcome.User!.FindAll(McpCallerClaimTypes.MaxDocumentAudience).Select(x => x.Value).Should().Equal("Project");
+    }
+
     [Test]
     public async Task TokenClaimingAdmin_GetsTheBeaconUsersRoles_NotTheTokens()
     {
@@ -90,6 +142,54 @@ public class RestBearerUserBindingTests
         (await AuthorizeAsync(outcome.User, BeaconApiEndpoints.AdminPolicyName))
             .Should().BeFalse("a role in the token is never a Beacon role");
         mapper.Invocations.Should().BeEmpty();
+    }
+
+    // One highest audience for all Entra users: the token that is limited on /beacon/mcp is limited here too.
+    [Test]
+    public async Task ABoundUser_CarriesTheAudienceConfiguredForUsers_NeverOneOfTheToken([Values] DocumentAudience configured)
+    {
+        var users = Store(Row(External(UserSub, Issuer, "Viewer")));
+        var token = MintToken(UserClaims(), new Claim(McpCallerClaimTypes.MaxDocumentAudience, "Project"));
+        var callers = new McpCallerOptions { Users = { MaxDocumentAudience = configured } };
+
+        var outcome = await RunAsync("/beacon/api/projects", token, CreateMapper(), users.Object, callers: callers);
+
+        outcome.User!.FindAll(McpCallerClaimTypes.MaxDocumentAudience).Select(x => x.Value).Should().Equal(configured.ToString());
+    }
+
+    // The gateway's mapper and a host's own know nothing of the setting: it holds for them too, and never widens.
+    [Test]
+    public async Task OnMcp_AUserOfAnyMapper_IsServedNoMoreThanConfiguredForUsers(
+        [Values] DocumentAudience configured,
+        [Values] DocumentAudience mapped,
+        [Values] McpCallerKind kind)
+    {
+        var mapper = new Mock<IMcpCallerMapper>();
+        mapper
+            .Setup(x => x.MapAsync(It.IsAny<ClaimsPrincipal>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new McpCaller(kind, "ada", "hash", null, [1], McpCallerScope.Execute, []) { MaxDocumentAudience = mapped });
+        var callers = new McpCallerOptions { Users = { MaxDocumentAudience = configured } };
+
+        var outcome = await RunAsync("/beacon/mcp", MintToken(UserClaims()), mapper.Object, null, callers: callers);
+
+        var narrower = (DocumentAudience)Math.Max((int)configured, (int)mapped);
+        outcome.User!.FindAll(McpCallerClaimTypes.MaxDocumentAudience).Select(x => x.Value).Should()
+            .Equal((kind == McpCallerKind.User ? narrower : mapped).ToString());
+    }
+
+    // A host's own mapper may return a number that is no audience: the narrowest, whatever is configured for users.
+    [Test]
+    public async Task OnMcp_AMappersUndefinedAudience_IsTheNarrowest([Values] DocumentAudience configured, [Values] McpCallerKind kind, [Values(-1, 3, 7)] int undefined)
+    {
+        var mapper = new Mock<IMcpCallerMapper>();
+        mapper
+            .Setup(x => x.MapAsync(It.IsAny<ClaimsPrincipal>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new McpCaller(kind, "ada", "hash", null, [1], McpCallerScope.Execute, []) { MaxDocumentAudience = (DocumentAudience)undefined });
+        var callers = new McpCallerOptions { Users = { MaxDocumentAudience = configured } };
+
+        var outcome = await RunAsync("/beacon/mcp", MintToken(UserClaims()), mapper.Object, null, callers: callers);
+
+        outcome.User!.FindAll(McpCallerClaimTypes.MaxDocumentAudience).Select(x => x.Value).Should().Equal(nameof(DocumentAudience.Public));
     }
 
     [Test]
@@ -875,6 +975,25 @@ public class RestBearerUserBindingTests
         outcome.Body.Should().NotContainAny(["user", "issuer", "signature", "expired"], "the reason stays in the server log");
     }
 
+    /// <summary>
+    /// The REST session Beacon's bearer authentication opens for a delegated token of a service user, an Admin in Beacon, whose
+    /// <c>Systems</c> entry limits it to <paramref name="audience"/> while the users' audience is the default.
+    /// </summary>
+    internal static async Task<ClaimsPrincipal> ServiceUserSessionAsync(DocumentAudience audience)
+    {
+        var users = Store(Row(External(UserSub, Issuer, "Admin")));
+        var callers = new McpCallerOptions { AllowedTenants = [TenantId], Systems = [ServiceUser(audience)] };
+
+        var outcome = await RunAsync("/beacon/api/projects", MintToken(UserClaims()), CreateMapper(), users.Object, callers: callers);
+
+        return outcome.User!;
+    }
+
+    private static McpSystemCallerOptions ServiceUser(DocumentAudience audience, string objectId = UserOid)
+    {
+        return new McpSystemCallerOptions { Name = "assistant", ObjectId = objectId, ProjectIds = [1], Scope = McpCallerScope.Read, MaxDocumentAudience = audience };
+    }
+
     private static (BeaconUserData User, bool Archived) Row(BeaconUserData user, bool archived = false) => (user, archived);
 
     /// <summary>
@@ -1011,7 +1130,8 @@ public class RestBearerUserBindingTests
         string? accept = null,
         CancellationToken requestAborted = default,
         JwtAuthenticationOptions? jwtOptions = null,
-        OidcAuthenticationOptions? oidc = null)
+        OidcAuthenticationOptions? oidc = null,
+        McpCallerOptions? callers = null)
     {
         ClaimsPrincipal? seen = null;
         var nextInvoked = false;
@@ -1024,7 +1144,7 @@ public class RestBearerUserBindingTests
                 nextInvoked = true;
             });
 
-        var (context, body) = await InvokeAsync(middleware, path, token, users, mapper, accept, requestAborted, jwtOptions, oidc);
+        var (context, body) = await InvokeAsync(middleware, path, token, users, mapper, accept, requestAborted, jwtOptions, oidc, callers);
 
         return new Outcome(context, seen, nextInvoked, body);
     }
@@ -1038,7 +1158,8 @@ public class RestBearerUserBindingTests
         string? accept = null,
         CancellationToken requestAborted = default,
         JwtAuthenticationOptions? jwtOptions = null,
-        OidcAuthenticationOptions? oidc = null)
+        OidcAuthenticationOptions? oidc = null,
+        McpCallerOptions? callers = null)
     {
         var provider = new JwtExternalApiAuthenticationProvider(
             new HttpClient(),
@@ -1055,6 +1176,11 @@ public class RestBearerUserBindingTests
         if (oidc != null)
         {
             services.AddSingleton(Options.Create(oidc));
+        }
+
+        if (callers != null)
+        {
+            services.AddSingleton(Options.Create(callers));
         }
 
         var context = new DefaultHttpContext

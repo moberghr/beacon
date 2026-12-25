@@ -377,6 +377,7 @@ public static class ServiceConfiguration
         // indexer the writer uses is optional (registered by AddBeaconAI) and only adds embeddings on top of keyword search.
         // The imported-document writer is shared with the knowledge source sync.
         services.TryAddTransient<HostDocs.IImportedDocumentWriter, HostDocs.ImportedDocumentWriter>();
+        services.TryAddTransient<HostDocs.IKnowledgeDocumentWriter, HostDocs.ImportedDocumentWriter>();
         services.TryAddTransient(x => new HostDocs.HostDocsSynchronizer(
             x.GetRequiredService<IDbContextFactory<BeaconContext>>(),
             x.GetRequiredService<HostData.IHostProjectResolver>(),
@@ -716,6 +717,9 @@ public static class ServiceConfiguration
         // request through IBeaconRequestPrincipal — in a scope without a request, the run-as owner, the system or nobody).
         // TryAdd so a host can supply its own.
         services.TryAddScoped<IBeaconActorAccessor, BeaconActorAccessor>();
+        // The highest document audience of the request's caller, and the refusal of everything but documents to a narrower one.
+        services.TryAddSingleton<HostDocs.IDocumentAudienceResolver, HostDocs.DocumentAudienceResolver>();
+        services.TryAddScoped<HostDocs.DocumentAudienceRefusals>();
         services.TryAddScoped<ISystemWorkScope, Authorization.ProjectAccess.SystemWorkScope>();
         services.TryAddScoped<IRunAsScope, Authorization.ProjectAccess.RunAsScope>();
         services.TryAddSingleton<Authorization.ProjectAccess.UnmarkedSystemWorkLog>();

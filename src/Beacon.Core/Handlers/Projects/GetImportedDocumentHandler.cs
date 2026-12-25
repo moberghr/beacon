@@ -3,25 +3,34 @@ using Beacon.Core.HostDocs;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Authorization;
+using Beacon.Core.Models;
 
 namespace Beacon.Core.Handlers.Projects;
 
-internal sealed class GetImportedDocumentHandler(IDbContextFactory<BeaconContext> contextFactory)
+internal sealed class GetImportedDocumentHandler(IDbContextFactory<BeaconContext> contextFactory, IDocumentAudienceResolver audiences)
     : IRequestHandler<GetImportedDocumentQuery, GetImportedDocumentResult>
 {
     public async Task<GetImportedDocumentResult> Handle(GetImportedDocumentQuery request, CancellationToken cancellationToken)
     {
+        var audience = audiences.Highest;
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 
-        var document = await ImportedDocumentQueries.ById(context, request.ProjectId, request.DocumentId)
+        var document = await ImportedDocumentQueries.ById(context, request.ProjectId, request.DocumentId, audience)
             .FirstOrDefaultAsync(cancellationToken);
+
+        // The same answer the project check gives for a document that does not exist, so a caller served documents only
+        // cannot tell that one it may not see is there.
+        if (document == null && audience.DocumentsOnly)
+        {
+            throw new BeaconNotFoundException($"Imported document {request.DocumentId} not found.");
+        }
 
         return new GetImportedDocumentResult(document);
     }
 }
 
 /// <summary>One host-imported document of a project, with its content. Null when it is not in that project.</summary>
-public record GetImportedDocumentQuery(int ProjectId, int DocumentId) : IRequest<GetImportedDocumentResult>, IProjectAuthorizedRequest
+public record GetImportedDocumentQuery(int ProjectId, int DocumentId) : IRequest<GetImportedDocumentResult>, IProjectAuthorizedRequest, IServesImportedDocuments
 {
     IEnumerable<ProjectCheck> IProjectAuthorizedRequest.ProjectChecks =>
     [

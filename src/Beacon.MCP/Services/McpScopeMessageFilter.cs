@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
+using Beacon.Core.HostDocs;
 using Beacon.Core.Mcp;
 
 namespace Beacon.MCP.Services;
@@ -13,7 +14,8 @@ namespace Beacon.MCP.Services;
 /// <see cref="McpScopeCallToolFilter.Refusal"/> refuses (a scoped caller without the Execute scope, a browser session, or
 /// an unauthenticated caller) gets a JSON-RPC error for every request except three: <c>initialize</c> and
 /// <c>ping</c>, which carry no Beacon data, and <c>tools/call</c>, which <see cref="McpScopeCallToolFilter"/> refuses
-/// and audits with a tool error. Notifications and responses pass; without a request a refused caller gets nothing.
+/// and audits with a tool error. A caller served imported documents only (<see cref="McpDocumentAudienceFilter"/>) gets
+/// the same error for every request but those, <c>tools/list</c> and the protocol's own, and the security audit records it. Notifications and responses pass; without a request a refused caller gets nothing.
 /// </summary>
 internal static class McpScopeMessageFilter
 {
@@ -22,6 +24,15 @@ internal static class McpScopeMessageFilter
         RequestMethods.Initialize,
         RequestMethods.Ping,
         RequestMethods.ToolsCall
+    };
+
+    // Beside PassThroughMethods: what a caller served documents only may send. None of them carries data of a project but
+    // tools/list, which McpDocumentAudienceFilter narrows.
+    private static readonly HashSet<string> DocumentsOnlyMethods = new(StringComparer.Ordinal)
+    {
+        RequestMethods.ServerDiscover,
+        RequestMethods.LoggingSetLevel,
+        RequestMethods.ToolsList
     };
 
     public static McpMessageFilter Create()
@@ -34,7 +45,13 @@ internal static class McpScopeMessageFilter
                 return;
             }
 
-            var refusal = McpScopeCallToolFilter.Refusal(context.User);
+            // A caller served documents only lists and calls tools, and nothing else a host adds (resources, prompts,
+            // completions, subscriptions): those are not filtered by an audience.
+            var scopeRefusal = McpScopeCallToolFilter.Refusal(context.User);
+            var isRefusedByAudience = scopeRefusal == null
+                && !DocumentsOnlyMethods.Contains(request.Method)
+                && McpDocumentAudienceFilter.IsDocumentsOnly(context.User, context.Services);
+            var refusal = isRefusedByAudience ? McpDocumentAudienceFilter.RefusalMessage : scopeRefusal;
             if (refusal == null)
             {
                 await next(context, cancellationToken);
@@ -50,6 +67,12 @@ internal static class McpScopeMessageFilter
                     refusal,
                     BoundedMethod(request.Method),
                     context.User?.FindFirst(McpCallerClaimTypes.ApiKeyId)?.Value);
+
+            // No tool call, so the MCP audit has no row for it: the security audit records it, as it does over REST.
+            if (isRefusedByAudience && context.Services?.GetService<DocumentAudienceRefusals>() is { } refusals)
+            {
+                await refusals.RefuseAsync("mcp_request", context.User, cancellationToken);
+            }
 
             throw new McpProtocolException(refusal, McpErrorCode.InvalidRequest);
         };

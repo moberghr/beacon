@@ -35,6 +35,7 @@ The random part is 32 bytes from a cryptographically secure generator, base64-en
 | **Key name** | Yes | A descriptive label, e.g. `CI Pipeline` |
 | **Scopes** | Yes (at least one) | `Read` and/or `Execute`. See [Scopes](#scopes). `Execute` needs the Editor role or above |
 | **Projects** | Yes (at least one) | The projects the key may use. See [Project restrictions](#project-restrictions). The picker lists only the projects you can read without the Admin bypass |
+| **Serves** | No | Everything the projects allow (default), documents for signed-in users only, or public documents only. Fixed once the key is issued. See [Keys that are served documents only](#keys-that-are-served-documents-only) |
 | **Expiration date** | No | Leave empty for 90 days (or `MaxLifetimeDays`, if lower). A date further away than the configured maximum (365 days by default) is refused |
 
 4. Click **Generate key**: the raw key is displayed once
@@ -59,6 +60,26 @@ Every new key names the projects it may use: `allowedProjectIds` on the create r
 The list is enforced on every REST route and on the [MCP Server](/mcp/server/), by the same project access rules on both, fail-closed: a malformed restriction claim denies every project rather than falling open.
 
 **Keys created without a list** (before lists were required) act with their owner's project access, over REST and on MCP: they reach every project their owner may use. Re-issue them with a project list to confine them.
+
+### Keys that are served documents only
+
+A key carries the highest **document audience** it may be served (`maxDocumentAudience` on the create request, numeric): `0` `Project`, the default, for everything its scopes and projects allow; `1` `SignedIn` or `2` `Public` for a key you put behind something that answers people outside the project, such as an assistant on your website. A `SignedIn` key is served imported documents whose audience is `SignedIn` or `Public`, a `Public` key only `Public` ones. It cannot be changed afterwards: issue another key.
+
+A key narrower than `Project` gets those documents and **nothing else**, whatever its scopes:
+
+- **MCP** (needs `Execute`, like every key): `tools/list` shows `search`, `get_documentation` and `get_context`, and each returns documents only. Every other tool, saved-query and endpoint tools included, is refused and audited. MCP resources, prompts and completions a host adds are refused too, and recorded as `access.document_audience_refused`.
+- **REST:** the project's imported documents (`GET .../projects/{id}/imported-documents`, with or without a document id) and its question-and-answer pairs (`GET .../projects/{projectId}/question-answers`). Every other `/beacon/api` route and the realtime hub answer `403`, and the refusal is recorded as `access.document_audience_refused`.
+- **Push:** it cannot be named as a key of a push source.
+
+**Revoke these keys before you go back to an earlier Beacon version.** A version without document audiences ignores the limit and serves such a key with its full scopes in its projects.
+
+The limit covers Beacon's own routes. A route of your application that you let Beacon keys reach through `Beacon:Authentication:AdditionalPaths` checks for itself: the principal carries the claim `max_document_audience`.
+
+:::note
+Every document has the audience `Project` until its source or registration says otherwise, so a key narrower than `Project` finds nothing until you open some: a knowledge source on the project's **Knowledge** tab ([who may read a source's documents](/mcp/confluence/#audience)), documents your application ships with [`ExposeDocs`](/mcp/host-docs/#audience).
+:::
+
+Entra callers get the same limit from configuration: see [Entra callers](/mcp/entra-callers/#callers-that-are-served-documents-only).
 
 ## Scopes
 
@@ -91,7 +112,7 @@ The **API Keys** page (`/beacon/api-keys`) lists your keys with:
 | **Name** | The label you gave the key |
 | **Prefix** | The first 16 characters (e.g. `sk-sem_AbCd12345…`), enough to identify a key without exposing it |
 | **Scopes** | The scopes the key grants (`Read`, `Execute`) |
-| **Projects** | The projects the key is restricted to, or an empty value for a key created before project lists were required |
+| **Projects** | The projects the key is restricted to, or an empty value for a key created before project lists were required; a key served documents only is marked with the audience it serves (`Signed-in documents` or `Public documents`) |
 | **Created** | Creation timestamp |
 | **Last used** | Timestamp of the most recent authenticated request, or `Never` |
 | **Expires** | The expiration date, `Never` (keys created before expiry became mandatory), or an `Expired` badge |

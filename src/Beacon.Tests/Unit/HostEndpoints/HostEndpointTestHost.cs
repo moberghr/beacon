@@ -203,6 +203,7 @@ internal sealed class HostEndpointTestHost : IAsyncDisposable
                 new Claim(McpCallerClaimTypes.Scope, caller.Scope.ToString()),
                 new Claim(McpCallerClaimTypes.CallerKind, caller.Kind.ToString()),
                 new Claim(McpCallerClaimTypes.CallerHash, caller.SubjectHash),
+                new Claim(McpCallerClaimTypes.MaxDocumentAudience, caller.MaxDocumentAudience.ToString()),
                 new Claim(McpCallerClaimTypes.AuthMethod, McpCallerClaimTypes.McpCallerAuthMethod)
             ],
             "Bearer"));
@@ -215,7 +216,7 @@ internal sealed class HostEndpointTestHost : IAsyncDisposable
     {
         var context = new DefaultHttpContext
         {
-            User = principal ?? (caller == null ? new ClaimsPrincipal(new ClaimsIdentity([new Claim("auth_method", "api_key"), new Claim("allowed_projects", "[7]")], "ApiKey")) : McpPrincipal(caller))
+            User = principal ?? (caller == null ? new ClaimsPrincipal(new ClaimsIdentity([new Claim("auth_method", "api_key"), new Claim("allowed_projects", "[7]"), new Claim(McpCallerClaimTypes.MaxDocumentAudience, "Project")], "ApiKey")) : McpPrincipal(caller))
         };
         context.Request.Headers.Authorization = "Bearer mcp-caller-token";
         context.Request.Headers.Cookie = "ng.admin=browser-session-cookie";

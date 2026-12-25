@@ -2,6 +2,8 @@ using Beacon.Api.Authentication;
 using Beacon.Core;
 using Beacon.Core.Authorization;
 using Beacon.Core.BackgroundTasks;
+using Beacon.Core.Configuration;
+using Beacon.Core.Data.Enums;
 using Beacon.Core.Handlers.KnowledgeSources;
 using MediatR;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -9,21 +11,71 @@ using Microsoft.AspNetCore.Http.HttpResults;
 namespace Beacon.Api.Endpoints;
 
 /// <summary>
-/// The knowledge-source routes (Confluence sites a project imports pages from). Mapped only while
-/// <c>Beacon:KnowledgeSources:Enabled</c> is on. Readers of a project list its sources and read a sync's state; creating,
-/// changing, disabling, testing and syncing one needs the DataSourceAdmin permission here and Curate in the project in the
-/// handler. The stored credentials are never returned.
+/// The knowledge-source routes: Confluence sites a project imports pages from, mapped only while
+/// <c>Beacon:KnowledgeSources:Enabled</c> is on, push sources external systems write documents to, mapped only while
+/// <c>Beacon:KnowledgeSources:Push:Enabled</c> is, question-and-answer pairs a project's curators write, mapped only
+/// while <c>Beacon:KnowledgeSources:QuestionAnswers:Enabled</c> is, and the list, disable, audience and remove routes they share. Readers of a
+/// project list its sources and read a sync's state; managing a source needs the DataSourceAdmin permission here and
+/// Curate in the project in the handler; documents are written only with an API key their push source names. The stored
+/// credentials are never returned.
 /// </summary>
 internal static class KnowledgeSourcesEndpoints
 {
-    public static RouteGroupBuilder MapKnowledgeSourcesEndpoints(this RouteGroupBuilder group)
+    public static RouteGroupBuilder MapKnowledgeSourcesEndpoints(this RouteGroupBuilder group, KnowledgeSourceOptions options)
     {
+        if (!options.AnyEnabled)
+        {
+            return group;
+        }
+
         var projectSources = group.MapGroup("/projects/{projectId:int}/knowledge-sources").WithTags("KnowledgeSources");
         var sources = group.MapGroup("/knowledge-sources").WithTags("KnowledgeSources");
 
         projectSources.MapGet("/", ([AsParameters] GetKnowledgeSourcesQuery query, IMediator m, CancellationToken ct) => m.Send(query, ct))
             .WithName("GetKnowledgeSources");
 
+        // Disables a source (its syncs read nothing; its documents stay) or enables it again.
+        sources.MapPut("/{id:int}/enabled", (int id, SetKnowledgeSourceEnabledBody body, IMediator m, CancellationToken ct) =>
+                m.Send(new SetKnowledgeSourceStateCommand(id, body.Enabled), ct))
+            .WithName("SetKnowledgeSourceState")
+            .RequireBeaconPermission(BeaconPermissions.DataSourceAdminPolicy);
+
+        // Changes whom all of a source's documents are for, from the next retrieval on.
+        sources.MapPut("/{id:int}/audience", (int id, SetKnowledgeSourceAudienceBody body, IMediator m, CancellationToken ct) =>
+                m.Send(new SetKnowledgeSourceAudienceCommand(id, body.Audience, body.ExpectedAudience), ct))
+            .WithName("SetKnowledgeSourceAudience")
+            .RequireBeaconPermission(BeaconPermissions.DataSourceAdminPolicy);
+
+        // Removes a source: archived, credentials replaced, its documents wiped with their chunks and vectors. 204; 409 while a
+        // sync of it is queued or running.
+        sources.MapDelete("/{id:int}", async (int id, IMediator m, CancellationToken ct) =>
+            {
+                await m.Send(new RemoveKnowledgeSourceCommand(id), ct);
+                return TypedResults.NoContent();
+            })
+            .WithName("RemoveKnowledgeSource")
+            .RequireBeaconPermission(BeaconPermissions.DataSourceAdminPolicy);
+
+        if (options.Enabled)
+        {
+            MapConfluence(projectSources, sources);
+        }
+
+        if (options.Push.Enabled)
+        {
+            MapPush(group);
+        }
+
+        if (options.QuestionAnswers.Enabled)
+        {
+            MapQuestionAnswers(group);
+        }
+
+        return group;
+    }
+
+    private static void MapConfluence(RouteGroupBuilder projectSources, RouteGroupBuilder sources)
+    {
         projectSources.MapPost("/", (int projectId, KnowledgeSourceBody body, IMediator m, CancellationToken ct) =>
                 m.Send(
                     new CreateKnowledgeSourceCommand(
@@ -55,22 +107,6 @@ internal static class KnowledgeSourcesEndpoints
             .WithName("UpdateKnowledgeSource")
             .RequireBeaconPermission(BeaconPermissions.DataSourceAdminPolicy);
 
-        // Disables a source (its syncs read nothing; its documents stay) or enables it again.
-        sources.MapPut("/{id:int}/enabled", (int id, SetKnowledgeSourceEnabledBody body, IMediator m, CancellationToken ct) =>
-                m.Send(new SetKnowledgeSourceStateCommand(id, body.Enabled), ct))
-            .WithName("SetKnowledgeSourceState")
-            .RequireBeaconPermission(BeaconPermissions.DataSourceAdminPolicy);
-
-        // Removes a source: archived, credentials replaced, its documents wiped with their chunks and vectors. 204; 409 while a
-        // sync of it is queued or running.
-        sources.MapDelete("/{id:int}", async (int id, IMediator m, CancellationToken ct) =>
-            {
-                await m.Send(new RemoveKnowledgeSourceCommand(id), ct);
-                return TypedResults.NoContent();
-            })
-            .WithName("RemoveKnowledgeSource")
-            .RequireBeaconPermission(BeaconPermissions.DataSourceAdminPolicy);
-
         // One authenticated call to the site; saves nothing and answers a status code only. Every field left out tests the
         // stored value.
         sources.MapPost("/{id:int}/test", (int id, TestKnowledgeSourceBody body, IMediator m, CancellationToken ct) =>
@@ -93,8 +129,96 @@ internal static class KnowledgeSourcesEndpoints
                 return status is null ? TypedResults.NotFound() : TypedResults.Ok(status);
             })
             .WithName("GetKnowledgeSourceSync");
+    }
 
-        return group;
+    // Sources are managed here by a signed-in DataSourceAdmin; documents are written only with an API key the source names.
+    private static void MapPush(RouteGroupBuilder group)
+    {
+        group.MapPost("/projects/{projectId:int}/push-sources", (int projectId, CreatePushSourceBody body, IMediator m, CancellationToken ct) =>
+                m.Send(new CreatePushSourceCommand(projectId, body.Name, body.Key, body.ApiKeyIds), ct))
+            .WithName("CreatePushSource")
+            .WithTags("KnowledgeSources")
+            .RequireBeaconPermission(BeaconPermissions.DataSourceAdminPolicy);
+
+        group.MapPut("/push-sources/{id:int}", (int id, UpdatePushSourceBody body, IMediator m, CancellationToken ct) =>
+                m.Send(new UpdatePushSourceCommand(id, body.Name, body.ApiKeyIds), ct))
+            .WithName("UpdatePushSource")
+            .WithTags("KnowledgeSources")
+            .RequireBeaconPermission(BeaconPermissions.DataSourceAdminPolicy);
+
+        var documents = group.MapGroup("/projects/{projectId:int}/documents/{sourceKey}").WithTags("KnowledgeSources");
+
+        // The path is optional in the binding only: a request without one is refused by the path rule (400).
+        documents.MapPut("/{**path}", (int projectId, string sourceKey, string? path, PushDocumentBody body, IMediator m, CancellationToken ct) =>
+                m.Send(new PushDocumentCommand(projectId, sourceKey, path ?? string.Empty, body.Title, body.Content, body.Link), ct))
+            .WithName("PushDocument");
+
+        // 204; 404 when the source holds no live document at the path.
+        documents.MapDelete("/{**path}", async (int projectId, string sourceKey, string? path, IMediator m, CancellationToken ct) =>
+            {
+                await m.Send(new ArchivePushedDocumentCommand(projectId, sourceKey, path ?? string.Empty), ct);
+                return TypedResults.NoContent();
+            })
+            .WithName("ArchivePushedDocument");
+    }
+
+    // Curate in the project (its handlers' project check) is the whole access rule: a curator needs no DataSourceAdmin.
+    private static void MapQuestionAnswers(RouteGroupBuilder group)
+    {
+        var pairs = group.MapGroup("/projects/{projectId:int}/question-answers").WithTags("KnowledgeSources");
+
+        pairs.MapGet("/", ([AsParameters] GetQuestionAnswersQuery query, IMediator m, CancellationToken ct) => m.Send(query, ct))
+            .WithName("GetQuestionAnswers")
+            .ServesImportedDocuments();
+
+        pairs.MapPost("/", (int projectId, QuestionAnswerBody body, IMediator m, CancellationToken ct) =>
+                m.Send(new CreateQuestionAnswerCommand(projectId, body.Question, body.Answer, body.Link), ct))
+            .WithName("CreateQuestionAnswer");
+
+        pairs.MapPut("/{documentId:int}", (int projectId, int documentId, QuestionAnswerBody body, IMediator m, CancellationToken ct) =>
+                m.Send(new UpdateQuestionAnswerCommand(projectId, documentId, body.Question, body.Answer, body.Link), ct))
+            .WithName("UpdateQuestionAnswer");
+
+        // 204; the pair is archived: agents no longer get it.
+        pairs.MapDelete("/{documentId:int}", async (int projectId, int documentId, IMediator m, CancellationToken ct) =>
+            {
+                await m.Send(new DeleteQuestionAnswerCommand(projectId, documentId), ct);
+                return TypedResults.NoContent();
+            })
+            .WithName("DeleteQuestionAnswer");
+    }
+}
+
+/// <summary>A question on one line, its answer (Markdown) and an optional https link to where the answer comes from.</summary>
+internal sealed record QuestionAnswerBody(string Question, string Answer, string? Link = null)
+{
+    // The compiler-generated ToString prints every member; what the curator wrote is printed redacted.
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append($"Question = {RedactedPrint.Of(Question)}, Answer = {RedactedPrint.Of(Answer)}, Link = {RedactedPrint.Of(Link)}");
+
+        return true;
+    }
+}
+
+/// <summary>
+/// A new push source: its name, the key that names it in the push routes, and the ids of the API keys that may write to it
+/// (each limited to this project, with the Execute scope).
+/// </summary>
+internal sealed record CreatePushSourceBody(string Name, string Key, List<int>? ApiKeyIds = null);
+
+/// <summary>A push source's name and the whole list of API keys that may write to it: a key left out no longer may.</summary>
+internal sealed record UpdatePushSourceBody(string Name, List<int> ApiKeyIds);
+
+/// <summary>A pushed document: its title, its Markdown content and optionally an https link to where it lives.</summary>
+internal sealed record PushDocumentBody(string Title, string Content, string? Link = null)
+{
+    // The compiler-generated ToString prints every member; what the caller wrote is printed redacted (§1.11).
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append($"Title = {RedactedPrint.Of(Title)}, Content = {RedactedPrint.Of(Content)}, Link = {RedactedPrint.Of(Link)}");
+
+        return true;
     }
 }
 
@@ -123,6 +247,9 @@ internal sealed record KnowledgeSourceBody(
 
 /// <summary>Whether the knowledge source is enabled: false disables it, so its syncs read nothing.</summary>
 internal sealed record SetKnowledgeSourceEnabledBody(bool Enabled);
+
+/// <summary>Whom the source's documents are for: 0 Project, 1 SignedIn, 2 Public. Required.</summary>
+internal sealed record SetKnowledgeSourceAudienceBody(DocumentAudience? Audience, DocumentAudience? ExpectedAudience);
 
 /// <summary>
 /// What to test instead of the stored values: each left out (null) tests the stored one; the credentials replace the

@@ -27,6 +27,9 @@ export interface CurrentPermissions {
   embedEnabled?: boolean;
   /** Whether this deployment imports knowledge sources (`Beacon:KnowledgeSources:Enabled`, off by default). */
   knowledgeSourcesEnabled?: boolean;
+  /** Whether external systems may push documents into projects (`Beacon:KnowledgeSources:Push:Enabled`, off by default). */
+  pushSourcesEnabled?: boolean;
+  questionAnswersEnabled?: boolean;
   /** The running build, served to signed-in callers only (it is never written into the public bundle). */
   build?: BuildInfo | null;
 }
@@ -61,8 +64,11 @@ export interface Access {
   embedEnabled: boolean;
   /** The embed grants page is open: the deployment serves embeds and the user holds SecurityAdmin (or is an Admin). */
   opensEmbeds: boolean;
-  /** Whether this deployment imports knowledge sources; while it does not, a project shows no Knowledge tab. */
+  /** Whether this deployment imports Confluence knowledge sources. */
   knowledgeSourcesEnabled: boolean;
+  /** Whether external systems may push documents into projects. With both off, a project shows no Knowledge tab. */
+  pushSourcesEnabled: boolean;
+  questionAnswersEnabled: boolean;
 }
 
 export function accessOf(data: Partial<CurrentPermissions> | undefined, isLoading: boolean): Access {
@@ -88,6 +94,8 @@ export function accessOf(data: Partial<CurrentPermissions> | undefined, isLoadin
     embedEnabled,
     opensEmbeds: embedEnabled && hasPermission('SecurityAdmin'),
     knowledgeSourcesEnabled: data?.knowledgeSourcesEnabled === true,
+    pushSourcesEnabled: data?.pushSourcesEnabled === true,
+    questionAnswersEnabled: data?.questionAnswersEnabled === true,
   };
 }
 

@@ -39,9 +39,15 @@ internal sealed class GetKnowledgeSourcesHandler(IDbContextFactory<BeaconContext
                     SpaceKeys = x.SpaceKeys,
                     LabelFilter = x.LabelFilter,
                     RootPageId = x.RootPageId,
+                    PushKey = x.PushKey,
+                    ApiKeyIds = x.ApiKeys
+                        .OrderBy(y => y.ApiKeyId)
+                        .Select(y => y.ApiKeyId)
+                        .ToList(),
                     LastSyncedTime = x.LastSyncedTime,
                     LastFullPassTime = x.LastFullPassTime,
                     DisabledTime = x.DisabledTime,
+                    Audience = x.Audience,
                     CreatedTime = x.CreatedTime,
                     DocumentCount = context.ProjectImportedDocuments
                         .Where(y => y.KnowledgeSourceId == x.Id)
@@ -69,11 +75,18 @@ internal sealed class GetKnowledgeSourcesHandler(IDbContextFactory<BeaconContext
 /// <summary>
 /// A project's knowledge sources, a page at a time (20 by default), sorted by name unless the request names a sort: what
 /// each imports (site, space keys, labels, root page), when it last synced and last ran its full pass, whether it is
-/// disabled, and how many documents it holds now. The stored credentials, and anything derived from them, are never
-/// returned. Needs Read on the project.
+/// disabled, whom its documents are for, and how many it holds now; for a push source its key and the ids of the API keys that may write to
+/// it. The stored credentials, and anything derived from them, are never returned. Needs Read on the project.
 /// </summary>
 public record GetKnowledgeSourcesQuery(int ProjectId) : ListRequest, IRequest<PagedList<KnowledgeSourceItem>>, IProjectAuthorizedRequest
 {
+    // [AsParameters] uses this one and then sets every property; through the primary constructor it would bind only
+    // ProjectId and ignore the inherited paging. The primary constructor stays: released versions have it.
+    public GetKnowledgeSourcesQuery()
+        : this(0)
+    {
+    }
+
     IEnumerable<ProjectCheck> IProjectAuthorizedRequest.ProjectChecks =>
     [
         new(ProjectResource.Project(ProjectId), ProjectAction.Read)
@@ -89,19 +102,30 @@ public sealed record KnowledgeSourceItem
 
     public required string Name { get; init; }
 
-    public required string BaseUrl { get; init; }
+    /// <summary>The Confluence site; null for a push source.</summary>
+    public string? BaseUrl { get; init; }
 
+    /// <summary>Empty for a push source.</summary>
     public required List<string> SpaceKeys { get; init; }
 
     public required List<string> LabelFilter { get; init; }
 
     public string? RootPageId { get; init; }
 
+    /// <summary>The key that names a push source in the push API's routes; null for a Confluence source.</summary>
+    public string? PushKey { get; init; }
+
+    /// <summary>The ids of the API keys that may write to a push source; empty for a Confluence source.</summary>
+    public required List<int> ApiKeyIds { get; init; }
+
     public DateTime? LastSyncedTime { get; init; }
 
     public DateTime? LastFullPassTime { get; init; }
 
     public DateTime? DisabledTime { get; init; }
+
+    /// <summary>Who its documents are for.</summary>
+    public required DocumentAudience Audience { get; init; }
 
     public required DateTime CreatedTime { get; init; }
 
@@ -160,19 +184,25 @@ internal sealed class KnowledgeSourceRow
 
     public string Name { get; init; } = string.Empty;
 
-    public string BaseUrl { get; init; } = string.Empty;
+    public string? BaseUrl { get; init; }
 
-    public string SpaceKeys { get; init; } = string.Empty;
+    public string? SpaceKeys { get; init; }
 
     public string? LabelFilter { get; init; }
 
     public string? RootPageId { get; init; }
+
+    public string? PushKey { get; init; }
+
+    public List<int> ApiKeyIds { get; init; } = [];
 
     public DateTime? LastSyncedTime { get; init; }
 
     public DateTime? LastFullPassTime { get; init; }
 
     public DateTime? DisabledTime { get; init; }
+
+    public DocumentAudience Audience { get; init; }
 
     public DateTime CreatedTime { get; init; }
 
@@ -193,9 +223,12 @@ internal sealed class KnowledgeSourceRow
             SpaceKeys = scope.SpaceKeys.ToList(),
             LabelFilter = scope.Labels.ToList(),
             RootPageId = scope.RootPageId,
+            PushKey = PushKey,
+            ApiKeyIds = ApiKeyIds,
             LastSyncedTime = LastSyncedTime,
             LastFullPassTime = LastFullPassTime,
             DisabledTime = DisabledTime,
+            Audience = Audience,
             CreatedTime = CreatedTime,
             DocumentCount = DocumentCount,
             LastSyncTaskId = LastSync?.TaskId,

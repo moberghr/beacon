@@ -40,10 +40,17 @@ the event id, category, level and trace ids with no OpenTelemetry needed:
     "Console": {
       "FormatterName": "json",
       "FormatterOptions": { "IncludeScopes": true }
-    }
+    },
+    "LogLevel": { "Microsoft.AspNetCore": "Warning" }
   }
 }
 ```
+
+The `Warning` level keeps out ASP.NET Core's own request messages, which contain the full URL of each request.
+
+Scopes carry the trace ids, and also the full path of each request (`RequestPath`), which can hold text a caller wrote.
+Drop that field in your log pipeline, or turn its scope off, which also removes `TraceId` and `SpanId` unless
+OpenTelemetry tracing is on: [Request paths in log scopes](/mcp/observability-and-audit/#request-paths-in-log-scopes).
 
 Make sure the log level for the category lets Information through (`"Beacon.Audit": "Information"` under
 `Logging:LogLevel`): the copies of committed events are Information, and a filtered category drops them.
@@ -123,7 +130,8 @@ Beacon registers no exporter. Reference the OpenTelemetry packages your platform
 builder.Services.AddOpenTelemetry()
     .ConfigureResource(x => x.AddService(serviceName: "your-app"))
     .WithTracing(x => x
-        .AddAspNetCoreInstrumentation()
+        // No HTTP span for pushed documents: their URLs hold the document's path (Beacon.Api.Telemetry).
+        .AddAspNetCoreInstrumentation(y => y.Filter = z => !PushedDocumentRequests.IsPushedDocumentRequest(z.Request))
         .AddBeaconInstrumentation()      // source: "Beacon"
         .AddBeaconMcpSdkTracing()        // source: "Experimental.ModelContextProtocol", status descriptions cleared
         .AddOtlpExporter())

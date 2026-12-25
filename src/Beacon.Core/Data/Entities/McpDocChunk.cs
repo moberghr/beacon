@@ -16,7 +16,7 @@ public class McpDocChunk : BaseEntity
 
     /// <summary>
     /// Set for a chunk of a host-imported document (then <see cref="SourceSectionId"/> is 0). The section re-index
-    /// never touches these rows; the host docs sync owns them.
+    /// never touches these rows; the host docs sync owns them. A row with both set is not valid, and no read serves it.
     /// </summary>
     public int? ImportedDocumentId { get; set; }
 
