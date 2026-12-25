@@ -126,8 +126,32 @@ public sealed record ImportedDocumentWriteResult(int Added, int Updated, int Unc
     /// </summary>
     public bool KnowledgeSourceGone { get; init; }
 
-    /// <summary>The ids of the documents the write listed, changed or not.</summary>
+    /// <summary>
+    /// The ids of the documents the write listed, changed or not. Not part of the result's equality: a caller outside
+    /// Beacon cannot read it, and a list compares by reference.
+    /// </summary>
     internal IReadOnlyList<int> DocumentIds { get; init; } = [];
+
+    public bool Equals(ImportedDocumentWriteResult? other)
+    {
+        if (other is null)
+        {
+            return false;
+        }
+
+        return Added == other.Added
+            && Updated == other.Updated
+            && Unchanged == other.Unchanged
+            && Removed == other.Removed
+            && ChunksWritten == other.ChunksWritten
+            && ReindexFailed == other.ReindexFailed
+            && KnowledgeSourceGone == other.KnowledgeSourceGone;
+    }
+
+    public override int GetHashCode()
+    {
+        return HashCode.Combine(Added, Updated, Unchanged, Removed, ChunksWritten, ReindexFailed, KnowledgeSourceGone);
+    }
 }
 
 /// <summary>
