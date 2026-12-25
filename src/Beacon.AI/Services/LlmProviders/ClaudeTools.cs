@@ -72,7 +72,7 @@ public static class ClaudeTools
             messages.Add(new
             {
                 role = message.Role == ConversationRole.User ? "user" : "assistant",
-                content = message.ToolCalls.Count > 0 ? CallContent(message) : TextContent(message, cached)
+                content = message.ToolCalls.Count > 0 ? CallContent(message, cached) : TextContent(message, cached)
             });
         }
 
@@ -130,13 +130,13 @@ public static class ClaudeTools
         return new LlmToolCall(id, name, string.IsNullOrWhiteSpace(argumentsJson) ? "{}" : argumentsJson);
     }
 
-    private static object CallContent(ChatMessage message)
+    private static object CallContent(ChatMessage message, bool cached)
     {
         if (message.ProviderContent is { Format: ContentFormat } written)
         {
             using var document = JsonDocument.Parse(written.Json);
 
-            return document.RootElement.Clone();
+            return cached ? WithCachePoint(document.RootElement.Clone()) : document.RootElement.Clone();
         }
 
         var blocks = new List<object>();
@@ -149,13 +149,14 @@ public static class ClaudeTools
 
         foreach (var call in message.ToolCalls)
         {
-            blocks.Add(new
+            var block = new Dictionary<string, object>
             {
-                type = "tool_use",
-                id = call.Id,
-                name = call.Name,
-                input = LlmToolSupport.ArgumentsObject(call.ArgumentsJson)
-            });
+                ["type"] = "tool_use",
+                ["id"] = call.Id,
+                ["name"] = call.Name,
+                ["input"] = LlmToolSupport.ArgumentsObject(call.ArgumentsJson)
+            };
+            blocks.Add(WithCachePoint(block, cached && ReferenceEquals(call, message.ToolCalls[^1])));
         }
 
         return blocks;
@@ -185,6 +186,25 @@ public static class ClaudeTools
         }
 
         return WithCachePoint(block, cached);
+    }
+
+    // On the last text or call block: a thinking block takes no cache point and goes back as it came.
+    private static List<object> WithCachePoint(JsonElement content)
+    {
+        var blocks = content
+            .EnumerateArray()
+            .Select(x => (object)x)
+            .ToList();
+        var last = blocks.FindLastIndex(x => StringOf((JsonElement)x, "type") is "text" or "tool_use");
+        if (last >= 0)
+        {
+            var block = ((JsonElement)blocks[last])
+                .EnumerateObject()
+                .ToDictionary(x => x.Name, x => (object)x.Value);
+            blocks[last] = WithCachePoint(block, cached: true);
+        }
+
+        return blocks;
     }
 
     private static Dictionary<string, object> WithCachePoint(Dictionary<string, object> block, bool cached)

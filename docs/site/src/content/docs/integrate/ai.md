@@ -128,6 +128,7 @@ if (response.ToolCalls.Count > 0 && !response.Truncated)
 ```
 
 - `SupportsTools` answers for the provider and model that are active now, so ask it rather than checking which provider is configured. A request that uses tools anyway fails with `LlmToolsNotSupportedException` and is not sent.
+- The schema's type is added when you leave it out. A schema with a number that fits neither a 64-bit integer nor a double exactly (more than about 17 digits) is refused with an `ArgumentException` when you create the tool, whichever provider is active, because the provider can change and the AWS SDK would round it. The message names the tool and the property.
 - A call's arguments are the model's own output. Check them, and the user's access, before you run anything. Never run a call from a `Truncated` response: it may be cut off.
 - Answer every call of a turn, in the messages right after it, and keep `Tools` on every later request of the conversation.
 - A tool's result reaches the model as a tool result, never as system text. Treat it as data all the same: put what a user, a database or a document can write in a `PromptData.Fence` block, as above.

@@ -236,6 +236,29 @@ public class BedrockToolCallingTests
             .Should().ThrowExactlyAsync<AiServiceException>().WithMessage("*larger than*");
     }
 
+    // The limit is on the JSON as written: a backslash takes two bytes and the last character twelve.
+    [TestCase("\\", 2)]
+    [TestCase("a", 1)]
+    [TestCase("\"", 6)]
+    [TestCase("č", 6)]
+    [TestCase("😀", 12)]
+    public void TheCap_CountsWhatIsWritten_InNamesAndValues(string character, int bytes)
+    {
+        var text = string.Concat(Enumerable.Repeat(character, 1000));
+        foreach (var (document, overhead) in new[]
+        {
+            (new Document(text), 2),
+            (new Document(new Dictionary<string, Document> { [text] = new(true) }), 9)
+        })
+        {
+            var size = (bytes * 1000) + overhead;
+
+            BedrockTools.ToJson(document, size, () => new AiServiceException("limit")).Should().HaveLength(size);
+            FluentActions.Invoking(() => BedrockTools.ToJson(document, (bytes * 1000) - 1, () => new AiServiceException("limit")))
+                .Should().ThrowExactly<AiServiceException>();
+        }
+    }
+
     [Test]
     public async Task Converse_ACallAFilterCutOff_IsMarkedTruncated()
     {
@@ -347,6 +370,10 @@ public class BedrockToolCallingTests
     [TestCase("9223372036854775807", "9223372036854775807")]
     [TestCase("1234567890.12", "1234567890.12")]
     [TestCase("1.0", "1")]
+    [TestCase("9007199254740993.0", "9007199254740993")]
+    [TestCase("-9.007199254740993e15", "-9007199254740993")]
+    [TestCase("9223372036854775808", "\"9223372036854775808\"")]
+    [TestCase("1.00000000000000000000000000000001", "\"1.00000000000000000000000000000001\"")]
     [TestCase("10000000000000000001", "\"10000000000000000001\"")]
     [TestCase("0.12345678901234567890", "\"0.12345678901234567890\"")]
     [TestCase("1e400", "\"1e400\"")]
@@ -365,20 +392,18 @@ public class BedrockToolCallingTests
         BedrockTools.ToJson(sent!.Messages[^2].Content.Single().ToolUse.Input).Should().Be($$$"""{"v":[{{{sentBack}}}]}""");
     }
 
-    [Test]
-    public async Task Converse_ASchemaNumberTheSdkWouldRound_IsRefusedUnsent([Values] bool stream)
+    [TestCase("9007199254740993.0", 9007199254740993)]
+    [TestCase("9.007199254740993e15", 9007199254740993)]
+    [TestCase("-9007199254740993.00", -9007199254740993)]
+    public void AWholeNumberInDecimalNotation_GoesToTheSdkAsAnInteger_AlsoInASchema(string number, long expected)
     {
-        var client = new Mock<IAmazonBedrockRuntime>(MockBehavior.Strict);
-        var provider = new BedrockProvider(client.Object, DeepSeek);
-        using var schema = JsonDocument.Parse(
-            """{"type":"object","properties":{"amount":{"anyOf":[{"type":"integer","maximum":10000000000000000001}]}}}""");
-        var request = LlmToolCallingTests.ToolRequest() with { Tools = [new LlmToolDefinition("pay", "Pays.", schema.RootElement)] };
+        using var schema = JsonDocument.Parse("{\"type\":\"object\",\"properties\":{\"amount\":{\"maximum\":" + number + "}}}");
+        var tool = new LlmToolDefinition("pay", "Pays.", schema.RootElement);
 
-        var thrown = await FluentActions
-            .Awaiting(() => stream ? LlmProviderStreamTests.ReadAsync(provider, null, request) : (Task)provider.CompleteAsync(request))
-            .Should().ThrowExactlyAsync<AiServiceException>();
+        var maximum = BedrockTools.ToDocument(tool.ParametersSchema).AsDictionary()["properties"].AsDictionary()["amount"].AsDictionary()["maximum"];
 
-        thrown.Which.Message.Should().Contain("'pay'").And.Contain("'properties.amount.anyOf[0].maximum'").And.NotContain("1000000");
+        maximum.IsLong().Should().BeTrue();
+        maximum.AsLong().Should().Be(expected);
     }
 
     internal static ConverseResponse CallResponse(StopReason stopReason)

@@ -1,3 +1,4 @@
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using Amazon.BedrockRuntime;
 using Amazon.BedrockRuntime.Model;
@@ -79,7 +80,7 @@ internal static class BedrockTools
                         {
                             Name = x.Name,
                             Description = x.Description,
-                            InputSchema = new ToolInputSchema { Json = SchemaDocument(x) }
+                            InputSchema = new ToolInputSchema { Json = ToDocument(x.ParametersSchema) }
                         }
                     })
                 .ToList()
@@ -157,62 +158,25 @@ internal static class BedrockTools
 
     /// <summary>
     /// <paramref name="element"/> in the SDK's form, which holds a number only as a long or a double. One that neither
-    /// holds exactly goes as text with its digits: a turn that is sent back never changes a value, or fails for one.
+    /// holds exactly goes as text with its digits, so a turn that is sent back never changes a value, or fails for one
+    /// (<see cref="LlmToolDefinition"/> takes no such number in a schema).
     /// </summary>
     internal static Document ToDocument(JsonElement element)
-    {
-        return ToDocument(element, string.Empty, (_, number) => new Document(number.GetRawText()));
-    }
-
-    // A schema's number must stay a number, so one the SDK would round is refused. The message names no value.
-    private static Document SchemaDocument(LlmToolDefinition tool)
-    {
-        return ToDocument(
-            tool.ParametersSchema,
-            string.Empty,
-            (path, _) => throw new AiServiceException(
-                $"The parameters schema of tool '{tool.Name}' has a number at '{path}' that AWS Bedrock cannot take exactly. The request was not sent."));
-    }
-
-    private static Document ToDocument(JsonElement element, string path, Func<string, JsonElement, Document> inexact)
     {
         return element.ValueKind switch
         {
             JsonValueKind.Object => new Document(element
                 .EnumerateObject()
-                .ToDictionary(x => x.Name, x => ToDocument(x.Value, path.Length == 0 ? x.Name : $"{path}.{x.Name}", inexact))),
-            JsonValueKind.Array => new Document(element
-                .EnumerateArray()
-                .Select((x, i) => ToDocument(x, $"{path}[{i}]", inexact))
-                .ToList()),
+                .ToDictionary(x => x.Name, x => ToDocument(x.Value))),
+            JsonValueKind.Array => new Document(element.EnumerateArray().Select(ToDocument).ToList()),
             JsonValueKind.String => new Document(element.GetString()!),
             JsonValueKind.True => new Document(true),
             JsonValueKind.False => new Document(false),
-            JsonValueKind.Number when element.TryGetInt64(out var number) => new Document(number),
-            JsonValueKind.Number when IsExactDouble(element) => new Document(element.GetDouble()),
-            JsonValueKind.Number => inexact(path, element),
+            JsonValueKind.Number when LlmToolSupport.TryGetWhole(element, out var whole) => new Document(whole),
+            JsonValueKind.Number when LlmToolSupport.TryGetExactDouble(element, out var real) => new Document(real),
+            JsonValueKind.Number => new Document(element.GetRawText()),
             _ => new Document()
         };
-    }
-
-    private static bool IsExactDouble(JsonElement number)
-    {
-        var value = number.GetDouble();
-        if (!double.IsFinite(value))
-        {
-            return false;
-        }
-
-        try
-        {
-            // Compares the numbers as written, at any precision.
-            return JsonElement.DeepEquals(number, JsonSerializer.SerializeToElement(value));
-        }
-        catch (ArgumentOutOfRangeException)
-        {
-            // An exponent beyond what .NET compares.
-            return false;
-        }
     }
 
     private static ToolResultBlock Result(string callId, ChatMessage message, string modelId)
@@ -241,7 +205,7 @@ internal static class BedrockTools
             writer.WriteStartObject();
             foreach (var (name, value) in document.AsDictionary())
             {
-                limit.Require(writer, name.Length);
+                limit.Require(writer, name);
                 writer.WritePropertyName(name);
                 Write(writer, value, limit);
             }
@@ -261,7 +225,7 @@ internal static class BedrockTools
         else if (document.IsString())
         {
             var text = document.AsString();
-            limit.Require(writer, text.Length);
+            limit.Require(writer, text);
             writer.WriteStringValue(text);
         }
         else if (document.IsBool())
@@ -288,12 +252,28 @@ internal static class BedrockTools
 
     private sealed record Limit(long MaxBytes, Func<Exception> TooLarge)
     {
-        public void Require(Utf8JsonWriter writer, int next)
+        public void Require(Utf8JsonWriter writer, long next)
         {
             if (writer.BytesCommitted + writer.BytesPending + next > MaxBytes)
             {
                 throw TooLarge();
             }
+        }
+
+        // The writer escapes with this encoder: a character can take six bytes, and all it writes is ASCII.
+        public void Require(Utf8JsonWriter writer, string text)
+        {
+            Span<char> escaped = stackalloc char[512];
+            var rest = text.AsSpan();
+            var bytes = 0L;
+            do
+            {
+                JavaScriptEncoder.Default.Encode(rest, escaped, out var read, out var written);
+                rest = rest[read..];
+                bytes += written;
+                Require(writer, bytes);
+            }
+            while (!rest.IsEmpty);
         }
     }
 }

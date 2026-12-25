@@ -44,4 +44,46 @@ public static class LlmToolSupport
 
         return JsonSerializer.SerializeToElement(new Dictionary<string, string> { ["INVALID_JSON"] = argumentsJson });
     }
+
+    /// <summary>
+    /// Whether <paramref name="number"/> is a whole number a long holds, however it is written (<c>1.0</c>, <c>1e3</c>).
+    /// </summary>
+    public static bool TryGetWhole(JsonElement number, out long value)
+    {
+        if (number.TryGetInt64(out value))
+        {
+            return true;
+        }
+
+        if (!number.TryGetDecimal(out var written) || written < long.MinValue || written > long.MaxValue)
+        {
+            return false;
+        }
+
+        value = (long)written;
+
+        return IsSameNumber(number, JsonSerializer.SerializeToElement(value));
+    }
+
+    /// <summary>Whether a double holds <paramref name="number"/> without rounding it.</summary>
+    public static bool TryGetExactDouble(JsonElement number, out double value)
+    {
+        value = number.GetDouble();
+
+        return double.IsFinite(value) && IsSameNumber(number, JsonSerializer.SerializeToElement(value));
+    }
+
+    // Compares the numbers as written, at any precision.
+    private static bool IsSameNumber(JsonElement number, JsonElement other)
+    {
+        try
+        {
+            return JsonElement.DeepEquals(number, other);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            // An exponent beyond what .NET compares.
+            return false;
+        }
+    }
 }

@@ -426,6 +426,31 @@ public class LlmToolCallingTests
             $$$"""{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"{{{ResultText}}}"},{"type":"tool_result","tool_use_id":"toolu_2","content":"failed","is_error":true},{"type":"text","text":"Go on.","cache_control":{"type":"ephemeral"}}]}""");
     }
 
+    [TestCase("""[{"type":"thinking","thinking":"t","signature":"s"},{"type":"tool_use","id":"toolu_1","name":"describe","input":{"a":1}}]""", 1)]
+    [TestCase("""[{"type":"tool_use","id":"toolu_1","name":"describe","input":{}},{"type":"thinking","thinking":"t","signature":"s"}]""", 0)]
+    [TestCase(null, 2)]
+    public void Claude_ACachedTurnWithCalls_HasItsCachePointOnTheLastTextOrCallBlock(string? written, int cachedBlock)
+    {
+        var turn = new ChatMessage(ConversationRole.Assistant, "Looking.")
+        {
+            ToolCalls = Calls,
+            ProviderContent = written is null ? null : new LlmProviderContent("anthropic", written),
+            CacheBreakpoint = true
+        };
+
+        var message = JsonSerializer.SerializeToElement(ClaudeTools.Messages(new LlmRequest { Messages = [turn] }, cacheBreakpoints: true).Single());
+
+        var blocks = message.GetProperty("content").EnumerateArray().ToList();
+        blocks.FindIndex(x => x.TryGetProperty("cache_control", out _)).Should().Be(cachedBlock);
+        blocks.Count(x => x.TryGetProperty("cache_control", out _)).Should().Be(1);
+        if (written is not null)
+        {
+            var cached = blocks[cachedBlock].GetRawText();
+            cached.Should().Contain(""","cache_control":{"type":"ephemeral"}}""");
+            AssertSameJson(message.GetProperty("content").GetRawText().Replace(""","cache_control":{"type":"ephemeral"}""", string.Empty), written);
+        }
+    }
+
     // The provider was changed between the call and its result, or the model wrote arguments that are no JSON.
     [Test]
     public async Task Claude_WritesTheCallsItself_ForATurnAnotherProviderWrote()
@@ -502,6 +527,41 @@ public class LlmToolCallingTests
 
         FluentActions.Invoking(() => new LlmToolDefinition("t", "d", schema.RootElement))
             .Should().Throw<ArgumentException>();
+    }
+
+    [Test]
+    public void AToolSchema_WithoutAType_BecomesAnObject()
+    {
+        using var schema = JsonDocument.Parse("""{"properties":{"n":{"maximum":1.50}}}""");
+
+        new LlmToolDefinition("t", "d", schema.RootElement).ParametersSchema.GetRawText()
+            .Should().Be("""{"type":"object","properties":{"n":{"maximum":1.50}}}""");
+    }
+
+    // The AWS SDK would round it, and the provider can change to Bedrock at any time.
+    [TestCase("10000000000000000001")]
+    [TestCase("0.12345678901234567890")]
+    [TestCase("1e400")]
+    public void AToolSchema_WithANumberAProviderWouldRound_IsRefused_NamingWhereItIs(string number)
+    {
+        using var schema = JsonDocument.Parse("{\"type\":\"object\",\"properties\":{\"amount\":{\"anyOf\":[{\"maximum\":" + number + "}]}}}");
+
+        FluentActions.Invoking(() => new LlmToolDefinition("pay", "Pays.", schema.RootElement))
+            .Should().Throw<ArgumentException>()
+            .Which.Message.Should().Contain("'pay'").And.Contain("'properties.amount.anyOf[0].maximum'").And.NotContain(number);
+    }
+
+    // Whole numbers a 64-bit integer holds, however they are written.
+    [TestCase("9007199254740993.0")]
+    [TestCase("9.007199254740993e15")]
+    [TestCase("-9223372036854775808")]
+    [TestCase("0.1")]
+    public void AToolSchema_WithANumberEveryProviderTakesExactly_IsKeptAsWritten(string number)
+    {
+        var json = "{\"type\":\"object\",\"properties\":{\"amount\":{\"maximum\":" + number + "}}}";
+        using var schema = JsonDocument.Parse(json);
+
+        new LlmToolDefinition("pay", "Pays.", schema.RootElement).ParametersSchema.GetRawText().Should().Be(json);
     }
 
     internal static LlmRequest ToolRequest()
