@@ -610,7 +610,11 @@ describe('ProjectDetailPage documentation', () => {
     renderPage();
     fireEvent.click(await screen.findByRole('tab', { name: /documentation/i }));
 
-    expect(await screen.findByText('Curated')).toBeInTheDocument();
+    const mark = await screen.findByText('Curated');
+    expect(mark.closest('[title]')).toHaveAttribute(
+      'title',
+      expect.stringMatching(/Regenerating keeps this section, unless it may list data values and Beacon:Mcp:ForbidRowDataToLlm is on\.$/),
+    );
   });
 
   it('shows no curated mark on generated sections', async () => {

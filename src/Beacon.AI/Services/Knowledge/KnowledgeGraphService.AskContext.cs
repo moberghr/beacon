@@ -545,7 +545,9 @@ internal sealed partial class KnowledgeGraphService
 
         var forbidRowData = deploymentOptions?.Value.ForbidRowDataToLlm == true;
         // The ask context carries the schema too, so it only ever serves callers of the whole project.
-        var hits = await GetRelevantDocChunksAsync(projectId, question, DocumentAudienceScope.Project, DocChunksInAsk, ct);
+        var hits = forbidRowData
+            ? await GetRelevantDocChunksWithoutListedValuesAsync(projectId, question, DocumentAudienceScope.Project, DocChunksInAsk, ct)
+            : await GetRelevantDocChunksAsync(projectId, question, DocumentAudienceScope.Project, DocChunksInAsk, ct);
         var chunks = hits
             .Where(x => !forbidRowData || !x.MayListValues)
             .Take(DocChunksInAsk)
@@ -613,7 +615,25 @@ internal sealed partial class KnowledgeGraphService
         return BuildSchemaCatalog(storedCatalog.Tables.Select(x => (x.SchemaName, x.TableName, x.Columns.Select(y => y.ColumnName))));
     }
 
-    public async Task<IReadOnlyList<DocChunkHit>> GetRelevantDocChunksAsync(int projectId, string question, DocumentAudienceScope audience, int topK, CancellationToken ct = default)
+    public Task<IReadOnlyList<DocChunkHit>> GetRelevantDocChunksAsync(int projectId, string question, DocumentAudienceScope audience, int topK, CancellationToken ct = default)
+    {
+        return RelevantDocChunksAsync(projectId, question, audience, topK, withoutListedValues: false, ct);
+    }
+
+    public Task<IReadOnlyList<DocChunkHit>> GetRelevantDocChunksWithoutListedValuesAsync(int projectId, string question, DocumentAudienceScope audience, int topK, CancellationToken ct = default)
+    {
+        return RelevantDocChunksAsync(projectId, question, audience, topK, withoutListedValues: true, ct);
+    }
+
+    // The nearest chunks, and with <paramref name="withoutListedValues"/> the nearest ones that may be sent while row data
+    // may not reach the LLM provider. Which chunk may be sent is decided by DocChunkHit.MayListValues alone, on the hit as
+    // it is built here (its section's type read inside the caller's project): no statement states that rule again. So that
+    // the chunks it drops do not use up the limit, such a call reads more candidates than it returns
+    // (WithoutListedValuesCandidates), nearest first by an exact search on PostgreSQL, and builds and judges them in
+    // growing slices until it has topK or the candidates are spent: one embedding, one nearest-neighbour statement, and at
+    // most three chunk and three section reads. A safe chunk further down than the candidates is still not considered.
+    private async Task<IReadOnlyList<DocChunkHit>> RelevantDocChunksAsync(
+        int projectId, string question, DocumentAudienceScope audience, int topK, bool withoutListedValues, CancellationToken ct)
     {
         // No embedder / semantic retrieval disabled → no dense retrieval; the caller falls back to
         // char-truncated documentation. (Gated on the setting too, matching the glossary path, so an
@@ -648,64 +668,34 @@ internal sealed partial class KnowledgeGraphService
 
             // Same provider branch as the metadata dense arm, but scoped by project_id (not data_source_id)
             // and filtered to the DocChunk owner type.
-            var hits = context.Database.ProviderName == NpgsqlProviderName
-                ? await GetNearestPostgresAsync(context, queryVector, dataSourceIds: [], DocChunkOwnerTypes, audience, limit, ct, projectId: projectId)
-                : await GetNearestInMemoryAsync(context, queryVector, dataSourceIds: [], DocChunkOwnerTypes, audience, limit, ct, projectId: projectId);
+            var hits = await NearestDocChunksAsync(context, queryVector, projectId, audience, limit, withoutListedValues, ct);
 
             if (hits.Count == 0)
             {
                 return [];
             }
 
-            // DocChunk OwnerId == McpDocChunk.Id. Load the hit chunks' text/blurb, then re-project in the
-            // vector-similarity order the NN helper returned.
-            var ownerIds = hits
-                .Select(x => x.OwnerId)
-                .ToList();
-
-            var chunks = await BuildAskDocChunksQuery(context, projectId, ownerIds, audience)
-                .ToListAsync(ct);
-
-            // Each chunk of generated documentation carries its section's title and its type, which says whether its text
-            // can list values discovered in the data; an imported document's chunk has no section. A caller served documents
-            // only gets nothing of a section, also when a row names one: the lookup knows no audience.
-            var sectionIds = chunks
-                .Where(_ => !audience.DocumentsOnly)
-                .Select(x => x.SourceSectionId)
-                .Where(x => x != 0)
-                .Distinct()
-                .ToList();
-            var sectionsById = sectionIds.Count == 0
-                ? new Dictionary<int, DocChunkSectionRow>()
-                : await BuildDocChunkSectionsQuery(context, projectId, sectionIds)
-                    .ToDictionaryAsync(x => x.Id, ct);
-
-            var chunksById = chunks.ToDictionary(x => x.Id);
             var terms = SearchTermsOf(question);
 
+            // Without the row-data rule the hits are one slice, read as before. With it, the first slice is as many hits
+            // as the call returns, and each further one three times what was read so far.
             var results = new List<DocChunkHit>();
-            foreach (var hit in hits)
+            var read = 0;
+            while (read < hits.Count && results.Count < limit)
             {
-                if (chunksById.TryGetValue(hit.OwnerId, out var chunk))
-                {
-                    var section = sectionsById.GetValueOrDefault(chunk.SourceSectionId);
-                    results.Add(new DocChunkHit(chunk.ChunkText, chunk.ContextualBlurb)
-                    {
-                        ChunkId = chunk.Id,
-                        SectionType = section?.SectionType,
-                        FromSection = !audience.DocumentsOnly && chunk.SourceSectionId != 0,
-                        SectionTitle = section?.Title,
-                        DocumentTitle = chunk.ImportedTitle,
-                        DocumentPath = chunk.ImportedPath,
-                        SourceKey = chunk.ImportedSourceKey,
-                        SourceLink = ImportedDocumentSource.LinkOf(chunk.ImportedSourceUrl),
-                        Score = hit.Similarity,
-                        MatchedBy = ContainsAnyTerm(chunk, terms) ? DocChunkMatch.Both : DocChunkMatch.Vector
-                    });
-                }
+                var slice = hits
+                    .Skip(read)
+                    .Take(read == 0 ? limit : read * 3)
+                    .ToList();
+                read += slice.Count;
+
+                var built = await BuildDocChunkHitsAsync(context, projectId, slice, audience, terms, ct);
+                results.AddRange(built.Where(x => !withoutListedValues || !x.MayListValues));
             }
 
-            return results;
+            return results
+                .Take(limit)
+                .ToList();
         }
         catch (OperationCanceledException)
         {
@@ -716,6 +706,89 @@ internal sealed partial class KnowledgeGraphService
             logger.LogWarning("Dense doc-chunk retrieval failed for project {ProjectId}; falling back to char-truncated documentation ({Failure}).", projectId, FailureCodes.Describe(ex));
             return [];
         }
+    }
+
+    // How many of the nearest chunks a call that leaves out the chunks that may list values reads to find topK it may
+    // return: sixteen times as many, at most WithoutListedValuesMaxCandidates, and never fewer than it returns.
+    internal const int WithoutListedValuesCandidateFactor = 16;
+    internal const int WithoutListedValuesMaxCandidates = 256;
+
+    internal static int WithoutListedValuesCandidates(int limit)
+    {
+        var wanted = (long)limit * WithoutListedValuesCandidateFactor;
+
+        return Math.Max(limit, (int)Math.Min(wanted, WithoutListedValuesMaxCandidates));
+    }
+
+    // The project's nearest served doc-chunk vectors. A call that leaves out the chunks that may list values reads its
+    // candidates by an exact search: the index would hand back too few of them (GetNearestChunksExactPostgresAsync).
+    private static Task<List<EmbeddingHit>> NearestDocChunksAsync(
+        BeaconContext context, float[] queryVector, int projectId, DocumentAudienceScope audience, int limit, bool withoutListedValues, CancellationToken ct)
+    {
+        if (context.Database.ProviderName != NpgsqlProviderName)
+        {
+            var count = withoutListedValues ? WithoutListedValuesCandidates(limit) : limit;
+
+            return GetNearestInMemoryAsync(context, queryVector, dataSourceIds: [], DocChunkOwnerTypes, audience, count, ct, projectId: projectId);
+        }
+
+        return withoutListedValues
+            ? GetNearestChunksExactPostgresAsync(context, queryVector, projectId, audience, WithoutListedValuesCandidates(limit), ct)
+            : GetNearestPostgresAsync(context, queryVector, dataSourceIds: [], DocChunkOwnerTypes, audience, limit, ct, projectId: projectId);
+    }
+
+    // DocChunk OwnerId == McpDocChunk.Id. Loads the hit chunks' text/blurb and re-projects them in the vector-similarity
+    // order the NN helper returned; a hit whose chunk is not served is left out.
+    private static async Task<List<DocChunkHit>> BuildDocChunkHitsAsync(
+        BeaconContext context, int projectId, List<EmbeddingHit> hits, DocumentAudienceScope audience, List<string> terms, CancellationToken ct)
+    {
+        var ownerIds = hits
+            .Select(x => x.OwnerId)
+            .ToList();
+
+        var chunks = await BuildAskDocChunksQuery(context, projectId, ownerIds, audience)
+            .ToListAsync(ct);
+
+        // Each chunk of generated documentation carries its section's title and its type, which says whether its text
+        // can list values discovered in the data; an imported document's chunk has no section. A caller served documents
+        // only gets nothing of a section, also when a row names one: the lookup knows no audience.
+        var sectionIds = chunks
+            .Where(_ => !audience.DocumentsOnly)
+            .Select(x => x.SourceSectionId)
+            .Where(x => x != 0)
+            .Distinct()
+            .ToList();
+        var sectionsById = sectionIds.Count == 0
+            ? new Dictionary<int, DocChunkSectionRow>()
+            : await BuildDocChunkSectionsQuery(context, projectId, sectionIds)
+                .ToDictionaryAsync(x => x.Id, ct);
+
+        var chunksById = chunks.ToDictionary(x => x.Id);
+
+        var results = new List<DocChunkHit>();
+        foreach (var hit in hits)
+        {
+            if (chunksById.TryGetValue(hit.OwnerId, out var chunk))
+            {
+                var section = sectionsById.GetValueOrDefault(chunk.SourceSectionId);
+                results.Add(new DocChunkHit(chunk.ChunkText, chunk.ContextualBlurb)
+                {
+                    ChunkId = chunk.Id,
+                    SectionType = section?.SectionType,
+                    FromSection = !audience.DocumentsOnly && chunk.SourceSectionId != 0,
+                    FromImportedDocument = chunk.ImportedDocumentId != null,
+                    SectionTitle = section?.Title,
+                    DocumentTitle = chunk.ImportedTitle,
+                    DocumentPath = chunk.ImportedPath,
+                    SourceKey = chunk.ImportedSourceKey,
+                    SourceLink = ImportedDocumentSource.LinkOf(chunk.ImportedSourceUrl),
+                    Score = hit.Similarity,
+                    MatchedBy = ContainsAnyTerm(chunk, terms) ? DocChunkMatch.Both : DocChunkMatch.Vector
+                });
+            }
+        }
+
+        return results;
     }
 
     // The ask path's hit chunks, inside the caller's project (§1.12); a chunk of a disabled or removed knowledge source's
@@ -735,7 +808,8 @@ internal sealed partial class KnowledgeGraphService
                     x.ImportedDocument != null ? x.ImportedDocument.Title : null,
                     x.ImportedDocument != null ? x.ImportedDocument.Path : null,
                     x.ImportedDocument != null ? x.ImportedDocument.SourceKey : null,
-                    x.ImportedDocument != null ? x.ImportedDocument.SourceUrl : null));
+                    x.ImportedDocument != null ? x.ImportedDocument.SourceUrl : null,
+                    x.ImportedDocumentId));
     }
 
     // The sections the hit chunks were cut from, inside the caller's project (§1.12). Internal for translation tests.
@@ -752,10 +826,13 @@ internal sealed partial class KnowledgeGraphService
     }
 
     // Whether the keyword search would find the chunk too: its text, or its document's title or path, contains one of the
-    // question's search terms (the rule of BuildImportedDocsQuery and BuildDocSectionsQuery, applied to this chunk).
-    private static bool ContainsAnyTerm(AskDocChunkRow chunk, List<string> terms)
+    // question's search terms (the rule of BuildImportedDocsQuery and BuildDocSectionsQuery, applied to this chunk). As
+    // there, an imported document's chunk is read without the backslashes of escaped underscores when a term needs it.
+    internal static bool ContainsAnyTerm(AskDocChunkRow chunk, List<string> terms)
     {
-        var texts = new[] { chunk.ChunkText, chunk.ImportedTitle, chunk.ImportedPath }
+        var isImported = chunk.SourceSectionId == 0;
+        var chunkText = isImported && ReadsEscapedUnderscores(terms) ? UnescapeUnderscores(chunk.ChunkText) : chunk.ChunkText;
+        var texts = new[] { chunkText, chunk.ImportedTitle, chunk.ImportedPath }
             .Select(x => x?.ToLowerInvariant() ?? "")
             .ToList();
 

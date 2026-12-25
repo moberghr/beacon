@@ -95,6 +95,24 @@ public interface IKnowledgeGraphService
     /// answer means no document was found.
     /// </summary>
     Task<IReadOnlyList<DocChunkHit>> GetRelevantDocChunksAsync(int projectId, string question, DocumentAudienceScope audience, int topK, CancellationToken ct = default);
+
+    /// <summary>
+    /// As <see cref="GetRelevantDocChunksAsync"/>, but only chunks that cannot list values found in the data
+    /// (<see cref="DocChunkHit.MayListValues"/> false): the at most <paramref name="topK"/> nearest of those, in similarity
+    /// order. Code that builds an LLM prompt calls it while row data may not reach the LLM provider
+    /// (<c>Beacon:Mcp:ForbidRowDataToLlm</c>), so the chunks that are left out do not use up the limit. Beacon's service
+    /// looks for them among a bounded number of the nearest chunks, so a safe chunk far down the ranking can still be
+    /// missed. The default takes the nearest <paramref name="topK"/> chunks and leaves the others out of them, which can
+    /// return fewer than exist. A decorator forwards this member, or it gets that default.
+    /// </summary>
+    async Task<IReadOnlyList<DocChunkHit>> GetRelevantDocChunksWithoutListedValuesAsync(int projectId, string question, DocumentAudienceScope audience, int topK, CancellationToken ct = default)
+    {
+        var hits = await GetRelevantDocChunksAsync(projectId, question, audience, topK, ct);
+
+        return hits
+            .Where(x => !x.MayListValues)
+            .ToList();
+    }
 }
 
 /// <summary>
@@ -120,11 +138,19 @@ public record DocChunkHit(string ChunkText, string? ContextualBlurb)
     public bool FromSection { get; init; }
 
     /// <summary>
-    /// Whether the chunk may list values found in the data, which makes its text row data
-    /// (<c>Beacon:Mcp:ForbidRowDataToLlm</c>): cut from a section that can list them, or naming a section that was not found
-    /// in the project, whose type cannot be told. An imported document's chunk names no section.
+    /// Whether the chunk was cut from an imported document, which lists no values Beacon read from the data. A service that
+    /// returns such a chunk sets it: without it, and without a <see cref="SectionType"/>, the chunk's origin is not known, so
+    /// it counts as one that may list values (<see cref="MayListValues"/>). A chunk that also names a section
+    /// (<see cref="FromSection"/>) is judged by the section.
     /// </summary>
-    public bool MayListValues => SectionType?.ListsValues() == true || (FromSection && SectionType == null);
+    public bool FromImportedDocument { get; init; }
+
+    /// <summary>
+    /// Whether the chunk may list values found in the data, which makes its text row data
+    /// (<c>Beacon:Mcp:ForbidRowDataToLlm</c>): cut from a section that can list them, or without a section type unless it is
+    /// marked as an imported document's (<see cref="FromImportedDocument"/>) and names no section.
+    /// </summary>
+    public bool MayListValues => SectionType?.ListsValues() ?? (FromSection || !FromImportedDocument);
 
     /// <summary>The title of that documentation section; null for a chunk of an imported document, and when the section was not found.</summary>
     public string? SectionTitle { get; init; }
