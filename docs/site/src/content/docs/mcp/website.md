@@ -5,7 +5,8 @@ description: Import the public pages of one website into a Beacon project, from 
 
 Product documentation and help pages are often published only as a website. A **website source** reads the public pages of
 one website and imports their text as the project's documents. MCP agents then find them with `search`, read them with
-`get_documentation` and see them listed by `get_context`. Each document links to the page it came from.
+`get_documentation` and see them listed by `get_context`. Each document links to the page it came from, and is shown
+by its [name](/mcp/host-docs/#document-names), such as `website:16#www.example.com/help/refunds`.
 
 Beacon reads public pages only. It does not sign in, send cookies, submit forms or run JavaScript.
 

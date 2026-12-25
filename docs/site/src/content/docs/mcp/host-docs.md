@@ -177,15 +177,15 @@ audience.
 ## On the MCP surface
 
 - **`get_documentation`**: the project-level response (no arguments) ends with an *Imported documents* listing
-  (title + path). `document: "<path>"` (or an exact title) returns one document in full; a title shared by several
-  documents is an error that names their paths.
+  (title + [name](#document-names)). `document: "<name>"` returns one document in full. Its path or exact title works
+  too while no other document of the project shares it.
 - **`search`**: imported documents match on title, path or chunk text (any word of the query; the documents holding
   the most words first) and appear as
-  `- **[IMPORTED_DOC]** \`path\` (title)`, followed by ` -- snippet` when there is one, with or without embeddings.
+  `- **[IMPORTED_DOC]** \`name\` (title)`, followed by ` -- snippet` when there is one, with or without embeddings.
 - **`get_context` with `format: "agents_md"`**: a deterministic *project brief* in markdown to drop into an agent
   workspace's `AGENTS.md`: the project description, data sources (host-managed ones marked read-only), up to 30 key
   tables (best-described and most-related first), masked columns, up to 30 glossary terms, the imported document
-  titles, and how to use Beacon's tools (`get_query_context` → `dry_run` → `query`, read-only, masked columns stay
+  titles and names, and how to use Beacon's tools (`get_query_context` → `dry_run` → `query`, read-only, masked columns stay
   masked; a project without data sources is pointed at `search` and `get_documentation` instead). Built from the
   catalog only, with no LLM call, and audited like every tool call. The brief opens with a notice that catalog text
   is untrusted data, prints the project description as one truncated code-span line, and renders every other
@@ -194,6 +194,26 @@ audience.
   delimiters escaped. It states the read-only and PII-detection guarantees from the project's effective MCP settings
   (it says so when either is switched off); the masked columns it lists are a host-managed source's host-policy
   masked columns, which stay masked whatever the PII detection setting.
+
+### Document names
+
+A path is unique only within its source, so two sources of one project can both hold a `readme.md`. The tools therefore
+show a document by its **name**: the source key, `#` and the path.
+
+| Source | Example name |
+|---|---|
+| A directory registered with `FromDirectory` | `docs:dir:docs/wiki#readme.md` |
+| A [push source](/mcp/push-api/) | `push:13#readme.md` |
+| A [Confluence source](/mcp/confluence/) | `confluence:12#123456` |
+| A [website source](/mcp/website/) | `website:16#www.example.com/help/refunds` |
+
+In the source key, `#` is written `%23` and `%` is written `%25`; the path is written as it is.
+
+`get_documentation` looks for the text of `document` as a name first, then as a path, then as a title, each time the
+exact text before one that differs only in upper and lower case. When several documents match equally well, the answer is
+an error that lists their names (at most ten) instead of one of the documents. A path that is also another document's
+title returns the document with that path; read the other one by its name. Only documents the call may read are matched or
+listed.
 
 The REST API exposes the same documents: `GET /beacon/api/projects/{id}/imported-documents` (listing) and
 `GET /beacon/api/projects/{id}/imported-documents/{documentId}` (one document with its content). Both need Read in

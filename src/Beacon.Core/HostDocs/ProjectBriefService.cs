@@ -316,7 +316,7 @@ internal sealed class ProjectBriefService(
             _ => "4. `query` — run the validated SQL; results are row-capped. PII detection is switched off for this project, so personal data may come back unmasked.\n\n"
         });
         sb.Append("Also available: `get_context` (project overview), `get_documentation` (documentation, table detail");
-        sb.Append(data.TotalDocumentCount > 0 ? ", and the documents below via `document: \"<path>\"`)" : ")");
+        sb.Append(data.TotalDocumentCount > 0 ? ", and the documents below via `document: \"<name>\"`)" : ")");
         sb.Append(", `ask` (natural-language question, when AI is enabled on the Beacon host) and `feedback` (report whether an `ask` answer was correct).\n\n");
         sb.Append("Rules:\n\n");
         sb.Append("- Masked columns stay masked: never try to unmask, reconstruct or infer their values.\n");
@@ -338,7 +338,7 @@ internal sealed class ProjectBriefService(
         });
         sb.Append("- `get_context` — the project overview.\n");
         sb.Append("- `search` — find documents by keyword.\n");
-        sb.Append("- `get_documentation` — read one document with `document: \"<path>\"`.\n\n");
+        sb.Append("- `get_documentation` — read one document with `document: \"<name>\"`.\n\n");
         sb.Append("Rules:\n\n");
         sb.Append("- Pass `project_id` on every call when your credentials reach more than one project.\n\n");
     }
@@ -570,10 +570,10 @@ internal sealed class ProjectBriefService(
         }
 
         sb.Append("## Documents\n\n");
-        sb.Append("Fetch one with `get_documentation` and `document: \"<path>\"`; `search` also matches their text.\n\n");
+        sb.Append("Fetch one with `get_documentation` and `document: \"<name>\"`; `search` also matches their text.\n\n");
         foreach (var document in data.Documents)
         {
-            sb.Append("- ").Append(Text(document.Title)).Append(" — ").Append(Code(document.Path));
+            sb.Append("- ").Append(Text(document.Title)).Append(" — ").Append(Code(ImportedDocumentName.Of(document.SourceKey, document.Path)));
 
             // A knowledge source's page link, only an https one (it never holds a backtick, so the span stays closed).
             var link = document.KnowledgeSourceId == null ? null : ImportedDocumentSource.LinkOf(document.SourceUrl);

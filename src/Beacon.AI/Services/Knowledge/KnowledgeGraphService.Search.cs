@@ -712,6 +712,7 @@ internal sealed partial class KnowledgeGraphService
                 Relevance = (doc.Title.ToLowerInvariant().Contains(phraseLower) ? 0.55 : 0.5) * TermShare(doc.Hits, terms),
                 DocIdentity = $"importeddoc:{doc.Id}",
                 DocumentPath = doc.Path,
+                SourceKey = doc.SourceKey,
                 DocumentTitle = doc.Title,
                 KnowledgeSourceId = doc.KnowledgeSourceId,
                 SourceUrl = doc.SourceUrl,
@@ -899,6 +900,7 @@ internal sealed partial class KnowledgeGraphService
                         Relevance = 0,
                         DocIdentity = $"importeddoc:{chunk.ImportedDocumentId}",
                         DocumentPath = chunk.ImportedPath,
+                        SourceKey = chunk.ImportedSourceKey,
                         DocumentTitle = chunk.ImportedTitle,
                         KnowledgeSourceId = chunk.ImportedKnowledgeSourceId,
                         SourceUrl = chunk.ImportedSourceUrl,
@@ -940,6 +942,7 @@ internal sealed partial class KnowledgeGraphService
                     x.SourceSectionId,
                     x.ChunkText,
                     x.ImportedDocumentId,
+                    x.ImportedDocument != null ? x.ImportedDocument.SourceKey : null,
                     x.ImportedDocument != null ? x.ImportedDocument.Path : null,
                     x.ImportedDocument != null ? x.ImportedDocument.Title : null,
                     x.ImportedDocument != null ? x.ImportedDocument.KnowledgeSourceId : null,
@@ -1067,6 +1070,7 @@ internal sealed partial class KnowledgeGraphService
                 new ImportedDocSearchRow(
                     x.Document.Id,
                     x.Document.Project.Name,
+                    x.Document.SourceKey,
                     x.Document.Path,
                     x.Document.Title,
                     context.McpDocChunks
@@ -1217,6 +1221,7 @@ internal sealed record DocSectionSearchRow(int Id, string ProjectName, string Ti
 internal sealed record ImportedDocSearchRow(
     int Id,
     string ProjectName,
+    string SourceKey,
     string Path,
     string Title,
     string? MatchingChunk,
@@ -1231,6 +1236,7 @@ internal sealed record DocChunkHitRow(
     int SourceSectionId,
     string ChunkText,
     int? ImportedDocumentId,
+    string? ImportedSourceKey,
     string? ImportedPath,
     string? ImportedTitle,
     int? ImportedKnowledgeSourceId,
@@ -1260,6 +1266,9 @@ internal sealed record DocChunkSectionRow(int Id, string Title, ProjectDocSectio
 /// </summary>
 public sealed record ImportedDocumentSearchResult : SearchResult
 {
+    /// <summary>The key of the source the document came from: with the path, what makes it unique in the project.</summary>
+    public string? SourceKey { get; init; }
+
     public int? KnowledgeSourceId { get; init; }
 
     public string? SourceUrl { get; init; }

@@ -392,6 +392,21 @@ When you upgrade:
       `ProjectImportedDocument.HostAudience`, also for a document whose content did not change. A writer that does not
       leaves a document's audience as it was.
 
+### Imported documents are shown by a name that is unique in the project
+
+Two sources of one project can hold the same path, and `get_documentation` used to return the oldest of them. The MCP
+tools now show an imported document by its [name](/mcp/host-docs/#document-names), the source key, `#` and the path
+(`push:13#readme.md`), and `get_documentation` reads a document by it.
+
+- [ ] **MCP clients and prompts that parse tool output:** `search`, `get_context` (also `format: "agents_md"`) and the
+      listing of `get_documentation` show `docs:dir:docs#readme.md` where they showed `readme.md`. Pass the shown text as
+      `document`, unchanged. The answer's `Imported document` line still shows the path and the source key apart.
+- [ ] **Stored paths and titles** (an `AGENTS.md` generated before, a saved prompt) keep working while one document
+      matches. A path several sources use is now an error that lists the names, as a shared title already was; its text
+      changed to `Several imported documents match …`.
+- [ ] **Your own rendering of `IKnowledgeGraphService.SearchProjectAsync`:** `ImportedDocumentSearchResult` has a new
+      `SourceKey`.
+
 ## Release notes
 
 The full list of changes is on the [5.0.0.0 release](https://github.com/moberghr/beacon/releases/tag/5.0.0.0).

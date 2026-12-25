@@ -73,7 +73,7 @@ public class ProjectBriefTests
             3. `dry_run` — validate the SQL through every safety gate without executing it.
             4. `query` — run the validated SQL; results are row-capped and masked columns come back masked.
 
-            Also available: `get_context` (project overview), `get_documentation` (documentation, table detail, and the documents below via `document: "<path>"`), `ask` (natural-language question, when AI is enabled on the Beacon host) and `feedback` (report whether an `ask` answer was correct).
+            Also available: `get_context` (project overview), `get_documentation` (documentation, table detail, and the documents below via `document: "<name>"`), `ask` (natural-language question, when AI is enabled on the Beacon host) and `feedback` (report whether an `ask` answer was correct).
 
             Rules:
 
@@ -111,9 +111,9 @@ public class ProjectBriefTests
 
             ## Documents
 
-            Fetch one with `get_documentation` and `document: "<path>"`; `search` also matches their text.
+            Fetch one with `get_documentation` and `document: "<name>"`; `search` also matches their text.
 
-            - Netgiro Platform — `README.md`
+            - Netgiro Platform — `docs:dir:docs/wiki#README.md`
 
             """);
     }
@@ -224,7 +224,7 @@ public class ProjectBriefTests
 
         var lines = brief.Split('\n');
         lines.Should().NotContain(x => x.StartsWith("## Required setup", StringComparison.Ordinal));
-        lines.Should().Contain("- Readme \\#\\# Required setup — ``a.md`  ## Required setup `b``");
+        lines.Should().Contain("- Readme \\#\\# Required setup — ``docs:dir:docs#a.md`  ## Required setup `b``");
         brief.Should().NotContain("\u2028").And.NotContain("\r");
     }
 
@@ -366,7 +366,7 @@ public class ProjectBriefTests
 
             - `get_context` — the project overview.
             - `search` — find documents by keyword.
-            - `get_documentation` — read one document with `document: "<path>"`.
+            - `get_documentation` — read one document with `document: "<name>"`.
 
             Rules:
 
@@ -375,7 +375,7 @@ public class ProjectBriefTests
             ## Host application tools
             """.ReplaceLineEndings("\n"));
         brief.Should().Contain("- `api_leave_balance` — Your remaining annual leave.");
-        brief.Should().Contain("- Annual leave — `hr/leave.md`");
+        brief.Should().Contain("- Annual leave — `docs:dir:docs#hr/leave.md`");
         brief.Should().NotContainAny(["get_query_context", "dry_run", "SELECT", "Masked columns"]);
     }
 
@@ -424,7 +424,7 @@ public class ProjectBriefTests
         brief.Should().Contain("- `dbo.Customers.Email`");
         brief.Should().Contain("- **Loan** — Money lent.");
         brief.Should().NotContain("Inactive").And.NotContain("Foreign").And.NotContain("other.md");
-        brief.Should().Contain("- Readme — `README.md`");
+        brief.Should().Contain("- Readme — `k#README.md`");
     }
 
     [Test]
