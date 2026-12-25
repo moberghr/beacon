@@ -307,65 +307,44 @@ public class LlmToolCallingTests
         AssertSameJson(LlmToolSupport.ArgumentsObject(written).GetRawText(), expected);
     }
 
-    [TestCase("gpt-5", false, false)]
-    [TestCase("gpt-5.3-chat", false, false)]
-    [TestCase("gpt-5.4", false, true)]
-    [TestCase("gpt-5.5", false, true)]
-    [TestCase("gpt-6-luna", false, true)]
-    [TestCase("gpt-5.6-terra", false, true)]
-    [TestCase("team-gpt-6-sol", true, true)]
-    [TestCase("gpt-6.1-terra", true, true)]
-    [TestCase("gpt-5.6-terra", true, false)]
-    [TestCase("gpt-5.2", false, false)]
-    public async Task OpenAi_TurnsReasoningOff_OnlyWithTools_AndOnlyWhereTheModelNeedsIt(string model, bool azure, bool withoutReasoning)
-    {
-        var handler = new StubHandler(_ => OpenAiCompatibleProviderTests.Json(HttpStatusCode.OK,
-            """{"choices":[{"message":{"content":"x"},"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":4}}"""));
-        var provider = OpenAi(handler, azure, model);
-
-        await provider.CompleteAsync(ToolRequest());
-        await provider.CompleteAsync(GoldenRequest());
-
-        handler.Requests[0].Body.Contains("\"reasoning_effort\":\"none\"").Should().Be(withoutReasoning);
-        handler.Requests[1].Body.Should().NotContain("reasoning_effort").And.NotContain("tools");
-    }
-
     [TestCase("gpt-4o", false, true)]
     [TestCase("ft:gpt-4o-mini:org::id", false, true)]
     [TestCase("gpt-3.5-turbo", false, true)]
     [TestCase("o3-mini", false, true)]
-    [TestCase("gpt-6.1-terra", false, false)]
+    [TestCase("gpt-6.1-terra", false, true)]
     [TestCase("gpt-6.1-terra", true, true)]
-    [TestCase("gpt-5.2-pro", false, false)]
-    [TestCase("gpt-5.5-pro-2026-04-23", false, false)]
-    [TestCase("gpt-5.3-codex", false, false)]
-    [TestCase("prod-gpt-5.3-codex", true, false)]
-    [TestCase("o3-pro", false, false)]
+    [TestCase("gpt-5.2-pro", false, true)]
+    [TestCase("gpt-5.5-pro-2026-04-23", false, true)]
+    [TestCase("gpt-5.3-codex", false, true)]
+    [TestCase("prod-gpt-5.3-codex", true, true)]
+    [TestCase("o3-pro", false, true)]
     [TestCase("o4-mini-deep-research", false, false)]
     [TestCase("gpt-4o-mini-search-preview", false, false)]
     [TestCase("gpt-4o-search", true, true)]
     [TestCase("gpt-4o-pro", true, true)]
     [TestCase("pro-gpt-5.4", true, true)]
-    [TestCase("sol-prod-gpt-6-astra", true, false)]
-    [TestCase("terra-gpt-6.1-sol", true, false)]
+    [TestCase("sol-prod-gpt-6-astra", true, true)]
+    [TestCase("terra-gpt-6.1-sol", true, true)]
     [TestCase("astra-gpt-6-luna", true, true)]
-    [TestCase("gpt-6-astra-luna", true, false)]
+    [TestCase("gpt-6-astra-luna", true, true)]
     [TestCase("gpt-6-prod-luna", true, true)]
-    [TestCase("gpt-6.1-sol-terra", true, false)]
+    [TestCase("gpt-6.1-sol-terra", true, true)]
     [TestCase("gpt-6.1-prod-terra", true, true)]
     [TestCase("o1-mini", false, false)]
     [TestCase("o1-preview", false, false)]
     [TestCase("chatgpt-4o-latest", false, false)]
-    [TestCase("gpt-6-astra", false, false)]
-    [TestCase("gpt-6.1-sol", false, false)]
-    [TestCase("gpt-6.2-sol", false, false)]
-    [TestCase("gpt-6.2-astra", false, false)]
-    [TestCase("gpt-6.3-astra", false, false)]
+    [TestCase("gpt-6-astra", false, true)]
+    [TestCase("gpt-6.1-sol", false, true)]
+    [TestCase("gpt-6.2-sol", false, true)]
+    [TestCase("gpt-6.2-astra", false, true)]
+    [TestCase("gpt-6.3-astra", false, true)]
+    [TestCase("gpt-6-cyber", false, false)]
+    [TestCase("prod-gpt-6", true, false)]
     [TestCase("gpt-7", false, false)]
     [TestCase("something-new", false, false)]
     [TestCase("prod-chat", true, true)]
     [TestCase("gpt-35-turbo", true, true)]
-    [TestCase("prod-gpt-6.2-astra", true, false)]
+    [TestCase("prod-gpt-6.2-astra", true, true)]
     [TestCase("prod-o1-mini", true, false)]
     public void OpenAi_ReportsWhetherTheModelTakesTools(string model, bool azure, bool expected)
     {
@@ -491,7 +470,7 @@ public class LlmToolCallingTests
     public async Task AModelWithoutTools_RefusesTheRequestUnsent()
     {
         var handler = new StubHandler();
-        ILlmProvider[] providers = [OpenAi(handler, azure: false, "gpt-6.2-sol"), OpenAi(handler, azure: true, "o1-mini"), Claude(handler, "claude-2.1")];
+        ILlmProvider[] providers = [OpenAi(handler, azure: false, "gpt-4o-search-preview"), OpenAi(handler, azure: true, "o1-mini"), Claude(handler, "claude-2.1")];
 
         foreach (var provider in providers)
         {

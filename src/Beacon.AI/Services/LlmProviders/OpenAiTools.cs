@@ -4,27 +4,34 @@ namespace Beacon.AI.Services.LlmProviders;
 
 internal enum OpenAiToolMode
 {
-    /// <summary>The model takes no tools on the Chat Completions API.</summary>
+    /// <summary>The model takes no tools; it answers on the Chat Completions API.</summary>
     None,
 
-    Supported,
+    /// <summary>The model takes tools on the Chat Completions API, where every request goes.</summary>
+    ChatCompletions,
 
-    /// <summary>The model takes tools there only while it does not reason (<c>reasoning_effort: none</c>).</summary>
-    WithoutReasoning
+    /// <summary>A request that uses tools goes to the Responses API, any other to Chat Completions.</summary>
+    Responses,
+
+    /// <summary>The model answers on the Responses API alone, so every request goes there.</summary>
+    ResponsesOnly
 }
 
 /// <summary>
-/// Which OpenAI models take tools on the Chat Completions API, the one Beacon uses. From GPT-5.4 on OpenAI takes them there
-/// only without reasoning, and GPT-6 Astra, GPT-6.1, GPT-6.2 and GPT-6.3 only on the Responses API; Azure takes them for
-/// GPT-6.1 Terra too, without reasoning. The pro, codex and deep research models answer on the Responses API alone, and the
-/// search preview models take no tools. A model that is not known to take tools is reported as taking none. An Azure deployment has a free name: one that does not say its model
-/// is taken to support tools.
+/// Which OpenAI models take tools, and on which API. From GPT-5.4 on OpenAI takes them on Chat Completions only without
+/// reasoning, and for several GPT-6 models not at all, so a request with tools goes to the Responses API, where the model
+/// reasons. Azure takes them on Chat Completions for its GPT-5 models with their reasoning, and for GPT-6 as OpenAI does.
+/// The pro and codex models answer on the Responses API alone. The deep research and search preview models take no tools of
+/// a caller's. A model that is not known to take tools is reported as taking none. An Azure deployment has a free name: one
+/// that does not say its model is taken to support tools on Chat Completions.
 /// </summary>
 internal static class OpenAiTools
 {
     private const string FineTunePrefix = "ft:";
 
     private static readonly string[] ReasoningModels = ["o1", "o3", "o4"];
+
+    private static readonly string[] Gpt6Flavors = ["astra", "sol", "terra", "luna"];
 
     private static readonly char[] Separators = ['-', '_', ' ', '/', ':'];
 
@@ -45,10 +52,12 @@ internal static class OpenAiTools
             if (ReasoningModels.Contains(parts[i]))
             {
                 var variant = parts[(i + 1)..];
-                var withoutTools = IsResponsesOnly(variant)
-                    || (parts[i] == "o1" && variant.FirstOrDefault() is "mini" or "preview");
+                if (IsDeepResearch(variant) || (parts[i] == "o1" && variant.FirstOrDefault() is "mini" or "preview"))
+                {
+                    return OpenAiToolMode.None;
+                }
 
-                return withoutTools ? OpenAiToolMode.None : OpenAiToolMode.Supported;
+                return IsResponsesOnly(variant) ? OpenAiToolMode.ResponsesOnly : OpenAiToolMode.ChatCompletions;
             }
 
             if (VersionAt(parts, i) is { } version)
@@ -60,43 +69,40 @@ internal static class OpenAiTools
             }
         }
 
-        return isAzure ? OpenAiToolMode.Supported : OpenAiToolMode.None;
+        return isAzure ? OpenAiToolMode.ChatCompletions : OpenAiToolMode.None;
     }
 
     private static OpenAiToolMode ModeOf(int major, int minor, string[] variant, bool isAzure)
     {
-        if (Follows(variant, "search", "preview") || (major >= 5 && IsResponsesOnly(variant)))
+        if (Follows(variant, "search", "preview") || (major >= 5 && IsDeepResearch(variant)))
         {
             return OpenAiToolMode.None;
         }
 
-        if (major < 5 || (major == 5 && minor < 4))
+        if (major == 5 && IsResponsesOnly(variant))
         {
-            return OpenAiToolMode.Supported;
+            return OpenAiToolMode.ResponsesOnly;
         }
 
-        // Azure documents that GPT-5 models take tools with reasoning_effort left out, and OpenAI that they need "none".
-        if (major == 5)
+        if (major < 5 || (major == 5 && (minor < 4 || isAzure)))
         {
-            return isAzure ? OpenAiToolMode.Supported : OpenAiToolMode.WithoutReasoning;
+            return OpenAiToolMode.ChatCompletions;
         }
 
-        // The first one named is the model's; a later one is a word of the deployment's name.
-        var flavor = variant.FirstOrDefault(x => x is "astra" or "sol" or "terra" or "luna");
-        var withoutReasoning = (major, minor) switch
-        {
-            (6, 0) => flavor is "sol" or "luna",
-            (6, 1) => isAzure && flavor == "terra",
-            _ => false
-        };
-
-        return withoutReasoning ? OpenAiToolMode.WithoutReasoning : OpenAiToolMode.None;
+        return major == 5 || (major == 6 && variant.Any(x => Gpt6Flavors.Contains(x)))
+            ? OpenAiToolMode.Responses
+            : OpenAiToolMode.None;
     }
 
     // "pro" and "codex" only right after the version: later in a deployment's name they can be a word of its own.
     private static bool IsResponsesOnly(string[] variant)
     {
-        return variant.FirstOrDefault() is "pro" or "codex" || Follows(variant, "deep", "research");
+        return variant.FirstOrDefault() is "pro" or "codex";
+    }
+
+    private static bool IsDeepResearch(string[] variant)
+    {
+        return Follows(variant, "deep", "research");
     }
 
     private static bool Follows(string[] parts, string first, string second)
