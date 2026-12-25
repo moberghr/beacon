@@ -378,6 +378,8 @@ When you upgrade:
 - [ ] **Code that mints Beacon's scoped principals itself** (`auth_method` `api_key` or `mcp_caller`): add the claim
       `max_document_audience` with the value `Project`. A scoped caller without it is served public documents only.
 - [ ] **A custom `IMcpCallerMapper`:** nothing to change; `McpCaller.MaxDocumentAudience` is `Project` unless you set it.
+      If you set it, implement `GetMaxDocumentAudienceAsync` as well, which limits the same caller on `/beacon/api`.
+      → [Limiting the audience in your own mapper](/mcp/entra-callers/#limiting-the-audience-in-your-own-mapper)
 - [ ] **A custom `IImportedDocumentWriter`:** store `ImportedDocumentInput.HostAudience` on
       `ProjectImportedDocument.HostAudience`, also for a document whose content did not change. A writer that does not
       leaves a document's audience as it was.
