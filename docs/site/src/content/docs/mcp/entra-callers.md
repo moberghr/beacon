@@ -219,11 +219,8 @@ entry it matches when that one is narrower: a service user with a Beacon account
 public documents only on both. The value for users also caps what your own `IMcpCallerMapper` or the MCP gateway decides for
 a user.
 
-:::caution[Your own mapper does not limit the REST API]
-Beacon asks an `IMcpCallerMapper` only on `/beacon/mcp`. If yours returns a narrower `MaxDocumentAudience`, a caller with a
-Beacon account is **not** narrowed by it on `/beacon/api`. Do not rely on your mapper to limit a REST caller: set
-`Users:MaxDocumentAudience` or a `Systems` entry, which hold on both.
-:::
+If your own mapper decides a caller's audience, implement `GetMaxDocumentAudienceAsync` too: `/beacon/api` asks only that
+member, never `MapAsync`. See [Limiting the audience in your own mapper](#limiting-the-audience-in-your-own-mapper).
 
 :::caution[Not a limit on browser sessions]
 By design, someone who signs in to Beacon in the browser, with single sign-on or a password, is always served the
@@ -484,7 +481,47 @@ The mapper receives the raw token claims (`oid`, `tid`, `groups`, and so on) and
 `McpCaller.MaxDocumentAudience` is `Project` unless your mapper sets it. For a user, `Users:MaxDocumentAudience` still
 caps it. Nothing caps a system caller of your own mapper, by design: set `MaxDocumentAudience` on each one that should be
 [served documents only](#callers-that-are-served-documents-only). A value that is not a defined audience counts as `Public`.
-What your mapper sets holds on `/beacon/mcp` only, never on `/beacon/api`.
+
+### Limiting the audience in your own mapper
+
+`MapAsync` runs on `/beacon/mcp` only, because it may provision a user or change memberships, which a REST read must not
+start. `/beacon/api` asks the mapper one question instead: the highest document audience of the token.
+
+```csharp
+public sealed class AcmeMcpCallerMapper(ConfiguredMcpCallerMapper inner) : IMcpCallerMapper
+{
+    public async Task<McpCaller?> MapAsync(ClaimsPrincipal jwtPrincipal, CancellationToken cancellationToken)
+    {
+        var caller = await inner.MapAsync(jwtPrincipal, cancellationToken);
+        if (caller == null || !IsLimited(jwtPrincipal))
+        {
+            return caller;
+        }
+
+        return caller with { MaxDocumentAudience = DocumentAudience.Public };
+    }
+
+    public Task<DocumentAudience> GetMaxDocumentAudienceAsync(ClaimsPrincipal jwtPrincipal, CancellationToken cancellationToken)
+    {
+        return Task.FromResult(IsLimited(jwtPrincipal) ? DocumentAudience.Public : DocumentAudience.Project);
+    }
+
+    private static bool IsLimited(ClaimsPrincipal token) => token.HasClaim("roles", "Docs.Reader");
+}
+```
+
+The example injects Beacon's own mapper, so register that one as well:
+`builder.Services.AddScoped<ConfiguredMcpCallerMapper>()`.
+
+- **It only narrows.** A REST caller is served the narrowest of your answer, `Users:MaxDocumentAudience` and the matching
+  `Systems` entry.
+- **It fails closed.** If it throws or answers a value that is not a defined audience, the request is served `Public`
+  documents only, and Beacon logs a warning, at most one a minute.
+- **No side effects, and quick.** Beacon asks it on every REST request with an accepted bearer token. Do not provision a
+  user or change a role or membership in it, and cache what you look up.
+- **Answer the same limit in both members.** `/beacon/mcp` reads only `McpCaller.MaxDocumentAudience`, `/beacon/api` only
+  this member. A mapper that wraps another one passes the call on.
+- **It is optional.** Without it, the answer is `Project`: your mapper sets no limit on `/beacon/api`, only the settings do.
 
 ## Upgrading from 4.5: project access
 
