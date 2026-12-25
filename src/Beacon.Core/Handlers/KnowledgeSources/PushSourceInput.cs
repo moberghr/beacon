@@ -21,6 +21,8 @@ internal static partial class PushSourceInput
 
     internal const int MaxTitleLength = 500;
 
+    private const string EncodedSlash = "%2F";
+
     internal const string KeyMessage =
         "The key must be 1 to 100 characters: lower-case letters, digits, dots, hyphens and underscores, starting with a letter or digit.";
 
@@ -36,7 +38,7 @@ internal static partial class PushSourceInput
     internal static readonly string TooManyApiKeysMessage = $"A push source may name at most {MaxApiKeys} API keys.";
 
     internal static readonly string PathMessage =
-        $"The path must be 1 to {ProjectImportedDocument.MaxPathLength} characters in segments separated by single slashes: no . or .. segment, no space at a segment's start or end, no backslash, no encoded slash and no control character.";
+        $"The path must be 1 to {ProjectImportedDocument.MaxPathLength} characters in segments separated by single slashes: an encoded slash (%2F) counts as a slash; no . or .. segment, no space at a segment's start or end, no backslash and no control character.";
 
     internal static readonly string TitleMessage = $"The title must be 1 to {MaxTitleLength} characters, without control characters.";
 
@@ -114,23 +116,24 @@ internal static partial class PushSourceInput
     }
 
     /// <summary>
-    /// A document's path as it is stored: exactly as given. An encoded slash reaches the route undecoded, so it is refused
-    /// rather than stored as text that looks like a separator.
+    /// A document's path as it is stored. An encoded slash reaches the route undecoded (a client generated from the OpenAPI
+    /// document sends the whole path as one parameter), so it is read as a slash first and every other rule judges the
+    /// result: a path never holds the text of an encoded slash.
     /// </summary>
     public static string Path(string? path)
     {
-        if (string.IsNullOrEmpty(path)
-            || path.Length > ProjectImportedDocument.MaxPathLength
-            || path.Contains('\\')
-            || path.Contains("%2f", StringComparison.OrdinalIgnoreCase)
-            || !IsWellFormed(path)
-            || path.Any(char.IsControl)
-            || path.Split('/').Any(x => x.Length == 0 || x == "." || x == ".." || x.Trim() != x))
+        var decoded = path?.Replace(EncodedSlash, "/", StringComparison.OrdinalIgnoreCase);
+        if (string.IsNullOrEmpty(decoded)
+            || decoded.Length > ProjectImportedDocument.MaxPathLength
+            || decoded.Contains('\\')
+            || !IsWellFormed(decoded)
+            || decoded.Any(char.IsControl)
+            || decoded.Split('/').Any(x => x.Length == 0 || x == "." || x == ".." || x.Trim() != x))
         {
             throw new BeaconValidationException(PathMessage);
         }
 
-        return path;
+        return decoded;
     }
 
     public static string Title(string? title)

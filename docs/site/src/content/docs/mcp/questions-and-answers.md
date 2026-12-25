@@ -87,7 +87,8 @@ there is no such pair, and `409` while the source is disabled.
   whole pair only inside one marked data block.
 - **Audit.** Each change writes one event with ids only, never a question, answer or link:
   `knowledge_sources.pair_created`, `knowledge_sources.pair_updated` and `knowledge_sources.pair_deleted`, each with
-  `documentId`. Saving a pair unchanged records nothing. The first pair also records `knowledge_sources.source_created`.
+  `documentId`. Saving a pair unchanged records nothing. The first pair also records `knowledge_sources.source_created`, in the
+  same transaction as the pair: a first pair that is refused or not saved leaves no source and no event.
 - **Source keys are reserved.** Pairs are stored under `qa:{sourceId}`, a prefix a host application cannot use for its own
   documents.
 

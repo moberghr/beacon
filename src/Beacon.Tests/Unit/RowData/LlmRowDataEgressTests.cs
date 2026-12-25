@@ -1,6 +1,8 @@
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using Beacon.AI.Services.LlmProviders;
 using Beacon.Core.Authorization;
+using Beacon.Core.Exceptions;
 using Beacon.Core.Models.Ai;
 using Beacon.Tests.Common;
 using FluentAssertions;
@@ -19,10 +21,11 @@ namespace Beacon.Tests.Unit.RowData;
 [TestFixture]
 public class LlmRowDataEgressTests
 {
-    // Classes that call ILlmProvider.CompleteAsync without the egress log, and why no row data reaches their prompts.
+    // Classes that call ILlmProvider.CompleteAsync or StreamAsync without the egress log, and why no row data reaches their prompts.
     private static readonly Dictionary<string, string> RowFree = new(StringComparer.Ordinal)
     {
         ["src/Beacon.AI/Services/LlmProviders/LlmRequestQueue.cs"] = "the queue every request goes through (§6.1)",
+        ["src/Beacon.AI/Services/LlmProviders/LlmStreams.cs"] = "opens the stream for the queue and for the egress log itself",
         ["src/Beacon.AI/Services/LlmProviders/OpenAiProvider.cs"] = "an obsolete provider wrapper: forwards its caller's request unchanged",
         ["src/Beacon.AI/Services/LlmProviders/AzureOpenAiProvider.cs"] = "an obsolete provider wrapper: forwards its caller's request unchanged",
         ["src/Beacon.AI/Services/Mcp/SqlGenerationService.cs"] = "sends through the provider its caller hands in, which the ask pipeline and cross-source query track",
@@ -31,7 +34,7 @@ public class LlmRowDataEgressTests
         ["src/Beacon.AI/Services/Ai/AiActor/AiActorService.cs"] = "schema, saved queries and execution counts, never rows"
     };
 
-    private static readonly Regex CompletesAPrompt = new(@"\.CompleteAsync\(", RegexOptions.CultureInvariant);
+    private static readonly Regex CompletesAPrompt = new(@"\.(Complete|Stream)Async\(", RegexOptions.CultureInvariant);
 
     [Test]
     public async Task ACallerThatCannotBeResolved_IsRecordedAsUnknown_AndTheRequestIsSent()
@@ -90,6 +93,100 @@ public class LlmRowDataEgressTests
         log.Entries[1].Level.Should().Be(LogLevel.Warning);
         log.Entries[1].Message.Should().StartWith("The LLM request carrying value-matches read from data sources 5 of project 3 for caller job failed at the provider (HttpRequestException");
         log.Contains("Horvat").Should().BeFalse("the provider's message is never logged");
+    }
+
+    // A streamed request leaves the same records: one as it is handed over, one more when the provider fails part-way.
+    [Test]
+    public async Task AStreamTheProviderFailsPartWay_IsRecordedAsHandedOver_ThenAsFailed()
+    {
+        var log = new LogRecorder();
+        var egress = new LlmRowDataEgress(Mock.Of<IBeaconActorAccessor>(MockBehavior.Strict), log.For<LlmRowDataEgress>());
+        var tracked = egress.Track(new FailingStream(), new LlmRowDataScope(3, [5], [LlmRowDataCategories.ResultRows]) { CallerId = "job" });
+        await using var updates = tracked.StreamAsync(new LlmRequest()).GetAsyncEnumerator();
+
+        (await updates.MoveNextAsync()).Should().BeTrue();
+        updates.Current.Delta.Should().Be("part");
+        log.Entries.Should().ContainSingle().Which.Message.Should().EndWith("was handed to the provider for caller job");
+        await FluentActions.Awaiting(async () => await updates.MoveNextAsync()).Should().ThrowAsync<HttpRequestException>();
+
+        log.Entries.Should().HaveCount(2);
+        log.Entries[1].Level.Should().Be(LogLevel.Warning);
+        log.Contains("Horvat").Should().BeFalse("the provider's message is never logged");
+    }
+
+    [Test]
+    public async Task ARequestWithToolsTheModelDoesNotTake_IsRefusedUnsent_AndLeavesNoRecord([Values] bool stream)
+    {
+        var log = new LogRecorder();
+        var inner = new Mock<ILlmProvider>();
+        var egress = new LlmRowDataEgress(Mock.Of<IBeaconActorAccessor>(MockBehavior.Strict), log.For<LlmRowDataEgress>());
+        var tracked = egress.Track(inner.Object, new LlmRowDataScope(3, [5], [LlmRowDataCategories.ResultRows]) { CallerId = "job" });
+        var request = LlmProviders.LlmToolCallingTests.ToolRequest();
+
+        await FluentActions
+            .Awaiting(() => stream ? LlmProviders.LlmProviderStreamTests.ReadAsync(tracked, null, request) : (Task)tracked.CompleteAsync(request))
+            .Should().ThrowExactlyAsync<LlmToolsNotSupportedException>();
+
+        log.Entries.Should().BeEmpty();
+        inner.Verify(x => x.CompleteAsync(It.IsAny<LlmRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+        inner.Verify(x => x.StreamAsync(It.IsAny<LlmRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Test]
+    public async Task AProviderThatThrowsWhileOpeningItsStream_IsRecordedAsFailed()
+    {
+        var log = new LogRecorder();
+        var inner = new Mock<ILlmProvider>();
+        inner
+            .Setup(x => x.StreamAsync(It.IsAny<LlmRequest>(), It.IsAny<CancellationToken>()))
+            .Throws(new HttpRequestException("upstream echoed Ivan Horvat"));
+        var egress = new LlmRowDataEgress(Mock.Of<IBeaconActorAccessor>(MockBehavior.Strict), log.For<LlmRowDataEgress>());
+        var tracked = egress.Track(inner.Object, new LlmRowDataScope(3, [5], [LlmRowDataCategories.ResultRows]) { CallerId = "job" });
+        await using var updates = tracked.StreamAsync(new LlmRequest()).GetAsyncEnumerator();
+
+        await FluentActions.Awaiting(async () => await updates.MoveNextAsync()).Should().ThrowAsync<HttpRequestException>();
+
+        log.Entries.Should().HaveCount(2);
+        log.Entries[1].Level.Should().Be(LogLevel.Warning);
+        log.Contains("Horvat").Should().BeFalse("the provider's message is never logged");
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void TheTrackedProvider_ReportsTheToolSupportOfTheOneItWraps(bool supported)
+    {
+        var inner = new Mock<ILlmProvider>();
+        inner
+            .Setup(x => x.SupportsTools(LlmTier.Fast))
+            .Returns(supported);
+        var egress = new LlmRowDataEgress(Mock.Of<IBeaconActorAccessor>(), new LogRecorder().For<LlmRowDataEgress>());
+
+        var tracked = egress.Track(inner.Object, new LlmRowDataScope(3, [5], [LlmRowDataCategories.ResultRows]) { CallerId = "job" });
+
+        tracked.SupportsTools(LlmTier.Fast).Should().Be(supported);
+    }
+
+    private sealed class FailingStream : ILlmProvider
+    {
+        public Task<LlmResponse> CompleteAsync(LlmRequest request, CancellationToken cancellationToken = default)
+        {
+            throw new InvalidOperationException("A streamed request must not be completed whole.");
+        }
+
+        public async IAsyncEnumerable<LlmStreamUpdate> StreamAsync(
+            LlmRequest request,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            yield return new LlmStreamUpdate { Delta = "part" };
+            await Task.Yield();
+
+            throw new HttpRequestException("upstream echoed Ivan Horvat");
+        }
+
+        public Task<TokenCount> CountTokensAsync(string text, CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(new TokenCount(0));
+        }
     }
 
     // A cancelled request is not a provider failure: nothing beyond the hand-over record.

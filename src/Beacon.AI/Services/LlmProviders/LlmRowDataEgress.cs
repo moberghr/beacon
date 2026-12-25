@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Microsoft.Extensions.Logging;
 using Beacon.Core.Authorization;
 using Beacon.Core.Authorization.ProjectAccess;
@@ -146,6 +147,8 @@ internal sealed class LlmRowDataEgress(IBeaconActorAccessor actorAccessor, ILogg
     {
         public async Task<LlmResponse> CompleteAsync(LlmRequest request, CancellationToken cancellationToken = default)
         {
+            // Refused unsent, so nothing is recorded as handed over.
+            LlmToolSupport.Require(inner, request);
             var callerId = await egress.LogAsync(scope, cancellationToken);
             try
             {
@@ -156,6 +159,37 @@ internal sealed class LlmRowDataEgress(IBeaconActorAccessor actorAccessor, ILogg
                 egress.LogFailure(scope, callerId, ex);
                 throw;
             }
+        }
+
+        public async IAsyncEnumerable<LlmStreamUpdate> StreamAsync(
+            LlmRequest request,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            LlmToolSupport.Require(inner, request);
+            var callerId = await egress.LogAsync(scope, cancellationToken);
+            await using var updates = LlmStreams.OpenOnFirstReadAsync(inner, request, cancellationToken).GetAsyncEnumerator(cancellationToken);
+            while (true)
+            {
+                try
+                {
+                    if (!await updates.MoveNextAsync())
+                    {
+                        yield break;
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    egress.LogFailure(scope, callerId, ex);
+                    throw;
+                }
+
+                yield return updates.Current;
+            }
+        }
+
+        public bool SupportsTools(LlmTier tier = LlmTier.Default)
+        {
+            return inner.SupportsTools(tier);
         }
 
         public Task<TokenCount> CountTokensAsync(string text, CancellationToken cancellationToken = default)

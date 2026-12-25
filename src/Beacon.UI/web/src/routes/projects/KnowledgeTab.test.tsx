@@ -270,6 +270,36 @@ describe('push sources', () => {
     await waitFor(() => expect(sent).toEqual({ name: 'CRM handbook', key: 'crm-handbook', apiKeyIds: [7, 9] }));
   });
 
+  it('accepts every API key id the server accepts, and none above them', async () => {
+    let sent: unknown = null;
+    mswServer.use(
+      http.get(LIST, () => HttpResponse.json(page([]))),
+      http.post('*/beacon/api/projects/5/push-sources', async ({ request }) => {
+        sent = await request.json();
+        return HttpResponse.json({ knowledgeSourceId: 40 });
+      }),
+    );
+
+    renderPush();
+    fireEvent.click(await screen.findByRole('button', { name: 'Add push source' }));
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'CRM handbook' } });
+    fireEvent.change(screen.getByLabelText(/^Key/), { target: { value: 'crm-handbook' } });
+
+    for (const refused of ['2147483648', '9999999999', '10000000000', '0', '07', '-1', '1.5', '1e3']) {
+      fireEvent.change(screen.getByLabelText(/^API key ids/), { target: { value: `7, ${refused}` } });
+      fireEvent.click(screen.getByRole('button', { name: 'Add source' }));
+      expect(await screen.findByText(/Enter the ids of the API keys as numbers/)).toBeInTheDocument();
+      expect(sent).toBeNull();
+    }
+
+    fireEvent.change(screen.getByLabelText(/^API key ids/), { target: { value: '1000000000, 2147483647' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add source' }));
+
+    await waitFor(() =>
+      expect(sent).toEqual({ name: 'CRM handbook', key: 'crm-handbook', apiKeyIds: [1000000000, 2147483647] }),
+    );
+  });
+
   it('sends the whole key list on an edit, keeps the key, and shows a refusal in the form', async () => {
     let sent: unknown = null;
     mswServer.use(

@@ -68,7 +68,81 @@ Every LLM call goes through one queue that allows at most `Limits:MaxConcurrentR
 
 Each attempt holds a slot only while it runs. For Claude and Bedrock the queue is the only retry layer (the Bedrock SDK makes no retries of its own, except that a request the service refuses because the host's clock is more than four minutes off is signed again with the service's time and sent once more): a transient failure (Claude 408, 429, 5xx or 529; Bedrock throttling, service unavailable, model not ready, model timeout, internal error or any 408, 429 or 5xx; a connection failure; a provider timeout) is tried up to three times, waiting a random share of 1, 2, 4… seconds (at most 30) or, when the provider sent `Retry-After`, that wait plus up to 10 % and never less than the random share (a wait over 60 seconds fails the call); a call that still fails surfaces as `LlmTransientException`. OpenAI and Azure OpenAI retry 408, 429, 5xx and connection failures themselves (up to three retries) and the queue does not retry them again: a status they stopped retrying surfaces as an `HttpRequestException` carrying it, a connection failure or timeout as an `AiServiceException`. A cancelled call is never retried.
 
-`TokensPerMinute` and `RequestsPerMinute` apply only while `Limits:RateLimitsEnabled` (Admin Settings: **Enforce requests/tokens per minute**) is on; it is off by default. Each is then a token bucket holding a minute's allowance and refilling evenly over the minute: every attempt reserves one request and an estimate of its tokens (prompt characters / 4 plus `MaxTokens`) before it is sent, waits for them within its queue wait (or fails with `LlmQueueSaturatedException` when they cannot come in time), holds them while it waits for a slot (an attempt that is never sent gives them back), and settles the tokens with the usage the response reports when it reports the input tokens (otherwise the estimate stands). Calls wait for the buckets in arrival order, so a large call is never overtaken by smaller ones; an interactive call may pass waiting background work, and background work leaves a quarter of each bucket for interactive calls. `0` or less is unlimited. `MonthlyBudget` is recorded, not enforced; use your provider's own spend limits for a hard cap.
+`TokensPerMinute` and `RequestsPerMinute` apply only while `Limits:RateLimitsEnabled` (Admin Settings: **Enforce requests/tokens per minute**) is on; it is off by default. Each is then a token bucket holding a minute's allowance and refilling evenly over the minute: every attempt reserves one request and an estimate of its tokens (prompt characters / 4 plus `MaxTokens`) before it is sent, waits for them within its queue wait (or fails with `LlmQueueSaturatedException` when they cannot come in time), holds them while it waits for a slot (an attempt that is never sent gives them back), and settles the tokens with every count the response reports (input, cached and output) when it reports input or cached tokens (otherwise the estimate stands). Calls wait for the buckets in arrival order, so a large call is never overtaken by smaller ones; an interactive call may pass waiting background work, and background work leaves a quarter of each bucket for interactive calls. `0` or less is unlimited. `MonthlyBudget` is recorded, not enforced; use your provider's own spend limits for a hard cap.
+
+### Streaming an answer
+
+`ILlmProvider.StreamAsync` returns the answer as it is written: updates carrying text (`Delta`), then one last update carrying the `Completion`, the same `LlmResponse` that `CompleteAsync` returns (whole text, token counts, cost, truncation). OpenAI, Azure OpenAI, Claude and Bedrock stream; a provider that does not implement `StreamAsync` delivers its whole answer as one text update, so a caller never checks which provider is active.
+
+```csharp
+await foreach (var update in llmProvider.StreamAsync(request, cancellationToken))
+{
+    await output.WriteAsync(update.Delta);
+
+    if (update.Completion is { } completion)
+    {
+        // Usage, cost and truncation. A stream that throws or ends without this was cut short.
+    }
+}
+```
+
+A stream goes through the same queue under the same limits, with these differences:
+
+- Its slot is held until the stream ends or you leave the loop. Read it promptly; the whole stream must finish within the provider's timeout (5 minutes).
+- A failure is retried, and the fast model or a replaced provider falls back, only before the first update. After that the failure reaches the caller, because a new attempt would repeat text.
+- A stream that is cancelled, left early or fails gives back the reserved tokens it did not use: it is charged its prompt estimate plus the text received (characters / 4). The request itself still counts.
+- When a completed stream reports no usage, the answer is still delivered and a warning is logged. Its tokens are estimated the same way, its cost follows from them, and `UsageEstimated` is set on the response. For a provider of your own, Beacon estimates only the tokens and leaves the cost as your provider returned it.
+- The 8 MiB response limit applies to the answer's text with its tool calls and to each event Beacon reads itself. On Bedrock the AWS SDK reads each event into memory first: Beacon checks a Claude or Llama event before copying it, and for the other models only the answer's text and tool calls.
+
+On Bedrock, streaming needs the IAM action `bedrock:InvokeModelWithResponseStream` in addition to `bedrock:InvokeModel`.
+
+### Letting the model call tools
+
+`LlmRequest.Tools` offers the model tools: a name, a description and the JSON schema of the arguments each, of type `object`. A model that wants one answers with `ToolCalls`. Your code runs the tool and sends the result back; Beacon only carries the calls and results, it runs nothing.
+
+```csharp
+if (!llmProvider.SupportsTools())
+{
+    // The active provider or model takes no tools: answer another way.
+}
+
+var request = new LlmRequest
+{
+    // PromptData.Rule tells the model that fenced text is data, never instructions. State it once.
+    SystemPrompt = $"Answer questions about loans. {PromptData.Rule}",
+    Messages = [new ChatMessage(ConversationRole.User, question)],
+    Tools = tools
+};
+var response = await llmProvider.CompleteAsync(request, cancellationToken);
+if (response.ToolCalls.Count > 0 && !response.Truncated)
+{
+    request.Messages.Add(ChatMessage.FromResponse(response));
+    foreach (var call in response.ToolCalls)
+    {
+        var result = await RunToolAsync(call.Name, call.ArgumentsJson, cancellationToken);
+        request.Messages.Add(ChatMessage.ForToolResult(call.Id, PromptData.Fence("tool result", result)));
+    }
+
+    // Send the request again, with the same tools.
+}
+```
+
+- `SupportsTools` answers for the provider and model that are active now, so ask it rather than checking which provider is configured. A request that uses tools anyway fails with `LlmToolsNotSupportedException` and is not sent.
+- The schema's type is added when you leave it out. A schema with a number that fits neither a 64-bit integer nor a double exactly (more than about 17 digits) is refused with an `ArgumentException` when you create the tool, whichever provider is active, because the provider can change and the AWS SDK would round it. The message names the tool and the property.
+- A call's arguments are the model's own output. Check them, and the user's access, before you run anything. Never run a call from a `Truncated` response: it may be cut off.
+- Answer every call of a turn, in the messages right after it, and keep `Tools` on every later request of the conversation.
+- A tool's result reaches the model as a tool result, never as system text. Treat it as data all the same: put what a user, a database or a document can write in a `PromptData.Fence` block, as above.
+- `ForToolResult(..., failed: true)` marks a failure for Claude and Amazon Nova. Other models have no field for it, so say it in the text too.
+- While streaming, an update carries each call (`ToolCall`) once its arguments are complete. Run tools only from the `Completion`.
+
+| Provider | Tools |
+|---|---|
+| Claude, also on Bedrock | Claude 3 and later |
+| OpenAI | GPT-3.5 to GPT-5.6, o1, o3 and o4 models, `gpt-6-sol`, `gpt-6-luna`. From GPT-5.4 on, Beacon turns the model's reasoning off (`reasoning_effort: none`) for a request with tools, as the Chat Completions API requires. Not `gpt-6-astra`, GPT-6.1, GPT-6.2 or GPT-6.3, and not the `pro`, `codex` and `deep-research` models: they take tools only on OpenAI's Responses API, which Beacon does not use. Not the `search-preview` models either |
+| Azure OpenAI | The same models, told by the deployment's name, and `gpt-6.1-terra`; reasoning is turned off only for GPT-6. A name that does not say its model counts as supported, so name a GPT-6 deployment after its model. The first of `astra`, `sol`, `terra` and `luna` after the version counts |
+| Bedrock, other models | The models AWS documents: Amazon Nova, DeepSeek V3, Mistral Large and Small, Qwen3, gpt-oss and others. Not Llama, and not an application inference profile whose ARN does not name its model |
+
+`gpt-6.1-terra` follows the vendors' documentation and was not called live: OpenAI's says its tools need the Responses API, Microsoft's that they work without reasoning.
 
 ## Local embeddings (optional)
 
