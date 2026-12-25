@@ -752,10 +752,13 @@ internal sealed partial class KnowledgeGraphService
     }
 
     // Whether the keyword search would find the chunk too: its text, or its document's title or path, contains one of the
-    // question's search terms (the rule of BuildImportedDocsQuery and BuildDocSectionsQuery, applied to this chunk).
-    private static bool ContainsAnyTerm(AskDocChunkRow chunk, List<string> terms)
+    // question's search terms (the rule of BuildImportedDocsQuery and BuildDocSectionsQuery, applied to this chunk). As
+    // there, an imported document's chunk is read without the backslashes of escaped underscores when a term needs it.
+    internal static bool ContainsAnyTerm(AskDocChunkRow chunk, List<string> terms)
     {
-        var texts = new[] { chunk.ChunkText, chunk.ImportedTitle, chunk.ImportedPath }
+        var isImported = chunk.SourceSectionId == 0;
+        var chunkText = isImported && ReadsEscapedUnderscores(terms) ? UnescapeUnderscores(chunk.ChunkText) : chunk.ChunkText;
+        var texts = new[] { chunkText, chunk.ImportedTitle, chunk.ImportedPath }
             .Select(x => x?.ToLowerInvariant() ?? "")
             .ToList();
 
