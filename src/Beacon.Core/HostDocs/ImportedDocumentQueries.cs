@@ -148,17 +148,24 @@ public static class ImportedDocumentQueries
     }
 
     /// <summary>
-    /// Documents whose path or title equals <paramref name="pathOrTitle"/> (case-insensitive), path matches first.
+    /// Documents whose path or title is <paramref name="pathOrTitle"/>: exactly, or ignoring case as the database folds it
+    /// (<see cref="StoredText.Lower"/> on both sides, so a database that folds ASCII letters only still finds the exact
+    /// text). The exact path first, then a path that differs in case, then titles.
     /// </summary>
     public static IQueryable<ImportedDocumentContent> ByPathOrTitle(BeaconContext context, int projectId, string pathOrTitle, DocumentAudienceScope audience)
     {
-        var lower = pathOrTitle.Trim().ToLowerInvariant();
+        // Two locals, so the exact comparison and the folded one each get their own parameter.
+        var exact = pathOrTitle.Trim();
+        var folded = exact;
 
         return context.ProjectImportedDocuments
             .Where(x => x.ProjectId == projectId)
-            .Where(x => x.Path.ToLower() == lower || x.Title.ToLower() == lower)
+            .Where(x => x.Path == exact
+                || x.Title == exact
+                || StoredText.Lower(x.Path) == StoredText.Lower(folded)
+                || StoredText.Lower(x.Title) == StoredText.Lower(folded))
             .WhereServed(audience)
-            .OrderBy(x => x.Path.ToLower() == lower ? 0 : 1)
+            .OrderBy(x => x.Path == exact ? 0 : StoredText.Lower(x.Path) == StoredText.Lower(folded) ? 1 : 2)
             .ThenBy(x => x.Path)
             .ThenBy(x => x.Id)
             .Select(x =>

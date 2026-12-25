@@ -75,6 +75,10 @@ curl -X PUT "https://beacon.example.com/beacon/api/projects/5/documents/crm-hand
 | `content` | Markdown. Required, up to `MaxDocumentBytes` and `MaxChunksPerDocument`. |
 | `link` | Optional. An `https` URL, shown to agents as the document's source. |
 
+Agents read a document with `get_documentation`, by its path or its title. The exact text always finds it. Text that
+differs only in upper and lower case finds it as far as the database folds case: a PostgreSQL database with the `C`
+collation folds the letters A to Z only.
+
 The answer:
 
 ```json
