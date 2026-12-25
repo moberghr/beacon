@@ -173,6 +173,49 @@ public class KnowledgeSourceSearchTests
         chunks.Should().ContainSingle().Which.ChunkText.Should().Be("Consumer financing overview.");
     }
 
+    // A chunk that names a section and a document is no valid chunk, whoever asks: the keyword arm neither matches its text
+    // nor shows it, and it takes no place in a vector search with room for one hit, though it is the nearest.
+    [Test]
+    public async Task AChunkNamingASectionAndADocument_IsFoundByNoArm_AndDisplacesNoOther([Values] DocumentAudience audience)
+    {
+        var scope = DocumentAudienceScope.Of(audience);
+        AddDocumentWithChunk(12, "faq.md", "Zebra crossings.", DocumentAudience.Public, 43);
+        AddDocumentWithChunk(13, "guide.md", "Invoices are sent monthly.", DocumentAudience.Public, 44);
+        _store.Chunks.Single(x => x.Id == 43).SourceSectionId = 77;
+        var asked = await new FakeEmbeddingService().EmbedAsync("reimbursement", CancellationToken.None);
+        var farther = asked.ToArray();
+        farther[0] += 1;
+        AddEmbedding(43, ProjectId, asked);
+        AddEmbedding(44, ProjectId, farther);
+
+        var keyword = await Service(semantic: false).SearchProjectAsync("zebra", ProjectId, scope, 20, CancellationToken.None);
+        var byPath = await Service(semantic: false).SearchProjectAsync("faq zebra", ProjectId, scope, 20, CancellationToken.None);
+        var semantic = await Service(semantic: true).SearchProjectAsync("reimbursement", ProjectId, scope, 1, CancellationToken.None);
+        var chunks = await Service(semantic: true).GetRelevantDocChunksAsync(ProjectId, "reimbursement", scope, topK: 1, CancellationToken.None);
+
+        keyword.Should().BeEmpty();
+        byPath.Should().ContainSingle("the document itself is still found by its path").Which.Description.Should().NotContain("Zebra");
+        semantic.Should().ContainSingle().Which.DocIdentity.Should().Be("importeddoc:13");
+        chunks.Should().ContainSingle().Which.ChunkId.Should().Be(44);
+    }
+
+    // Beacon's own hits say they come from an imported document, a host's or a knowledge source's: a hit that did not would
+    // stay out of every prompt under the row-data lock.
+    [Test]
+    public async Task ChunkRetrieval_MarksEveryImportedDocumentsChunk_AndNoOther()
+    {
+        await SeedNearerProjectDocumentAndPublicOneAsync();
+        _store.Chunks.Add(new McpDocChunk { Id = 50, ProjectId = ProjectId, SourceSectionId = 1, ChunkText = "generated: the payouts table", SortOrder = 0 });
+        AddEmbedding(50, ProjectId, await new FakeEmbeddingService().EmbedAsync("reimbursement", CancellationToken.None));
+        _store.Documents.Where(x => x.Id is 1 or 11).Select(x => x.KnowledgeSourceId == null).Should().BeEquivalentTo([true, false], "one is the host's, one a source's");
+
+        var hits = await Service(semantic: true).GetRelevantDocChunksAsync(ProjectId, "reimbursement", DocumentAudienceScope.Project, topK: 10, CancellationToken.None);
+
+        hits.Should().HaveCount(3);
+        hits.Where(x => x.ChunkId != 50).Should().OnlyContain(x => x.FromImportedDocument && !x.MayListValues);
+        hits.Single(x => x.ChunkId == 50).FromImportedDocument.Should().BeFalse();
+    }
+
     [Test]
     public async Task ASignedInCall_ReturnsSignedInAndPublicDocuments_AndNoProjectOne_OnBothArms()
     {

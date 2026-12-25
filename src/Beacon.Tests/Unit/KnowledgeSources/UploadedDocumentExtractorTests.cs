@@ -638,6 +638,23 @@ public class UploadedDocumentExtractorTests
         yield return Hidden("the first of two default paragraph styles", shown + hidden, 3, Style("paragraph", "A", Vanish, true) + Style("paragraph", "B", "", true));
         yield return Hidden("the second of two default paragraph styles", shown + hidden, 3, Style("paragraph", "A", "", true) + Style("paragraph", "B", Vanish, true));
         yield return Hidden("the default character style, for a style the document does not define", shown + "<w:p><w:r><w:rPr><w:rStyle w:val=\"Gone\"/></w:rPr><w:t>SENTINEL</w:t></w:r></w:p>", 3, Style("character", "DefaultParagraphFont", Vanish, true));
+
+        // A default style applies without being named, so it does not need an id to hide.
+        const string onBase = "<w:basedOn w:val=\"B\"/>";
+        yield return Hidden("a default paragraph style without an id", shown + hidden, 3, Style("paragraph", null, Vanish, true));
+        yield return Hidden("a default paragraph style without an id, based on one that hides", shown + hidden, 3, Style("paragraph", "B", Vanish) + Style("paragraph", null, onBase, true));
+        yield return Hidden("a default paragraph style without an id that says it shows, on a base that hides", shown + hidden, 3,
+            Style("paragraph", "B", Vanish) + Style("paragraph", null, onBase + "<w:rPr><w:vanish w:val=\"0\"/></w:rPr>", true));
+        yield return Hidden("a default paragraph style without an id, for a style the document does not define", shown + WordFile.P("SENTINEL", "<w:pStyle w:val=\"Gone\"/>"), 3, Style("paragraph", null, Vanish, true));
+        yield return Hidden("a default character style without an id", shown + hidden, 3, Style("character", null, Vanish, true));
+        yield return Hidden("a default character style without an id, based on one that hides", shown + hidden, 3, Style("character", "B", Vanish) + Style("character", null, onBase, true));
+        yield return Hidden("a default table style without an id", Table(Row(Cell("SENTINEL"))), 1, Style("table", null, Vanish, true));
+        yield return Hidden("a default table style without an id, based on one that hides", Table(Row(Cell("SENTINEL"))), 1, Style("table", "B", Vanish) + Style("table", null, onBase, true));
+        yield return Hidden("a default style without an id before one with an id that shows", shown + hidden, 3, Style("paragraph", null, Vanish, true) + Style("paragraph", "B", "", true));
+        yield return Hidden("a default style without an id after one with an id that shows", shown + hidden, 3, Style("paragraph", "A", "", true) + Style("paragraph", null, Vanish, true));
+        yield return Hidden("a default style with an id that hides, among ones without", shown + hidden, 3, Style("paragraph", null, "", true) + Style("paragraph", "A", Vanish, true) + Style("paragraph", null, "", true));
+        yield return Hidden("the second of two default styles without an id", shown + hidden, 3, Style("paragraph", null, "", true) + Style("paragraph", null, Vanish, true));
+        yield return Hidden("the first of two default styles without an id", shown + hidden, 3, Style("paragraph", null, Vanish, true) + Style("paragraph", null, "", true));
     }
 
     private static IEnumerable<TestCaseData> TextWordShows()
@@ -645,6 +662,9 @@ public class UploadedDocumentExtractorTests
         yield return Shown("the run's own formatting over its styles", "<w:p><w:pPr><w:pStyle w:val=\"B\"/></w:pPr><w:r><w:rPr><w:rStyle w:val=\"C\"/><w:vanish w:val=\"0\"/></w:rPr><w:t>Shown</w:t></w:r></w:p>", "Shown",
             Style("paragraph", "B", Vanish) + Style("character", "C", Vanish));
         yield return Shown("a default style another style takes the place of", WordFile.P("Shown", "<w:pStyle w:val=\"D\"/>"), "Shown", Style("paragraph", "Normal", Vanish, true) + Style("paragraph", "D", ""));
+        yield return Shown("a default style without an id another style takes the place of", WordFile.P("Shown", "<w:pStyle w:val=\"D\"/>"), "Shown", Style("paragraph", null, Vanish, true) + Style("paragraph", "D", ""));
+        yield return Shown("a style without an id that is not a default one: nothing names it", WordFile.P("Shown"), "Shown", Style("paragraph", null, Vanish) + Style("character", null, Vanish) + Style("table", null, Vanish));
+        yield return Shown("a default style without an id of another type", WordFile.P("Shown"), "Shown", Style("table", null, Vanish, true));
         yield return Shown("a table of contents, whose page numbers only a web page hides", $"<w:p>{Field("begin")}<w:r><w:instrText> TOC CODE </w:instrText></w:r>{Field("separate")}<w:hyperlink w:anchor=\"_Toc1\"><w:r><w:t>Terms</w:t></w:r><w:r><w:rPr><w:webHidden/></w:rPr><w:tab/></w:r>{Field("begin")}<w:r><w:instrText> PAGEREF CODE </w:instrText></w:r>{Field("separate")}<w:r><w:rPr><w:webHidden/></w:rPr><w:t>3</w:t></w:r>{Field("end")}</w:hyperlink>{Field("end")}</w:p>", "Terms 3");
         yield return Shown("a field that has no code of its own to open", $"<w:p>{Field("separate")}{Field("end")}<w:r><w:t>Shown</w:t></w:r></w:p>", "Shown");
         yield return Shown("a simple field's result", "<w:p><w:fldSimple w:instr=\" DATE CODE \"><w:r><w:t>Shown</w:t></w:r></w:fldSimple></w:p>", "Shown");
@@ -690,6 +710,26 @@ public class UploadedDocumentExtractorTests
         var read = Extract("a.docx", heading);
         (read.Title, read.Content).Should().Be(("Terms", "## Terms"));
         Extract("a.docx", list).Content.Should().Be("1. Item\n\nText", "another style takes its place");
+    }
+
+    // A default style needs no id to apply: nothing has to name it.
+    [Test]
+    public void Word_ADefaultStyleWithoutAnId_GivesHeadingsListsAndSymbolFonts()
+    {
+        const string icons = "<w:rPr><w:rFonts w:ascii=\"Wingdings\" w:hAnsi=\"Wingdings\"/></w:rPr>";
+        var heading = WordFile.Of(WordFile.P("Terms"), Style("paragraph", null, "<w:pPr><w:outlineLvl w:val=\"1\"/></w:pPr>", true));
+        var list = WordFile.Of(WordFile.P("Item") + WordFile.P("Text", "<w:pStyle w:val=\"D\"/>"), Style("paragraph", null, "<w:pPr><w:numPr><w:numId w:val=\"3\"/></w:numPr></w:pPr>", true) + Style("paragraph", "D", ""));
+        var symbols = WordFile.Of(WordFile.P("J") + WordFile.P("Text", "<w:pStyle w:val=\"D\"/>"), Style("paragraph", null, icons, true) + Style("paragraph", "D", ""));
+        var inherited = WordFile.Of(WordFile.P("J") + WordFile.P("Text", "<w:pStyle w:val=\"D\"/>"), Style("paragraph", "B", icons) + Style("paragraph", null, "<w:basedOn w:val=\"B\"/>", true) + Style("paragraph", "D", ""));
+
+        var read = Extract("a.docx", heading);
+        (read.Title, read.Content).Should().Be(("Terms", "## Terms"));
+        Extract("a.docx", list).Content.Should().Be("1. Item\n\nText", "another style takes its place");
+        foreach (var file in new[] { symbols, inherited })
+        {
+            var left = Extract("a.docx", file);
+            (left.Content, left.LeftOut).Should().Be(("Text", 1), "a letter in a font of pictures is not that letter");
+        }
     }
 
     // What the author typed is text wherever it stands; "https://a.b/_x" and "snake_case" need nothing.
@@ -756,8 +796,8 @@ public class UploadedDocumentExtractorTests
     private static TestCaseData Shown(string name, string body, string expected, string styles = "")
         => new TestCaseData(body, styles, expected).SetArgDisplayNames(name);
 
-    private static string Style(string type, string id, string content, bool isDefault = false)
-        => $"<w:style w:type=\"{type}\"{(isDefault ? " w:default=\"1\"" : "")} w:styleId=\"{id}\"><w:name w:val=\"{id}\"/>{content}</w:style>";
+    private static string Style(string type, string? id, string content, bool isDefault = false)
+        => $"<w:style w:type=\"{type}\"{(isDefault ? " w:default=\"1\"" : "")}{(id != null ? $" w:styleId=\"{id}\"" : "")}><w:name w:val=\"{id ?? "Unnamed"}\"/>{content}</w:style>";
 
     private static string Table(string rows, string properties = "") => $"<w:tbl><w:tblPr>{properties}</w:tblPr><w:tblGrid><w:gridCol w:w=\"100\"/></w:tblGrid>{rows}</w:tbl>";
 

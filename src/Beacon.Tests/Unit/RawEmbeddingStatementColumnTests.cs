@@ -65,6 +65,39 @@ public class RawEmbeddingStatementColumnTests
         AssertSelectsEveryMappedColumn(sql);
     }
 
+    // The retrieval of the row-data lock reads more rows than it returns, so on PostgreSQL it ranks the project's served
+    // chunks exactly (an index scan would hand back too few of them), with the served condition in the statement itself.
+    // The limit is the bounded number of candidates, never the whole project. The plain retrieval's statement is unchanged.
+    [Test]
+    public async Task ProjectScope_WithoutListedValues_IsAnExactSearchOverTheServedChunks_ForEveryAudience([Values] DocumentAudience audience)
+    {
+        var plain = new SqlCapture();
+        var locked = new SqlCapture();
+
+        await Service(plain).GetRelevantDocChunksAsync(ProjectId, "quarterly close", DocumentAudienceScope.Of(audience), topK: 3);
+        await Service(locked).GetRelevantDocChunksWithoutListedValuesAsync(ProjectId, "quarterly close", DocumentAudienceScope.Of(audience), topK: 3);
+
+        var sql = locked.Commands.Should().ContainSingle().Subject;
+        AssertSelectsEveryMappedColumn(sql);
+        sql.Should().Contain("project_id = @").And.NotContain("data_source_id = ANY(");
+        sql.Should().MatchRegex(@"ORDER BY \(embedding <=> @\w+::vector\(384\)\) \+ 0\s+LIMIT @\w+\s*$", "sorted by an expression the index cannot answer");
+        sql.Should().MatchRegex(@"WHERE c\.id = mcp_embeddings\.owner_id\s+AND c\.project_id = @\w+", "the chunk itself is the project's, whatever its vector's row says");
+        sql.Should().Contain("FROM mcp_doc_chunks c").And.Contain("c.source_section_id = 0").And.Contain("d.archived_time IS NULL")
+            .And.Contain("s.disabled_time IS NULL").And.Contain("s.audience = ANY(").And.Contain("d.host_audience = ANY(");
+        locked.CommandParameters[0].Values.OfType<int>().Should().Contain(KnowledgeGraphService.WithoutListedValuesCandidates(3));
+
+        var plainSql = plain.Commands.Should().ContainSingle().Subject;
+        if (audience == DocumentAudience.Project)
+        {
+            plainSql.Should().MatchRegex(@"ORDER BY embedding <=> @\w+::vector\(384\)\s+LIMIT @\w+\s*$", "without the lock the statement is the indexed one, as before");
+            plain.CommandParameters[0].Values.OfType<int>().Should().NotContain(KnowledgeGraphService.WithoutListedValuesCandidates(3));
+            sql.Should().Contain("c.imported_document_id IS NULL");
+            return;
+        }
+
+        sql.Should().Be(plainSql, "a narrow audience's search is exact already");
+    }
+
     private static void AssertSelectsEveryMappedColumn(string sql)
     {
         var select = Regex.Match(sql, @"^\s*SELECT\s+(?<columns>[\w\s,]+?)\s+FROM\s+mcp_embeddings\b", RegexOptions.None, TimeSpan.FromSeconds(1));
