@@ -462,6 +462,56 @@ internal sealed partial class KnowledgeGraphService
             LIMIT {limit}";
     }
 
+    // The project's nearest served doc-chunk vectors by an exact search, for a call that drops some of what it reads (the
+    // chunks that may list values, under the row-data lock) and so asks for more rows than it returns. An index scan hands
+    // back at most its own candidate list, whatever the LIMIT says, and fewer still once the project and served
+    // conditions are applied to it, so asking the index for more rows would find no chunk further down. A call that serves
+    // documents only is exact already. The served condition is the one of GetNearestPostgresAsync, in the statement itself.
+    private static async Task<List<EmbeddingHit>> GetNearestChunksExactPostgresAsync(
+        BeaconContext context, float[] queryVector, int projectId, DocumentAudienceScope audience, int limit, CancellationToken ct)
+    {
+        if (audience.DocumentsOnly)
+        {
+            return await GetNearestPostgresAsync(context, queryVector, dataSourceIds: [], DocChunkOwnerTypes, audience, limit, ct, projectId: projectId);
+        }
+
+        var vectorLiteral = "[" + string.Join(",", queryVector.Select(x => x.ToString("R", CultureInfo.InvariantCulture))) + "]";
+
+        return await ReadHitsAsync(context, NearestProjectChunksExactStatement(vectorLiteral, projectId, audience, limit), queryVector, ct);
+    }
+
+    // As NearestServedChunksStatement, for a call that is also served the generated documentation: the project's served
+    // chunks first, then their distances, sorted by an expression the HNSW index cannot answer ("+ 0"). The time grows with
+    // the project's chunks.
+    private static FormattableString NearestProjectChunksExactStatement(string vectorLiteral, int projectId, DocumentAudienceScope audience, int limit)
+    {
+        var docChunk = (int)McpEmbeddingOwnerType.DocChunk;
+        var audiences = audience.Served
+            .Select(x => (int)x)
+            .ToArray();
+
+        return $@"
+            SELECT id, data_source_id, project_id, owner_type, owner_id, embedding_bytes, model, dimensions, embedding_version, content_hash, created_time
+            FROM mcp_embeddings
+            WHERE project_id = {projectId}
+              AND owner_type = {docChunk}
+              AND embedding IS NOT NULL
+              AND EXISTS (
+                  SELECT 1
+                  FROM mcp_doc_chunks c
+                  LEFT JOIN project_imported_documents d ON d.id = c.imported_document_id AND d.archived_time IS NULL
+                  LEFT JOIN project_knowledge_sources s ON s.id = d.knowledge_source_id AND s.archived_time IS NULL
+                  WHERE c.id = mcp_embeddings.owner_id
+                    AND c.project_id = {projectId}
+                    AND (c.imported_document_id IS NULL
+                         OR (d.id IS NOT NULL
+                             AND c.source_section_id = 0
+                             AND ((d.knowledge_source_id IS NULL AND d.host_audience = ANY({audiences}))
+                                  OR (s.id IS NOT NULL AND s.disabled_time IS NULL AND s.audience = ANY({audiences}))))))
+            ORDER BY (embedding <=> {vectorLiteral}::vector(384)) + 0
+            LIMIT {limit}";
+    }
+
     // Only a doc-chunk vector carries an audience, so a call that serves documents only may search nothing else: the
     // metadata, glossary and example vectors would come back unfiltered.
     private static void EnsureServes(DocumentAudienceScope audience, int[] ownerTypes)

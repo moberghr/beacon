@@ -254,6 +254,42 @@ public class KnowledgeDocumentationContextTests
         result.RowDataCategories.Should().Contain(LlmRowDataCategories.StoredDocumentation);
     }
 
+    // Four chunks of the data model section are the nearest to the question, more than the block shows. Under the row-data
+    // lock they do not use up its three places: the chunks below them that list no values are shown. Without the lock the
+    // nearest three are shown, as before.
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task AskContext_ChunksLeftOutUnderTheRowDataLock_DoNotUseUpTheLimit(bool forbidRowData)
+    {
+        var world = await DocChunkWorldAsync();
+        world.Settings.EnableDocChunksInAsk = true;
+        var questionVector = await world.Embedder.EmbedAsync(Question, CancellationToken.None);
+        foreach (var id in new[] { 71, 72, 73 })
+        {
+            world.Chunks.Add(Chunk(id, ProjectId, 501, $"documentation chunk {id}: status values open, shipped"));
+            world.Embeddings.Add(Embedding(id, McpEmbeddingOwnerType.DocChunk, id, questionVector, ProjectId));
+        }
+
+        world.Embedder.Reset();
+
+        var result = await world.Service(forbidRowData: forbidRowData).GetSmartContextForAskAsync(DataSourceId, ProjectId, Question, liveValueProbes: true, CancellationToken.None);
+
+        var chunkIds = result.KnowledgeItems
+            .Where(x => x.Kind == McpKnowledgeItemKind.DocChunk)
+            .Select(x => x.ItemId)
+            .ToList();
+        if (forbidRowData)
+        {
+            chunkIds.Should().BeEquivalentTo([62, 63, 64], "the chunks that list no values, though four that may are nearer");
+            result.FullContext.Should().NotContain("status values open, shipped").And.NotContain("documentation chunk 61");
+            result.RowDataCategories.Should().NotContain(LlmRowDataCategories.StoredDocumentation);
+            return;
+        }
+
+        chunkIds.Should().HaveCount(3).And.BeSubsetOf([61, 71, 72, 73]);
+        result.RowDataCategories.Should().Contain(LlmRowDataCategories.StoredDocumentation);
+    }
+
     // A chunk naming a section that is not found in the project (gone, or another project's) may list values (its section's
     // type cannot be told): it is left out, and otherwise tagged, like a value-listing one. An imported document's chunk
     // names no section and is still shown.

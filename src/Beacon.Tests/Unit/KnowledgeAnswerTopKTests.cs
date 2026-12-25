@@ -281,6 +281,119 @@ public class KnowledgeAnswerTopKTests
         answer.Contains("RESULT_TEXT").Should().Be(sent);
     }
 
+    // The lock's own retrieval is asked for the chunks, with the setting's limit, so chunks that are left out do not use it
+    // up; without the lock the plain one is, as before.
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task AnswerAsync_AsksTheRetrievalThatLeavesListedValuesOut_OnlyUnderTheRowDataLock(bool forbidRowData)
+    {
+        var knowledgeGraph = KnowledgeGraph(_ => []);
+        var service = Service(knowledgeGraph, forbidRowData);
+
+        await service.AnswerAsync(EchoingLlm(), ProjectId, Question, new McpSettingsData { DocChunkTopK = 17 }, CancellationToken.None);
+
+        knowledgeGraph.Verify(
+            x => x.GetRelevantDocChunksWithoutListedValuesAsync(ProjectId, Question, DocumentAudienceScope.Project, 17, It.IsAny<CancellationToken>()),
+            forbidRowData ? Times.Once : Times.Never);
+        knowledgeGraph.Verify(
+            x => x.GetRelevantDocChunksAsync(ProjectId, Question, DocumentAudienceScope.Project, 17, It.IsAny<CancellationToken>()),
+            forbidRowData ? Times.Never : Times.Once);
+    }
+
+    // Ten value-listing documentation results rank first, twelve tables after them. Under the lock the first ten are all
+    // left out, so the search is asked for more and the ten best tables are sent; without it the search is asked once.
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task AnswerAsync_SearchResultsLeftOutUnderTheLock_DoNotUseUpTheLimit(bool forbidRowData)
+    {
+        var ranked = Enumerable.Range(1, 10)
+            .Select(x => new SearchResult { Type = "documentation", SectionType = ProjectDocSectionType.DataModel, DataSourceName = "shop", SchemaName = "", TableName = "", Description = $"LISTED_{x:00}" })
+            .Concat(Enumerable.Range(1, 12).Select(x => new SearchResult { Type = "table", DataSourceName = "warehouse", SchemaName = "public", TableName = $"table_{x:00}" }))
+            .ToList();
+        var knowledgeGraph = KnowledgeGraph(x => ranked.Take(x).ToList());
+        var service = Service(knowledgeGraph, forbidRowData);
+
+        var answer = await service.AnswerAsync(EchoingLlm(), ProjectId, Question, new McpSettingsData(), CancellationToken.None);
+
+        var windows = knowledgeGraph.Invocations
+            .Where(x => x.Method.Name == nameof(IKnowledgeGraphService.SearchProjectAsync))
+            .Select(x => (int)x.Arguments[3])
+            .ToList();
+        if (!forbidRowData)
+        {
+            windows.Should().Equal(10);
+            answer.Should().Contain("LISTED_10").And.NotContain("table_01");
+            return;
+        }
+
+        windows.Should().Equal(10, 40);
+        answer.Should().NotContain("LISTED_");
+        answer.Should().Contain("table_01").And.Contain("table_10").And.NotContain("table_11", "ten results at most are sent");
+    }
+
+    // The widening is bounded: three searches at most (10, 40, 160 results), none once a wider one finds nothing more, and
+    // none when nothing was left out.
+    [TestCase(500, 0, new[] { 10, 40, 160 })]
+    [TestCase(15, 0, new[] { 10, 40, 160 })]
+    [TestCase(10, 0, new[] { 10, 40 })]
+    [TestCase(0, 4, new[] { 10 })]
+    [TestCase(0, 0, new[] { 10 })]
+    public async Task AnswerAsync_UnderTheLock_WidensTheSearchABoundedNumberOfTimes(int listed, int tables, int[] expectedWindows)
+    {
+        var ranked = Enumerable.Range(1, listed)
+            .Select(x => new SearchResult { Type = "documentation", SectionType = ProjectDocSectionType.Glossary, DataSourceName = "shop", SchemaName = "", TableName = "", Description = $"LISTED_{x}" })
+            .Concat(Enumerable.Range(1, tables).Select(x => new SearchResult { Type = "table", DataSourceName = "warehouse", SchemaName = "public", TableName = $"table_{x}" }))
+            .ToList();
+        var knowledgeGraph = KnowledgeGraph(x => ranked.Take(x).ToList());
+
+        var answer = await Service(knowledgeGraph, forbidRowData: true).AnswerAsync(EchoingLlm(), ProjectId, Question, new McpSettingsData(), CancellationToken.None);
+
+        knowledgeGraph.Invocations
+            .Where(x => x.Method.Name == nameof(IKnowledgeGraphService.SearchProjectAsync))
+            .Select(x => (int)x.Arguments[3])
+            .Should().Equal(expectedWindows);
+        answer.Should().NotContain("LISTED_");
+    }
+
+    private static Mock<IKnowledgeGraphService> KnowledgeGraph(Func<int, List<SearchResult>> search)
+    {
+        var knowledgeGraph = new Mock<IKnowledgeGraphService>();
+        knowledgeGraph
+            .Setup(x => x.GetRelevantDocChunksAsync(ProjectId, Question, DocumentAudienceScope.Project, It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+        knowledgeGraph
+            .Setup(x => x.GetRelevantDocChunksWithoutListedValuesAsync(ProjectId, Question, DocumentAudienceScope.Project, It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+        knowledgeGraph
+            .Setup(x => x.GetProjectContextForLlmAsync(ProjectId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync("SCHEMA");
+        knowledgeGraph
+            .Setup(x => x.SearchProjectAsync(Question, ProjectId, DocumentAudienceScope.Project, It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string _, int _, DocumentAudienceScope _, int maxResults, CancellationToken _) => search(maxResults));
+
+        return knowledgeGraph;
+    }
+
+    private static KnowledgeAnswerService Service(Mock<IKnowledgeGraphService> knowledgeGraph, bool forbidRowData)
+    {
+        return new KnowledgeAnswerService(
+            knowledgeGraph.Object,
+            Mock.Of<IProjectDocumentationService>(),
+            TestRowDataEgress.Discarding(),
+            Options.Create(new McpDeploymentOptions { ForbidRowDataToLlm = forbidRowData }));
+    }
+
+    // Echoes the built user message back as the completion so the assembled CONTEXT is observable in the answer.
+    private static ILlmProvider EchoingLlm()
+    {
+        var llm = new Mock<ILlmProvider>();
+        llm
+            .Setup(x => x.CompleteAsync(It.IsAny<LlmRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((LlmRequest request, CancellationToken _) => new LlmResponse { Content = request.Messages[0].Content });
+
+        return llm.Object;
+    }
+
     private static KnowledgeAnswerService BuildService(
         IReadOnlyList<DocChunkHit> chunks,
         out ILlmProvider llmProvider,
@@ -293,6 +406,11 @@ public class KnowledgeAnswerTopKTests
         var knowledgeGraph = new Mock<IKnowledgeGraphService>();
         knowledgeGraph
             .Setup(x => x.GetRelevantDocChunksAsync(ProjectId, Question, DocumentAudienceScope.Project, It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(chunks);
+        // A service that leaves nothing out of what the lock's retrieval returns: what is sent is still the answer
+        // service's decision.
+        knowledgeGraph
+            .Setup(x => x.GetRelevantDocChunksWithoutListedValuesAsync(ProjectId, Question, DocumentAudienceScope.Project, It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(chunks);
         knowledgeGraph
             .Setup(x => x.GetProjectContextForLlmAsync(ProjectId, It.IsAny<CancellationToken>()))

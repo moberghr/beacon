@@ -22,6 +22,10 @@ internal sealed class KnowledgeAnswerService(
     ILlmRowDataEgress rowDataEgress,
     IOptions<McpDeploymentOptions> deploymentOptions) : IKnowledgeAnswerService
 {
+    private const int SearchResultCount = 10;
+    private const int SearchRounds = 3;
+    private const int SearchWindowGrowth = 4;
+
     public async Task<string> AnswerAsync(
         ILlmProvider llmProvider,
         int projectId,
@@ -33,8 +37,12 @@ internal sealed class KnowledgeAnswerService(
         var projectContextTask = knowledgeGraph.GetProjectContextForLlmAsync(projectId, ct);
         // The answer is written from tables, generated documentation and glossary as well, so ask only ever serves callers
         // of the whole project.
-        var searchTask = knowledgeGraph.SearchProjectAsync(question, projectId, DocumentAudienceScope.Project, 10, ct);
-        var docChunksTask = knowledgeGraph.GetRelevantDocChunksAsync(projectId, question, DocumentAudienceScope.Project, settings.DocChunkTopK, ct);
+        var searchTask = SearchResultsAsync(projectId, question, forbidRowData, ct);
+        // Under the lock the chunks that may list values are left out by the retrieval itself, so they do not use up the
+        // limit; the filter below still decides what is sent.
+        var docChunksTask = forbidRowData
+            ? knowledgeGraph.GetRelevantDocChunksWithoutListedValuesAsync(projectId, question, DocumentAudienceScope.Project, settings.DocChunkTopK, ct)
+            : knowledgeGraph.GetRelevantDocChunksAsync(projectId, question, DocumentAudienceScope.Project, settings.DocChunkTopK, ct);
         // Under the lock only the export that holds no value-listing section is read: a host's own service that does not
         // provide it gives no documentation.
         var docTask = forbidRowData
@@ -149,5 +157,44 @@ internal sealed class KnowledgeAnswerService(
         text += response.Content;
 
         return text;
+    }
+
+    // The search results of the answer: the best SearchResultCount. Under the lock a result that may list values is not
+    // sent, and one that is left out must not use up the limit: while results were left out and fewer than the limit
+    // remain, the search is asked again for four times as many, at most SearchRounds times in all (10, 40, then 160
+    // results), and not again once a wider search found nothing more. What is sent is decided by SearchResult.MayListValues
+    // alone, here and again by the caller.
+    private async Task<List<SearchResult>> SearchResultsAsync(int projectId, string question, bool forbidRowData, CancellationToken ct)
+    {
+        var window = SearchResultCount;
+        var results = await knowledgeGraph.SearchProjectAsync(question, projectId, DocumentAudienceScope.Project, window, ct);
+        if (!forbidRowData)
+        {
+            return results;
+        }
+
+        var usable = WithoutListedValues(results);
+        for (var round = 1; round < SearchRounds && usable.Count < SearchResultCount && usable.Count < results.Count; round++)
+        {
+            window *= SearchWindowGrowth;
+            var wider = await knowledgeGraph.SearchProjectAsync(question, projectId, DocumentAudienceScope.Project, window, ct);
+            if (wider.Count <= results.Count)
+            {
+                break;
+            }
+
+            results = wider;
+            usable = WithoutListedValues(results);
+        }
+
+        return usable;
+    }
+
+    private static List<SearchResult> WithoutListedValues(List<SearchResult> results)
+    {
+        return results
+            .Where(x => !x.MayListValues)
+            .Take(SearchResultCount)
+            .ToList();
     }
 }
