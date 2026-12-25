@@ -85,6 +85,14 @@ public sealed record ImportedDocumentSet(
     internal ImportedDocumentLimits? Limits { get; init; }
 
     /// <summary>
+    /// A new or changed document whose chunks would pass this budget is left out of the write and counted
+    /// (<see cref="ImportedDocumentWriteResult.LeftOutForChunks"/>): the other documents are written, and a document
+    /// already stored under its path stays as it is. Null leaves nothing out. For a source that imports many documents at
+    /// once; a set that refuses its one document states <see cref="Limits"/> instead.
+    /// </summary>
+    internal ImportedDocumentChunkBudget? LeaveOutOver { get; init; }
+
+    /// <summary>
     /// Saves the context in place of its own <c>SaveChangesAsync</c>, given what the write changed, so the caller's security
     /// events commit with it; generated ids are set once it has saved. Not called when nothing changed. One set per write.
     /// </summary>
@@ -99,6 +107,27 @@ public sealed record ImportedDocumentSet(
 /// chunks hold together: few chunks that overlap heavily can be large. Null sets no such limit.
 /// </summary>
 internal sealed record ImportedDocumentLimits(int MaxDocuments, long MaxBytes, int? MaxChunksPerDocument = null, long? MaxChunkCharactersPerDocument = null);
+
+/// <summary>
+/// The most chunks one document may make and the most characters those chunks may hold together, measured from its
+/// sentences before a chunk is built.
+/// </summary>
+internal sealed record ImportedDocumentChunkBudget(int MaxChunks, long MaxCharacters)
+{
+    /// <summary>
+    /// What a synced page or a host document may make: 20,000 chunks (about 80,000 sentences under the default chunk
+    /// settings) holding 32 MiB of characters together. Ordinary documents stay far below both; a document passes them
+    /// through very many short sentences, or a large body under a chunk overlap close to the window.
+    /// </summary>
+    public static readonly ImportedDocumentChunkBudget Synced = new(20_000, 32L * 1024 * 1024);
+
+    public bool Holds(string content, int windowSentences, int overlapSentences)
+    {
+        var (count, characters) = DocumentChunker.Measure(content, windowSentences, overlapSentences);
+
+        return count <= MaxChunks && characters <= MaxCharacters;
+    }
+}
 
 internal enum ImportedDocumentOutcome
 {
@@ -124,6 +153,12 @@ public sealed record ImportedDocumentWriteResult(int Added, int Updated, int Unc
     /// every count is zero.
     /// </summary>
     public bool KnowledgeSourceGone { get; init; }
+
+    /// <summary>
+    /// The new or changed documents left out because their chunks would be too many or too large together: not written,
+    /// not counted in the other counts, a document already stored under the same path kept as it was.
+    /// </summary>
+    public int LeftOutForChunks { get; init; }
 
     /// <summary>The ids of the documents the write listed, changed or not.</summary>
     internal IReadOnlyList<int> DocumentIds { get; init; } = [];
@@ -235,6 +270,14 @@ internal sealed class ImportedDocumentWriter(
             });
         }
 
+        if (written?.LeftOutForChunks > 0)
+        {
+            logger.LogWarning(
+                "{Count} imported documents of project {ProjectId} were left out: their search chunks would be too many or too large together.",
+                written.LeftOutForChunks,
+                projectId);
+        }
+
         if (written == null)
         {
             logger.LogInformation(
@@ -246,7 +289,11 @@ internal sealed class ImportedDocumentWriter(
 
         if (!written.Saved)
         {
-            return new ImportedDocumentWriteResult(0, 0, written.Unchanged, 0, 0) { DocumentIds = written.DocumentIds };
+            return new ImportedDocumentWriteResult(0, 0, written.Unchanged, 0, 0)
+            {
+                DocumentIds = written.DocumentIds,
+                LeftOutForChunks = written.LeftOutForChunks
+            };
         }
 
         // Embeddings are an enrichment: the chunks are already searchable by keyword, and the recurring doc-chunk re-index
@@ -257,7 +304,8 @@ internal sealed class ImportedDocumentWriter(
         return new ImportedDocumentWriteResult(written.Added, written.Updated, written.Unchanged, written.Removed, written.ChunksWritten)
         {
             ReindexFailed = !reindexed,
-            DocumentIds = written.DocumentIds
+            DocumentIds = written.DocumentIds,
+            LeftOutForChunks = written.LeftOutForChunks
         };
     }
 
@@ -363,6 +411,7 @@ internal sealed class ImportedDocumentWriter(
         var listed = new List<ProjectImportedDocument>();
         var unchanged = 0;
         var reassigned = 0;
+        var leftOut = 0;
 
         foreach (var set in sets)
         {
@@ -372,6 +421,12 @@ internal sealed class ImportedDocumentWriter(
                 var contentHash = input.ContentHash ?? Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(input.Content)));
                 if (!existingByKey.TryGetValue((set.SourceKey, input.Path), out var document))
                 {
+                    if (set.LeaveOutOver?.Holds(input.Content, windowSentences, overlapSentences) == false)
+                    {
+                        leftOut++;
+                        continue;
+                    }
+
                     var created = new ProjectImportedDocument
                     {
                         ProjectId = projectId,
@@ -409,6 +464,14 @@ internal sealed class ImportedDocumentWriter(
                     // Only whom it is for changed: its chunks and vectors stay, retrieval reads the audience from the row.
                     document.HostAudience = hostAudience;
                     reassigned++;
+                    continue;
+                }
+
+                // Measured before a chunk is built. The stored document is matched, so a complete set does not archive it,
+                // and keeps its text and chunks until a version that fits arrives.
+                if (set.LeaveOutOver?.Holds(input.Content, windowSentences, overlapSentences) == false)
+                {
+                    leftOut++;
                     continue;
                 }
 
@@ -461,7 +524,7 @@ internal sealed class ImportedDocumentWriter(
 
         if (added.Count == 0 && rechunk.Count == 0 && archived.Count == 0 && reassigned == 0)
         {
-            return new SetsWritten(0, 0, unchanged, 0, 0) { DocumentIds = IdsOf(listed) };
+            return new SetsWritten(0, 0, unchanged, 0, 0) { DocumentIds = IdsOf(listed), LeftOutForChunks = leftOut };
         }
 
         foreach (var set in sets)
@@ -513,7 +576,8 @@ internal sealed class ImportedDocumentWriter(
         return new SetsWritten(added.Count, rechunk.Count - added.Count + reassigned, unchanged, archived.Count, chunks.Count)
         {
             DocumentIds = IdsOf(listed),
-            RewrittenIds = IdsOf(rechunk)
+            RewrittenIds = IdsOf(rechunk),
+            LeftOutForChunks = leftOut
         };
     }
 
@@ -676,6 +740,8 @@ internal sealed class ImportedDocumentWriter(
 
         /// <summary>The documents added or rewritten: the ones whose chunks are new.</summary>
         public IReadOnlyList<int> RewrittenIds { get; init; } = [];
+
+        public int LeftOutForChunks { get; init; }
     }
 
     // A stored document without its text.

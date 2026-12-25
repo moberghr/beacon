@@ -144,6 +144,12 @@ internal sealed record KnowledgeSourceSyncResult(string Code)
 
     public int PlainTextPages { get; init; }
 
+    /// <summary>
+    /// The new or changed pages left out because their search chunks would be too many or too large together
+    /// (<see cref="HostDocs.ImportedDocumentChunkBudget.Synced"/>); a document stored for such a page is kept as it was.
+    /// </summary>
+    public int OverChunkLimitPages { get; init; }
+
     /// <summary>The pages the full pass imported because they were listed and had no live document.</summary>
     public int ReimportedPages { get; init; }
 
@@ -186,6 +192,7 @@ internal sealed record KnowledgeSourceSyncResult(string Code)
         || CursorCode != null
         || UnverifiedPages > 0
         || OversizedPages > 0
+        || OverChunkLimitPages > 0
         || PlainTextPages > 0;
 
     /// <summary>The code a sync's security event carries: <see cref="KnowledgeSourceSyncCodes.SyncedPartial"/> for a partial one.</summary>
@@ -199,6 +206,7 @@ internal sealed record KnowledgeSourceSyncResult(string Code)
     public int WarningCount => RestrictedPages
         + UnverifiedPages
         + OversizedPages
+        + OverChunkLimitPages
         + PlainTextPages
         + (ListingComplete ? 0 : 1)
         + (FullPass is KnowledgeSourceFullPass.Incomplete or KnowledgeSourceFullPass.Suspect ? 1 : 0)
@@ -494,7 +502,13 @@ internal sealed class KnowledgeSourceSyncService(
             stage = "write";
             var written = await writer.WriteAsync(
                 source.ProjectId,
-                [new ImportedDocumentSet(sourceKey, documents, ImportedDocumentRemoval.PartialSet) { RemovePaths = removePaths }],
+                [
+                    new ImportedDocumentSet(sourceKey, documents, ImportedDocumentRemoval.PartialSet)
+                    {
+                        RemovePaths = removePaths,
+                        LeaveOutOver = ImportedDocumentChunkBudget.Synced
+                    }
+                ],
                 cancellationToken);
             if (written.KnowledgeSourceGone)
             {
@@ -529,6 +543,7 @@ internal sealed class KnowledgeSourceSyncService(
                 UnverifiedPages = unverified.Count,
                 OversizedPages = oversized,
                 PlainTextPages = plainText,
+                OverChunkLimitPages = written.LeftOutForChunks,
                 ReimportedPages = reimported,
                 ListingComplete = changed.IsComplete,
                 ListingStop = changed.Stop,
@@ -689,10 +704,11 @@ internal sealed class KnowledgeSourceSyncService(
             || result.CursorCode != null
             || result.UnverifiedPages > 0
             || result.OversizedPages > 0
+            || result.OverChunkLimitPages > 0
             || result.Code == KnowledgeSourceSyncCodes.ListingStalled;
         logger.Log(
             abnormal ? LogLevel.Warning : LogLevel.Information,
-            "Knowledge source {KnowledgeSourceId} synced into project {ProjectId} ({Result}): {Added} added, {Updated} updated, {Unchanged} unchanged, {Removed} archived, {Restricted} restricted, {Unverified} unverified, {Oversized} oversized, {PlainText} kept as plain text, {Reimported} re-imported; listing {ListingStop}, full pass {FullPass} ({FullPassReason}), re-import {ReimportStop}, cursor moved {CursorMoved} ({CursorCode}).",
+            "Knowledge source {KnowledgeSourceId} synced into project {ProjectId} ({Result}): {Added} added, {Updated} updated, {Unchanged} unchanged, {Removed} archived, {Restricted} restricted, {Unverified} unverified, {Oversized} oversized, {OverChunkLimit} over the chunk limit, {PlainText} kept as plain text, {Reimported} re-imported; listing {ListingStop}, full pass {FullPass} ({FullPassReason}), re-import {ReimportStop}, cursor moved {CursorMoved} ({CursorCode}).",
             source.Id,
             source.ProjectId,
             result.ResultCode,
@@ -703,6 +719,7 @@ internal sealed class KnowledgeSourceSyncService(
             result.RestrictedPages,
             result.UnverifiedPages,
             result.OversizedPages,
+            result.OverChunkLimitPages,
             result.PlainTextPages,
             result.ReimportedPages,
             ConfluenceListingStops.CodeOf(result.ListingStop),

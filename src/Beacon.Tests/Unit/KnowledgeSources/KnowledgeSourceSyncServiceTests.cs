@@ -151,6 +151,31 @@ public class KnowledgeSourceSyncServiceTests
         result.WarningCount.Should().Be(1);
     }
 
+    // The sync asks the writer to leave out a page whose chunks pass the budget, and reports what it left out: the run is
+    // partial, the other pages are written and the cursor still moves.
+    [Test]
+    public async Task PagesTheWriterLeftOutForTheirChunks_AreCounted_AndTheSyncIsPartial()
+    {
+        _client.Changed = new ConfluencePageListing(
+            [Page("101", LastSync.AddHours(1)), Page("102", LastSync.AddHours(2))],
+            ConfluenceListingStop.Complete);
+        _writer
+            .Setup(x => x.WriteAsync(It.IsAny<int>(), It.IsAny<IReadOnlyList<ImportedDocumentSet>>(), It.IsAny<CancellationToken>()))
+            .Callback((int _, IReadOnlyList<ImportedDocumentSet> sets, CancellationToken _) => _written.AddRange(sets))
+            .ReturnsAsync(new ImportedDocumentWriteResult(1, 0, 0, 0, 1) { LeftOutForChunks = 1 });
+
+        var result = await Service().SyncAsync(SourceId, CancellationToken.None);
+
+        _written.Single().LeaveOutOver.Should().Be(ImportedDocumentChunkBudget.Synced);
+        result.Code.Should().Be(KnowledgeSourceSyncCodes.Synced);
+        result.Added.Should().Be(1);
+        result.OverChunkLimitPages.Should().Be(1);
+        result.IsPartial.Should().BeTrue();
+        result.ResultCode.Should().Be(KnowledgeSourceSyncCodes.SyncedPartial);
+        result.WarningCount.Should().Be(1);
+        result.CursorMoved.Should().BeTrue();
+    }
+
     [Test]
     public async Task MarkupThatCannotBeConverted_IsKeptAsPlainText_AndCountedAsAWarning()
     {
@@ -890,6 +915,7 @@ public class KnowledgeSourceSyncServiceTests
             .And.Contain("\"skippedRestricted\":0")
             .And.Contain("\"unverified\":1")
             .And.Contain("\"oversized\":0")
+            .And.Contain("\"overChunkLimit\":0")
             .And.Contain("\"plainFallback\":0")
             .And.Contain("\"reimported\":0")
             .And.Contain("\"listingComplete\":false")

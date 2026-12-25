@@ -68,6 +68,20 @@ public class HostDocsSynchronizerTests
         _indexer.Verify(x => x.ReindexImportedDocumentsAsync(7, It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    // One host document of very many short sentences passes the chunk limit: it is skipped and counted, and the other
+    // documents of the same sync are imported.
+    [Test]
+    public async Task ADocumentOverTheChunkLimit_IsSkippedAndCounted_AndTheOthersAreImported()
+    {
+        Write("huge.md", "# Huge\n\n" + string.Join(" ", Enumerable.Repeat("Ab.", 80_010)));
+
+        var outcome = await SyncAsync();
+
+        outcome.Should().BeEquivalentTo(new { Added = 2, Updated = 0, Archived = 0, Unchanged = 0, Skipped = 1 });
+        _store.Documents.Select(x => x.Path).Should().BeEquivalentTo(["50-data/contexts.md", "README.md"]);
+        outcome.ChunksWritten.Should().Be(_store.Chunks.Count).And.BeLessThan(100);
+    }
+
     [Test]
     public async Task SecondSync_Unchanged_SkipsByHash_WithoutSaveOrReindex()
     {

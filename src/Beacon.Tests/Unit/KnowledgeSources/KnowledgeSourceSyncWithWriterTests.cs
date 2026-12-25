@@ -161,6 +161,28 @@ public class KnowledgeSourceSyncWithWriterTests
         source.LastFullPassTime.Should().BeNull();
     }
 
+    // One page of very many short sentences passes the chunk limit: it is left out and counted, the other page of the same
+    // sync is imported with its chunks, and the sync ends as a partial one rather than failing.
+    [Test]
+    public async Task APageOverTheChunkLimit_IsLeftOutAndCounted_AndTheOtherPageIsImported()
+    {
+        var tooMany = string.Join(" ", Enumerable.Repeat("Ab.", 80_005));
+        _client.Changed = [Page("101", "Loans are paid monthly.", 3), Page("102", tooMany, 1)];
+        _client.Listed = ["101", "102"];
+
+        var result = await SyncAsync();
+
+        result.Code.Should().Be(KnowledgeSourceSyncCodes.Synced);
+        result.ResultCode.Should().Be(KnowledgeSourceSyncCodes.SyncedPartial);
+        result.Added.Should().Be(1);
+        result.OverChunkLimitPages.Should().Be(1);
+        result.WarningCount.Should().Be(1);
+        var imported = _store.Documents.Single();
+        imported.Path.Should().Be("101");
+        _store.Chunks.Should().OnlyContain(x => x.ImportedDocumentId == imported.Id);
+        _store.ListFor<ProjectKnowledgeSource>().Single().LastSyncedTime.Should().NotBeNull("the cursor moves past a page that was left out");
+    }
+
     private async Task<KnowledgeSourceSyncResult> SyncAsync()
     {
         var factory = _store.Factory().Object;
