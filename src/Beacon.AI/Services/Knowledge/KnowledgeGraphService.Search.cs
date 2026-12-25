@@ -322,7 +322,7 @@ internal sealed partial class KnowledgeGraphService
         // - BOTH: exemplar retrieval (R5/C1) — data_source_id AND project_id, so a shared data source
         //   never surfaces another project's exemplar vectors in the top-k.
         // All branches stay fully parameterized and select every mapped McpEmbedding column
-        // (project_id added in B1) so FromSqlInterpolated can materialize the entity.
+        // (EF refuses a raw result without one; RawEmbeddingStatementColumnTests) so FromSqlInterpolated can materialize the entity.
         // Every branch also serves a doc-chunk vector only as ImportedDocumentServing.WhereServed serves its chunk (§1.12):
         // a generated documentation chunk, a host document's chunk, or one of a live, enabled knowledge source's live
         // document — in the kNN statement itself, before its LIMIT, so a removed or disabled source's vectors never take a
@@ -332,7 +332,7 @@ internal sealed partial class KnowledgeGraphService
         if (projectId.HasValue && dataSourceIds.Length > 0)
         {
             sql = $@"
-                SELECT id, data_source_id, project_id, owner_type, owner_id, embedding_bytes, model, dimensions, embedding_version, created_time
+                SELECT id, data_source_id, project_id, owner_type, owner_id, embedding_bytes, model, dimensions, embedding_version, content_hash, created_time
                 FROM mcp_embeddings
                 WHERE data_source_id = ANY({dataSourceIds})
                   AND project_id = {projectId.Value}
@@ -351,7 +351,7 @@ internal sealed partial class KnowledgeGraphService
         else if (projectId.HasValue)
         {
             sql = $@"
-                SELECT id, data_source_id, project_id, owner_type, owner_id, embedding_bytes, model, dimensions, embedding_version, created_time
+                SELECT id, data_source_id, project_id, owner_type, owner_id, embedding_bytes, model, dimensions, embedding_version, content_hash, created_time
                 FROM mcp_embeddings
                 WHERE project_id = {projectId.Value}
                   AND owner_type = ANY({ownerTypes})
@@ -369,7 +369,7 @@ internal sealed partial class KnowledgeGraphService
         else
         {
             sql = $@"
-                SELECT id, data_source_id, project_id, owner_type, owner_id, embedding_bytes, model, dimensions, embedding_version, created_time
+                SELECT id, data_source_id, project_id, owner_type, owner_id, embedding_bytes, model, dimensions, embedding_version, content_hash, created_time
                 FROM mcp_embeddings
                 WHERE data_source_id = ANY({dataSourceIds})
                   AND owner_type = ANY({ownerTypes})
