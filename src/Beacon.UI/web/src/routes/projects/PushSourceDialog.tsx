@@ -21,6 +21,14 @@ type FormErrors = Partial<Record<keyof FormValues, string>>;
 
 const EMPTY: FormValues = { name: '', key: '', apiKeyIds: '' };
 
+/** The largest id the server accepts: ids are 32-bit integers there. */
+const MAX_API_KEY_ID = 2147483647;
+
+/** A positive whole number without a sign or leading zero, at most the largest id the server accepts. */
+function isApiKeyId(value: string): boolean {
+  return /^[1-9]\d{0,9}$/.test(value) && Number(value) <= MAX_API_KEY_ID;
+}
+
 function splitIds(value: string): string[] {
   return [...new Set(value.split(/[\s,]+/).filter((x) => x !== ''))];
 }
@@ -37,7 +45,7 @@ function validate(values: FormValues, editing: boolean): FormErrors {
     errors.key = 'Use lower-case letters, digits, dots, hyphens and underscores, starting with a letter or digit.';
   }
   const ids = splitIds(values.apiKeyIds);
-  if (ids.some((x) => !/^[1-9]\d{0,8}$/.test(x))) {
+  if (ids.some((x) => !isApiKeyId(x))) {
     errors.apiKeyIds = 'Enter the ids of the API keys as numbers, separated by commas.';
   } else if (ids.length > MAX_API_KEYS) {
     errors.apiKeyIds = `A push source may name at most ${MAX_API_KEYS} API keys.`;
