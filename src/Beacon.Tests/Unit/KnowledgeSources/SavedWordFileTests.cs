@@ -20,7 +20,7 @@ public class SavedWordFileTests
     [TestCase("notes-and-boxes", 5, "# Notes\n\nWith a footnote, an endnote and a comment.\n\nBeside a box.\n\nEnd.")]
     [TestCase("building-blocks", 0, "The body. Saved again.")]
     [TestCase("merged-cells", 0, "# Merged\n\n| A | B | C |\n| --- | --- | --- |\n| wide |  | right |\n| tall | b3 | c3 |\n|  | b4 | c4 |")]
-    [TestCase("headings-and-lists", 0, "# Guide\n\n# Steps\n\n## Details\n\n- bullet one\n- bullet two\n1. step one\n1. step two\n\nBold word here.")]
+    [TestCase("headings-and-lists", 0, "# Guide\n\n# Steps\n\n## Details\n\n- bullet one\n- bullet two\n1. step one\n2. step two\n\nBold word here.")]
     [TestCase("open-xml-sdk", 1, "# Invoice\n\nDue in ten days.\n\n| Item | Price |\n| --- | --- |\n| Desk | 40 |")]
     public void AFileAnotherProgramSaved_ReadsAsItsPagesShow(string name, int leftOut, string content)
     {

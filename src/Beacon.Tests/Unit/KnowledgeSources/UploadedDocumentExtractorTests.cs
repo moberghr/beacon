@@ -69,7 +69,7 @@ public class UploadedDocumentExtractorTests
     public void Word_HeadingsParagraphsListsAndTables_BecomeMarkdown(string ns)
     {
         var styles = "<w:style w:styleId=\"H1\"><w:name w:val=\"heading 1\"/></w:style><w:style w:styleId=\"Mine\"><w:basedOn w:val=\"H1\"/></w:style>";
-        var numbering = "<w:abstractNum w:abstractNumId=\"0\"><w:lvl w:ilvl=\"0\"><w:numFmt w:val=\"decimal\"/></w:lvl><w:lvl w:ilvl=\"1\"><w:numFmt w:val=\"bullet\"/></w:lvl></w:abstractNum>"
+        var numbering = "<w:abstractNum w:abstractNumId=\"0\"><w:lvl w:ilvl=\"0\"><w:start w:val=\"1\"/><w:numFmt w:val=\"decimal\"/></w:lvl><w:lvl w:ilvl=\"1\"><w:numFmt w:val=\"bullet\"/></w:lvl></w:abstractNum>"
             + "<w:num w:numId=\"3\"><w:abstractNumId w:val=\"0\"/></w:num>";
         var body = WordFile.P("Terms", "<w:pStyle w:val=\"Mine\"/>")
             + WordFile.P("# not a heading")
