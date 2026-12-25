@@ -8,6 +8,7 @@ using Beacon.Tests.Common;
 using FluentAssertions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
+using Moq;
 using NUnit.Framework;
 
 namespace Beacon.Tests.Unit.LlmProviders;
@@ -256,6 +257,23 @@ public class LlmStreamQueueTests
             .Should().ThrowExactlyAsync<LlmProviderRetiredException>();
 
         provider.Calls.Should().Be(1);
+        var next = queue.EnqueueRequestAsync(Streaming(), Estimated(1000));
+        next.IsCompleted.Should().BeTrue("neither the request nor its tokens were used");
+        await next;
+    }
+
+    [Test]
+    public async Task ACompletionARetiredProviderRefuses_WasNeverSent_AndGivesItsWholeReservationBack()
+    {
+        var queue = CreateQueue(TokensPerMinute(1000) with { RequestsPerMinute = 1 });
+        var retired = new Mock<ILlmProvider>();
+        retired
+            .Setup(x => x.CompleteAsync(It.IsAny<LlmRequest>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new LlmProviderRetiredException("replaced"));
+
+        await FluentActions.Awaiting(() => queue.EnqueueRequestAsync(retired.Object, Estimated(1000)))
+            .Should().ThrowExactlyAsync<LlmProviderRetiredException>();
+
         var next = queue.EnqueueRequestAsync(Streaming(), Estimated(1000));
         next.IsCompleted.Should().BeTrue("neither the request nor its tokens were used");
         await next;

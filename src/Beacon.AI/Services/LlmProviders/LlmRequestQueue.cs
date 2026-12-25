@@ -164,6 +164,12 @@ public class LlmRequestQueue
 
                 return response;
             }
+            catch (LlmProviderRetiredException)
+            {
+                // It was never sent.
+                Refund(reservation);
+                throw;
+            }
             catch (Exception ex) when (IsRetryable(ex, cancellationToken))
             {
                 if (NextAttemptDelay(ex, attempt) is not { } retryDelay)
