@@ -47,6 +47,27 @@ public class ImportedDocumentWriterTests
     }
 
     [Test]
+    public async Task TwoWritesWithTheSameOutcome_GiveEqualResults_WhateverListsTheyHold()
+    {
+        var first = await WriteAsync(Complete(Page("101", "Loans are paid monthly.")));
+        var second = await WriteAsync(Complete(Page("101", "Loans are paid monthly.")));
+        var again = await WriteAsync(Complete(Page("101", "Loans are paid monthly.")));
+
+        // Both list the same document and change nothing, each with a list of its own.
+        second.DocumentIds.Should().Equal(again.DocumentIds);
+        second.DocumentIds.Should().NotBeSameAs(again.DocumentIds);
+        second.Equals(again).Should().BeTrue();
+        second.GetHashCode().Should().Be(again.GetHashCode());
+        (second == again).Should().BeTrue();
+
+        // The public values still decide: the first write added the document, the second left it alone.
+        first.Equals(second).Should().BeFalse();
+        second.Equals(second with { ReindexFailed = true }).Should().BeFalse();
+        second.Equals(second with { KnowledgeSourceGone = true }).Should().BeFalse();
+        second.Equals(second with { DocumentIds = [] }).Should().BeTrue();
+    }
+
+    [Test]
     public async Task AWriteForARemovedKnowledgeSource_WritesNothing_AndSaysTheSourceIsGone()
     {
         Seed(ProjectId, SourceKey, "100", KnowledgeSourceId);

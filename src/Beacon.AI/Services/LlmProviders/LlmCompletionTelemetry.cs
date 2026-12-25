@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using Beacon.Core.Models.Ai;
 using Beacon.Core.Telemetry;
 
@@ -28,15 +29,84 @@ internal static class LlmCompletionTelemetry
     {
         ArgumentNullException.ThrowIfNull(request);
 
+        using var activity = Start(providerKind, requestModel, request, out var tags);
+        try
+        {
+            var response = await complete();
+            RecordSuccess(activity, tags, response);
+
+            return response;
+        }
+        catch (Exception ex)
+        {
+            RecordFailure(activity, tags, ex);
+
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Traces a streamed completion as <see cref="TraceAsync"/> does a whole one: one span and one call, from the first read
+    /// until the stream ends. A reader that leaves before the end counts as cancelled.
+    /// </summary>
+    public static async IAsyncEnumerable<LlmStreamUpdate> TraceStreamAsync(
+        string providerKind,
+        string? requestModel,
+        LlmRequest request,
+        IAsyncEnumerable<LlmStreamUpdate> stream,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        using var activity = Start(providerKind, requestModel, request, out var tags);
+        var recorded = false;
+        try
+        {
+            await using var updates = stream.GetAsyncEnumerator(cancellationToken);
+            while (true)
+            {
+                try
+                {
+                    if (!await updates.MoveNextAsync())
+                    {
+                        yield break;
+                    }
+                }
+                catch (Exception ex) when (!recorded)
+                {
+                    recorded = true;
+                    RecordFailure(activity, tags, ex);
+
+                    throw;
+                }
+
+                if (updates.Current.Completion is { } completion && !recorded)
+                {
+                    recorded = true;
+                    RecordSuccess(activity, tags, completion);
+                }
+
+                yield return updates.Current;
+            }
+        }
+        finally
+        {
+            if (!recorded)
+            {
+                RecordFailure(activity, tags, new OperationCanceledException());
+            }
+        }
+    }
+
+    private static Activity? Start(string providerKind, string? requestModel, LlmRequest request, out TagList tags)
+    {
         var model = string.IsNullOrWhiteSpace(requestModel) ? null : requestModel;
 
-        using var activity = BeaconTelemetry.Source.StartActivity(BeaconTelemetry.LlmCompletionActivityName, ActivityKind.Client);
+        var activity = BeaconTelemetry.Source.StartActivity(BeaconTelemetry.LlmCompletionActivityName, ActivityKind.Client);
         activity?.SetTag(BeaconTelemetry.LlmProviderTag, providerKind);
         activity?.SetTag(BeaconTelemetry.LlmRequestModelTag, model);
         activity?.SetTag(BeaconTelemetry.LlmOperationTag, request.Operation);
         activity?.SetTag(BeaconTelemetry.LlmCacheHintTag, request.Messages?.Any(x => x?.CacheBreakpoint == true) == true);
 
-        var tags = new TagList
+        tags = new TagList
         {
             { BeaconTelemetry.LlmProviderTag, providerKind }
         };
@@ -50,47 +120,44 @@ internal static class LlmCompletionTelemetry
             tags.Add(BeaconTelemetry.LlmOperationTag, request.Operation);
         }
 
-        try
+        return activity;
+    }
+
+    private static void RecordSuccess(Activity? activity, TagList tags, LlmResponse response)
+    {
+        activity?.SetTag(BeaconTelemetry.LlmResponseModelTag, IsModelName(response.Model) ? response.Model : null);
+        activity?.SetTag(BeaconTelemetry.LlmInputTokensTag, response.InputTokens);
+        activity?.SetTag(BeaconTelemetry.LlmOutputTokensTag, response.OutputTokens);
+        activity?.SetTag(BeaconTelemetry.LlmCacheReadTokensTag, response.CacheReadInputTokens);
+        activity?.SetTag(BeaconTelemetry.LlmCacheWriteTokensTag, response.CacheWriteInputTokens);
+        activity?.SetTag(BeaconTelemetry.LlmTruncatedTag, response.Truncated);
+        activity?.SetTag(BeaconTelemetry.OutcomeTag, BeaconTelemetry.OutcomeSuccess);
+
+        RecordTokens(tags, BeaconTelemetry.TokenTypeInput, response.InputTokens);
+        RecordTokens(tags, BeaconTelemetry.TokenTypeOutput, response.OutputTokens);
+        RecordTokens(tags, BeaconTelemetry.TokenTypeCacheRead, response.CacheReadInputTokens);
+        RecordTokens(tags, BeaconTelemetry.TokenTypeCacheWrite, response.CacheWriteInputTokens);
+
+        tags.Add(BeaconTelemetry.OutcomeTag, BeaconTelemetry.OutcomeSuccess);
+        BeaconTelemetry.LlmCalls.Add(1, tags);
+    }
+
+    private static void RecordFailure(Activity? activity, TagList tags, Exception exception)
+    {
+        // Type names only: a provider message can quote the request. A cancellation is not an error.
+        BeaconTelemetry.RecordFailure(activity, exception);
+
+        if (exception is OperationCanceledException)
         {
-            var response = await complete();
-
-            activity?.SetTag(BeaconTelemetry.LlmResponseModelTag, IsModelName(response.Model) ? response.Model : null);
-            activity?.SetTag(BeaconTelemetry.LlmInputTokensTag, response.InputTokens);
-            activity?.SetTag(BeaconTelemetry.LlmOutputTokensTag, response.OutputTokens);
-            activity?.SetTag(BeaconTelemetry.LlmCacheReadTokensTag, response.CacheReadInputTokens);
-            activity?.SetTag(BeaconTelemetry.LlmCacheWriteTokensTag, response.CacheWriteInputTokens);
-            activity?.SetTag(BeaconTelemetry.LlmTruncatedTag, response.Truncated);
-            activity?.SetTag(BeaconTelemetry.OutcomeTag, BeaconTelemetry.OutcomeSuccess);
-
-            RecordTokens(tags, BeaconTelemetry.TokenTypeInput, response.InputTokens);
-            RecordTokens(tags, BeaconTelemetry.TokenTypeOutput, response.OutputTokens);
-            RecordTokens(tags, BeaconTelemetry.TokenTypeCacheRead, response.CacheReadInputTokens);
-            RecordTokens(tags, BeaconTelemetry.TokenTypeCacheWrite, response.CacheWriteInputTokens);
-
-            tags.Add(BeaconTelemetry.OutcomeTag, BeaconTelemetry.OutcomeSuccess);
-            BeaconTelemetry.LlmCalls.Add(1, tags);
-
-            return response;
+            tags.Add(BeaconTelemetry.OutcomeTag, BeaconTelemetry.OutcomeCancelled);
         }
-        catch (Exception ex)
+        else
         {
-            // Type names only: a provider message can quote the request. A cancellation is not an error.
-            BeaconTelemetry.RecordFailure(activity, ex);
-
-            if (ex is OperationCanceledException)
-            {
-                tags.Add(BeaconTelemetry.OutcomeTag, BeaconTelemetry.OutcomeCancelled);
-            }
-            else
-            {
-                tags.Add(BeaconTelemetry.OutcomeTag, BeaconTelemetry.OutcomeError);
-                tags.Add(BeaconTelemetry.ErrorTypeTag, ex.GetType().Name);
-            }
-
-            BeaconTelemetry.LlmCalls.Add(1, tags);
-
-            throw;
+            tags.Add(BeaconTelemetry.OutcomeTag, BeaconTelemetry.OutcomeError);
+            tags.Add(BeaconTelemetry.ErrorTypeTag, exception.GetType().Name);
         }
+
+        BeaconTelemetry.LlmCalls.Add(1, tags);
     }
 
     private static void RecordTokens(TagList tags, string tokenType, int count)

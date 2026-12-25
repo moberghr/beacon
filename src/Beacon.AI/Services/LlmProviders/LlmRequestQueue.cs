@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Beacon.AI.Models.Configuration;
 using Beacon.Core.Exceptions;
 using Beacon.Core.Models.Ai;
@@ -22,8 +23,11 @@ namespace Beacon.AI.Services.LlmProviders;
 /// request and its token estimate (<see cref="EstimateTokens"/>) from per-minute buckets before it takes a slot, waiting
 /// for them within its lane's wait limit in arrival order (an interactive request may pass background ones), and holds
 /// that reservation while it waits for a slot; an attempt that is never sent gives it back. A background request leaves a
-/// quarter of each bucket for interactive requests. The tokens are settled with the usage the response reports when it
-/// reports the input tokens; otherwise the estimate stands.
+/// quarter of each bucket for interactive requests. The tokens are settled with everything the response reports (input,
+/// cached and output tokens) when it reports input or cached tokens; otherwise the estimate stands.
+/// A streamed completion (<see cref="EnqueueStreamAsync"/>) follows the same rules, with its slot held until the stream
+/// ends or its reader leaves.
+/// A request that uses tools is refused before it waits when the provider takes none (<see cref="LlmToolsNotSupportedException"/>).
 /// </summary>
 public class LlmRequestQueue
 {
@@ -128,18 +132,12 @@ public class LlmRequestQueue
     }
 
     /// <summary>
-    /// The tokens an attempt reserves while rate limits are on: the prompt's characters (system prompt and messages) over
+    /// The tokens an attempt reserves while rate limits are on: the prompt's characters (system prompt, messages and tools) over
     /// four, rounded up, plus the most the answer may use.
     /// </summary>
     internal static int EstimateTokens(LlmRequest request)
     {
-        long characters = request.SystemPrompt?.Length ?? 0;
-        foreach (var message in request.Messages ?? [])
-        {
-            characters += message?.Content?.Length ?? 0;
-        }
-
-        var estimate = ((characters + 3) / 4) + Math.Max(request.MaxTokens, 0);
+        var estimate = LlmStreamUsage.PromptTokens(request) + Math.Max(request.MaxTokens, 0);
 
         return (int)Math.Min(estimate, int.MaxValue);
     }
@@ -149,6 +147,8 @@ public class LlmRequestQueue
         LlmRequest request,
         CancellationToken cancellationToken = default)
     {
+        LlmToolSupport.Require(provider, request);
+
         var background = request.Priority == LlmRequestPriority.Background;
         var estimatedTokens = EstimateTokens(request);
         Exception? retrying = null;
@@ -164,37 +164,116 @@ public class LlmRequestQueue
 
                 return response;
             }
+            catch (LlmProviderRetiredException)
+            {
+                // It was never sent.
+                Refund(reservation);
+                throw;
+            }
             catch (Exception ex) when (IsRetryable(ex, cancellationToken))
             {
-                if (attempt >= _maxAttempts - 1)
+                if (NextAttemptDelay(ex, attempt) is not { } retryDelay)
                 {
-                    _logger.LogWarning(
-                        "LLM request failed after {Attempts} attempts ({ExceptionType}); not retried again.",
-                        attempt + 1,
-                        ex.GetType().Name);
                     throw;
                 }
 
-                if (RetryDelay(ex, attempt) is not { } retryDelay)
-                {
-                    _logger.LogWarning(
-                        "LLM request attempt {Attempt} failed ({ExceptionType}) and the provider asked to wait longer than {MaxWaitSeconds} s; not retried.",
-                        attempt + 1,
-                        ex.GetType().Name,
-                        MaxRetryAfter.TotalSeconds);
-                    throw;
-                }
-
-                _logger.LogInformation(
-                    "LLM request attempt {Attempt} failed ({ExceptionType}); retrying in {WaitMilliseconds} ms.",
-                    attempt + 1,
-                    ex.GetType().Name,
-                    (long)retryDelay.TotalMilliseconds);
                 delay = retryDelay;
                 retrying = ex;
             }
             finally
             {
+                Release(background);
+            }
+
+            // The slot is back in the pool while this request waits to retry.
+            await Task.Delay(delay, _timeProvider, cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// A streamed completion under the rules of <see cref="EnqueueRequestAsync"/>. The attempt's slot is held until the
+    /// stream ends or the reader disposes it. A failure is retried only while the reader has received nothing: after that
+    /// a new attempt would repeat text, so the failure reaches the reader. A stream that ends without its completion
+    /// fails. A completed stream settles its tokens with the usage it reports; one that reports none, or was cancelled,
+    /// abandoned or failed, is settled with the prompt's estimate plus the text it sent, and the rest of its reservation
+    /// goes back. An attempt a retired provider refused was never sent and gives everything back.
+    /// </summary>
+    public async IAsyncEnumerable<LlmStreamUpdate> EnqueueStreamAsync(
+        ILlmProvider provider,
+        LlmRequest request,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        LlmToolSupport.Require(provider, request);
+
+        var background = request.Priority == LlmRequestPriority.Background;
+        var estimatedTokens = EstimateTokens(request);
+        Exception? retrying = null;
+
+        for (var attempt = 0; ; attempt++)
+        {
+            var delay = TimeSpan.Zero;
+            var started = false;
+            var refused = false;
+            var receivedCharacters = 0L;
+            LlmResponse? completion = null;
+            var reservation = await AcquireAsync(background, estimatedTokens, retrying, cancellationToken);
+            try
+            {
+                await using var updates = LlmStreams.OpenOnFirstReadAsync(provider, request, cancellationToken).GetAsyncEnumerator(cancellationToken);
+                while (completion is null)
+                {
+                    try
+                    {
+                        if (!await updates.MoveNextAsync())
+                        {
+                            throw new AiServiceException("The LLM's answer ended before it was complete.");
+                        }
+                    }
+                    catch (LlmProviderRetiredException) when (!started)
+                    {
+                        refused = true;
+                        throw;
+                    }
+                    catch (Exception ex) when (!started && IsRetryable(ex, cancellationToken))
+                    {
+                        if (NextAttemptDelay(ex, attempt) is not { } retryDelay)
+                        {
+                            throw;
+                        }
+
+                        delay = retryDelay;
+                        retrying = ex;
+                        break;
+                    }
+
+                    started = true;
+                    receivedCharacters += updates.Current.Delta.Length;
+                    if (updates.Current.ToolCall is { } call)
+                    {
+                        receivedCharacters += LlmStreamUsage.CharactersOf([call]);
+                    }
+
+                    completion = WithUsage(updates.Current.Completion, request, receivedCharacters);
+
+                    yield return updates.Current with { Completion = completion };
+                }
+
+                if (completion is not null)
+                {
+                    yield break;
+                }
+            }
+            finally
+            {
+                if (refused)
+                {
+                    Refund(reservation);
+                }
+                else
+                {
+                    _rateLimiter.Settle(reservation, completion is null ? UnfinishedTokens(request, receivedCharacters) : UsedTokens(completion));
+                }
+
                 Release(background);
             }
 
@@ -237,6 +316,37 @@ public class LlmRequestQueue
             && exception is LlmTransientException or OperationCanceledException;
     }
 
+    // The wait before the attempt after this one, or null when there is none; logs which it is.
+    private TimeSpan? NextAttemptDelay(Exception exception, int attempt)
+    {
+        if (attempt >= _maxAttempts - 1)
+        {
+            _logger.LogWarning(
+                "LLM request failed after {Attempts} attempts ({ExceptionType}); not retried again.",
+                attempt + 1,
+                exception.GetType().Name);
+            return null;
+        }
+
+        if (RetryDelay(exception, attempt) is not { } delay)
+        {
+            _logger.LogWarning(
+                "LLM request attempt {Attempt} failed ({ExceptionType}) and the provider asked to wait longer than {MaxWaitSeconds} s; not retried.",
+                attempt + 1,
+                exception.GetType().Name,
+                MaxRetryAfter.TotalSeconds);
+            return null;
+        }
+
+        _logger.LogInformation(
+            "LLM request attempt {Attempt} failed ({ExceptionType}); retrying in {WaitMilliseconds} ms.",
+            attempt + 1,
+            exception.GetType().Name,
+            (long)delay.TotalMilliseconds);
+
+        return delay;
+    }
+
     // The wait before the next attempt, or null when the provider asked for a wait past the cap.
     private TimeSpan? RetryDelay(Exception exception, int attempt)
     {
@@ -259,18 +369,62 @@ public class LlmRequestQueue
         return Math.Max(1, maxConcurrent / 2);
     }
 
-    // Every token the provider processed for the attempt; zero, which keeps the estimate, unless the response reports the
-    // input tokens: without them the reported total is short of what the attempt used.
+    // Every token the provider processed for the attempt. Zero, which keeps the estimate, when the response reports no prompt
+    // tokens at all: its total is then short of what the attempt used. A prompt served whole from the provider's cache can
+    // report no input tokens beside its cached ones, and that is usage. An answer whose output tokens are not reported counts
+    // by its length.
     private static int UsedTokens(LlmResponse response)
     {
-        if (response.InputTokens <= 0)
+        var prompt = Reported(response.InputTokens) + Reported(response.CacheReadInputTokens) + Reported(response.CacheWriteInputTokens);
+        if (prompt == 0)
         {
             return 0;
         }
 
-        var used = (long)response.InputTokens + response.OutputTokens + response.CacheReadInputTokens + response.CacheWriteInputTokens;
+        var output = response.OutputTokens > 0
+            ? response.OutputTokens
+            : LlmStreamUsage.TextTokens((response.Content?.Length ?? 0) + LlmStreamUsage.CharactersOf(response.ToolCalls));
 
-        return (int)Math.Clamp(used, 0, int.MaxValue);
+        return (int)Math.Min(prompt + output, int.MaxValue);
+
+        static long Reported(int tokens) => Math.Max(tokens, 0);
+    }
+
+    // Beacon's providers estimate a missing count themselves, with the cost at their prices. For any other provider the
+    // tokens are estimated here; its cost stays as reported, because its prices are not known.
+    private LlmResponse? WithUsage(LlmResponse? completion, LlmRequest request, long receivedCharacters)
+    {
+        if (completion is null)
+        {
+            return null;
+        }
+
+        var usage = LlmStreamUsage.OrEstimated(
+            request,
+            receivedCharacters,
+            completion.InputTokens,
+            completion.OutputTokens,
+            completion.CacheReadInputTokens + completion.CacheWriteInputTokens);
+        if (usage.Estimated)
+        {
+            completion = completion with { InputTokens = usage.InputTokens, OutputTokens = usage.OutputTokens, UsageEstimated = true };
+        }
+
+        if (completion.UsageEstimated)
+        {
+            _logger.LogWarning("An LLM stream completed without reporting its usage: its tokens are estimated.");
+        }
+
+        return completion;
+    }
+
+    // What an unfinished stream has used: its prompt and the text it sent, estimated as the reservation was. At
+    // least one, because zero would keep the whole reservation.
+    private static int UnfinishedTokens(LlmRequest request, long receivedCharacters)
+    {
+        var used = LlmStreamUsage.PromptTokens(request) + LlmStreamUsage.TextTokens(receivedCharacters);
+
+        return (int)Math.Clamp(used, 1, int.MaxValue);
     }
 
     private static TimeSpan QueueWait(int seconds, int defaultSeconds)

@@ -225,6 +225,41 @@ public class LlmRequestQueueLimitTests
         (await second.WaitAsync(Guard)).Content.Should().Be("ok");
     }
 
+    // A prompt served whole from the provider's cache reports no input tokens beside its cached ones: that is its usage.
+    [TestCase(0, 300, 0, 50, 650)]
+    [TestCase(0, 0, 300, 50, 650)]
+    [TestCase(0, 200, 100, 50, 650)]
+    [TestCase(10, 200, 100, 50, 640)]
+    [TestCase(0, 900, 0, 50, 50)]
+    public async Task WithRateLimitsEnabled_ACachedPrompt_SettlesWithEveryReportedCategory(
+        int input, int cacheRead, int cacheWrite, int output, int tokensLeft)
+    {
+        var queue = CreateQueue(new FakeTimeProvider(), RateLimited(requestsPerMinute: 0, tokensPerMinute: 1000));
+        var cached = Answering(new LlmResponse
+        {
+            Content = "ok",
+            InputTokens = input,
+            CacheReadInputTokens = cacheRead,
+            CacheWriteInputTokens = cacheWrite,
+            OutputTokens = output
+        });
+
+        await queue.EnqueueRequestAsync(cached.Object, Estimated(600)).WaitAsync(Guard);
+
+        await AssertTokensLeftAsync(queue, tokensLeft);
+    }
+
+    [Test]
+    public async Task WithRateLimitsEnabled_ACachedPromptWithoutOutputTokens_IsAlsoChargedForItsAnswer()
+    {
+        var queue = CreateQueue(new FakeTimeProvider(), RateLimited(requestsPerMinute: 0, tokensPerMinute: 1000));
+        var cached = Answering(new LlmResponse { Content = new string('x', 400), CacheReadInputTokens = 300 });
+
+        await queue.EnqueueRequestAsync(cached.Object, Estimated(600)).WaitAsync(Guard);
+
+        await AssertTokensLeftAsync(queue, 600);
+    }
+
     [Test]
     public async Task WithRateLimitsEnabled_ARequestRefusedForTooManyWaiters_GivesItsReservationBack()
     {
@@ -355,6 +390,20 @@ public class LlmRequestQueueLimitTests
 
         next.IsCompleted.Should().BeTrue("the reservation the refused request took was given back");
         (await next).Content.Should().Be("ok");
+    }
+
+    // Exactly the given tokens are left in the bucket: a request for one more waits, one for that many runs at once.
+    private static async Task AssertTokensLeftAsync(LlmRequestQueue queue, int tokens)
+    {
+        using var cancel = new CancellationTokenSource();
+        var over = queue.EnqueueRequestAsync(Answering().Object, Estimated(tokens + 1), cancel.Token);
+        over.IsCompleted.Should().BeFalse("at most {0} tokens are left", tokens);
+        await cancel.CancelAsync();
+        await FluentActions.Awaiting(() => over.WaitAsync(Guard)).Should().ThrowAsync<OperationCanceledException>();
+
+        var within = queue.EnqueueRequestAsync(Answering().Object, Estimated(tokens));
+        within.IsCompleted.Should().BeTrue("at least {0} tokens are left", tokens);
+        await within;
     }
 
     private static LlmRequestQueue CreateQueue(TimeProvider time, ProviderLimits limits)
