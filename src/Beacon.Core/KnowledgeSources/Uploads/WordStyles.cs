@@ -13,6 +13,10 @@ internal sealed class WordStyles
 {
     private const int MaxInheritance = 20;
 
+    // Starts the id given to a default style that has none: XML has no way to write this character, so no style or
+    // paragraph of a file can name it.
+    private const string UnnamedDefault = "\0default";
+
     private readonly Dictionary<string, Style> _styles = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _listOfNumber = new(StringComparer.Ordinal);
     private readonly HashSet<(string List, int Level)> _bullets = [];
@@ -137,14 +141,21 @@ internal sealed class WordStyles
         if (reader.LocalName == "style")
         {
             style = new Style();
-            if (reader.GetAttribute("styleId", reader.NamespaceURI) is { } id)
+            var type = reader.GetAttribute("default", reader.NamespaceURI) is "1" or "true" or "on" ? TypeOf(reader) : null;
+
+            // A default style applies without being named, so it counts without an id too, under a name no file can write.
+            // Any other style without an id applies to nothing.
+            var id = reader.GetAttribute("styleId", reader.NamespaceURI) ?? (type != null ? $"{UnnamedDefault}{_defaults.Count}" : null);
+            if (id == null)
             {
-                _styles.TryAdd(id, style);
-                _definitions.Add((id, style));
-                if (TypeOf(reader) is { } type && reader.GetAttribute("default", reader.NamespaceURI) is "1" or "true" or "on")
-                {
-                    _defaults.Add((type, id));
-                }
+                return style;
+            }
+
+            _styles.TryAdd(id, style);
+            _definitions.Add((id, style));
+            if (type != null)
+            {
+                _defaults.Add((type.Value, id));
             }
 
             return style;
