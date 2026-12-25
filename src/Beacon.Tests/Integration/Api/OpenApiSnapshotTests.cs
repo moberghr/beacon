@@ -22,7 +22,6 @@ namespace Beacon.Tests.Integration.Api;
 public class OpenApiSnapshotTests
 {
     private const string RecordVariable = "BEACON_RECORD_OPENAPI";
-    private const string RequireVariable = "BEACON_REQUIRE_HOST_TESTS";
 
     private static readonly JsonSerializerOptions SnapshotFormat = new()
     {
@@ -45,10 +44,7 @@ public class OpenApiSnapshotTests
         // migrations are scaffolded with net10.0. The same endpoints are mapped on both.
         Assert.Ignore("The OpenAPI snapshot is recorded and compared on net10.0.");
 #endif
-        var hasDatabase = !string.IsNullOrWhiteSpace(
-            Environment.GetEnvironmentVariable(BeaconWebApplicationFactory.TestConnectionStringEnvVar));
-        var required = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(RequireVariable));
-        if (!hasDatabase && !required)
+        if (!BeaconWebApplicationFactory.HostIsExpected)
         {
             Assert.Ignore($"No test database: set {BeaconWebApplicationFactory.TestConnectionStringEnvVar} to compare the OpenAPI snapshot.");
         }
@@ -61,15 +57,9 @@ public class OpenApiSnapshotTests
             .UseSetting("Beacon:KnowledgeSources:Push:Enabled", "true")
             .UseSetting("Beacon:KnowledgeSources:QuestionAnswers:Enabled", "true")
             .UseSetting("Beacon:KnowledgeSources:Upload:Enabled", "true")
-            // The sample lists /openapi among Beacon's own paths, where a database without users answers every request
-            // with the first-run setup redirect. Here the document is a plain host route (it is anonymous in this host).
-            .UseSetting("Beacon:Authentication:AdditionalPaths:1", "/warp")
             .UseSetting("Beacon:Embed:Enabled", "true")
             .UseSetting("Beacon:Embed:SigningKey", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))));
         _client = _host.CreateClient();
-
-        // The sample host does not migrate Beacon's schema itself, and serving any Beacon route reads it.
-        Beacon.Core.ServiceConfiguration.UseBeacon(_host.Services, createSchema: true);
     }
 
     [OneTimeTearDown]

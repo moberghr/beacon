@@ -53,7 +53,7 @@ public class OpenApiContractTests
         }
         catch (Exception ex)
         {
-            Assert.Inconclusive($"Beacon host failed to bootstrap: {ex.Message}");
+            BeaconWebApplicationFactory.BootstrapFailed(ex);
         }
     }
 
