@@ -119,6 +119,12 @@ public static class SecurityAuditActions
 
     /// <summary>A validated bearer token on <c>/beacon/mcp</c> that was mapped to no caller, with the reason code.</summary>
     public const string McpCallerRefused = "auth.mcp_caller_refused";
+
+    /// <summary>
+    /// An MCP request other than a tool call refused because the caller lacks the Execute scope, is a browser session or
+    /// is not signed in, with the reason and the method as codes. A refused tool call is a row of the MCP audit instead.
+    /// </summary>
+    public const string McpRequestRefused = "auth.mcp_request_refused";
     public const string SetupTokenRefused = "auth.setup_token_refused";
     public const string UserLockedOut = "auth.user_locked_out";
 

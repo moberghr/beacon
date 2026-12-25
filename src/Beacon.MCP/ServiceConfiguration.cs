@@ -184,6 +184,9 @@ public static class ServiceConfiguration
             });
         services.TryAddSingleton<McpInitializeLimiter>();
 
+        // Bounds what refused requests write to the security audit trail (McpScopeMessageFilter).
+        services.TryAddSingleton<McpScopeRefusalAuditLimiter>();
+
         // Clients are told at initialize the name the discovery documents publish: the host's ResourceName when set.
         services.AddOptions<McpServerOptions>()
             .Configure<IServiceProvider>((options, provider) =>
