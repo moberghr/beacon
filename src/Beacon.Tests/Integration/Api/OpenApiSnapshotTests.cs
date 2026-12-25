@@ -56,6 +56,7 @@ public class OpenApiSnapshotTests
             .UseSetting("Beacon:KnowledgeSources:Enabled", "true")
             .UseSetting("Beacon:KnowledgeSources:Push:Enabled", "true")
             .UseSetting("Beacon:KnowledgeSources:QuestionAnswers:Enabled", "true")
+            .UseSetting("Beacon:KnowledgeSources:Suggestions:Enabled", "true")
             .UseSetting("Beacon:KnowledgeSources:Upload:Enabled", "true")
             .UseSetting("Beacon:KnowledgeSources:Website:Enabled", "true")
             .UseSetting("Beacon:Embed:Enabled", "true")

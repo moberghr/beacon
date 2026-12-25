@@ -230,6 +230,22 @@ public class KnowledgeSourceHostPolicyTests
     }
 
     [Test]
+    public void Suggestions_AreOffByDefault_NeedQuestionAnswers_AndTheirLimitsAreRefusedOutOfRange()
+    {
+        new KnowledgeSourceOptions().Suggestions.Enabled.Should().BeFalse();
+        var validator = new KnowledgeSourceOptionsValidator();
+
+        var limits = validator.Validate(null, new KnowledgeSourceOptions { Suggestions = { MaxWaitingPerProject = 2_001, MaxPerMinute = 0 } });
+        var alone = validator.Validate(null, new KnowledgeSourceOptions { Suggestions = { Enabled = true } });
+        var both = validator.Validate(null, new KnowledgeSourceOptions { QuestionAnswers = { Enabled = true }, Suggestions = { Enabled = true } });
+
+        limits.FailureMessage.Should().Contain("Beacon:KnowledgeSources:Suggestions:MaxWaitingPerProject must be between 1 and 2000")
+            .And.Contain("Beacon:KnowledgeSources:Suggestions:MaxPerMinute must be between 1 and 1000");
+        alone.FailureMessage.Should().Contain("Beacon:KnowledgeSources:Suggestions:Enabled needs Beacon:KnowledgeSources:QuestionAnswers:Enabled");
+        both.Succeeded.Should().BeTrue();
+    }
+
+    [Test]
     public void Uploads_AreOffByDefault_AndTheirLimitsAreRefusedOutOfRange()
     {
         new KnowledgeSourceOptions().Upload.Enabled.Should().BeFalse();

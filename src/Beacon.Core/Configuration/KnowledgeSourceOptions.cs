@@ -50,6 +50,9 @@ public sealed class KnowledgeSourceOptions
     /// <summary>Files a DataSourceAdmin uploads as project documents (<c>Beacon:KnowledgeSources:Upload</c>).</summary>
     public KnowledgeSourceUploadOptions Upload { get; set; } = new();
 
+    /// <summary>Gaps and question-and-answer pairs people and applications suggest to a project's curators (<c>Beacon:KnowledgeSources:Suggestions</c>).</summary>
+    public KnowledgeSourceSuggestionOptions Suggestions { get; set; } = new();
+
     /// <summary>Public websites whose pages are imported (<c>Beacon:KnowledgeSources:Website</c>).</summary>
     public KnowledgeSourceWebsiteOptions Website { get; set; } = new();
 
@@ -161,6 +164,38 @@ public sealed class KnowledgeSourceQuestionAnswerOptions
 }
 
 /// <summary>
+/// Knowledge gaps and suggested question-and-answer pairs that wait for a project's curators. The switch is a deployment
+/// lock no Admin setting lifts: while it is off the routes are not mapped, and nothing is submitted, listed or decided,
+/// whoever asks. It needs <see cref="KnowledgeSourceOptions.QuestionAnswers"/>, which an accepted one becomes a pair of.
+/// </summary>
+public sealed class KnowledgeSourceSuggestionOptions
+{
+    public const int DefaultMaxWaitingPerProject = 500;
+
+    /// <summary>The largest <see cref="MaxWaitingPerProject"/> accepted: each report is compared with every gap that waits.</summary>
+    public const int MaxAllowedWaitingPerProject = 2_000;
+
+    public const int DefaultMaxPerMinute = 30;
+
+    public const int MaxAllowedPerMinute = 1_000;
+
+    /// <summary>Maps the routes and allows submissions. Default false.</summary>
+    public bool Enabled { get; set; }
+
+    /// <summary>
+    /// The most gaps and suggestions that wait in one project; a report of a gap that already waits is accepted above it.
+    /// Default 500; between 1 and <see cref="MaxAllowedWaitingPerProject"/>.
+    /// </summary>
+    public int MaxWaitingPerProject { get; set; } = DefaultMaxWaitingPerProject;
+
+    /// <summary>
+    /// The most gaps and suggestions one caller submits in a minute, on each instance; host code that runs without a request
+    /// is one caller. Default 30; between 1 and <see cref="MaxAllowedPerMinute"/>.
+    /// </summary>
+    public int MaxPerMinute { get; set; } = DefaultMaxPerMinute;
+}
+
+/// <summary>
 /// Uploading Markdown and Word files as project documents. The switch is a deployment lock no Admin setting lifts: while it
 /// is off the routes are not mapped, and no upload source is created and no file uploaded, read or deleted, whoever asks.
 /// The limits bound what one source may store, as for a push source.
@@ -242,7 +277,8 @@ public sealed class KnowledgeSourceWebsiteOptions
 
 /// <summary>
 /// Refuses at startup an <see cref="KnowledgeSourceOptions.AllowedHosts"/> entry that is not a site host name (named by
-/// its position, never its value) and a <see cref="KnowledgeSourceOptions.MaxPagesPerSync"/> or a push, question-and-answer, upload or website limit out of range.
+/// its position, never its value) and a <see cref="KnowledgeSourceOptions.MaxPagesPerSync"/> or a push, question-and-answer, suggestion or
+/// upload or website limit out of range, and suggestions that are on without question-and-answer pairs.
 /// </summary>
 internal sealed class KnowledgeSourceOptionsValidator : IValidateOptions<KnowledgeSourceOptions>
 {
@@ -283,6 +319,24 @@ internal sealed class KnowledgeSourceOptionsValidator : IValidateOptions<Knowled
             nameof(KnowledgeSourceQuestionAnswerOptions.MaxPairsPerProject),
             options.QuestionAnswers.MaxPairsPerProject,
             KnowledgeSourceQuestionAnswerOptions.MaxAllowedPairsPerProject);
+        RequireRange(
+            failures,
+            nameof(KnowledgeSourceOptions.Suggestions),
+            nameof(KnowledgeSourceSuggestionOptions.MaxWaitingPerProject),
+            options.Suggestions.MaxWaitingPerProject,
+            KnowledgeSourceSuggestionOptions.MaxAllowedWaitingPerProject);
+        RequireRange(
+            failures,
+            nameof(KnowledgeSourceOptions.Suggestions),
+            nameof(KnowledgeSourceSuggestionOptions.MaxPerMinute),
+            options.Suggestions.MaxPerMinute,
+            KnowledgeSourceSuggestionOptions.MaxAllowedPerMinute);
+        if (options.Suggestions.Enabled && !options.QuestionAnswers.Enabled)
+        {
+            failures.Add(
+                $"{KnowledgeSourceOptions.SectionName}:{nameof(KnowledgeSourceOptions.Suggestions)}:{nameof(KnowledgeSourceSuggestionOptions.Enabled)} needs {KnowledgeSourceOptions.SectionName}:{nameof(KnowledgeSourceOptions.QuestionAnswers)}:{nameof(KnowledgeSourceQuestionAnswerOptions.Enabled)}: an accepted suggestion becomes a question-and-answer pair.");
+        }
+
         RequireRange(failures, nameof(KnowledgeSourceOptions.Upload), nameof(KnowledgeSourceUploadOptions.MaxFileBytes), options.Upload.MaxFileBytes, KnowledgeSourceUploadOptions.MaxAllowedFileBytes);
         RequireRange(failures, nameof(KnowledgeSourceOptions.Upload), nameof(KnowledgeSourceUploadOptions.MaxDocumentBytes), options.Upload.MaxDocumentBytes, KnowledgeSourceUploadOptions.MaxAllowedDocumentBytes);
         RequireRange(failures, nameof(KnowledgeSourceOptions.Upload), nameof(KnowledgeSourceUploadOptions.MaxChunksPerDocument), options.Upload.MaxChunksPerDocument, KnowledgeSourceUploadOptions.MaxAllowedChunksPerDocument);

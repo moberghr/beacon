@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Beacon.Core.PostgreSql.Data.Migrations
 {
     [DbContext(typeof(PostgreSqlBeaconContext))]
-    [Migration("20261225090000_AddWebsiteKnowledgeSources")]
-    partial class AddWebsiteKnowledgeSources
+    [Migration("20261225213917_AddKnowledgeSuggestions")]
+    partial class AddKnowledgeSuggestions
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -4727,10 +4727,6 @@ namespace Beacon.Core.PostgreSql.Data.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("type");
 
-                    b.Property<int?>("WebsiteMode")
-                        .HasColumnType("integer")
-                        .HasColumnName("website_mode");
-
                     b.HasKey("Id")
                         .HasName("pk_project_knowledge_sources");
 
@@ -4787,6 +4783,59 @@ namespace Beacon.Core.PostgreSql.Data.Migrations
                         .HasDatabaseName("ix_project_knowledge_source_api_keys_knowledge_source_id_api_k");
 
                     b.ToTable("project_knowledge_source_api_keys", "beacon");
+                });
+
+            modelBuilder.Entity("Beacon.Core.Data.Entities.Projects.ProjectKnowledgeSuggestion", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Answer")
+                        .HasColumnType("text")
+                        .HasColumnName("answer");
+
+                    b.Property<DateTime>("CreatedTime")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_time");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer")
+                        .HasColumnName("kind");
+
+                    b.Property<DateTime>("LastReportedTime")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_reported_time");
+
+                    b.Property<string>("Link")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("link");
+
+                    b.Property<int>("ProjectId")
+                        .HasColumnType("integer")
+                        .HasColumnName("project_id");
+
+                    b.Property<string>("Question")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("question");
+
+                    b.Property<int>("ReportCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("report_count");
+
+                    b.HasKey("Id")
+                        .HasName("pk_project_knowledge_suggestions");
+
+                    b.HasIndex("ProjectId", "Kind")
+                        .HasDatabaseName("ix_project_knowledge_suggestions_project_id_kind");
+
+                    b.ToTable("project_knowledge_suggestions", "beacon");
                 });
 
             modelBuilder.Entity("Beacon.Core.Data.Entities.Projects.ProjectMember", b =>
@@ -6852,6 +6901,18 @@ namespace Beacon.Core.PostgreSql.Data.Migrations
                     b.Navigation("ApiKey");
 
                     b.Navigation("KnowledgeSource");
+                });
+
+            modelBuilder.Entity("Beacon.Core.Data.Entities.Projects.ProjectKnowledgeSuggestion", b =>
+                {
+                    b.HasOne("Beacon.Core.Data.Entities.Projects.Project", "Project")
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_project_knowledge_suggestions_projects_project_id");
+
+                    b.Navigation("Project");
                 });
 
             modelBuilder.Entity("Beacon.Core.Data.Entities.Projects.ProjectMember", b =>

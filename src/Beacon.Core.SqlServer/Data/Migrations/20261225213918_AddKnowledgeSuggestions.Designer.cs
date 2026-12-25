@@ -12,8 +12,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Beacon.Core.SqlServer.Data.Migrations
 {
     [DbContext(typeof(SqlServerBeaconContext))]
-    [Migration("20261225090001_AddWebsiteKnowledgeSources")]
-    partial class AddWebsiteKnowledgeSources
+    [Migration("20261225213918_AddKnowledgeSuggestions")]
+    partial class AddKnowledgeSuggestions
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -3718,9 +3718,6 @@ namespace Beacon.Core.SqlServer.Data.Migrations
                     b.Property<int>("Type")
                         .HasColumnType("int");
 
-                    b.Property<int?>("WebsiteMode")
-                        .HasColumnType("int");
-
                     b.HasKey("Id");
 
                     b.HasIndex("ProjectId");
@@ -3766,6 +3763,48 @@ namespace Beacon.Core.SqlServer.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("ProjectKnowledgeSourceApiKeys", "beacon");
+                });
+
+            modelBuilder.Entity("Beacon.Core.Data.Entities.Projects.ProjectKnowledgeSuggestion", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Answer")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("CreatedTime")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("LastReportedTime")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Link")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int>("ProjectId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Question")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("ReportCount")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProjectId", "Kind");
+
+                    b.ToTable("ProjectKnowledgeSuggestions", "beacon");
                 });
 
             modelBuilder.Entity("Beacon.Core.Data.Entities.Projects.ProjectMember", b =>
@@ -5470,6 +5509,17 @@ namespace Beacon.Core.SqlServer.Data.Migrations
                     b.Navigation("ApiKey");
 
                     b.Navigation("KnowledgeSource");
+                });
+
+            modelBuilder.Entity("Beacon.Core.Data.Entities.Projects.ProjectKnowledgeSuggestion", b =>
+                {
+                    b.HasOne("Beacon.Core.Data.Entities.Projects.Project", "Project")
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Project");
                 });
 
             modelBuilder.Entity("Beacon.Core.Data.Entities.Projects.ProjectMember", b =>

@@ -128,6 +128,10 @@ public class ByIdRouteDenialTests
             "CreateQuestionAnswer",
             "UpdateQuestionAnswer",
             "DeleteQuestionAnswer",
+            "GetKnowledgeSuggestions",
+            "UpdateKnowledgeSuggestion",
+            "AcceptKnowledgeSuggestion",
+            "DismissKnowledgeSuggestion",
             "CreateUploadSource",
             "UploadDocument",
             "DeleteUploadedDocument",
@@ -189,7 +193,7 @@ public class ByIdRouteDenialTests
             }
         }
 
-        curationRoutes.Should().HaveCount(26);
+        curationRoutes.Should().HaveCount(30);
         failures.Should().BeEmpty();
     }
 
@@ -265,7 +269,8 @@ public class ByIdRouteDenialTests
             "CreateWebsiteSource" or "UpdateWebsiteSource" => """{"name":"n","baseUrl":"https://docs.example.com","mode":1}""",
             "CreatePushSource" => """{"name":"n","key":"k"}""",
             "UpdatePushSource" => """{"name":"n","apiKeyIds":[]}""",
-            "CreateQuestionAnswer" or "UpdateQuestionAnswer" => """{"question":"q","answer":"a"}""",
+            "CreateQuestionAnswer" or "UpdateQuestionAnswer" or "SuggestQuestionAnswer" or "UpdateKnowledgeSuggestion" or "AcceptKnowledgeSuggestion" => """{"question":"q","answer":"a"}""",
+            "ReportKnowledgeGap" => """{"question":"q"}""",
             "PushDocument" => """{"title":"t","content":"c"}""",
             "SetKnowledgeSourceAudience" => """{"audience":2,"expectedAudience":0}""",
             "SetKnowledgeSourceState" => """{"enabled":false}""",
@@ -324,7 +329,7 @@ public class ByIdRouteDenialTests
         api.MapSchemaRelationshipsEndpoints();
         api.MapTasksEndpoints();
         api.MapEvalEndpoints();
-        api.MapKnowledgeSourcesEndpoints(new KnowledgeSourceOptions { Enabled = true, Push = { Enabled = true }, QuestionAnswers = { Enabled = true }, Upload = { Enabled = true }, Website = { Enabled = true } });
+        api.MapKnowledgeSourcesEndpoints(new KnowledgeSourceOptions { Enabled = true, Push = { Enabled = true }, QuestionAnswers = { Enabled = true }, Suggestions = { Enabled = true }, Upload = { Enabled = true }, Website = { Enabled = true } });
         await app.StartAsync();
 
         return app;

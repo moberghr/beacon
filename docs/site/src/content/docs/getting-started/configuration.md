@@ -1332,6 +1332,7 @@ retention target older than the target's window.
 | `migration-runs` | Data migration runs | Queued or running runs, and a run a retry names as its parent |
 | `mcp-eval-runs` | MCP eval runs and their per-case results | Running evals; the golden cases are never purged |
 | `execution-log` | The execution log of previews and ad-hoc runs | |
+| `knowledge-suggestions` | Reported gaps and suggested answers waiting for a curator | |
 
 What goes with a purged row: a task keeps its row, but its notifications (the runs that raised it) go with their window;
 a plan that named a deleted AI actor execution has that id cleared; an anomaly event that named a deleted notification
@@ -1345,7 +1346,8 @@ While the content lock is on (`RetainQueryContent` off in the **global** MCP set
 they stored before, whatever their age. The content lock reaches these stores only globally: a project's own
 `RetainQueryContent` override does not, because their rows belong to no single project (a multi-step preview logs no
 data source, notifications and AI actor turns carry none, and a data source can be linked to several projects, or to
-others after the row was written). Turn content retention off globally, or set `ForceNoContentRetention`, where any
+others after the row was written). Reported gaps and suggested answers belong to one project, so its own lock covers them:
+nothing new is stored while it is on. For the other stores, turn content retention off globally, or set `ForceNoContentRetention`, where any
 project needs it off for them.
 
 The windows are read once at startup. Each step (the content, then each target) gets an equal share of the time left in

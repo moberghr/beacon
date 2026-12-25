@@ -26,6 +26,7 @@ export {
   FileType,
   GroundingRecheckKind,
   KnowledgeSourceType,
+  KnowledgeSuggestionKind,
   HealthStatus,
   McpDocPatchStatus,
   McpEvalFailureTag,

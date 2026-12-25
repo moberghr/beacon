@@ -105,6 +105,11 @@ export const SECURITY_AUDIT_CATEGORIES: readonly SecurityAuditCategory[] = [
       'knowledge_sources.pair_created',
       'knowledge_sources.pair_updated',
       'knowledge_sources.pair_deleted',
+      'knowledge_sources.gap_reported',
+      'knowledge_sources.suggestion_submitted',
+      'knowledge_sources.suggestion_updated',
+      'knowledge_sources.suggestion_accepted',
+      'knowledge_sources.suggestion_dismissed',
       'knowledge_sources.connection_tested',
       'knowledge_sources.sync_requested',
       'knowledge_sources.source_synced',
@@ -293,6 +298,7 @@ export const SECURITY_AUDIT_RESOURCE_TYPES: readonly string[] = [
   'table_classification',
   'embed_grant',
   'knowledge_source',
+  'knowledge_suggestion',
 ];
 
 /** How the actor of an event was authenticated, as the page names it. */

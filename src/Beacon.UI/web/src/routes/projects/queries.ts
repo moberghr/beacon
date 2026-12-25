@@ -5,7 +5,7 @@ import { ApiError, describeError, fetchJson, unwrap } from '@/lib/api';
 import { beaconFetch } from '@/lib/csrf';
 import { useBackgroundTaskStatus } from '@/lib/useBackgroundTask';
 import type { BackgroundTaskStatus, BackgroundTaskTicket } from '@/api/generated/beacon-api';
-import { BackgroundTaskState, type DocumentAudience, KnowledgeSourceType, ProjectMemberSource, ProjectMembershipManagement, ProjectRole, type WebsiteReadMode } from '@/lib/enums';
+import { BackgroundTaskState, type DocumentAudience, KnowledgeSourceType, KnowledgeSuggestionKind, ProjectMemberSource, ProjectMembershipManagement, ProjectRole, type WebsiteReadMode } from '@/lib/enums';
 import { fetchPagedList } from '@/lib/paging';
 import { usePagedList } from '@/lib/usePagedList';
 import { createSimpleMutation } from '@/lib/mutations';
@@ -655,6 +655,98 @@ export function useDeleteQuestionAnswer(projectId: number) {
       invalidate: [knowledgeSourcesKey(projectId), ['projects', projectId, 'imported-documents']],
       successMsg: 'Question deleted',
       errorFallback: 'Deleting the question failed',
+      errorToast: false,
+    }),
+  );
+}
+
+/** A reported gap or a suggested answer waiting for the project's curators. */
+export interface KnowledgeSuggestionEntry {
+  id: number;
+  kind: KnowledgeSuggestionKind;
+  question: string;
+  /** Null on a gap no curator has drafted an answer for. */
+  answer: string | null;
+  link: string | null;
+  /** How many similar questions were reported; 1 for a suggested answer. */
+  reportCount: number;
+  createdTime: string;
+  lastReportedTime: string;
+}
+
+export type KnowledgeSuggestionFilter = '' | 'gaps' | 'pairs';
+
+/** What waits for a review in a project, for its curators only: server-paged, the most reported first. */
+export function useKnowledgeSuggestions(projectId: number) {
+  return usePagedList<KnowledgeSuggestionEntry, { kind: string }>({
+    queryKey: [...knowledgeSourcesKey(projectId), 'suggestions'],
+    path: `/beacon/api/projects/${projectId}/knowledge-suggestions`,
+    filters: { kind: '' },
+    mapFilters: (f) => ({
+      kind:
+        f.kind === 'gaps' ? KnowledgeSuggestionKind.Gap : f.kind === 'pairs' ? KnowledgeSuggestionKind.Pair : undefined,
+    }),
+    urlPrefix: 'review',
+  });
+}
+
+/** Makes a pair of the reviewed text and removes the suggestion. The form shows a refusal itself, so no error toast. */
+export function useAcceptKnowledgeSuggestion(projectId: number) {
+  const qc = useQueryClient();
+  return useMutation(
+    createSimpleMutation<QuestionAnswerInput & { suggestionId: number }, unknown>({
+      qc,
+      mutationFn: ({ suggestionId, ...input }) =>
+        apiResult(
+          beaconApi().POST('/beacon/api/projects/{projectId}/knowledge-suggestions/{suggestionId}/accept', {
+            params: { path: { projectId, suggestionId } },
+            body: input,
+          }),
+        ),
+      invalidate: [knowledgeSourcesKey(projectId), ['projects', projectId, 'imported-documents']],
+      successMsg: 'Question added',
+      errorFallback: 'Accepting the suggestion failed',
+      errorToast: false,
+    }),
+  );
+}
+
+/** Saves an edited suggestion, which keeps waiting. The form shows a refusal itself, so no error toast. */
+export function useUpdateKnowledgeSuggestion(projectId: number) {
+  const qc = useQueryClient();
+  return useMutation(
+    createSimpleMutation<QuestionAnswerInput & { suggestionId: number }, unknown>({
+      qc,
+      mutationFn: ({ suggestionId, ...input }) =>
+        apiResult(
+          beaconApi().PUT('/beacon/api/projects/{projectId}/knowledge-suggestions/{suggestionId}', {
+            params: { path: { projectId, suggestionId } },
+            body: input,
+          }),
+        ),
+      invalidate: [[...knowledgeSourcesKey(projectId), 'suggestions']],
+      successMsg: 'Suggestion saved',
+      errorFallback: 'Saving the suggestion failed',
+      errorToast: false,
+    }),
+  );
+}
+
+/** Deletes a suggestion. The dialog's caller shows a refusal, so no error toast here. */
+export function useDismissKnowledgeSuggestion(projectId: number) {
+  const qc = useQueryClient();
+  return useMutation(
+    createSimpleMutation<number, unknown>({
+      qc,
+      mutationFn: (suggestionId) =>
+        apiResult(
+          beaconApi().DELETE('/beacon/api/projects/{projectId}/knowledge-suggestions/{suggestionId}', {
+            params: { path: { projectId, suggestionId } },
+          }),
+        ),
+      invalidate: [[...knowledgeSourcesKey(projectId), 'suggestions']],
+      successMsg: 'Suggestion dismissed',
+      errorFallback: 'Dismissing the suggestion failed',
       errorToast: false,
     }),
   );

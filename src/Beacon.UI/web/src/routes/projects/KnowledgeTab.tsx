@@ -13,6 +13,7 @@ import { formatDateTime, formatNumber, formatRelativeTime } from '@/lib/format';
 import { isBackgroundTaskFinished } from '@/lib/useBackgroundTask';
 import { audienceLabel, KnowledgeSourceAudienceDialog } from './KnowledgeSourceAudienceDialog';
 import { describeTestStatus, KnowledgeSourceDialog } from './KnowledgeSourceDialog';
+import { KnowledgeSuggestions } from './KnowledgeSuggestions';
 import { PushSourceDialog } from './PushSourceDialog';
 import { QuestionAnswers } from './QuestionAnswers';
 import { AddUploadSourceDialog, UploadedFilesDialog } from './UploadSourceDialog';
@@ -232,7 +233,7 @@ function LastSync({ source, liveState }: { source: KnowledgeSourceEntry; liveSta
  * The project's knowledge sources (Confluence sites and websites whose pages it imports, push sources other systems write documents
  * to, upload sources, the one that holds its questions and answers), a page of 20 at a time, below the pairs themselves. Everyone who reads the project sees them; `canManage` (DataSourceAdmin and a project admin
  * of the project, or an Admin) manages the ones whose type the deployment has on, and `canCurate` (a project admin, or an
- * Admin) writes the pairs. The stored credentials are never shown.
+ * Admin) writes the pairs and reviews what others suggested. The stored credentials are never shown.
  */
 export function KnowledgeTab({
   projectId,
@@ -240,6 +241,7 @@ export function KnowledgeTab({
   confluenceEnabled = true,
   pushEnabled = false,
   questionAnswersEnabled = false,
+  suggestionsEnabled = false,
   uploadsEnabled = false,
   websitesEnabled = false,
   canCurate = false,
@@ -249,6 +251,7 @@ export function KnowledgeTab({
   confluenceEnabled?: boolean;
   pushEnabled?: boolean;
   questionAnswersEnabled?: boolean;
+  suggestionsEnabled?: boolean;
   uploadsEnabled?: boolean;
   websitesEnabled?: boolean;
   canCurate?: boolean;
@@ -538,6 +541,7 @@ export function KnowledgeTab({
   return (
     <>
       {questionAnswersEnabled && <QuestionAnswers projectId={projectId} canCurate={canCurate} />}
+      {suggestionsEnabled && canCurate && <KnowledgeSuggestions projectId={projectId} />}
 
       <CardBody className="flex flex-col gap-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
