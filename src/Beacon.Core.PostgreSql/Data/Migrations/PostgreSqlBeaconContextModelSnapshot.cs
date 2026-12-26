@@ -4319,6 +4319,10 @@ namespace Beacon.Core.PostgreSql.Data.Migrations
                         .HasColumnType("character varying(2000)")
                         .HasColumnName("description");
 
+                    b.Property<DateTime?>("DocumentIndexingQueuedTime")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("document_indexing_queued_time");
+
                     b.Property<string>("HostManagedKey")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")

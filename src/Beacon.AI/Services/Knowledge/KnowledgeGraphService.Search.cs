@@ -342,7 +342,8 @@ internal sealed partial class KnowledgeGraphService
         // serves, or a generated documentation chunk unless the call serves documents only — in the kNN statement itself,
         // before its LIMIT, so a vector the call may not return never takes a top-k place. Other owner types pass the
         // condition unchanged. A chunk that names a section and a document is no valid chunk and is never served. A call that
-        // serves documents only has its own statement (NearestServedChunksStatement).
+        // serves documents only has its own statement (NearestServedChunksStatement). A row whose vector is not written yet
+        // has no distance: it would sort last and fill a short list, so it is left out.
         var docChunk = (int)McpEmbeddingOwnerType.DocChunk;
         var generatedServed = !audience.DocumentsOnly;
         var audiences = audience.Served
@@ -357,6 +358,7 @@ internal sealed partial class KnowledgeGraphService
                 WHERE data_source_id = ANY({dataSourceIds})
                   AND project_id = {projectId.Value}
                   AND owner_type = ANY({ownerTypes})
+                  AND embedding IS NOT NULL
                   AND (owner_type <> {docChunk} OR EXISTS (
                       SELECT 1
                       FROM mcp_doc_chunks c
@@ -378,6 +380,7 @@ internal sealed partial class KnowledgeGraphService
                 FROM mcp_embeddings
                 WHERE project_id = {projectId.Value}
                   AND owner_type = ANY({ownerTypes})
+                  AND embedding IS NOT NULL
                   AND (owner_type <> {docChunk} OR EXISTS (
                       SELECT 1
                       FROM mcp_doc_chunks c
@@ -399,6 +402,7 @@ internal sealed partial class KnowledgeGraphService
                 FROM mcp_embeddings
                 WHERE data_source_id = ANY({dataSourceIds})
                   AND owner_type = ANY({ownerTypes})
+                  AND embedding IS NOT NULL
                   AND (owner_type <> {docChunk} OR EXISTS (
                       SELECT 1
                       FROM mcp_doc_chunks c

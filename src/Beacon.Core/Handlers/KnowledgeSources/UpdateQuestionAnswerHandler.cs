@@ -8,6 +8,7 @@ using Beacon.Core.Data.Enums;
 using Beacon.Core.HostDocs;
 using Beacon.Core.Models;
 using Beacon.Core.SecurityAudit;
+using Beacon.Core.Services;
 
 namespace Beacon.Core.Handlers.KnowledgeSources;
 
@@ -15,7 +16,8 @@ internal sealed class UpdateQuestionAnswerHandler(
     IDbContextFactory<BeaconContext> contextFactory,
     IKnowledgeDocumentWriter writer,
     IOptions<KnowledgeSourceOptions> options,
-    ISecurityAuditRecorder securityAudit)
+    ISecurityAuditRecorder securityAudit,
+    IDocChunkIndexingService? docChunkIndexing = null)
     : IRequestHandler<UpdateQuestionAnswerCommand, QuestionAnswerSaved>
 {
     public async Task<QuestionAnswerSaved> Handle(UpdateQuestionAnswerCommand request, CancellationToken cancellationToken)
@@ -46,7 +48,12 @@ internal sealed class UpdateQuestionAnswerHandler(
             throw new BeaconNotFoundException(QuestionAnswerSource.PairNotFoundMessage);
         }
 
-        return new QuestionAnswerSaved(request.DocumentId, written.ReindexFailed);
+        // An unchanged pair may still wait for the job of the write before it.
+        var pending = written.Updated > 0
+            ? written.IndexingPending
+            : await ImportedDocumentIndexing.IsPendingAsync(contextFactory, docChunkIndexing, request.ProjectId, request.DocumentId, cancellationToken);
+
+        return new QuestionAnswerSaved(request.DocumentId, written.ReindexFailed, pending);
     }
 
     private async Task<StoredPair> PairAsync(UpdateQuestionAnswerCommand request, CancellationToken cancellationToken)

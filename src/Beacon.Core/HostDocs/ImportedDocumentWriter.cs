@@ -10,6 +10,7 @@ using Beacon.Core.Models;
 using Beacon.Core.SecurityAudit;
 using Beacon.Core.Services;
 using Beacon.Core.Services.Shared;
+using Beacon.Core.Worker;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -158,6 +159,12 @@ public sealed record ImportedDocumentWriteResult(int Added, int Updated, int Unc
     public bool ReindexFailed { get; init; }
 
     /// <summary>
+    /// The documents the write added or rewrote are saved and keyword-searchable, and not embedded yet: a background job
+    /// follows, or, when <see cref="ReindexFailed"/> is set too, the recurring re-index.
+    /// </summary>
+    public bool IndexingPending { get; init; }
+
+    /// <summary>
     /// A knowledge source the write was for is removed (archived), gone or of another project: nothing was written, and
     /// every count is zero.
     /// </summary>
@@ -188,13 +195,14 @@ public sealed record ImportedDocumentWriteResult(int Added, int Updated, int Unc
             && Removed == other.Removed
             && ChunksWritten == other.ChunksWritten
             && ReindexFailed == other.ReindexFailed
+            && IndexingPending == other.IndexingPending
             && KnowledgeSourceGone == other.KnowledgeSourceGone
             && LeftOutForChunks == other.LeftOutForChunks;
     }
 
     public override int GetHashCode()
     {
-        return HashCode.Combine(Added, Updated, Unchanged, Removed, ChunksWritten, ReindexFailed, KnowledgeSourceGone, LeftOutForChunks);
+        return HashCode.Combine(Added, Updated, Unchanged, Removed, ChunksWritten, (ReindexFailed, IndexingPending), KnowledgeSourceGone, LeftOutForChunks);
     }
 }
 
@@ -230,9 +238,11 @@ public interface IImportedDocumentWriter
     /// <summary>
     /// Upserts every set's documents, keyed by (project, source key, path) compared ignoring case as SQL Server's unique
     /// index compares them, archives what each set's removal says, re-chunks every new or rewritten document, and
-    /// embeds the new chunks when anything changed (the glossary and generated documentation are not re-indexed). A set touches only documents of the given project
-    /// under its own source key; one under a key of <c>ExposeDocs</c> (<c>docs:dir:</c>, <c>docs:res:</c>) is refused. One
-    /// unit of work: a single save for the whole call, with a security audit event of ids and counts, none when nothing changed.
+    /// has the new chunks embedded when anything changed, by a background job where the host runs one, else before it
+    /// returns (the glossary and generated documentation are not re-indexed). A set touches only documents of the given
+    /// project under its own source key; one under a key of <c>ExposeDocs</c> (<c>docs:dir:</c>, <c>docs:res:</c>) is
+    /// refused. One unit of work: a single save for the whole call, with a security audit event of ids and counts, none
+    /// when nothing changed.
     /// </summary>
     Task<ImportedDocumentWriteResult> WriteAsync(int projectId, IReadOnlyList<ImportedDocumentSet> sets, CancellationToken cancellationToken);
 }
@@ -268,7 +278,8 @@ internal sealed class ImportedDocumentWriter(
     IMcpSettingsProvider settingsProvider,
     ISecurityAuditRecorder securityAudit,
     ILogger<ImportedDocumentWriter> logger,
-    IDocChunkIndexingService? docChunkIndexingService = null) : IKnowledgeDocumentWriter
+    IDocChunkIndexingService? docChunkIndexingService = null,
+    IBeaconScheduler? scheduler = null) : IKnowledgeDocumentWriter
 {
     /// <summary>How many documents stored without a canonical path one write fills; the source's row is held meanwhile.</summary>
     internal const int MaxCanonicalPathsPerWrite = 500;
@@ -389,14 +400,15 @@ internal sealed class ImportedDocumentWriter(
             };
         }
 
-        // Embeddings are an enrichment: the chunks are already searchable by keyword, and the recurring doc-chunk re-index
-        // embeds anything this call could not. Neither a failure nor a cancellation fails the write that just committed (or
-        // host startup); the result says so.
-        var reindexed = await DocChunkReindex.AfterImportAsync(docChunkIndexingService, projectId, written.RewrittenIds, logger, cancellationToken);
+        // Embeddings are an enrichment: the chunks are already searchable by keyword, a background job embeds them where the
+        // host runs one, and the recurring doc-chunk re-index embeds anything neither did. Neither a failure nor a
+        // cancellation fails the write that just committed (or host startup); the result says so.
+        var indexing = await ImportedDocumentIndexing.AfterWriteAsync(contextFactory, docChunkIndexingService, scheduler, projectId, written.RewrittenIds, logger, cancellationToken);
 
         return new ImportedDocumentWriteResult(written.Added, written.Updated, written.Unchanged, written.Removed, written.ChunksWritten)
         {
-            ReindexFailed = !reindexed,
+            ReindexFailed = indexing.Failed,
+            IndexingPending = indexing.Pending,
             DocumentIds = written.DocumentIds,
             LeftOutForChunks = written.LeftOutForChunks
         };

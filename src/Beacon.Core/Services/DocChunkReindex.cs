@@ -36,6 +36,16 @@ public static class DocChunkReindex
             : RunAsync(indexing, x => x.ReindexImportedDocumentsAsync(projectId, documentIds, cancellationToken), projectId, logger, cancellationToken);
     }
 
+    /// <summary>As <see cref="AfterWriteAsync"/>, for everything pending in the project: other writes may have left theirs to a job that was not handed over.</summary>
+    internal static Task<bool> PendingAsync(
+        IDocChunkIndexingService indexing,
+        int projectId,
+        ILogger logger,
+        CancellationToken cancellationToken)
+    {
+        return RunAsync(indexing, x => x.IndexPendingImportedDocumentsAsync(projectId, cancellationToken), projectId, logger, cancellationToken);
+    }
+
     private static async Task<bool> RunAsync(
         IDocChunkIndexingService? indexing,
         Func<IDocChunkIndexingService, Task> reindex,

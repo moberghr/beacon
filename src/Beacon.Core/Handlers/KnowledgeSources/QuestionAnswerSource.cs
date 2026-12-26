@@ -106,7 +106,7 @@ internal static class QuestionAnswerSource
             throw new BeaconConflictException(SourceRemovedMessage);
         }
 
-        return new QuestionAnswerSaved(written.DocumentIds.Single(), written.ReindexFailed);
+        return new QuestionAnswerSaved(written.DocumentIds.Single(), written.ReindexFailed, written.IndexingPending);
     }
 
     /// <summary>Refuses (409) while the source is disabled. Run in the write's transaction, once the source's row is taken.</summary>

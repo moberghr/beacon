@@ -23,6 +23,7 @@ export {
   DatabaseEngineType,
   DataSourceType,
   DocumentAudience,
+  DocumentIndexingState,
   FileType,
   GroundingRecheckKind,
   KnowledgeSourceType,

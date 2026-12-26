@@ -76,7 +76,7 @@ public record CreateQuestionAnswerCommand(int ProjectId, string Question, string
 }
 
 /// <summary>
-/// The pair's id. With <paramref name="ReindexFailed"/> it is saved and found by keyword, and its embeddings follow with
-/// the recurring re-index.
+/// The pair's id. With <paramref name="IndexingPending"/> it is saved and found by keyword, and its embeddings follow in a
+/// background job, or, with <paramref name="ReindexFailed"/>, with the recurring re-index.
 /// </summary>
-public record QuestionAnswerSaved(int DocumentId, bool ReindexFailed);
+public record QuestionAnswerSaved(int DocumentId, bool ReindexFailed, bool IndexingPending);

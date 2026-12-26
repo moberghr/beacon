@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { ChevronDown, ExternalLink } from 'lucide-react';
-import { SkeletonLines } from '@/components/beacon';
+import { Pill, SkeletonLines } from '@/components/beacon';
 import { cn } from '@/lib/utils';
+import { DocumentIndexingState } from '@/lib/enums';
 import { formatRelativeTime } from '@/lib/format';
 import { DocSectionContent } from './DocSectionContent';
 import { useImportedDocumentQuery, type ImportedDocumentSummaryEntry } from './queries';
@@ -31,7 +32,7 @@ export function pageLinkOf(sourceUrl: string | null | undefined): string | null 
 /**
  * The documents imported into the project — shipped by the host application (`ExposeDocs`) or synced from a knowledge
  * source — which agents read through the `get_documentation` tool. Each opens on demand: its content is read only then.
- * A knowledge source's document also shows its version, when it last changed there and a link to the page.
+ * A document that is not embedded yet says so. A knowledge source's document also shows its version, when it last changed there and a link to the page.
  */
 export function ImportedDocumentsSection({ projectId, documents, isError }: ImportedDocumentsSectionProps) {
   const [openId, setOpenId] = useState<number | null>(null);
@@ -61,6 +62,9 @@ export function ImportedDocumentsSection({ projectId, documents, isError }: Impo
                     <span className="block text-sm font-medium text-text truncate">{x.title}</span>
                     <span className="block mono text-2xs text-text-subtle truncate">{x.path}</span>
                   </span>
+                  {x.indexing === DocumentIndexingState.Pending && (
+                    <Pill tone="info" title="Search finds it by its words only until it is indexed.">Indexing pending</Pill>
+                  )}
                   <span className="text-2xs text-text-muted shrink-0">Imported {formatRelativeTime(x.importedTime)}</span>
                   <ChevronDown className={cn('size-3.5 shrink-0 text-text-subtle transition-transform', open && 'rotate-180')} />
                 </button>

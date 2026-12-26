@@ -253,7 +253,7 @@ var result = await writer.WriteAsync(
 - **`HostAudience` says who a document is for**, `DocumentAudience.Project` unless you set it: `new ImportedDocumentInput(…) { HostAudience = DocumentAudience.Public }`. Set it on every write: one that leaves it out makes the document `Project` again.
 - The content becomes readable to everyone who can read the project, AI clients included, and to the readers its audience adds. Nothing is masked and the content size is not limited, so do not import secrets or personal data.
 - It saves in its own unit of work, not in your `DbContext`'s transaction. An invalid set throws `ArgumentException`. The project is not looked up first: an unknown id fails on the database's foreign key.
-- `ReindexFailed` means the documents are saved and found by keyword, and the recurring re-index will embed them.
+- `IndexingPending` means the documents are saved and found by keyword, and a background job embeds them (on a host whose scheduler [indexes in the background](/integrate/background-jobs/#the-contract)). With `ReindexFailed` too, embedding failed and the recurring re-index will do it.
 
 ## Not supported in-process
 

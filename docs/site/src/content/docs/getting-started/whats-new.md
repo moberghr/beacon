@@ -365,6 +365,20 @@ database count what the source holds, so archived documents no longer slow later
 the column for paths of plain ASCII characters. Rows with other characters in their path are filled by the next writes to their source, at
 most 500 per write; nothing to do for you.
 
+### Written documents are embedded in the background
+
+A write of imported documents can now answer once the documents are stored: a background job, one per project at a time,
+embeds them, so loading many documents no longer runs one embedding pass after another. Until then a document is found by
+keyword. The list of imported documents says which are pending (`indexing`), and the project's **Documentation** tab marks
+them. The migration `AddDocumentIndexingQueue` adds one nullable column to the projects, in both providers.
+
+- [ ] **Your own `IBeaconScheduler`:** nothing to change; writes embed in their request, as before. To move it to a job,
+      return `true` from `IndexesDocumentsInBackground` and implement `EnqueueDocumentIndexing`.
+      → [Background jobs](/integrate/background-jobs/#the-contract)
+- [ ] **Clients of the push and question-and-answer routes:** the answer has a new field, `indexingPending`. On a host with
+      the job, `reindexFailed` is `false` for a document whose embedding the job has not done yet.
+- [ ] **Code that calls `IImportedDocumentWriter`:** `ImportedDocumentWriteResult.IndexingPending` is new.
+
 ### Document retrieval states an audience
 
 Imported documents now have an audience: `Project` (the default), `SignedIn` or `Public`. A knowledge source has one for

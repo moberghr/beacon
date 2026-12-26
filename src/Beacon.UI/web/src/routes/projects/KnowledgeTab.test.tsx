@@ -399,7 +399,7 @@ describe('questions and answers', () => {
       http.get(PAIRS, () => HttpResponse.json(page([]))),
       http.post(PAIRS, async ({ request }) => {
         sent = await request.json();
-        return HttpResponse.json({ documentId: 70, reindexFailed: false });
+        return HttpResponse.json({ documentId: 70, reindexFailed: false, indexingPending: false });
       }),
     );
 
@@ -458,7 +458,7 @@ describe('questions and answers', () => {
       http.get(PAIRS, () => HttpResponse.json(page([pair({ link })]))),
       http.put(`${PAIRS}/70`, async ({ request }) => {
         sent = await request.json();
-        return HttpResponse.json({ documentId: 70, reindexFailed: false });
+        return HttpResponse.json({ documentId: 70, reindexFailed: false, indexingPending: false });
       }),
     );
 
@@ -1300,7 +1300,7 @@ describe('waiting for review', () => {
       }),
       http.post(`${REVIEW}/90/accept`, async ({ request }) => {
         sent.push({ path: 'accept', body: await request.json() });
-        return HttpResponse.json({ documentId: 70, reindexFailed: false });
+        return HttpResponse.json({ documentId: 70, reindexFailed: false, indexingPending: false });
       }),
     );
 

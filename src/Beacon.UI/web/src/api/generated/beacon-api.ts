@@ -4662,6 +4662,8 @@ export interface components {
          * @enum {integer}
          */
         DocumentAudience: DocumentAudience;
+        /** @enum {integer} */
+        DocumentIndexingState: DocumentIndexingState;
         DocumentUploadForm: {
             file: components["schemas"]["IFormFile"];
             replace?: null | boolean;
@@ -5306,6 +5308,7 @@ export interface components {
             sourceVersion?: null | string;
             /** Format: date-time */
             sourceModifiedTime?: null | string;
+            indexing?: null | components["schemas"]["DocumentIndexingState"];
         };
         ImportedDocumentSummary: {
             /** Format: int32 */
@@ -5321,6 +5324,7 @@ export interface components {
             sourceVersion?: null | string;
             /** Format: date-time */
             sourceModifiedTime?: null | string;
+            indexing?: null | components["schemas"]["DocumentIndexingState"];
         };
         IndexMetadataDto: {
             indexName: string;
@@ -6428,6 +6432,7 @@ export interface components {
             documentId: number;
             outcome: string;
             reindexFailed: boolean;
+            indexingPending: boolean;
         };
         QueryChangeHistoryItem: {
             /** Format: int32 */
@@ -6756,6 +6761,7 @@ export interface components {
             /** Format: int32 */
             documentId: number;
             reindexFailed: boolean;
+            indexingPending: boolean;
         };
         RecheckGroundingResult: {
             /** Format: int32 */
@@ -14114,6 +14120,11 @@ export enum DocumentAudience {
     Project = 0,
     SignedIn = 1,
     Public = 2
+}
+export enum DocumentIndexingState {
+    KeywordOnly = 0,
+    Pending = 1,
+    Indexed = 2
 }
 export enum FileType {
     Csv = 1,

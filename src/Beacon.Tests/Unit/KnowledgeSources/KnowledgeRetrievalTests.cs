@@ -498,6 +498,45 @@ public class KnowledgeRetrievalTests
     }
 
     [Test]
+    public async Task PendingPass_EmbedsEveryPendingChunkOnce_InPortions_AndNoGlossary()
+    {
+        AddHostChunks(DocChunkIndexingService.PendingBatchSize + 1);
+        _store.ListFor<McpGlossaryTerm>().Add(new McpGlossaryTerm { Id = 70, ProjectId = ProjectId, Term = "Arrears", Definition = "Late.", IsActive = true });
+        var embeddings = new CapturingEmbeddingService();
+        var service = IndexingService(embeddings, new ListLogger<DocChunkIndexingService>());
+
+        await service.IndexPendingImportedDocumentsAsync(ProjectId, CancellationToken.None);
+        await service.IndexPendingImportedDocumentsAsync(ProjectId, CancellationToken.None);
+
+        embeddings.Texts.Should().HaveCount(DocChunkIndexingService.PendingBatchSize + 1).And.OnlyHaveUniqueItems();
+        _store.Embeddings.Select(x => x.OwnerId).Should().BeEquivalentTo(_store.Chunks.Select(x => x.Id));
+    }
+
+    [Test]
+    public async Task PendingPass_AChunkThatCannotBeEmbedded_KeepsNoOtherFromItsVector_AndFailsTheRun()
+    {
+        AddHostChunks(5);
+        var embeddings = new CapturingEmbeddingService { FailOn = "Sentence 3." };
+
+        var run = () => IndexingService(embeddings, new ListLogger<DocChunkIndexingService>()).IndexPendingImportedDocumentsAsync(ProjectId, CancellationToken.None);
+
+        await run.Should().ThrowAsync<InvalidOperationException>().WithMessage("1 imported-document chunk(s)*");
+        _store.Embeddings.Select(x => x.OwnerId).Should().BeEquivalentTo([100, 101, 102, 104]);
+    }
+
+    [Test]
+    public async Task PendingPass_AnEmbedderThatIsDown_EndsTheRunAfterOnePortion()
+    {
+        AddHostChunks(DocChunkIndexingService.PendingBatchSize + 1);
+        var embeddings = new CapturingEmbeddingService { FailOn = "." };
+
+        var run = () => IndexingService(embeddings, new ListLogger<DocChunkIndexingService>()).IndexPendingImportedDocumentsAsync(ProjectId, CancellationToken.None);
+
+        await run.Should().ThrowAsync<InvalidOperationException>().WithMessage($"{DocChunkIndexingService.PendingBatchSize} imported-document chunk(s)*");
+        _store.Embeddings.Should().BeEmpty();
+    }
+
+    [Test]
     public async Task ChunkIndexing_AProjectWithVectorsOnly_IsVisitedByTheRecurringRun_AndLosesThem()
     {
         _store.Embeddings.Add(new McpEmbedding { Id = 90, ProjectId = ProjectId, OwnerType = McpEmbeddingOwnerType.DocChunk, OwnerId = 40, EmbeddingBytes = [1], Model = "m", Dimensions = 1 });
@@ -934,6 +973,15 @@ public class KnowledgeRetrievalTests
             logger);
     }
 
+    private void AddHostChunks(int count)
+    {
+        var document = _store.Documents.Single(x => x.Id == 1);
+        for (var i = 0; i < count; i++)
+        {
+            _store.Chunks.Add(new McpDocChunk { Id = 100 + i, ProjectId = ProjectId, ImportedDocumentId = 1, ImportedDocument = document, ChunkText = $"Sentence {i}.", SortOrder = i });
+        }
+    }
+
     private void AddDeletableChunk()
     {
         var document = _store.Documents.Single(x => x.Id == 11);
@@ -970,6 +1018,9 @@ public class KnowledgeRetrievalTests
 
         public Action? OnEmbed { get; init; }
 
+        /// <summary>A list with a text that ends with this cannot be embedded.</summary>
+        public string? FailOn { get; init; }
+
         public int Dimensions => _inner.Dimensions;
 
         public bool IsAvailable => true;
@@ -978,6 +1029,11 @@ public class KnowledgeRetrievalTests
 
         public Task<IReadOnlyList<float[]>> EmbedBatchAsync(IReadOnlyList<string> texts, CancellationToken ct)
         {
+            if (FailOn != null && texts.Any(x => x.EndsWith(FailOn, StringComparison.Ordinal)))
+            {
+                throw new InvalidOperationException("cannot embed");
+            }
+
             Texts.AddRange(texts);
             OnEmbed?.Invoke();
 

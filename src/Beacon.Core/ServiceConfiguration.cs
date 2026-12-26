@@ -378,6 +378,7 @@ public static class ServiceConfiguration
         // The imported-document writer is shared with the knowledge source sync.
         services.TryAddTransient<HostDocs.IImportedDocumentWriter, HostDocs.ImportedDocumentWriter>();
         services.TryAddTransient<HostDocs.IKnowledgeDocumentWriter, HostDocs.ImportedDocumentWriter>();
+        services.TryAddTransient<HostDocs.IImportedDocumentIndexer, HostDocs.ImportedDocumentIndexer>();
         services.TryAddTransient(x => new HostDocs.HostDocsSynchronizer(
             x.GetRequiredService<IDbContextFactory<BeaconContext>>(),
             x.GetRequiredService<HostData.IHostProjectResolver>(),
