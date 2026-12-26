@@ -249,11 +249,11 @@ public class ImportedDocumentIndexingTests
     private Task<ImportedDocumentWriteResult> WriteAsync(string path, string content, CancellationToken cancellationToken = default)
     {
         var settings = SettingsProviderMock.Create(new McpSettingsData { DocChunkWindowSentences = 5, DocChunkOverlapSentences = 1 });
-        var writer = new ImportedDocumentWriter(_store.Factory().Object, settings.Object, _logger, _indexing.Object, _scheduler.Object);
+        var writer = new ImportedDocumentWriter(_store.Factory().Object, settings.Object, new RecordingSecurityAudit(), _logger, _indexing.Object, _scheduler.Object);
 
         return writer.WriteAsync(
             ProjectId,
-            [new ImportedDocumentSet("docs:dir:docs", [new ImportedDocumentInput(path, path, content, null)], ImportedDocumentRemoval.PartialSet)],
+            [new ImportedDocumentSet("inventory", [new ImportedDocumentInput(path, path, content, null)], ImportedDocumentRemoval.PartialSet)],
             cancellationToken);
     }
 

@@ -504,6 +504,7 @@ public class QuestionAnswerHandlersTests
         return new ImportedDocumentWriter(
             factory.Object,
             settings.Object,
+            _audit,
             NullLogger<ImportedDocumentWriter>.Instance,
             Mock.Of<IDocChunkIndexingService>());
     }

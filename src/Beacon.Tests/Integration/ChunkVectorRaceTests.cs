@@ -143,7 +143,7 @@ public class ChunkVectorRaceTests
     {
         var indexing = Indexing(new HookedEmbeddings());
         var scheduler = new CountingScheduler();
-        var writer = new ImportedDocumentWriter(_contexts, SettingsProviderMock.Create(Settings()).Object, NullLogger<ImportedDocumentWriter>.Instance, indexing, scheduler);
+        var writer = new ImportedDocumentWriter(_contexts, SettingsProviderMock.Create(Settings()).Object, new RecordingSecurityAudit(), NullLogger<ImportedDocumentWriter>.Instance, indexing, scheduler);
 
         var results = await Task.WhenAll(Enumerable.Range(0, 8).Select(x => WriteHostDocumentAsync(writer, x)));
 
@@ -237,7 +237,7 @@ public class ChunkVectorRaceTests
 
     private ImportedDocumentWriter Writer()
     {
-        return new ImportedDocumentWriter(_contexts, SettingsProviderMock.Create(Settings()).Object, NullLogger<ImportedDocumentWriter>.Instance);
+        return new ImportedDocumentWriter(_contexts, SettingsProviderMock.Create(Settings()).Object, new RecordingSecurityAudit(), NullLogger<ImportedDocumentWriter>.Instance);
     }
 
     private DocChunkIndexingService Indexing(IBeaconEmbeddingService embeddings)

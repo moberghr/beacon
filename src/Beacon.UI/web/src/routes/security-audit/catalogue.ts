@@ -95,6 +95,7 @@ export const SECURITY_AUDIT_CATEGORIES: readonly SecurityAuditCategory[] = [
       'knowledge_sources.source_enabled',
       'knowledge_sources.source_removed',
       'knowledge_sources.audience_changed',
+      'knowledge_sources.documents_imported',
       'knowledge_sources.push_source_created',
       'knowledge_sources.push_source_updated',
       'knowledge_sources.document_pushed',

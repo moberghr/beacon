@@ -157,6 +157,12 @@ Each document is stored as a `ProjectImportedDocument`, keyed by project, source
 - **Idempotent**: a document whose content hash is unchanged is left alone; nothing is written when nothing
   changed. A changed document is updated in place, a removed file is archived, and a file that comes back is
   un-archived.
+- **Only its own sources**: a source you no longer register is archived in a project that still has a registration. The
+  sync touches only source keys that start with `docs:dir:` or `docs:res:`, so documents your code writes through
+  [`IImportedDocumentWriter`](/integrate/host-services/#importing-documents) under a key of its own stay. The writer
+  refuses those two prefixes.
+- **Audited**: a sync that changes a project's documents records one `knowledge_sources.documents_imported` event with
+  counts, by the system.
 - **Case-insensitive paths**: source and path are matched ignoring letter case, as SQL Server's unique index
   compares them. Renaming `Guide.md` to `guide.md` updates the existing row (it takes the new casing). Two files
   whose paths differ only by case (possible on a case-sensitive file system or in embedded resources) cannot both be

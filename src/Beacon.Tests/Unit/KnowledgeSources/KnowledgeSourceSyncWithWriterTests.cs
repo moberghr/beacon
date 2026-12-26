@@ -190,7 +190,7 @@ public class KnowledgeSourceSyncWithWriterTests
         settings
             .Setup(x => x.GetEffectiveSettingsAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new McpSettingsData { DocChunkWindowSentences = 5, DocChunkOverlapSentences = 1 });
-        var writer = new ImportedDocumentWriter(factory, settings.Object, NullLogger<ImportedDocumentWriter>.Instance, _indexer.Object);
+        var writer = new ImportedDocumentWriter(factory, settings.Object, new RecordingSecurityAudit(), NullLogger<ImportedDocumentWriter>.Instance, _indexer.Object);
         var encryption = new Mock<IEncryptionService>();
         encryption.Setup(x => x.Decrypt("cipher")).Returns("""{"email":"ops@acme.test","apiToken":"token-1"}""");
 
