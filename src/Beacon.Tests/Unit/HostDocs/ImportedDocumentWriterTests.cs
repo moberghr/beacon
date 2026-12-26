@@ -1,5 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
+using Beacon.Core.Data;
 using Beacon.Core.Data.Entities;
 using Beacon.Core.Data.Entities.Projects;
 using Beacon.Core.Data.Enums;
@@ -474,6 +476,155 @@ public class ImportedDocumentWriterTests
     }
 
     [Test]
+    public async Task EveryWrittenDocument_CarriesItsCanonicalPath_AlsoWhenOnlyTheCaseOfItsPathChanged()
+    {
+        await WriteAsync(Partial(Page("\u00E4rger.md", "First.")));
+        await WriteAsync(Partial(Page("\u00C4RGER.md", "First.")));
+
+        var document = _store.Documents.Should().ContainSingle("a path that differs in case only is the same document").Subject;
+        document.Path.Should().Be("\u00C4RGER.md");
+        document.CanonicalPath.Should().Be("\u00C4RGER.MD");
+    }
+
+    // Stored before the canonical path was recorded: a letter outside ASCII is the case the migration leaves to the writer.
+    [Test]
+    public async Task ADocumentStoredWithoutACanonicalPath_IsStillFound_AndItsSourcesRowsAreFilled()
+    {
+        var archived = Seed(ProjectId, SourceKey, "\u00C4rger.md", KnowledgeSourceId);
+        archived.Archive();
+        var other = Seed(ProjectId, SourceKey, "\u00D6l.md", KnowledgeSourceId);
+        var otherSource = Seed(ProjectId, HostSourceKey, "\u00D6l.md");
+
+        var result = await WriteAsync(Partial(Page("\u00E4RGER.md", "Back again.")));
+
+        result.Should().Be(new ImportedDocumentWriteResult(0, 1, 0, 0, 1));
+        archived.ArchivedTime.Should().BeNull("the returning document un-archives its row");
+        archived.CanonicalPath.Should().Be("\u00C4RGER.MD");
+        other.CanonicalPath.Should().Be("\u00D6L.MD", "the next write need not read it");
+        other.Content.Should().Be("Seeded content.");
+        otherSource.CanonicalPath.Should().BeNull("a write touches its own source only");
+    }
+
+    [Test]
+    public async Task AWrite_FillsABoundedNumberOfCanonicalPaths_AndFindsTheOthersMeanwhile()
+    {
+        var stored = Enumerable.Range(0, ImportedDocumentWriter.MaxCanonicalPathsPerWrite + 1)
+            .Select(x => Seed(ProjectId, SourceKey, $"\u00D6l/{x}.md", KnowledgeSourceId))
+            .ToList();
+
+        var result = await WriteAsync(new ImportedDocumentSet(SourceKey, [], ImportedDocumentRemoval.PartialSet)
+        {
+            RemovePaths = [stored[^1].Path.ToLowerInvariant()]
+        });
+
+        result.Removed.Should().Be(1);
+        stored[^1].ArchivedTime.Should().NotBeNull("found although it is not filled yet");
+        stored.Count(x => x.CanonicalPath == null).Should().Be(1);
+
+        await WriteAsync(new ImportedDocumentSet(SourceKey, [], ImportedDocumentRemoval.PartialSet) { RemovePaths = ["none.md"] });
+
+        stored.Should().OnlyContain(x => x.CanonicalPath != null);
+    }
+
+    // U+017F upper-cases to S, but the writer compares it as a letter of its own: the lookup narrows, it does not decide.
+    [Test]
+    public async Task PathsThatShareACanonicalPathButDiffer_StayTwoDocuments()
+    {
+        await WriteAsync(Partial(Page("sum.md", "First.")));
+        var result = await WriteAsync(Partial(Page("\u017Fum.md", "Second.")));
+
+        result.Added.Should().Be(1);
+        _store.Documents.Select(x => x.Path).Should().Equal("sum.md", "\u017Fum.md");
+        _store.Documents.Select(x => x.CanonicalPath).Distinct().Should().ContainSingle();
+    }
+
+    [Test]
+    public async Task ASetOfMorePathsThanOneLookupNames_FindsEveryDocument()
+    {
+        var paths = Enumerable.Range(0, (2 * ImportedDocumentWriter.PathsPerLookup) + 1)
+            .Select(x => $"doc-{x}.md")
+            .ToList();
+        await WriteAsync(Partial(paths.Select(x => Page(x, "Text.")).ToArray()));
+
+        var result = await WriteAsync(new ImportedDocumentSet(SourceKey, [], ImportedDocumentRemoval.PartialSet)
+        {
+            RemovePaths = paths.Select(x => x.ToUpperInvariant()).ToList()
+        });
+
+        result.Removed.Should().Be(paths.Count);
+        _store.Documents.Should().OnlyContain(x => x.ArchivedTime != null);
+    }
+
+    // Two documents of 10 bytes each are live: what is archived does not count, and a replaced document counts once.
+    [TestCase("b.md", 2, 20, true, Description = "replacing a live document of a full source")]
+    [TestCase("gone.md", 2, 1000, false, Description = "a returning document is one more")]
+    [TestCase("c.md", 2, 1000, false, Description = "a new document is one more")]
+    [TestCase("c.md", 3, 29, false, Description = "a byte over the limit")]
+    [TestCase("gone.md", 3, 30, true, Description = "exactly at both limits")]
+    [TestCase("b.md", 1, 5, true, Description = "a source over lowered limits that does not grow")]
+    public async Task Limits_CountTheLiveDocumentsAndBytesOfTheSource(string path, int maxDocuments, long maxBytes, bool accepted)
+    {
+        foreach (var (stored, live) in new[] { ("a.md", true), ("b.md", true), ("gone.md", false), ("gone-too.md", false) })
+        {
+            var document = Seed(ProjectId, SourceKey, stored, KnowledgeSourceId);
+            document.CanonicalPath = ImportedDocumentPath.Canonical(stored);
+            document.ContentBytes = live ? 10 : 1_000_000;
+            if (!live)
+            {
+                document.Archive();
+            }
+        }
+
+        Seed(ProjectId, HostSourceKey, "other.md").ContentBytes = 1_000_000;
+        var write = () => WriteAsync(Partial(Page(path, "Ten bytes.")) with { Limits = new ImportedDocumentLimits(maxDocuments, maxBytes) });
+
+        if (accepted)
+        {
+            (await write()).KnowledgeSourceGone.Should().BeFalse();
+
+            return;
+        }
+
+        await write.Should().ThrowAsync<BeaconValidationException>();
+    }
+
+    // The real writer against captured commands on both providers: under the source's row it asks for sums and for the paths
+    // it names, and no command reads the source's documents without one of them.
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task AWriteOfAPartialSet_NeverReadsEveryDocumentOfItsSource(bool sqlServer)
+    {
+        var capture = (sqlServer ? SqlCapture.OnSqlServer() : new SqlCapture())
+            .ThenRowsAffected(1)
+            .ThenNoRows()
+            .ThenNoRows()
+            .ThenNoRows()
+            .ThenNoRows();
+        var set = new ImportedDocumentSet(SourceKey, [], ImportedDocumentRemoval.PartialSet)
+        {
+            RemovePaths = ["docs/\u00E4.md"],
+            Limits = new ImportedDocumentLimits(10, 1000)
+        };
+
+        await CreateWriter(capture.Factory()).WriteAsync(ProjectId, [set], CancellationToken.None);
+
+        var canonicalPath = sqlServer ? "[CanonicalPath]" : "canonical_path";
+        capture.Commands.Should().HaveCount(5);
+        capture.Commands[1].Should().Contain("GROUP BY").And.ContainEquivalentOf("sum(", "the database adds up")
+            .And.Contain(sqlServer ? "[ArchivedTime] IS NULL" : "archived_time IS NULL");
+        capture.Commands[2].Should().Contain($"{canonicalPath} IS NULL");
+        capture.Commands[3].Should().MatchRegex($@"{Regex.Escape(canonicalPath)} (?:= ANY \(|= |IN \()@\w+");
+        capture.CommandParameters[3].Values
+            .SelectMany(x => x is IEnumerable<string> list ? list : [x as string])
+            .Should().Contain("DOCS/\u00C4.MD");
+        capture.Commands[4].Should().NotContain(sqlServer ? "[ArchivedTime] IS NULL" : "archived_time IS NULL", "a returning document un-archives its row");
+        foreach (var command in capture.Commands.Skip(2).Take(2))
+        {
+            command.Should().NotContain(sqlServer ? "[Content]" : ".content,").And.NotContain(sqlServer ? "[ArchivedTime] IS NULL" : "archived_time IS NULL");
+        }
+    }
+
+    [Test]
     public void SourceKeyScopedRead_Translates()
     {
         // The writer's read, as written in ImportedDocumentWriter.WriteAsync: project first, then the set's source keys
@@ -501,6 +652,11 @@ public class ImportedDocumentWriterTests
     private static ImportedDocumentSet Complete(params ImportedDocumentInput[] documents)
     {
         return new ImportedDocumentSet(SourceKey, documents, ImportedDocumentRemoval.CompleteSet);
+    }
+
+    private static ImportedDocumentSet Partial(params ImportedDocumentInput[] documents)
+    {
+        return new ImportedDocumentSet(SourceKey, documents, ImportedDocumentRemoval.PartialSet);
     }
 
     private static string Sentences(int count)
@@ -549,13 +705,13 @@ public class ImportedDocumentWriterTests
         return CreateWriter().WriteAsync(ProjectId, [set], CancellationToken.None);
     }
 
-    private ImportedDocumentWriter CreateWriter()
+    private ImportedDocumentWriter CreateWriter(IDbContextFactory<BeaconContext>? contextFactory = null)
     {
         var settings = SettingsProviderMock.Create();
         settings
             .Setup(x => x.GetEffectiveSettingsAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new McpSettingsData { DocChunkWindowSentences = 5, DocChunkOverlapSentences = 1 });
 
-        return new ImportedDocumentWriter(_store.Factory().Object, settings.Object, NullLogger<ImportedDocumentWriter>.Instance, _indexer.Object);
+        return new ImportedDocumentWriter(contextFactory ?? _store.Factory().Object, settings.Object, NullLogger<ImportedDocumentWriter>.Instance, _indexer.Object);
     }
 }
