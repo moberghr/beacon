@@ -54,7 +54,7 @@ function serve(rolesReply: () => Response = () => new HttpResponse(null, { statu
   return writes;
 }
 
-function signedInAs(userName: string) {
+function signedInAs(userName: string, signOutEverywhereEnabled = true) {
   mswServer.use(
     http.get('*/beacon/api/auth/me', () =>
       HttpResponse.json({
@@ -66,6 +66,7 @@ function signedInAs(userName: string) {
         roles: [],
         realtimeEnabled: false,
         externalLogin: null,
+        signOutEverywhereEnabled,
       }),
     ),
   );
@@ -499,6 +500,17 @@ describe('UserDialog sign out everywhere', () => {
     expect(writes.account).toBe(0);
     expect(writes.roles).toEqual([]);
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it.each(['Admin', 'UserAdmin'])('is not offered to a %s whose session is the host\'s, which Beacon cannot end', async caller => {
+    signedInAs('ada', false);
+    mswServer.use(caller === 'Admin' ? permissionsForRoles(['Admin']) : permissionsHandler({ permissions: ['UserAdmin'] }));
+    serve();
+
+    await renderEdit(user());
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled());
+    expect(screen.queryByRole('button', { name: 'Sign out everywhere' })).not.toBeInTheDocument();
   });
 
   it('is not offered to a UserAdmin for a user only an Admin may change', async () => {

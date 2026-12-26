@@ -15773,6 +15773,12 @@
           },
           "returnUrlParameter": {
             "type": "string"
+          },
+          "logoutUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

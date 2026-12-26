@@ -6,6 +6,7 @@ using Beacon.Api;
 using Beacon.Api.Authentication;
 using Beacon.Api.Endpoints;
 using Beacon.Core;
+using Beacon.Core.Authentication;
 using Beacon.Core.Authorization;
 using Beacon.Core.Configuration;
 using Beacon.Core.Data;
@@ -228,6 +229,23 @@ public class HostAuthenticationSchemesTests
         hub.GetProperty("expires").GetDateTimeOffset().Should().BeCloseTo(DateTimeOffset.UtcNow.AddMinutes(5), TimeSpan.FromMinutes(1));
     }
 
+    [TestCase(AppSession, false)]
+    [TestCase(CookieAuthenticationDefaults.AuthenticationScheme, true)]
+    public async Task SignOutEverywhere_IsReportedForBeaconsOwnSessionOnly(string scheme, bool enabled)
+    {
+        // The same stored user either way: only the session's origin differs.
+        await using var app = await StartAsync([AppSession], userManagement: true);
+        var cookie = await SignInAsync(app, scheme);
+
+        var response = await SendAsync(app, "/beacon/api/auth/me", cookie);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var me = await response.Content.ReadFromJsonAsync<JsonElement>();
+        me.GetProperty("isAuthenticated").GetBoolean().Should().BeTrue();
+        me.GetProperty("userId").GetString().Should().Be($"user-of-{scheme}");
+        me.GetProperty("signOutEverywhereEnabled").GetBoolean().Should().Be(enabled);
+    }
+
     [TestCase("", "*HostSchemes[0]*blank*")]
     [TestCase("Cookies", "*HostSchemes[0]*always authenticates first*")]
     [TestCase("Beacon", "*HostSchemes[0]*one of Beacon's own schemes*")]
@@ -329,10 +347,12 @@ public class HostAuthenticationSchemesTests
         string[] hostSchemes,
         bool beaconCookie = true,
         bool onlyScheme = false,
-        bool hostResultHandler = false)
+        bool hostResultHandler = false,
+        bool userManagement = false)
     {
-        // Neither authorization nor user management: the hub admits every signed-in caller.
+        // Neither authorization nor, unless a test asks for it, user management: the hub admits every signed-in caller.
         var configuration = new BeaconConfiguration();
+        configuration.UserManagement.Enabled = userManagement;
         configuration.Authentication.HostSchemes = hostSchemes;
 
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
@@ -346,7 +366,9 @@ public class HostAuthenticationSchemesTests
         builder.Services.AddSingleton(Mock.Of<IMediator>());
         builder.Services.AddSingleton(Mock.Of<IBeaconAuthorizationProvider>());
         builder.Services.AddSingleton(TestPermissions.None);
-        builder.Services.AddSingleton(Mock.Of<IBeaconUserContext>());
+        builder.Services.AddHttpContextAccessor();
+        builder.Services.AddSingleton<IBeaconUserContext, HttpContextUserContext>();
+        builder.Services.AddSingleton(UserStore());
         builder.Services.AddSingleton(Mock.Of<IActorUserResolver>());
         builder.Services.AddSingleton(Mock.Of<IDbContextFactory<BeaconContext>>());
         builder.Services.AddSingleton(ApiKeys().Object);
@@ -442,6 +464,16 @@ public class HostAuthenticationSchemesTests
         context.Response.Redirect(context.RedirectUri);
 
         return Task.CompletedTask;
+    }
+
+    private static IUserSessionStore UserStore()
+    {
+        var store = new Mock<IUserSessionStore>();
+        store
+            .Setup(x => x.FindAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new SessionUser { Id = 7, IsActive = true, SecurityStamp = "stamp" });
+
+        return store.Object;
     }
 
     private static Mock<IApiKeyService> ApiKeys()

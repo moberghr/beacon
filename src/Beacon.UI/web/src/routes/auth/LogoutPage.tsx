@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { beaconApi, apiResult } from '@/api/client';
+import { redirectToExternalLogout } from '@/auth/externalLogin';
+import { authQueryOptions } from '@/auth/useAuth';
 import { AUTH_QUERY_KEY, UNAUTHENTICATED_USER } from '@/lib/queryClient';
 import { disconnectBeaconHub } from '@/lib/useHubEvent';
 import {
@@ -20,7 +22,8 @@ interface LogoutState {
 
 /**
  * Ends the Beacon session. When the app itself navigated here, sign-out starts at once; a visit from anywhere else
- * (a link on another site, a typed URL) asks for a click first, so a link alone can never sign a user out.
+ * (a link on another site, a typed URL) asks for a click first, so a link alone can never sign a user out. Where the
+ * host owns the session and names its sign-out page, the browser is sent there instead.
  */
 export default function LogoutPage() {
   const location = useLocation();
@@ -34,6 +37,12 @@ export default function LogoutPage() {
     if (!confirmed) return;
     let cancelled = false;
     void (async () => {
+      // Usually cached. When it cannot be read, Beacon's own session is ended as usual.
+      const user = await queryClient.ensureQueryData(authQueryOptions).catch(() => null);
+      if (user?.externalLogin?.logoutUrl) {
+        redirectToExternalLogout(user.externalLogin.logoutUrl);
+        return;
+      }
       try {
         await apiResult(beaconApi().POST('/beacon/api/auth/logout'));
       } catch (e) {
