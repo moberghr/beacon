@@ -209,7 +209,7 @@ public class HostUserResolverPipelineTests
     {
         await using var host = await TestHost.StartAsync(x => x.AllowAdminRole = allowAdmin, reviewAdminGrants: reviewed);
 
-        host.Log.Entries.Count(x => x.EventId.Id == 9135 && x.Level == LogLevel.Warning).Should().Be(expected);
+        host.Log.Entries.Count(x => x.EventId.Id == 9138 && x.Level == LogLevel.Warning).Should().Be(expected);
     }
 
     [Test]

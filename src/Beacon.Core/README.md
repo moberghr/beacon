@@ -47,6 +47,9 @@ var app = builder.Build();
 Beacon.Core.ServiceConfiguration.UseBeacon(app.Services, createSchema: true);
 ```
 
+A process that only runs Beacon's jobs calls `AddBeaconWorker` instead: no `Moberg.Beacon.Api`, no scheduler required.
+See [Worker process](https://moberghr.github.io/beacon/integrate/worker/).
+
 `AddBeaconServices` throws when no scheduler is set, or when `Beacon:EncryptionKey` is missing or weak. The key is
 base64 of at least 32 random bytes (for example `openssl rand -base64 32`). Keep it in user secrets, an
 environment variable (`Beacon__EncryptionKey`) or a secret store, never in a committed file.

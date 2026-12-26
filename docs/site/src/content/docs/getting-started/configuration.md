@@ -1710,6 +1710,14 @@ public interface IBeaconScheduler
 
 Beacon calls `AddOrUpdate` when a subscription is created or its cron changes and `Remove` when it is deleted or disabled; your implementation maps them onto recurring jobs that call `IJobService.ExecuteQuery(subscriptionId)`. The `Enqueue…` methods return the job id the UI correlates `JobStatusChanged` events by. A host that runs Beacon's jobs on its own job host must mark each job's DI scope as system work (`ISystemWorkScope.MarkAsSystemWork()`). See [Background jobs](/integrate/background-jobs/).
 
+## Worker process (`Beacon:Worker`)
+
+Read only by a process registered with `AddBeaconWorker`. See [Worker process](/integrate/worker/).
+
+| Key | Type | Default | What it does |
+|---|---|---|---|
+| `AllowWithoutUserManagement` | bool | `false` | The worker starts with user management off. Set it only when the web host runs without user management too |
+
 ## Data-source connectors
 
 Register a connector per engine on the builder: `.AddPostgreSqlConnector()`, `.AddSqlServerConnector()`, `.AddMySqlConnector()`, `.AddBigQueryConnector()`, `.AddSnowflakeConnector()`, `.AddDatabricksConnector()`, `.AddAzureSynapseConnector()`, `.AddCloudWatchConnector()`, `.AddApiConnector()`. Data-source connections are entered in the UI and encrypted at rest. Give every data source Beacon reads a read-only login. On PostgreSQL and MySQL, Beacon also runs each read in a read-only transaction. See [Data-source connectors](/integrate/connectors/) and [Data sources](/features/data-sources/).

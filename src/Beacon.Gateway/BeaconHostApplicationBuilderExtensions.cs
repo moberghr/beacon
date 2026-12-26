@@ -6,6 +6,7 @@ using Beacon.Api.Authentication;
 using Beacon.Api.Endpoints;
 using Beacon.Api.Middleware;
 using Beacon.Core;
+using Beacon.Core.Worker.Hosting;
 using Beacon.Core.Configuration;
 using Beacon.MCP;
 using Beacon.MCP.Discovery;
@@ -38,6 +39,7 @@ public static class BeaconHostApplicationBuilderExtensions
         ArgumentNullException.ThrowIfNull(app);
 
         var services = app.ApplicationServices;
+        BeaconWorkerHost.Refuse(services, nameof(UseBeaconPipeline));
         RefuseOnGateway(services, nameof(UseBeaconPipeline), "UseBeaconMcpGateway");
         if (app.Properties.ContainsKey(PipelineStagesKey))
         {
@@ -97,6 +99,7 @@ public static class BeaconHostApplicationBuilderExtensions
     {
         ArgumentNullException.ThrowIfNull(app);
 
+        BeaconWorkerHost.Refuse(app.Services, nameof(MapBeacon));
         RefuseOnGateway(app.Services, nameof(MapBeacon), "MapBeaconMcpGateway");
         var configuration = app.Services.GetRequiredService<BeaconConfiguration>();
         var api = app.Services.GetService<BeaconApiOptions>() != null;

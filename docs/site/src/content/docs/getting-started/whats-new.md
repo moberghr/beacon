@@ -514,6 +514,16 @@ functional roles) right after the migrations, so they exist before the first req
 - [ ] **An invalid `Beacon:Authorization` mapping:** `UseBeacon` now throws before it touches the database. Before, it
       migrated and the host failed at startup.
 
+### A registration for processes that only run jobs
+
+`AddBeaconWorker` registers a process that runs Beacon's jobs and serves none of its routes. It needs neither
+`Moberg.Beacon.Api` nor an `IBeaconScheduler`, and it does not start with an encryption key that reads none of the stored
+values. → [Worker process](/integrate/worker/)
+
+- [ ] **A worker you registered with `AddBeacon` or `AddBeaconServices`:** it keeps working. To switch, change the call and
+      remove your own `IBeaconUserContext` and the scheduler that does nothing. User management must be on, as in the web
+      host.
+
 ### A host that owns sign-in can keep Beacon's users in step
 
 Register an `IBeaconHostUserResolver` with `AddHostUserResolver<T>()` and your application decides who may use Beacon

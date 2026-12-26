@@ -131,7 +131,7 @@ Beacon asks the resolver about every session on its own routes, before anything 
 - **MCP with Entra tokens** provisions a user of its own per person, by the token's object id. A user the resolver created is not reused for it: if the session's id is that same object id, or both use the same user name, whichever arrives second is refused.
 - **Audit.** Every change is a [security event](/security/audit-trail/) by the system with `source` = `host_resolver`, ids and counts only. A refusal is logged as event 7125 and a failure as 7126 (Error).
 
-The host does not start when a resolver is registered without `HostOwnsSignIn`, without `UseBeaconAuthentication` (or `UseBeaconPipeline`), in the MCP gateway, or in another way than `AddHostUserResolver`.
+The host does not start when a resolver is registered without `HostOwnsSignIn`, without `UseBeaconAuthentication` (or `UseBeaconPipeline`), in the MCP gateway, or in another way than `AddHostUserResolver`. In a [worker process](/integrate/worker/), which serves no session, `AddHostUserResolver` throws: leave it out there. The users it wrote are in the shared database, so the worker checks their access like anyone's.
 
 The resolver runs in a DI scope of its own, before Beacon knows the user: read your own store in it, and do not call Beacon.
 

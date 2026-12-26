@@ -16,7 +16,7 @@ internal sealed class HostUserResolverStartupCheck(
     IServiceProvider services,
     ILogger<HostUserResolverStartupCheck> logger) : IStartupFilter
 {
-    internal static readonly EventId AdminGrantsReviewedEvent = new(9135, "HostUserResolverAdminGrantsReviewed");
+    internal static readonly EventId AdminGrantsReviewedEvent = new(9138, "HostUserResolverAdminGrantsReviewed");
 
     public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next)
     {

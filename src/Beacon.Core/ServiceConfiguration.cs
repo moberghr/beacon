@@ -23,6 +23,7 @@ using Beacon.Core.Services.Shared;
 using Beacon.Core.Services.Validation;
 using Microsoft.Extensions.Options;
 using Beacon.Core.Worker;
+using Beacon.Core.Worker.Hosting;
 using Beacon.Core.Worker.Services;
 using Beacon.Core.SavedQueries;
 using Warp.Core.Handlers;
@@ -96,6 +97,41 @@ public static class ServiceConfiguration
     }
 
     /// <summary>
+    /// Adds Beacon to a process that only runs its jobs: Core's services without the web host's. It needs neither
+    /// Beacon.Api nor an <see cref="IBeaconScheduler"/> (without one, a call that would schedule a job is refused), and it
+    /// serves none of Beacon's routes: <c>.AddApi()</c>, <c>.AddMcp()</c> and the sign-in steps throw. Continue with the
+    /// connectors and <c>.AddAI()</c>, and end with the database provider, as after <see cref="AddBeacon"/>.
+    /// <para>
+    /// Give it the web host's configuration and code options. User management must be on, unless
+    /// <c>Beacon:Worker:AllowWithoutUserManagement</c> says the web host runs without it too, and the start fails when the
+    /// encryption key reads none of the stored values. The job runner still marks each job's scope
+    /// (<see cref="ISystemWorkScope"/>): an unmarked one gets no access here either.
+    /// </para>
+    /// </summary>
+    public static BeaconBuilder AddBeaconWorker(this IServiceCollection services, IConfiguration configuration, Action<BeaconConfiguration> configure)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        BeaconWorkerHost.RefuseBesideAnotherHost(services);
+
+        var builder = services.AddBeacon(configuration, x =>
+        {
+            configure(x);
+            x.BeaconScheduler ??= typeof(WorkerBeaconScheduler);
+            if (!x.UserManagement.Enabled && !configuration.GetValue<bool>(BeaconWorkerHost.AllowWithoutUserManagementKey))
+            {
+                throw new InvalidOperationException(
+                    "AddBeaconWorker needs user management, as the web host has it: call options.EnableUserManagement(). "
+                    + $"Without it, work whose owner is no stored user runs as the system. Set {BeaconWorkerHost.AllowWithoutUserManagementKey} to true only if the web host runs without it too.");
+            }
+        });
+        BeaconWorkerHost.Mark(services);
+        services.TryAddScoped<IBeaconUserContext, WorkerUserContext>();
+        services.AddHostedService<BeaconWorkerStartup>();
+
+        return builder;
+    }
+
+    /// <summary>
     /// Adds core Beacon services (without UI components).
     /// Chain with .UsePostgreSql() or .UseSqlServer() to configure the database provider.
     /// </summary>
@@ -110,6 +146,8 @@ public static class ServiceConfiguration
 
     internal static BeaconBuilder AddBeaconCore(this IServiceCollection services, IConfiguration configuration, Action<BeaconConfiguration> beaconConfiguration)
     {
+        BeaconWorkerHost.Refuse(services, "Registering Beacon a second time");
+
         var configurationOptions = new BeaconConfiguration();
         beaconConfiguration(configurationOptions);
         configurationOptions.ValidateCore();
@@ -124,7 +162,7 @@ public static class ServiceConfiguration
         services.AddBeaconOutboundHttpClients();
         services.AddMemoryCache();
 
-        // Note: IBeaconUserContext is registered by the UI layer; Core provides the interfaces and implementations.
+        // Note: IBeaconUserContext is registered by the web layer, or by AddBeaconWorker in a process without one.
 
         // Auth providers are TryAdd registrations, so the first one wins: an explicitly configured provider type
         // here, then the database-backed providers when user management is on (below), and only then the
