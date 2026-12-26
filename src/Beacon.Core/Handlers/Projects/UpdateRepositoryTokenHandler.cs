@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Beacon.Core.Data;
@@ -17,7 +17,7 @@ internal sealed class UpdateRepositoryTokenHandler(
     ILogger<UpdateRepositoryTokenHandler> logger)
     : IRequestHandler<UpdateRepositoryTokenCommand, Unit>
 {
-    public async Task<Unit> Handle(UpdateRepositoryTokenCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(UpdateRepositoryTokenCommand request, CancellationToken cancellationToken)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 

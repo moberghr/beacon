@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -21,7 +21,7 @@ internal sealed class CreateUploadSourceHandler(
     ILogger<CreateUploadSourceHandler> logger)
     : IRequestHandler<CreateUploadSourceCommand, CreateUploadSourceResult>
 {
-    public async Task<CreateUploadSourceResult> Handle(CreateUploadSourceCommand request, CancellationToken cancellationToken)
+    public async Task<CreateUploadSourceResult> HandleAsync(CreateUploadSourceCommand request, CancellationToken cancellationToken)
     {
         KnowledgeSourceInput.RequireEnabled(options.Value, KnowledgeSourceType.Upload);
         var actor = await KnowledgeSourceInput.RequireDataSourceAdminAsync(actorAccessor, permissionAccessor, null, logger, cancellationToken);

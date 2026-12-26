@@ -15,7 +15,6 @@
     <PackageVersion Include="Google.Cloud.BigQuery.V2" Version="3.12.0" />
     <PackageVersion Include="JsonPath.Net" Version="3.0.3" />
     <PackageVersion Include="Markdig" Version="1.5.1" />
-    <PackageVersion Include="MediatR" Version="12.5.0" />
     <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.11.0" />
     <PackageVersion Include="Microsoft.IdentityModel.Tokens" Version="8.23.0" />
     <PackageVersion Include="Microsoft.ML.OnnxRuntime" Version="1.31.1" />
@@ -23,6 +22,7 @@
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.11.0" />
     <PackageVersion Include="Moberg.Warp.Core" Version="11.0.0" />
     <PackageVersion Include="Moberg.Warp.Dashboard" Version="11.0.0" />
+    <PackageVersion Include="Moberg.Warp.Mediator" Version="11.0.0" />
     <PackageVersion Include="Moberg.Warp.Provider.PostgreSql" Version="11.0.0" />
     <PackageVersion Include="Moberg.Warp.Worker" Version="11.0.0" />
     <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.3.1" />

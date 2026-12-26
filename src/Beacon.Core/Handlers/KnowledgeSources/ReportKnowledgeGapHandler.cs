@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Beacon.Core.Authorization;
 using Beacon.Core.KnowledgeSources.Suggestions;
 
@@ -6,7 +6,7 @@ namespace Beacon.Core.Handlers.KnowledgeSources;
 
 internal sealed class ReportKnowledgeGapHandler(IKnowledgeSuggestionService suggestions) : IRequestHandler<ReportKnowledgeGapCommand, Unit>
 {
-    public async Task<Unit> Handle(ReportKnowledgeGapCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(ReportKnowledgeGapCommand request, CancellationToken cancellationToken)
     {
         await suggestions.ReportGapAsync(request.ProjectId, request.Question, cancellationToken);
 

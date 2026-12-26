@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -25,7 +25,7 @@ internal sealed class RemoveProjectMemberHandler(
     IMcpCallerGrantsProvider? callerGrants = null)
     : IRequestHandler<RemoveProjectMemberCommand, Unit>
 {
-    public async Task<Unit> Handle(RemoveProjectMemberCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(RemoveProjectMemberCommand request, CancellationToken cancellationToken)
     {
         ProjectMembershipRules.EnsureManagedByBeacon(membershipSource);
 

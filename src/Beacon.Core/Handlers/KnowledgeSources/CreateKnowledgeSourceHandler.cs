@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -25,7 +25,7 @@ internal sealed class CreateKnowledgeSourceHandler(
     ILogger<CreateKnowledgeSourceHandler> logger)
     : IRequestHandler<CreateKnowledgeSourceCommand, CreateKnowledgeSourceResult>
 {
-    public async Task<CreateKnowledgeSourceResult> Handle(CreateKnowledgeSourceCommand request, CancellationToken cancellationToken)
+    public async Task<CreateKnowledgeSourceResult> HandleAsync(CreateKnowledgeSourceCommand request, CancellationToken cancellationToken)
     {
         KnowledgeSourceInput.RequireEnabled(options.Value);
         var actor = await KnowledgeSourceInput.RequireDataSourceAdminAsync(actorAccessor, permissionAccessor, null, logger, cancellationToken);

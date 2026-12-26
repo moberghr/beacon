@@ -3,7 +3,7 @@ using Beacon.Core.ChangeApprovals;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Notifications;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Authorization;
 using Microsoft.Extensions.Logging;
@@ -33,7 +33,7 @@ internal sealed class UpdateRecipientHandler(
     ILogger<UpdateRecipientHandler> logger)
     : IRequestHandler<UpdateRecipientCommand, Unit>
 {
-    public async Task<Unit> Handle(UpdateRecipientCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(UpdateRecipientCommand request, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(request.Name))
         {

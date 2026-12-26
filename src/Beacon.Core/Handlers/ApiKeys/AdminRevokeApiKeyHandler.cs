@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -32,7 +32,7 @@ internal sealed class AdminRevokeApiKeyHandler(
     public const string ProtectedOwnerMessage =
         "Only an Admin can revoke the API keys of an Admin, a super admin or a holder of a functional role.";
 
-    public async Task<Unit> Handle(
+    public async Task<Unit> HandleAsync(
         AdminRevokeApiKeyCommand request,
         CancellationToken cancellationToken)
     {

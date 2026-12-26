@@ -1,5 +1,5 @@
 using Beacon.Core.Services;
-using MediatR;
+using Warp.Core.Handlers;
 using Beacon.Core.Authorization;
 
 namespace Beacon.Core.Handlers.Subscriptions;
@@ -7,7 +7,7 @@ namespace Beacon.Core.Handlers.Subscriptions;
 internal sealed class DeleteSubscriptionHandler(ISubscriptionService subscriptionService)
     : IRequestHandler<DeleteSubscriptionCommand, Unit>
 {
-    public async Task<Unit> Handle(DeleteSubscriptionCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(DeleteSubscriptionCommand request, CancellationToken cancellationToken)
     {
         await subscriptionService.DeleteSubscription(request.SubscriptionId, cancellationToken);
 

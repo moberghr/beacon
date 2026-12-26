@@ -2,7 +2,7 @@ using Beacon.Core.Authorization;
 using Beacon.Core.Models.ControlTower;
 using Beacon.Core.Notifications;
 using Beacon.Core.Services;
-using MediatR;
+using Warp.Core.Handlers;
 
 namespace Beacon.Core.Handlers.ControlTower;
 
@@ -11,7 +11,7 @@ internal sealed class GetControlTowerSubscriptionDetailHandler(
     IProjectAccessEvaluator projectAccess)
     : IRequestHandler<GetControlTowerSubscriptionDetailQuery, GetControlTowerSubscriptionDetailResult>
 {
-    public async Task<GetControlTowerSubscriptionDetailResult> Handle(
+    public async Task<GetControlTowerSubscriptionDetailResult> HandleAsync(
         GetControlTowerSubscriptionDetailQuery request,
         CancellationToken cancellationToken)
     {

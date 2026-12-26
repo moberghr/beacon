@@ -3,7 +3,7 @@ using Beacon.Core.Authorization.ProjectAccess;
 using Beacon.Core.Data;
 using Beacon.Core.Models;
 using Beacon.Core.Services.Metadata;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Beacon.Core.SecurityAudit;
@@ -31,7 +31,7 @@ internal sealed class DeleteSchemaRelationshipHandler(
     internal const string VerifiedNeedsCuratorMessage =
         "Removing a verified relationship needs the project admin role in every project that links the data source, or the DataSourceAdmin permission.";
 
-    public async Task<Unit> Handle(DeleteSchemaRelationshipCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(DeleteSchemaRelationshipCommand request, CancellationToken cancellationToken)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 

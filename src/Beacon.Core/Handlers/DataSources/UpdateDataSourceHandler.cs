@@ -2,14 +2,14 @@ using Beacon.Core.Authorization;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Models.DataSources;
 using Beacon.Core.Services;
-using MediatR;
+using Warp.Core.Handlers;
 
 namespace Beacon.Core.Handlers.DataSources;
 
 internal sealed class UpdateDataSourceHandler(DataSourceService dataSourceService)
     : IRequestHandler<UpdateDataSourceCommand, Unit>
 {
-    public async Task<Unit> Handle(UpdateDataSourceCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(UpdateDataSourceCommand request, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(request.Name))
         {

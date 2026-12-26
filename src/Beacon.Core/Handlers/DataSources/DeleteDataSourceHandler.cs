@@ -1,5 +1,5 @@
 using Beacon.Core.Services;
-using MediatR;
+using Warp.Core.Handlers;
 using Beacon.Core.Authorization;
 
 namespace Beacon.Core.Handlers.DataSources;
@@ -7,7 +7,7 @@ namespace Beacon.Core.Handlers.DataSources;
 internal sealed class DeleteDataSourceHandler(DataSourceService dataSourceService)
     : IRequestHandler<DeleteDataSourceCommand, Unit>
 {
-    public async Task<Unit> Handle(DeleteDataSourceCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(DeleteDataSourceCommand request, CancellationToken cancellationToken)
     {
         await dataSourceService.DeleteDataSource(request.DataSourceId, cancellationToken);
 

@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Beacon.Core.Authorization;
 using Beacon.Core.KnowledgeSources.Suggestions;
 
@@ -6,7 +6,7 @@ namespace Beacon.Core.Handlers.KnowledgeSources;
 
 internal sealed class SuggestQuestionAnswerHandler(IKnowledgeSuggestionService suggestions) : IRequestHandler<SuggestQuestionAnswerCommand, Unit>
 {
-    public async Task<Unit> Handle(SuggestQuestionAnswerCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(SuggestQuestionAnswerCommand request, CancellationToken cancellationToken)
     {
         await suggestions.SuggestAsync(request.ProjectId, request.Question, request.Answer, request.Link, cancellationToken);
 

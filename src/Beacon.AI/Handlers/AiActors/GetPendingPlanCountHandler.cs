@@ -5,7 +5,7 @@ using Beacon.Core.Configuration;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Handlers.AiActors;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -21,7 +21,7 @@ internal sealed class GetPendingPlanCountHandler(
     TimeProvider timeProvider)
     : IRequestHandler<GetPendingPlanCountQuery, GetPendingPlanCountResult>
 {
-    public async Task<GetPendingPlanCountResult> Handle(
+    public async Task<GetPendingPlanCountResult> HandleAsync(
         GetPendingPlanCountQuery request,
         CancellationToken cancellationToken)
     {

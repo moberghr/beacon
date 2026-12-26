@@ -45,7 +45,7 @@ public class DataContractScheduleTests
     {
         var store = new ChangeApprovalStore();
 
-        var act = () => CreateHandler(store).Handle(CreateCommand(cron), CancellationToken.None);
+        var act = () => CreateHandler(store).HandleAsync(CreateCommand(cron), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage(message);
         store.SaveCount.Should().Be(0);
@@ -58,7 +58,7 @@ public class DataContractScheduleTests
     {
         var store = new ChangeApprovalStore();
 
-        await CreateHandler(store).Handle(CreateCommand("*/5 * * * *"), CancellationToken.None);
+        await CreateHandler(store).HandleAsync(CreateCommand("*/5 * * * *"), CancellationToken.None);
 
         store.Saved.OfType<DataContract>().Should().ContainSingle().Which.CronExpression.Should().Be("*/5 * * * *");
     }
@@ -71,7 +71,7 @@ public class DataContractScheduleTests
         var contract = store.AddContract(ChangeApprovalStore.Volume());
         contract.OwnerUserId = Ada;
 
-        var act = () => UpdateHandler(store).Handle(UpdateCommand(contract.Id, cron, "renamed"), CancellationToken.None);
+        var act = () => UpdateHandler(store).HandleAsync(UpdateCommand(contract.Id, cron, "renamed"), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage(message);
         store.SaveCount.Should().Be(0);
@@ -90,7 +90,7 @@ public class DataContractScheduleTests
         contract.OwnerUserId = Ada;
         contract.CronExpression = "* * * * *";
 
-        await UpdateHandler(store).Handle(UpdateCommand(contract.Id, "* * * * *", "renamed"), CancellationToken.None);
+        await UpdateHandler(store).HandleAsync(UpdateCommand(contract.Id, "* * * * *", "renamed"), CancellationToken.None);
 
         contract.Name.Should().Be("renamed");
         contract.CronExpression.Should().Be("* * * * *");
@@ -105,7 +105,7 @@ public class DataContractScheduleTests
             .Setup(x => x.AddOrUpdateDataQualityJob(It.IsAny<int>(), It.IsAny<string>(), It.IsAny<string>()))
             .ThrowsAsync(new InvalidOperationException("scheduler storage unreachable"));
 
-        var act = () => CreateHandler(store).Handle(CreateCommand("0 * * * *", isEnabled: true), CancellationToken.None);
+        var act = () => CreateHandler(store).HandleAsync(CreateCommand("0 * * * *", isEnabled: true), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("scheduler storage unreachable");
         store.Saved.OfType<DataContract>().Should().ContainSingle()
@@ -118,7 +118,7 @@ public class DataContractScheduleTests
     {
         var store = new ChangeApprovalStore();
 
-        var created = await CreateHandler(store).Handle(CreateCommand("0 * * * *", isEnabled: true), CancellationToken.None);
+        var created = await CreateHandler(store).HandleAsync(CreateCommand("0 * * * *", isEnabled: true), CancellationToken.None);
 
         store.Saved.OfType<DataContract>().Should().ContainSingle().Which.ArchivedTime.Should().BeNull();
         _scheduler.Verify(x => x.AddOrUpdateDataQualityJob(created.DataContractId, "orders contract", "0 * * * *"), Times.Once);
@@ -138,7 +138,7 @@ public class DataContractScheduleTests
             .Callback(() => savesBeforeRemove.Add(store.SaveCount))
             .Returns(Task.CompletedTask);
 
-        await DeleteHandler(store).Handle(new DeleteDataContractCommand(contract.Id), CancellationToken.None);
+        await DeleteHandler(store).HandleAsync(new DeleteDataContractCommand(contract.Id), CancellationToken.None);
 
         savesBeforeRemove.Should().Equal([1], "the job is removed once, after the archive was saved");
         contract.ArchivedTime.Should().NotBeNull();
@@ -150,7 +150,7 @@ public class DataContractScheduleTests
         var store = new ChangeApprovalStore();
         var known = store.AddRecipient();
 
-        var act = () => CreateHandler(store).Handle(CreateCommand("0 * * * *") with { RecipientIds = [known.Id, 9001, 9002] }, CancellationToken.None);
+        var act = () => CreateHandler(store).HandleAsync(CreateCommand("0 * * * *") with { RecipientIds = [known.Id, 9001, 9002] }, CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("2 of the 3 recipients do not exist*");
         store.SaveCount.Should().Be(0);
@@ -165,7 +165,7 @@ public class DataContractScheduleTests
         var contract = store.AddContract(ChangeApprovalStore.Volume());
         contract.OwnerUserId = Ada;
 
-        var act = () => UpdateHandler(store).Handle(UpdateCommand(contract.Id, "0 * * * *", "orders contract") with { RecipientIds = [known.Id, 9001, 9002] }, CancellationToken.None);
+        var act = () => UpdateHandler(store).HandleAsync(UpdateCommand(contract.Id, "0 * * * *", "orders contract") with { RecipientIds = [known.Id, 9001, 9002] }, CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("2 of the 3 recipients do not exist*");
         store.SaveCount.Should().Be(0);
@@ -178,7 +178,7 @@ public class DataContractScheduleTests
         var store = new ChangeApprovalStore();
         var known = store.AddRecipient();
 
-        await CreateHandler(store).Handle(CreateCommand("0 * * * *") with { RecipientIds = [known.Id, known.Id] }, CancellationToken.None);
+        await CreateHandler(store).HandleAsync(CreateCommand("0 * * * *") with { RecipientIds = [known.Id, known.Id] }, CancellationToken.None);
 
         store.Saved.OfType<DataContract>().Should().ContainSingle().Which.Recipients.Should().ContainSingle().Which.Should().BeSameAs(known);
     }

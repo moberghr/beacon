@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -23,7 +23,7 @@ internal sealed class UpdatePushSourceHandler(
     ILogger<UpdatePushSourceHandler> logger)
     : IRequestHandler<UpdatePushSourceCommand, UpdatePushSourceResult>
 {
-    public async Task<UpdatePushSourceResult> Handle(UpdatePushSourceCommand request, CancellationToken cancellationToken)
+    public async Task<UpdatePushSourceResult> HandleAsync(UpdatePushSourceCommand request, CancellationToken cancellationToken)
     {
         KnowledgeSourceInput.RequireEnabled(options.Value, KnowledgeSourceType.Push);
         await KnowledgeSourceInput.RequireDataSourceAdminAsync(actorAccessor, permissionAccessor, request.KnowledgeSourceId, logger, cancellationToken);

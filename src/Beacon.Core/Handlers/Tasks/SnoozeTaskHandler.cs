@@ -1,6 +1,6 @@
 using Beacon.Core.Authorization;
 using Beacon.Core.Data;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -12,7 +12,7 @@ internal sealed class SnoozeTaskHandler(
     ILogger<SnoozeTaskHandler> logger)
     : IRequestHandler<SnoozeTaskCommand, Unit>
 {
-    public async Task<Unit> Handle(SnoozeTaskCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(SnoozeTaskCommand request, CancellationToken cancellationToken)
     {
         if (request.SnoozeUntil.HasValue && request.SnoozeUntil.Value <= DateTime.UtcNow)
         {

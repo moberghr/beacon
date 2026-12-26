@@ -82,7 +82,7 @@ public class SecurityAuditCoverageTests
         var audit = new RecordingSecurityAudit(RecordingSecurityAudit.User(3, "ext-ada"));
         var handler = LockHandler(capture, audit, TestProjectAccess.Actors(3, "ext-ada"));
 
-        var result = await handler.Handle(new ToggleQueryLockCommand { QueryId = 5, Lock = locking, UserId = "ext-ada" }, CancellationToken.None);
+        var result = await handler.HandleAsync(new ToggleQueryLockCommand { QueryId = 5, Lock = locking, UserId = "ext-ada" }, CancellationToken.None);
 
         result.IsLocked.Should().Be(locking);
         var changed = audit.Single("loan book", "ext-ada", "ext-ben");
@@ -105,7 +105,7 @@ public class SecurityAuditCoverageTests
         var audit = new RecordingSecurityAudit(RecordingSecurityAudit.User(3, "ext-ada"));
         var handler = LockHandler(capture, audit, TestProjectAccess.Actors(3, "ext-ada"));
 
-        var act = () => handler.Handle(new ToggleQueryLockCommand { QueryId = 5, Lock = false, UserId = "ext-ada" }, CancellationToken.None);
+        var act = () => handler.HandleAsync(new ToggleQueryLockCommand { QueryId = 5, Lock = false, UserId = "ext-ada" }, CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>();
         capture.Commands.Should().HaveCount(1, "nothing is written");
@@ -122,7 +122,7 @@ public class SecurityAuditCoverageTests
         actors.Setup(x => x.GetCurrentAsync(It.IsAny<CancellationToken>())).ReturnsAsync(actor);
 
         var result = await LockHandler(capture, new RecordingSecurityAudit(RecordingSecurityAudit.User(3, "ext-ada")), actors.Object)
-            .Handle(new ToggleQueryLockCommand { QueryId = 5, Lock = false, UserId = "ext-ada" }, CancellationToken.None);
+            .HandleAsync(new ToggleQueryLockCommand { QueryId = 5, Lock = false, UserId = "ext-ada" }, CancellationToken.None);
 
         result.IsLocked.Should().BeFalse();
     }
@@ -137,7 +137,7 @@ public class SecurityAuditCoverageTests
         var audit = new RecordingSecurityAudit(RecordingSecurityAudit.User(3, "ext-ada"));
         var handler = LockHandler(capture, audit, TestProjectAccess.Actors(3, "ext-ada"));
 
-        var act = () => handler.Handle(new ToggleQueryLockCommand { QueryId = 5, Lock = locking, UserId = "ext-ada" }, CancellationToken.None);
+        var act = () => handler.HandleAsync(new ToggleQueryLockCommand { QueryId = 5, Lock = locking, UserId = "ext-ada" }, CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconConflictException>();
         audit.Events.Should().BeEmpty();
@@ -148,7 +148,7 @@ public class SecurityAuditCoverageTests
     {
         var capture = new SqlCapture().ThenRow(true, "ext-ada").ThenRowsAffected(1);
         await LockHandler(capture, new RecordingSecurityAudit(RecordingSecurityAudit.User(3, "ext-ada")), TestProjectAccess.Actors(3, "ext-ada"))
-            .Handle(new ToggleQueryLockCommand { QueryId = 5, Lock = false, UserId = "ext-ada" }, CancellationToken.None);
+            .HandleAsync(new ToggleQueryLockCommand { QueryId = 5, Lock = false, UserId = "ext-ada" }, CancellationToken.None);
 
         var update = capture.Commands[1];
         update.Should().Contain("is_locked").And.Contain("locked_by_user_id = @");
@@ -156,7 +156,7 @@ public class SecurityAuditCoverageTests
 
         var holderless = new SqlCapture().ThenRow(true, DBNull.Value).ThenRowsAffected(1);
         await LockHandler(holderless, new RecordingSecurityAudit(RecordingSecurityAudit.User(3, "ext-ada")), TestProjectAccess.Actors(3, "ext-ada"))
-            .Handle(new ToggleQueryLockCommand { QueryId = 5, Lock = false, UserId = "ext-ada" }, CancellationToken.None);
+            .HandleAsync(new ToggleQueryLockCommand { QueryId = 5, Lock = false, UserId = "ext-ada" }, CancellationToken.None);
 
         holderless.Commands[1].Should().Contain("locked_by_user_id IS NULL");
     }
@@ -166,7 +166,7 @@ public class SecurityAuditCoverageTests
     {
         var capture = new SqlCapture().ThenRow(false, DBNull.Value).ThenRowsAffected(1);
         await LockHandler(capture, new RecordingSecurityAudit(RecordingSecurityAudit.User(3, "ext-ada")), TestProjectAccess.Actors(3, "ext-ada"))
-            .Handle(new ToggleQueryLockCommand { QueryId = 5, Lock = true, UserId = "ext-ada" }, CancellationToken.None);
+            .HandleAsync(new ToggleQueryLockCommand { QueryId = 5, Lock = true, UserId = "ext-ada" }, CancellationToken.None);
 
         capture.Commands[1].Should().Contain("NOT (").And.Contain("is_locked");
     }
@@ -186,7 +186,7 @@ public class SecurityAuditCoverageTests
             TestProjectAccess.Actors(3, "ext-ada"),
             new FakeTimeProvider(Now));
 
-        await handler.Handle(new MoveQueryToFolderCommand(5, 2), CancellationToken.None);
+        await handler.HandleAsync(new MoveQueryToFolderCommand(5, 2), CancellationToken.None);
 
         query.Should().BeEquivalentTo(new { FolderId = (int?)2, ModifiedByUserId = "ext-ada", ModifiedTime = (DateTime?)Now.UtcDateTime }, x => x.ExcludingMissingMembers());
     }
@@ -203,7 +203,7 @@ public class SecurityAuditCoverageTests
             new FakeTimeProvider(Now),
             NullLogger<DeleteQueryFolderHandler>.Instance);
 
-        await handler.Handle(new DeleteQueryFolderCommand(2, MoveQueriesToParent: true), CancellationToken.None);
+        await handler.HandleAsync(new DeleteQueryFolderCommand(2, MoveQueriesToParent: true), CancellationToken.None);
 
         moved.Should().BeEquivalentTo(new { FolderId = (int?)1, ModifiedByUserId = "ext-ada", ModifiedTime = (DateTime?)Now.UtcDateTime }, x => x.ExcludingMissingMembers());
         folder.ArchivedTime.Should().NotBeNull();
@@ -229,7 +229,7 @@ public class SecurityAuditCoverageTests
             audit,
             NullLogger<SetAiActorOwnerHandler>.Instance);
 
-        var act = () => handler.Handle(new SetAiActorOwnerCommand(9, 8), CancellationToken.None);
+        var act = () => handler.HandleAsync(new SetAiActorOwnerCommand(9, 8), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconConflictException>().WithMessage(SetAiActorOwnerHandler.OwnerChangedMessage);
         capture.Commands[2].Should().StartWith("UPDATE").And.Contain(ownerPredicate);
@@ -245,7 +245,7 @@ public class SecurityAuditCoverageTests
         var handler = new GetMcpAuditLogsHandler(capture.Factory(), NullLoggerFactory.Instance, SecurityAuditTestKit.Reads(capture.Factory(), audit));
         var from = new DateTime(2026, 10, 1, 0, 0, 0, DateTimeKind.Utc);
 
-        await handler.Handle(new GetMcpAuditLogsQuery(from, from.AddDays(7), 2, "ask", "caller-hash-value", 5, 1, 50, 9), CancellationToken.None);
+        await handler.HandleAsync(new GetMcpAuditLogsQuery(from, from.AddDays(7), 2, "ask", "caller-hash-value", 5, 1, 50, 9), CancellationToken.None);
 
         var read = audit.Single("caller-hash-value", "\"ask\"");
         read.Should().BeEquivalentTo(

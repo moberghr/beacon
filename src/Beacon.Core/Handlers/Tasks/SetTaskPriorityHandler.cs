@@ -1,7 +1,7 @@
 using Beacon.Core.Authorization;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Enums;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -13,7 +13,7 @@ internal sealed class SetTaskPriorityHandler(
     ILogger<SetTaskPriorityHandler> logger)
     : IRequestHandler<SetTaskPriorityCommand, Unit>
 {
-    public async Task<Unit> Handle(SetTaskPriorityCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(SetTaskPriorityCommand request, CancellationToken cancellationToken)
     {
         if (!Enum.IsDefined(typeof(TaskPriority), request.Priority))
         {

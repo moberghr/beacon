@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using FluentAssertions;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
@@ -12,7 +12,7 @@ using NUnit.Framework;
 using Beacon.Api.Endpoints;
 using Beacon.Core.Authorization;
 using Beacon.Core.Handlers.Users;
-using NoResult = MediatR.Unit;
+using NoResult = Warp.Core.Handlers.Unit;
 
 namespace Beacon.Tests.Unit.Authorization;
 

@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Beacon.Core.Authorization;
 using Beacon.Core.BackgroundTasks;
 using Beacon.Core.Data.Enums;
@@ -8,7 +8,7 @@ namespace Beacon.Core.Handlers.KnowledgeSources;
 internal sealed class GetKnowledgeSourceSyncHandler(IBackgroundTaskService backgroundTasks)
     : IRequestHandler<GetKnowledgeSourceSyncQuery, BackgroundTaskStatus?>
 {
-    public Task<BackgroundTaskStatus?> Handle(GetKnowledgeSourceSyncQuery request, CancellationToken cancellationToken)
+    public Task<BackgroundTaskStatus?> HandleAsync(GetKnowledgeSourceSyncQuery request, CancellationToken cancellationToken)
         => backgroundTasks.GetStatusAsync(BackgroundTaskKind.KnowledgeSourceSync, request.KnowledgeSourceId, request.TaskId, cancellationToken);
 }
 

@@ -1,6 +1,6 @@
 using Beacon.Core.Authorization;
 using Beacon.Core.Services;
-using MediatR;
+using Warp.Core.Handlers;
 
 namespace Beacon.Core.Handlers.UserSettings;
 
@@ -9,7 +9,7 @@ internal sealed class ChangeOwnPasswordHandler(
     IUserManagementService userManagement)
     : IRequestHandler<ChangeOwnPasswordCommand, Unit>
 {
-    public async Task<Unit> Handle(ChangeOwnPasswordCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(ChangeOwnPasswordCommand request, CancellationToken cancellationToken)
     {
         if (!userContext.IsAuthenticated || string.IsNullOrEmpty(userContext.UserName))
         {

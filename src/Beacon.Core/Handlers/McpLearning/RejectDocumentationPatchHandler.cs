@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Enums;
@@ -10,7 +10,7 @@ namespace Beacon.Core.Handlers.McpLearning;
 internal sealed class RejectDocumentationPatchHandler(IDbContextFactory<BeaconContext> contextFactory, ISecurityAuditRecorder securityAudit)
     : IRequestHandler<RejectDocumentationPatchCommand, Unit>
 {
-    public async Task<Unit> Handle(RejectDocumentationPatchCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(RejectDocumentationPatchCommand request, CancellationToken cancellationToken)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
         var patch = await context.McpDocumentationPatches.FindAsync([request.PatchId], cancellationToken)

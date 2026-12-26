@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Beacon.Core.Authorization;
@@ -23,7 +23,7 @@ internal sealed class SetAiActorOwnerHandler(
     /// <summary>The AI actor was changed (its owner, or archived) between the read of its owner and the change: nothing was written.</summary>
     public const string OwnerChangedMessage = "The AI actor changed while its owner was being set (its owner was changed by someone else, or it was archived); nothing was changed. Reload it and try again.";
 
-    public async Task<Unit> Handle(SetAiActorOwnerCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(SetAiActorOwnerCommand request, CancellationToken cancellationToken)
     {
         var actor = await actorAccessor.GetCurrentAsync(cancellationToken);
         OwnerTransfer.Demand(

@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Beacon.AI.Services.Ai.AiActor;
@@ -27,7 +27,7 @@ internal sealed class ResumeAiActorHandler : IRequestHandler<ResumeAiActorComman
         _contextFactory = contextFactory;
     }
 
-    public async Task<ResumeAiActorResult> Handle(
+    public async Task<ResumeAiActorResult> HandleAsync(
         ResumeAiActorCommand request,
         CancellationToken cancellationToken)
     {

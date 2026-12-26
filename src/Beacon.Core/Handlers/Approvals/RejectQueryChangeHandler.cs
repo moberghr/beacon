@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Beacon.Core.Services;
 using Microsoft.Extensions.Logging;
 using Beacon.Core.Authorization;
@@ -11,7 +11,7 @@ internal sealed class RejectQueryChangeHandler(
     IApprovalNotifier? approvalNotifier = null)
     : IRequestHandler<RejectQueryChangeCommand, Unit>
 {
-    public async Task<Unit> Handle(RejectQueryChangeCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(RejectQueryChangeCommand request, CancellationToken cancellationToken)
     {
         // The reviewer is the request's caller, never an id the request carries.
         var decision = await approvalService.RejectAsync(request.RequestId, request.Comment, cancellationToken);

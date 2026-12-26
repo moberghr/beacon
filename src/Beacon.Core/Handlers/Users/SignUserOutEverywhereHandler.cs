@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.Extensions.Logging;
 using Beacon.Core.Authentication;
 using Beacon.Core.Authorization;
@@ -15,7 +15,7 @@ internal sealed class SignUserOutEverywhereHandler(
     ILogger<SignUserOutEverywhereHandler> logger)
     : IRequestHandler<SignUserOutEverywhereCommand, Unit>
 {
-    public async Task<Unit> Handle(SignUserOutEverywhereCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(SignUserOutEverywhereCommand request, CancellationToken cancellationToken)
     {
         // Sessions are checked against the user store only while Beacon user management is on; without it a new security
         // stamp would end nothing, so nothing is changed and the caller is told.

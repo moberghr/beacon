@@ -1,5 +1,5 @@
 using Beacon.Core.Data;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Authorization;
 using Beacon.Core.SecurityAudit;
@@ -16,7 +16,7 @@ internal sealed class SetSubscriptionSlaHandler(
     private const int MinSlaHours = 1;
     private const int MaxSlaHours = 720; // 30 days
 
-    public async Task<Unit> Handle(SetSubscriptionSlaCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(SetSubscriptionSlaCommand request, CancellationToken cancellationToken)
     {
         if (request.SlaHours.HasValue)
         {

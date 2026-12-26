@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Beacon.Core.Data;
@@ -27,7 +27,7 @@ internal sealed class UpdateGoldenCaseHandler(
 {
     internal const string UnidentifiedEditorMessage = "Editing a golden case needs a signed-in Beacon user: who edited it is recorded.";
 
-    public async Task<Unit> Handle(UpdateGoldenCaseCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(UpdateGoldenCaseCommand request, CancellationToken cancellationToken)
     {
         if (request.Question?.Length > InputLimits.GoldenQuestionMaxLength)
         {

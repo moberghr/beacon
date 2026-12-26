@@ -45,7 +45,7 @@ public class ProjectCreationAccessTests
         var logs = new LogRecorder();
         var audit = new RecordingSecurityAudit(new BeaconActor("ext-ada", false) { Kind = BeaconPrincipalKind.User, BeaconUserId = 3, IsActiveUser = true });
 
-        var result = await CreateProject(saved, Editor(), logs: logs, audit: audit).Handle(new CreateProjectCommand("Finance plans", null, [], ["https://example.test/repo"]), CancellationToken.None);
+        var result = await CreateProject(saved, Editor(), logs: logs, audit: audit).HandleAsync(new CreateProjectCommand("Finance plans", null, [], ["https://example.test/repo"]), CancellationToken.None);
 
         var project = saved.OfType<Project>().Should().ContainSingle().Subject;
         project.RequiresMembership.Should().BeTrue();
@@ -75,7 +75,7 @@ public class ProjectCreationAccessTests
         var saved = new List<object>();
         var admin = new BeaconActor("ext-admin", true) { Kind = BeaconPrincipalKind.User, BeaconUserId = 7, IsActiveUser = true, RoleLevel = 3 };
 
-        await CreateProject(saved, TestProjectAccess.Unrestricted, actor: admin).Handle(new CreateProjectCommand("p", null, [], []), CancellationToken.None);
+        await CreateProject(saved, TestProjectAccess.Unrestricted, actor: admin).HandleAsync(new CreateProjectCommand("p", null, [], []), CancellationToken.None);
 
         var project = saved.OfType<Project>().Should().ContainSingle().Subject;
         project.RequiresMembership.Should().BeTrue();
@@ -89,7 +89,7 @@ public class ProjectCreationAccessTests
         var logs = new LogRecorder();
         var hostPrincipal = new BeaconActor("ext-host", false) { Kind = BeaconPrincipalKind.User, RoleLevel = 2 };
 
-        var result = await CreateProject(saved, Editor(), actor: hostPrincipal, logs: logs).Handle(new CreateProjectCommand("p", null, [], []), CancellationToken.None);
+        var result = await CreateProject(saved, Editor(), actor: hostPrincipal, logs: logs).HandleAsync(new CreateProjectCommand("p", null, [], []), CancellationToken.None);
 
         var project = saved.OfType<Project>().Should().ContainSingle().Subject;
         project.RequiresMembership.Should().BeFalse("nobody could be the member of a restricted project it creates");
@@ -106,7 +106,7 @@ public class ProjectCreationAccessTests
         var saved = new List<object>();
         var disabled = new BeaconActor("ext-off", false) { Kind = BeaconPrincipalKind.User, BeaconUserId = 9, IsActiveUser = false, RoleLevel = 2 };
 
-        await CreateProject(saved, Editor(), actor: disabled).Handle(new CreateProjectCommand("p", null, [], []), CancellationToken.None);
+        await CreateProject(saved, Editor(), actor: disabled).HandleAsync(new CreateProjectCommand("p", null, [], []), CancellationToken.None);
 
         var project = saved.OfType<Project>().Should().ContainSingle().Subject;
         project.RequiresMembership.Should().BeFalse();
@@ -123,7 +123,7 @@ public class ProjectCreationAccessTests
             ? Mock.Of<IProjectMembershipSource>(x => x.IsAvailable == true)
             : new DatabaseProjectMembershipSource(new BeaconConfiguration(), Factory(saved));
 
-        await CreateProject(saved, Editor(), membership: membership, logs: logs).Handle(new CreateProjectCommand("p", null, [], []), CancellationToken.None);
+        await CreateProject(saved, Editor(), membership: membership, logs: logs).HandleAsync(new CreateProjectCommand("p", null, [], []), CancellationToken.None);
 
         var project = saved.OfType<Project>().Should().ContainSingle().Subject;
         project.RequiresMembership.Should().BeFalse("a member row Beacon keeps would grant nothing");
@@ -137,7 +137,7 @@ public class ProjectCreationAccessTests
         var saved = new List<object>();
         var transactions = new SqlCapture();
 
-        await CreateProject(saved, Editor(), transactions).Handle(new CreateProjectCommand("p", null, [10, 10], []), CancellationToken.None);
+        await CreateProject(saved, Editor(), transactions).HandleAsync(new CreateProjectCommand("p", null, [10, 10], []), CancellationToken.None);
 
         saved.OfType<Project>().Should().ContainSingle().Which.DataSources.Should().ContainSingle()
             .Which.Should().BeEquivalentTo(new { DataSourceId = 10, LinkedByUserId = (int?)3 }, x => x.ExcludingMissingMembers());
@@ -150,7 +150,7 @@ public class ProjectCreationAccessTests
         var saved = new List<object>();
         var transactions = new SqlCapture();
 
-        var result = await CreateProject(saved, Editor(), transactions).Handle(new CreateProjectCommand("p", null, null, null), CancellationToken.None);
+        var result = await CreateProject(saved, Editor(), transactions).HandleAsync(new CreateProjectCommand("p", null, null, null), CancellationToken.None);
 
         var project = saved.OfType<Project>().Should().ContainSingle().Subject;
         project.DataSources.Should().BeEmpty();
@@ -178,7 +178,7 @@ public class ProjectCreationAccessTests
             new RecordingSecurityAudit(),
             NullLogger<CreateProjectHandler>.Instance);
 
-        var act = () => handler.Handle(new CreateProjectCommand("p", null, [10], []), CancellationToken.None);
+        var act = () => handler.HandleAsync(new CreateProjectCommand("p", null, [10], []), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconConflictException>().WithMessage("*retry*");
         capture.TransactionIsolationLevels.Should().Contain(IsolationLevel.Serializable);
@@ -194,7 +194,7 @@ public class ProjectCreationAccessTests
             includesOpen: true,
             notOpen: [20]);
 
-        var act = () => CreateProject(saved, memberOfRestricted, new SqlCapture()).Handle(new CreateProjectCommand("p", null, [10, 20], []), CancellationToken.None);
+        var act = () => CreateProject(saved, memberOfRestricted, new SqlCapture()).HandleAsync(new CreateProjectCommand("p", null, [10, 20], []), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>();
         saved.Should().BeEmpty();
@@ -207,7 +207,7 @@ public class ProjectCreationAccessTests
         var saved = new List<object>();
 
         var act = () => CreateProject(saved, Editor(), new SqlCapture(), permissions: TestPermissions.Holding(BeaconPermissions.DataSourceAdmin))
-            .Handle(new CreateProjectCommand("p", null, [20], []), CancellationToken.None);
+            .HandleAsync(new CreateProjectCommand("p", null, [20], []), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>().WithMessage(ProjectDataSourceLinks.UnreadableSourceMessage);
         saved.Should().BeEmpty();
@@ -223,9 +223,9 @@ public class ProjectCreationAccessTests
             notOpen: [20]);
 
         await CreateProject(saved, readsRestricted, new SqlCapture(), permissions: TestPermissions.Holding(BeaconPermissions.DataSourceAdmin))
-            .Handle(new CreateProjectCommand("p", null, [20], []), CancellationToken.None);
+            .HandleAsync(new CreateProjectCommand("p", null, [20], []), CancellationToken.None);
         var withoutPermission = () => CreateProject([], readsRestricted, new SqlCapture())
-            .Handle(new CreateProjectCommand("p", null, [20], []), CancellationToken.None);
+            .HandleAsync(new CreateProjectCommand("p", null, [20], []), CancellationToken.None);
 
         saved.OfType<Project>().Should().ContainSingle().Which.DataSources.Select(x => x.DataSourceId).Should().Equal(20);
         await withoutPermission.Should().ThrowAsync<BeaconForbiddenException>("only an Admin or a DataSourceAdmin links a source no open project holds");
@@ -237,10 +237,10 @@ public class ProjectCreationAccessTests
         var staleAdmin = new BeaconActor("ext-ana", true) { Kind = BeaconPrincipalKind.User, BeaconUserId = 3, IsActiveUser = true };
 
         var refused = () => CreateProject([], Editor(), actor: staleAdmin)
-            .Handle(new CreateProjectCommand("p", null, [], ["https://example.test/repo"], "token"), CancellationToken.None);
+            .HandleAsync(new CreateProjectCommand("p", null, [], ["https://example.test/repo"], "token"), CancellationToken.None);
         var saved = new List<object>();
         await CreateProject(saved, Editor(), permissions: TestPermissions.Holding(BeaconPermissions.SecurityAdmin))
-            .Handle(new CreateProjectCommand("p", null, [], ["https://example.test/repo"], "token"), CancellationToken.None);
+            .HandleAsync(new CreateProjectCommand("p", null, [], ["https://example.test/repo"], "token"), CancellationToken.None);
 
         await refused.Should().ThrowAsync<BeaconForbiddenException>("the session's Admin claim outlives a removed Admin role");
         saved.OfType<Project>().Should().ContainSingle().Which.Repositories.Should().ContainSingle().Which.EncryptedAccessToken.Should().Be("enc");
@@ -251,7 +251,7 @@ public class ProjectCreationAccessTests
     {
         var saved = new List<object>();
 
-        var act = () => CreateProject(saved, TestProjectAccess.Unrestricted, new SqlCapture()).Handle(new CreateProjectCommand("p", null, [70], []), CancellationToken.None);
+        var act = () => CreateProject(saved, TestProjectAccess.Unrestricted, new SqlCapture()).HandleAsync(new CreateProjectCommand("p", null, [70], []), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>().WithMessage("*host*");
         saved.Should().BeEmpty();
@@ -298,9 +298,9 @@ public class ProjectCreationAccessTests
         var projects = Factory([], projects: [new Project { Id = OpenProject, Name = "open" }]);
         var editor = TestProjectAccess.Scope(new Dictionary<int, ProjectRole> { [OpenProject] = ProjectRole.Editor }, includesOpen: true, notOpen: []);
 
-        var missing = () => CreateDataSource(service, projects, TestProjectAccess.Unrestricted).Handle(Command([9]), CancellationToken.None);
-        var notManaged = () => CreateDataSource(service, projects, editor).Handle(Command([OpenProject]), CancellationToken.None);
-        await CreateDataSource(service, projects, TestProjectAccess.Unrestricted).Handle(Command([OpenProject, OpenProject]), CancellationToken.None);
+        var missing = () => CreateDataSource(service, projects, TestProjectAccess.Unrestricted).HandleAsync(Command([9]), CancellationToken.None);
+        var notManaged = () => CreateDataSource(service, projects, editor).HandleAsync(Command([OpenProject]), CancellationToken.None);
+        await CreateDataSource(service, projects, TestProjectAccess.Unrestricted).HandleAsync(Command([OpenProject, OpenProject]), CancellationToken.None);
 
         await missing.Should().ThrowAsync<BeaconNotFoundException>();
         await notManaged.Should().ThrowAsync<BeaconForbiddenException>();

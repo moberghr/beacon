@@ -1,6 +1,6 @@
 using Beacon.Core.Models.UserManagement;
 using Beacon.Core.Services;
-using MediatR;
+using Warp.Core.Handlers;
 using Beacon.Core.Authorization;
 
 namespace Beacon.Core.Handlers.Users;
@@ -11,7 +11,7 @@ internal sealed class CreateInternalUserHandler(
     IBeaconActorAccessor actorAccessor)
     : IRequestHandler<CreateInternalUserCommand, Unit>
 {
-    public async Task<Unit> Handle(CreateInternalUserCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(CreateInternalUserCommand request, CancellationToken cancellationToken)
     {
         // Stored, and looked up to log the creation, trimmed.
         request = request with { UserName = UserAccountFields.Trimmed(request.UserName), Email = UserAccountFields.TrimmedEmail(request.Email) };

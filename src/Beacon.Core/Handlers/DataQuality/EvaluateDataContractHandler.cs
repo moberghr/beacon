@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Beacon.Core.Authorization;
@@ -16,7 +16,7 @@ internal sealed class EvaluateDataContractHandler(
     ISecurityAuditRecorder securityAudit,
     ILogger<EvaluateDataContractHandler> logger) : IRequestHandler<EvaluateDataContractCommand, DataQualityEvaluationData>
 {
-    public async Task<DataQualityEvaluationData> Handle(EvaluateDataContractCommand request, CancellationToken cancellationToken)
+    public async Task<DataQualityEvaluationData> HandleAsync(EvaluateDataContractCommand request, CancellationToken cancellationToken)
     {
         await EnsureOwnerOrAdminAsync(request.DataContractId, cancellationToken);
 

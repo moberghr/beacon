@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Beacon.Core.Authorization;
@@ -24,7 +24,7 @@ internal sealed class SetSubscriptionOwnerHandler(
     /// <summary>The subscription was changed (its owner, or archived) between the read of its owner and the change: nothing was written.</summary>
     public const string OwnerChangedMessage = "The subscription changed while its owner was being set (its owner was changed by someone else, or it was archived); nothing was changed. Reload it and try again.";
 
-    public async Task<Unit> Handle(SetSubscriptionOwnerCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(SetSubscriptionOwnerCommand request, CancellationToken cancellationToken)
     {
         var actor = await actorAccessor.GetCurrentAsync(cancellationToken);
         OwnerTransfer.Demand(

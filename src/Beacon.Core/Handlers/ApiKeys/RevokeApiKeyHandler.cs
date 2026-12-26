@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Data;
 using Beacon.Core.Services;
@@ -14,7 +14,7 @@ internal sealed class RevokeApiKeyHandler(
     IBeaconRequestPrincipal requestPrincipal)
     : IRequestHandler<RevokeApiKeyCommand, Unit>
 {
-    public async Task<Unit> Handle(
+    public async Task<Unit> HandleAsync(
         RevokeApiKeyCommand request,
         CancellationToken cancellationToken)
     {

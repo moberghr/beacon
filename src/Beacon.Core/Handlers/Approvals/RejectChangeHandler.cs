@@ -1,13 +1,13 @@
 using Beacon.Core.Authorization;
 using Beacon.Core.ChangeApprovals;
-using MediatR;
+using Warp.Core.Handlers;
 
 namespace Beacon.Core.Handlers.Approvals;
 
 internal sealed class RejectChangeHandler(IChangeApprovalService changeApprovals)
     : IRequestHandler<RejectChangeCommand, Unit>
 {
-    public async Task<Unit> Handle(RejectChangeCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(RejectChangeCommand request, CancellationToken cancellationToken)
     {
         // The reviewer is the request's caller, never an id the request carries; the decision names people by ids that
         // are not returned to the caller.

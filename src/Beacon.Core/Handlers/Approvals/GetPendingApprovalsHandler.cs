@@ -1,7 +1,7 @@
 using Beacon.Core.Helpers;
 using Beacon.Core.Models.Queries;
 using Beacon.Core.Services;
-using MediatR;
+using Warp.Core.Handlers;
 using Beacon.Core.Authorization;
 
 namespace Beacon.Core.Handlers.Approvals;
@@ -12,7 +12,7 @@ internal sealed class GetPendingApprovalsHandler(
     IBeaconPermissionAccessor permissionAccessor)
     : IRequestHandler<GetPendingApprovalsQuery, PagedList<ApprovalRequestSummary>>
 {
-    public async Task<PagedList<ApprovalRequestSummary>> Handle(GetPendingApprovalsQuery request, CancellationToken cancellationToken)
+    public async Task<PagedList<ApprovalRequestSummary>> HandleAsync(GetPendingApprovalsQuery request, CancellationToken cancellationToken)
     {
         // An Approver reviews every project's approval requests; anyone else those of the projects it reads.
         var readable = (await permissionAccessor.GetCurrentAsync(cancellationToken)).Holds(BeaconPermissions.Approver)

@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Data;
 using Beacon.Core.Helpers;
@@ -25,7 +25,7 @@ internal sealed class UpdateDocumentationSectionHandler(
     internal const string SupersededMessage =
         "The documentation was regenerated since this section was loaded: reload the documentation and edit the section again.";
 
-    public async Task<Unit> Handle(
+    public async Task<Unit> HandleAsync(
         UpdateDocumentationSectionCommand request,
         CancellationToken cancellationToken)
     {

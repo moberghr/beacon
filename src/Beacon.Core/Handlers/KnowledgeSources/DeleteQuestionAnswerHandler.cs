@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Beacon.Core.Authorization;
@@ -18,7 +18,7 @@ internal sealed class DeleteQuestionAnswerHandler(
     ISecurityAuditRecorder securityAudit)
     : IRequestHandler<DeleteQuestionAnswerCommand, Unit>
 {
-    public async Task<Unit> Handle(DeleteQuestionAnswerCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(DeleteQuestionAnswerCommand request, CancellationToken cancellationToken)
     {
         KnowledgeSourceInput.RequireEnabled(options.Value, KnowledgeSourceType.QuestionAnswers);
         var pair = await PairAsync(request, cancellationToken);

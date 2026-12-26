@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using FluentAssertions;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
@@ -14,7 +14,7 @@ using Beacon.Core.Authorization;
 using Beacon.Core.Handlers.Projects;
 using Beacon.Core.Handlers.Projects.Members;
 using Beacon.Core.Helpers;
-using NoResult = MediatR.Unit;
+using NoResult = Warp.Core.Handlers.Unit;
 
 namespace Beacon.Tests.Unit.ProjectAuthorization;
 
@@ -29,10 +29,6 @@ public class ProjectMembershipEndpointsTests
     {
         var sent = new List<object>();
         var mediator = new Mock<IMediator>();
-        mediator
-            .Setup(x => x.Send(It.IsAny<object>(), It.IsAny<CancellationToken>()))
-            .Callback<object, CancellationToken>((x, _) => sent.Add(x))
-            .ReturnsAsync((object?)null);
         mediator
             .Setup(x => x.Send(It.IsAny<IRequest<PagedList<ProjectMemberEntry>>>(), It.IsAny<CancellationToken>()))
             .Callback<IRequest<PagedList<ProjectMemberEntry>>, CancellationToken>((x, _) => sent.Add(x))

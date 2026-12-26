@@ -1,6 +1,6 @@
 using Beacon.Core.Data;
 using Beacon.Core.HostDocs;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Authorization;
 using Beacon.Core.Services;
@@ -10,7 +10,7 @@ namespace Beacon.Core.Handlers.Projects;
 internal sealed class GetImportedDocumentsHandler(IDbContextFactory<BeaconContext> contextFactory, IDocumentAudienceResolver audiences, IDocChunkIndexingService? docChunkIndexing = null)
     : IRequestHandler<GetImportedDocumentsQuery, GetImportedDocumentsResult>
 {
-    public async Task<GetImportedDocumentsResult> Handle(GetImportedDocumentsQuery request, CancellationToken cancellationToken)
+    public async Task<GetImportedDocumentsResult> HandleAsync(GetImportedDocumentsQuery request, CancellationToken cancellationToken)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 

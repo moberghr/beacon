@@ -29,7 +29,7 @@ namespace Beacon.Tests.Unit.ProjectAuthorization;
 /// <summary>
 /// An API key restricted to project 1 is confined to it over REST, end to end: the principal the API key middleware
 /// builds from the stored key, the real actor accessor and project access evaluator, the real resource resolver and
-/// MediatR pipeline, over laid-out rows (in-memory sets, never a database). Project 2 is open, and still out of the
+/// mediator pipeline, over laid-out rows (in-memory sets, never a database). Project 2 is open, and still out of the
 /// key's reach; project 3 is restricted.
 /// </summary>
 [TestFixture]

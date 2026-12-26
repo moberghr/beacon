@@ -1,5 +1,5 @@
 using System.Globalization;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
@@ -28,7 +28,7 @@ internal sealed class SetDataSourceMigrationWritesHandler(
     ICatalogSnapshotCache? catalogSnapshots = null)
     : IRequestHandler<SetDataSourceMigrationWritesCommand, Unit>
 {
-    public async Task<Unit> Handle(SetDataSourceMigrationWritesCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(SetDataSourceMigrationWritesCommand request, CancellationToken cancellationToken)
     {
         if (request.DataSourceId <= 0)
         {

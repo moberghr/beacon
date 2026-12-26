@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -22,7 +22,7 @@ internal sealed class UpdateWebsiteSourceHandler(
     ILogger<UpdateWebsiteSourceHandler> logger)
     : IRequestHandler<UpdateWebsiteSourceCommand, UpdateWebsiteSourceResult>
 {
-    public async Task<UpdateWebsiteSourceResult> Handle(UpdateWebsiteSourceCommand request, CancellationToken cancellationToken)
+    public async Task<UpdateWebsiteSourceResult> HandleAsync(UpdateWebsiteSourceCommand request, CancellationToken cancellationToken)
     {
         KnowledgeSourceInput.RequireEnabled(options.Value, KnowledgeSourceType.Website);
         await KnowledgeSourceInput.RequireDataSourceAdminAsync(actorAccessor, permissionAccessor, request.KnowledgeSourceId, logger, cancellationToken);

@@ -361,7 +361,7 @@ public class IdentityEventTests
         var token = new FirstRunSetupToken(configuration, NullLogger<FirstRunSetupToken>.Instance, TextWriter.Null);
         _audit = new RecordingSecurityAudit(BeaconActor.Nobody);
 
-        var result = await new CreateSuperAdminHandler(users.Object, token, _audit, NullLogger<CreateSuperAdminHandler>.Instance).Handle(
+        var result = await new CreateSuperAdminHandler(users.Object, token, _audit, NullLogger<CreateSuperAdminHandler>.Instance).HandleAsync(
             new CreateSuperAdminCommand(new CreateSuperAdminRequest { UserName = "takeover.name", Password = Password, ConfirmPassword = Password, SetupToken = "guessed-token-value-0001" }),
             CancellationToken.None);
 

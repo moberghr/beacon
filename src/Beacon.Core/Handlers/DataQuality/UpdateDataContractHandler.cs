@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Beacon.Core.Authorization;
@@ -38,7 +38,7 @@ internal sealed class UpdateDataContractHandler(
     internal const string RulesReplacedMessage =
         "The contract's rules were changed by another save while this one was being saved: reload it and save again.";
 
-    public async Task<Unit> Handle(UpdateDataContractCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(UpdateDataContractCommand request, CancellationToken cancellationToken)
     {
         // A five-field cron expression on every save; the minimum interval is checked below, against the stored schedule.
         SubscriptionSchedule.EnsureValid(request.CronExpression);

@@ -10,13 +10,13 @@ using Beacon.Core.Models;
 using Beacon.Core.Services;
 using Beacon.Tests.Common;
 using FluentAssertions;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
 using ActorEntity = Beacon.Core.Data.Entities.AiActor;
 using Beacon.Core.SecurityAudit;
-using NoResult = MediatR.Unit;
+using NoResult = Warp.Core.Handlers.Unit;
 
 namespace Beacon.Tests.Unit.ProjectAuthorization;
 
@@ -278,13 +278,13 @@ public class ScheduledWorkOwnerTransferTests
         switch (request)
         {
             case SetSubscriptionOwnerCommand x:
-                await sp.GetRequiredService<SetSubscriptionOwnerHandler>().Handle(x, CancellationToken.None);
+                await sp.GetRequiredService<SetSubscriptionOwnerHandler>().HandleAsync(x, CancellationToken.None);
                 break;
             case SetDataContractOwnerCommand x:
-                await sp.GetRequiredService<SetDataContractOwnerHandler>().Handle(x, CancellationToken.None);
+                await sp.GetRequiredService<SetDataContractOwnerHandler>().HandleAsync(x, CancellationToken.None);
                 break;
             case SetAiActorOwnerCommand x:
-                await sp.GetRequiredService<SetAiActorOwnerHandler>().Handle(x, CancellationToken.None);
+                await sp.GetRequiredService<SetAiActorOwnerHandler>().HandleAsync(x, CancellationToken.None);
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(request));

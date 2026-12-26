@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -22,7 +22,7 @@ internal sealed class ArchivePushedDocumentHandler(
     ILogger<ArchivePushedDocumentHandler> logger)
     : IRequestHandler<ArchivePushedDocumentCommand, Unit>
 {
-    public async Task<Unit> Handle(ArchivePushedDocumentCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(ArchivePushedDocumentCommand request, CancellationToken cancellationToken)
     {
         KnowledgeSourceInput.RequireEnabled(options.Value, KnowledgeSourceType.Push);
         var actor = await actorAccessor.GetCurrentAsync(cancellationToken);

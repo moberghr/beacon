@@ -2,7 +2,7 @@ using Beacon.Core.Authorization;
 using Beacon.Core.Authorization.ProjectAccess;
 using Beacon.Core.Data;
 using Beacon.Core.Worker;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -16,7 +16,7 @@ internal sealed class TestSubscriptionHandler(
     ILogger<TestSubscriptionHandler> logger)
     : IRequestHandler<TestSubscriptionCommand, Unit>
 {
-    public async Task<Unit> Handle(TestSubscriptionCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(TestSubscriptionCommand request, CancellationToken cancellationToken)
     {
         await EnsureMayRunAsync(request.SubscriptionId, cancellationToken);
 

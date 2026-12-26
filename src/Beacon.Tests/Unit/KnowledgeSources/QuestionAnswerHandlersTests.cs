@@ -238,7 +238,7 @@ public class QuestionAnswerHandlersTests
     [Test]
     public async Task AMissingProject_IsNotFound_AndGetsNoSource()
     {
-        var create = () => CreateHandler().Handle(new CreateQuestionAnswerCommand(99, Question, Answer, null), CancellationToken.None);
+        var create = () => CreateHandler().HandleAsync(new CreateQuestionAnswerCommand(99, Question, Answer, null), CancellationToken.None);
 
         await create.Should().ThrowAsync<BeaconNotFoundException>();
         Sources.Should().BeEmpty();
@@ -450,26 +450,26 @@ public class QuestionAnswerHandlersTests
 
     private Task<QuestionAnswerSaved> CreateAsync(string question = Question, string answer = Answer, string? link = Link, Action<DocsTestContext>? onSaving = null)
     {
-        return CreateHandler(onSaving).Handle(new CreateQuestionAnswerCommand(ProjectId, question, answer, link), CancellationToken.None);
+        return CreateHandler(onSaving).HandleAsync(new CreateQuestionAnswerCommand(ProjectId, question, answer, link), CancellationToken.None);
     }
 
     private Task<QuestionAnswerSaved> UpdateAsync(int documentId, string question, string answer, string? link, int projectId = ProjectId)
     {
         var handler = new UpdateQuestionAnswerHandler(_store.Factory().Object, Writer(), Options.Create(_options), _audit);
 
-        return handler.Handle(new UpdateQuestionAnswerCommand(projectId, documentId, question, answer, link), CancellationToken.None);
+        return handler.HandleAsync(new UpdateQuestionAnswerCommand(projectId, documentId, question, answer, link), CancellationToken.None);
     }
 
     private Task DeleteAsync(int documentId, int projectId = ProjectId)
     {
         var handler = new DeleteQuestionAnswerHandler(_store.Factory().Object, Writer(), Options.Create(_options), _audit);
 
-        return handler.Handle(new DeleteQuestionAnswerCommand(projectId, documentId), CancellationToken.None);
+        return handler.HandleAsync(new DeleteQuestionAnswerCommand(projectId, documentId), CancellationToken.None);
     }
 
     private Task<PagedList<QuestionAnswerItem>> ListAsync(string? search = null)
     {
-        return new GetQuestionAnswersHandler(_store.Factory().Object, TestAudiences.Project).Handle(new GetQuestionAnswersQuery { ProjectId = ProjectId, Search = search }, CancellationToken.None);
+        return new GetQuestionAnswersHandler(_store.Factory().Object, TestAudiences.Project).HandleAsync(new GetQuestionAnswersQuery { ProjectId = ProjectId, Search = search }, CancellationToken.None);
     }
 
     private CreateQuestionAnswerHandler CreateHandler(Action<DocsTestContext>? onSaving = null)

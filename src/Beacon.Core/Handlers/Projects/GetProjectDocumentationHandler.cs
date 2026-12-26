@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Enums;
@@ -61,7 +61,7 @@ internal sealed class GetProjectDocumentationHandler(
     IDbContextFactory<BeaconContext> contextFactory,
     IProjectAccessEvaluator projectAccess) : IRequestHandler<GetProjectDocumentationQuery, GetProjectDocumentationResult>
 {
-    public async Task<GetProjectDocumentationResult> Handle(
+    public async Task<GetProjectDocumentationResult> HandleAsync(
         GetProjectDocumentationQuery request,
         CancellationToken cancellationToken)
     {

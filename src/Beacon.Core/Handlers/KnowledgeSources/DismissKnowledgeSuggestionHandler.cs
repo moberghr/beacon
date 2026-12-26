@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Beacon.Core.Authorization;
@@ -15,7 +15,7 @@ internal sealed class DismissKnowledgeSuggestionHandler(
     ISecurityAuditRecorder securityAudit)
     : IRequestHandler<DismissKnowledgeSuggestionCommand, Unit>
 {
-    public async Task<Unit> Handle(DismissKnowledgeSuggestionCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(DismissKnowledgeSuggestionCommand request, CancellationToken cancellationToken)
     {
         WaitingSuggestions.RequireEnabled(options.Value);
 

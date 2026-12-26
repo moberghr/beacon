@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Beacon.Core.Authorization;
@@ -25,7 +25,7 @@ internal sealed class UpdateMcpCallerGrantsHandler(
 
     public const string ChangedMessage = "The stored MCP caller grants changed since they were loaded. Reload them and make the change again.";
 
-    public async Task<Unit> Handle(UpdateMcpCallerGrantsCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(UpdateMcpCallerGrantsCommand request, CancellationToken cancellationToken)
     {
         // A grant gives project data and global roles, which no functional permission gives: an Admin by live roles only.
         var actor = await actorAccessor.GetCurrentAsync(cancellationToken);

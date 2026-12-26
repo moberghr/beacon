@@ -64,7 +64,7 @@ public class TaskWorkRulesTests
     {
         var task = AddTask(assignee: "ext-ana");
 
-        await ResolveHandler(Interactive("ext-ana")).Handle(new ResolveTaskCommand(TaskId, "fixed upstream"), CancellationToken.None);
+        await ResolveHandler(Interactive("ext-ana")).HandleAsync(new ResolveTaskCommand(TaskId, "fixed upstream"), CancellationToken.None);
 
         task.Resolved.Should().BeTrue();
         task.ResolvedByUserId.Should().Be("ext-ana");
@@ -78,7 +78,7 @@ public class TaskWorkRulesTests
     {
         var task = AddTask(assignee: "ext-ana");
 
-        var act = () => ResolveHandler(Interactive("ext-admin", RoleService.RoleNames.Admin)).Handle(new ResolveTaskCommand(TaskId, null), CancellationToken.None);
+        var act = () => ResolveHandler(Interactive("ext-admin", RoleService.RoleNames.Admin)).HandleAsync(new ResolveTaskCommand(TaskId, null), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>().WithMessage(TaskWorkRules.AdminResolveRefusedMessage);
         task.Resolved.Should().BeFalse();
@@ -90,7 +90,7 @@ public class TaskWorkRulesTests
     {
         var task = AddTask(assignee: null);
 
-        await ResolveHandler(Interactive("ext-admin", RoleService.RoleNames.Admin)).Handle(new ResolveTaskCommand(TaskId, "noise"), CancellationToken.None);
+        await ResolveHandler(Interactive("ext-admin", RoleService.RoleNames.Admin)).HandleAsync(new ResolveTaskCommand(TaskId, "noise"), CancellationToken.None);
 
         task.Resolved.Should().BeTrue();
         task.ResolvedByUserId.Should().Be("ext-admin");
@@ -103,8 +103,8 @@ public class TaskWorkRulesTests
         var task = AddTask(assignee: "ext-ana");
         var admin = Interactive("ext-admin", RoleService.RoleNames.Admin);
 
-        await AssignHandler(admin).Handle(new AssignTaskCommand(TaskId, "ext-admin"), CancellationToken.None);
-        await ResolveHandler(admin).Handle(new ResolveTaskCommand(TaskId, null), CancellationToken.None);
+        await AssignHandler(admin).HandleAsync(new AssignTaskCommand(TaskId, "ext-admin"), CancellationToken.None);
+        await ResolveHandler(admin).HandleAsync(new ResolveTaskCommand(TaskId, null), CancellationToken.None);
 
         task.Resolved.Should().BeTrue();
         task.ResolvedByUserId.Should().Be("ext-admin");
@@ -116,12 +116,12 @@ public class TaskWorkRulesTests
     {
         var task = AddTask(assignee: null);
         var editor = Interactive("ext-ben", RoleService.RoleNames.Editor);
-        var unclaimed = () => ResolveHandler(editor).Handle(new ResolveTaskCommand(TaskId, null), CancellationToken.None);
+        var unclaimed = () => ResolveHandler(editor).HandleAsync(new ResolveTaskCommand(TaskId, null), CancellationToken.None);
 
         await unclaimed.Should().ThrowAsync<BeaconForbiddenException>().WithMessage(TaskWorkRules.ResolveRefusedMessage);
 
-        await AssignHandler(editor).Handle(new AssignTaskCommand(TaskId, "ext-ben"), CancellationToken.None);
-        await ResolveHandler(editor).Handle(new ResolveTaskCommand(TaskId, "handled"), CancellationToken.None);
+        await AssignHandler(editor).HandleAsync(new AssignTaskCommand(TaskId, "ext-ben"), CancellationToken.None);
+        await ResolveHandler(editor).HandleAsync(new ResolveTaskCommand(TaskId, "handled"), CancellationToken.None);
 
         task.Resolved.Should().BeTrue();
         task.ResolvedByUserId.Should().Be("ext-ben");
@@ -133,7 +133,7 @@ public class TaskWorkRulesTests
     {
         var task = AddTask(assignee);
 
-        var act = () => ResolveHandler(Interactive("ext-ben", RoleService.RoleNames.Editor)).Handle(new ResolveTaskCommand(TaskId, "mine now"), CancellationToken.None);
+        var act = () => ResolveHandler(Interactive("ext-ben", RoleService.RoleNames.Editor)).HandleAsync(new ResolveTaskCommand(TaskId, "mine now"), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>();
         task.Resolved.Should().BeFalse();
@@ -150,7 +150,7 @@ public class TaskWorkRulesTests
         task.ResolvedByUserId = "ext-ana";
         task.ResolutionNotes = "original";
 
-        var act = () => ResolveHandler(Interactive("ext-ana")).Handle(new ResolveTaskCommand(TaskId, "rewritten"), CancellationToken.None);
+        var act = () => ResolveHandler(Interactive("ext-ana")).HandleAsync(new ResolveTaskCommand(TaskId, "rewritten"), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*already resolved*");
         task.ResolvedByUserId.Should().Be("ext-ana");
@@ -163,7 +163,7 @@ public class TaskWorkRulesTests
     {
         var task = AddTask(assignee: "ext-ana");
 
-        await ResolveHandler(ApiKeyOf("ana", userId: 1)).Handle(new ResolveTaskCommand(TaskId, null), CancellationToken.None);
+        await ResolveHandler(ApiKeyOf("ana", userId: 1)).HandleAsync(new ResolveTaskCommand(TaskId, null), CancellationToken.None);
 
         task.ResolvedByUserId.Should().Be("ext-ana", "an API key is its owner, named by Users.ExternalId like every other caller");
     }
@@ -173,7 +173,7 @@ public class TaskWorkRulesTests
     {
         var task = AddTask(assignee: "ext-cid");
 
-        var act = () => ResolveHandler(Interactive("ext-cid")).Handle(new ResolveTaskCommand(TaskId, null), CancellationToken.None);
+        var act = () => ResolveHandler(Interactive("ext-cid")).HandleAsync(new ResolveTaskCommand(TaskId, null), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>();
         task.Resolved.Should().BeFalse();
@@ -185,7 +185,7 @@ public class TaskWorkRulesTests
         var task = AddTask(assignee: null);
         var adminWithoutId = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Role, RoleService.RoleNames.Admin)], "Cookies"));
 
-        var act = () => ResolveHandler(adminWithoutId).Handle(new ResolveTaskCommand(TaskId, null), CancellationToken.None);
+        var act = () => ResolveHandler(adminWithoutId).HandleAsync(new ResolveTaskCommand(TaskId, null), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*no resolvable user*");
         task.Resolved.Should().BeFalse();
@@ -198,7 +198,7 @@ public class TaskWorkRulesTests
         var capture = new SqlCapture().ThenRow("ext-ana", false).ThenRowsAffected(0);
         var handler = new ResolveTaskHandler(capture.Factory(), FixedActor(new BeaconActor("ext-ana", false)), new RecordingSecurityAudit(), NullLogger<ResolveTaskHandler>.Instance);
 
-        var act = () => handler.Handle(new ResolveTaskCommand(TaskId, "done"), CancellationToken.None);
+        var act = () => handler.HandleAsync(new ResolveTaskCommand(TaskId, "done"), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*already resolved or was reassigned meanwhile*");
     }
@@ -209,7 +209,7 @@ public class TaskWorkRulesTests
         var capture = new SqlCapture().ThenRow("ext-ana", false).ThenRowsAffected(1);
         var handler = new ResolveTaskHandler(capture.Factory(), FixedActor(new BeaconActor("ext-ana", false)), new RecordingSecurityAudit(), NullLogger<ResolveTaskHandler>.Instance);
 
-        await handler.Handle(new ResolveTaskCommand(TaskId, "done"), CancellationToken.None);
+        await handler.HandleAsync(new ResolveTaskCommand(TaskId, "done"), CancellationToken.None);
 
         capture.Commands.Should().HaveCount(2, "one read for the check, one conditional write, in the same unit of work");
         var update = capture.Commands[1];
@@ -278,7 +278,7 @@ public class TaskWorkRulesTests
         var until = DateTime.UtcNow.AddHours(1);
         var handler = new SnoozeTaskHandler(Factory(), Actor(Interactive(caller, role)), NullLogger<SnoozeTaskHandler>.Instance);
 
-        var act = () => handler.Handle(new SnoozeTaskCommand(TaskId, until), CancellationToken.None);
+        var act = () => handler.HandleAsync(new SnoozeTaskCommand(TaskId, until), CancellationToken.None);
 
         if (allowed)
         {
@@ -300,7 +300,7 @@ public class TaskWorkRulesTests
         var task = AddTask(assignee: "ext-ana");
         var handler = new SetTaskPriorityHandler(Factory(), Actor(Interactive(caller, role)), NullLogger<SetTaskPriorityHandler>.Instance);
 
-        var act = () => handler.Handle(new SetTaskPriorityCommand(TaskId, TaskPriority.Critical), CancellationToken.None);
+        var act = () => handler.HandleAsync(new SetTaskPriorityCommand(TaskId, TaskPriority.Critical), CancellationToken.None);
 
         if (allowed)
         {
@@ -321,8 +321,8 @@ public class TaskWorkRulesTests
         task.Resolved = true;
         var actor = Actor(Interactive("ext-ana"));
 
-        var snooze = () => new SnoozeTaskHandler(Factory(), actor, NullLogger<SnoozeTaskHandler>.Instance).Handle(new SnoozeTaskCommand(TaskId, DateTime.UtcNow.AddHours(1)), CancellationToken.None);
-        var priority = () => new SetTaskPriorityHandler(Factory(), actor, NullLogger<SetTaskPriorityHandler>.Instance).Handle(new SetTaskPriorityCommand(TaskId, TaskPriority.Critical), CancellationToken.None);
+        var snooze = () => new SnoozeTaskHandler(Factory(), actor, NullLogger<SnoozeTaskHandler>.Instance).HandleAsync(new SnoozeTaskCommand(TaskId, DateTime.UtcNow.AddHours(1)), CancellationToken.None);
+        var priority = () => new SetTaskPriorityHandler(Factory(), actor, NullLogger<SetTaskPriorityHandler>.Instance).HandleAsync(new SetTaskPriorityCommand(TaskId, TaskPriority.Critical), CancellationToken.None);
 
         await snooze.Should().ThrowAsync<InvalidOperationException>().WithMessage($"Task {TaskId} is resolved*");
         await priority.Should().ThrowAsync<InvalidOperationException>().WithMessage($"Task {TaskId} is resolved*");
@@ -337,7 +337,7 @@ public class TaskWorkRulesTests
         var capture = new SqlCapture().ThenRow("ext-ana", false).ThenRowsAffected(0);
         var handler = new SnoozeTaskHandler(capture.Factory(), FixedActor(new BeaconActor("ext-ana", false)), NullLogger<SnoozeTaskHandler>.Instance);
 
-        var act = () => handler.Handle(new SnoozeTaskCommand(TaskId, DateTime.UtcNow.AddHours(1)), CancellationToken.None);
+        var act = () => handler.HandleAsync(new SnoozeTaskCommand(TaskId, DateTime.UtcNow.AddHours(1)), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*resolved or reassigned meanwhile*");
     }
@@ -348,7 +348,7 @@ public class TaskWorkRulesTests
         var capture = new SqlCapture().ThenRow("ext-ana", false).ThenRowsAffected(0);
         var handler = new SetTaskPriorityHandler(capture.Factory(), FixedActor(new BeaconActor("ext-ana", false)), NullLogger<SetTaskPriorityHandler>.Instance);
 
-        var act = () => handler.Handle(new SetTaskPriorityCommand(TaskId, TaskPriority.Critical), CancellationToken.None);
+        var act = () => handler.HandleAsync(new SetTaskPriorityCommand(TaskId, TaskPriority.Critical), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*resolved or reassigned meanwhile*");
     }
@@ -360,7 +360,7 @@ public class TaskWorkRulesTests
         var handler = new SnoozeTaskHandler(capture.Factory(), FixedActor(new BeaconActor("ext-ana", false)), NullLogger<SnoozeTaskHandler>.Instance);
         var until = DateTime.UtcNow.AddHours(1);
 
-        await handler.Handle(new SnoozeTaskCommand(TaskId, until), CancellationToken.None);
+        await handler.HandleAsync(new SnoozeTaskCommand(TaskId, until), CancellationToken.None);
 
         capture.Commands.Should().HaveCount(2, "one read for the check, one conditional write");
         var update = capture.Commands[1];
@@ -377,7 +377,7 @@ public class TaskWorkRulesTests
         var capture = new SqlCapture().ThenRow("ext-ana", false).ThenRowsAffected(1);
         var handler = new SetTaskPriorityHandler(capture.Factory(), FixedActor(new BeaconActor("ext-ana", false)), NullLogger<SetTaskPriorityHandler>.Instance);
 
-        await handler.Handle(new SetTaskPriorityCommand(TaskId, TaskPriority.Critical), CancellationToken.None);
+        await handler.HandleAsync(new SetTaskPriorityCommand(TaskId, TaskPriority.Critical), CancellationToken.None);
 
         capture.Commands.Should().HaveCount(2, "one read for the check, one conditional write");
         var update = capture.Commands[1];
@@ -396,8 +396,8 @@ public class TaskWorkRulesTests
         var actor = Actor(Interactive("ext-admin", RoleService.RoleNames.Admin));
         var until = DateTime.UtcNow.AddHours(1);
 
-        await new SnoozeTaskHandler(Factory(), actor, NullLogger<SnoozeTaskHandler>.Instance).Handle(new SnoozeTaskCommand(TaskId, until), CancellationToken.None);
-        await new SetTaskPriorityHandler(Factory(), actor, NullLogger<SetTaskPriorityHandler>.Instance).Handle(new SetTaskPriorityCommand(TaskId, TaskPriority.High), CancellationToken.None);
+        await new SnoozeTaskHandler(Factory(), actor, NullLogger<SnoozeTaskHandler>.Instance).HandleAsync(new SnoozeTaskCommand(TaskId, until), CancellationToken.None);
+        await new SetTaskPriorityHandler(Factory(), actor, NullLogger<SetTaskPriorityHandler>.Instance).HandleAsync(new SetTaskPriorityCommand(TaskId, TaskPriority.High), CancellationToken.None);
 
         task.SnoozedUntil.Should().Be(until);
         task.Priority.Should().Be(TaskPriority.High);
@@ -414,10 +414,10 @@ public class TaskWorkRulesTests
 
         var calls = new Func<Task>[]
         {
-            () => new ResolveTaskHandler(Factory(), actor, new RecordingSecurityAudit(), NullLogger<ResolveTaskHandler>.Instance).Handle(new ResolveTaskCommand(TaskId, null), CancellationToken.None),
-            () => new SnoozeTaskHandler(Factory(), actor, NullLogger<SnoozeTaskHandler>.Instance).Handle(new SnoozeTaskCommand(TaskId, DateTime.UtcNow.AddHours(1)), CancellationToken.None),
-            () => new SetTaskPriorityHandler(Factory(), actor, NullLogger<SetTaskPriorityHandler>.Instance).Handle(new SetTaskPriorityCommand(TaskId, TaskPriority.Critical), CancellationToken.None),
-            () => AssignHandler(actor).Handle(new AssignTaskCommand(TaskId, null), CancellationToken.None)
+            () => new ResolveTaskHandler(Factory(), actor, new RecordingSecurityAudit(), NullLogger<ResolveTaskHandler>.Instance).HandleAsync(new ResolveTaskCommand(TaskId, null), CancellationToken.None),
+            () => new SnoozeTaskHandler(Factory(), actor, NullLogger<SnoozeTaskHandler>.Instance).HandleAsync(new SnoozeTaskCommand(TaskId, DateTime.UtcNow.AddHours(1)), CancellationToken.None),
+            () => new SetTaskPriorityHandler(Factory(), actor, NullLogger<SetTaskPriorityHandler>.Instance).HandleAsync(new SetTaskPriorityCommand(TaskId, TaskPriority.Critical), CancellationToken.None),
+            () => AssignHandler(actor).HandleAsync(new AssignTaskCommand(TaskId, null), CancellationToken.None)
         };
 
         foreach (var call in calls)
@@ -438,7 +438,7 @@ public class TaskWorkRulesTests
     {
         AddTask(assignee: null);
 
-        await AssignHandler(Interactive("ext-ben", RoleService.RoleNames.Editor)).Handle(new AssignTaskCommand(TaskId, "ext-ben"), CancellationToken.None);
+        await AssignHandler(Interactive("ext-ben", RoleService.RoleNames.Editor)).HandleAsync(new AssignTaskCommand(TaskId, "ext-ben"), CancellationToken.None);
 
         var claimed = _audit.Single("ext-ben", "ben");
         claimed.Should().BeEquivalentTo(
@@ -453,10 +453,10 @@ public class TaskWorkRulesTests
     {
         AddTask(assignee: "ext-ana");
 
-        await AssignHandler(Interactive("ext-admin", RoleService.RoleNames.Admin)).Handle(new AssignTaskCommand(TaskId, "ext-ana"), CancellationToken.None);
+        await AssignHandler(Interactive("ext-admin", RoleService.RoleNames.Admin)).HandleAsync(new AssignTaskCommand(TaskId, "ext-ana"), CancellationToken.None);
         _audit.Events.Should().BeEmpty("the task already had that assignee");
 
-        await AssignHandler(Interactive("ext-admin", RoleService.RoleNames.Admin)).Handle(new AssignTaskCommand(TaskId, "ext-ben"), CancellationToken.None);
+        await AssignHandler(Interactive("ext-admin", RoleService.RoleNames.Admin)).HandleAsync(new AssignTaskCommand(TaskId, "ext-ben"), CancellationToken.None);
 
         var reassigned = _audit.Single("ext-ana", "ext-ben", "ext-admin");
         reassigned.Action.Should().Be(SecurityAuditActions.TaskReassigned);
@@ -469,7 +469,7 @@ public class TaskWorkRulesTests
     {
         AddTask(assignee: "ext-ana");
 
-        await ResolveHandler(Interactive("ext-ana", RoleService.RoleNames.Editor)).Handle(new ResolveTaskCommand(TaskId, "paid by ana@corp.example"), CancellationToken.None);
+        await ResolveHandler(Interactive("ext-ana", RoleService.RoleNames.Editor)).HandleAsync(new ResolveTaskCommand(TaskId, "paid by ana@corp.example"), CancellationToken.None);
 
         var resolved = _audit.Single("paid by", "ext-ana");
         resolved.Should().BeEquivalentTo(
@@ -503,7 +503,7 @@ public class TaskWorkRulesTests
     {
         var task = AddTask(assignee: null);
 
-        await AssignHandler(Interactive("ext-ben", RoleService.RoleNames.Editor)).Handle(new AssignTaskCommand(TaskId, "ext-ben"), CancellationToken.None);
+        await AssignHandler(Interactive("ext-ben", RoleService.RoleNames.Editor)).HandleAsync(new AssignTaskCommand(TaskId, "ext-ben"), CancellationToken.None);
 
         task.AssigneeUserId.Should().Be("ext-ben");
     }
@@ -514,7 +514,7 @@ public class TaskWorkRulesTests
         var task = AddTask(assignee: null);
         var caller = Interactive("ext-ben", RoleService.RoleNames.Editor, beaconUserId: "ben");
 
-        await AssignHandler(caller).Handle(new AssignTaskCommand(TaskId, "ben"), CancellationToken.None);
+        await AssignHandler(caller).HandleAsync(new AssignTaskCommand(TaskId, "ben"), CancellationToken.None);
 
         task.AssigneeUserId.Should().Be("ext-ben");
     }
@@ -524,7 +524,7 @@ public class TaskWorkRulesTests
     {
         var task = AddTask(assignee: null);
 
-        await AssignHandler(ApiKeyOf("ben", userId: 2)).Handle(new AssignTaskCommand(TaskId, "2"), CancellationToken.None);
+        await AssignHandler(ApiKeyOf("ben", userId: 2)).HandleAsync(new AssignTaskCommand(TaskId, "2"), CancellationToken.None);
 
         task.AssigneeUserId.Should().Be("ext-ben");
     }
@@ -534,7 +534,7 @@ public class TaskWorkRulesTests
     {
         var task = AddTask(assignee: null);
 
-        var act = () => AssignHandler(Interactive("ext-cid")).Handle(new AssignTaskCommand(TaskId, "ext-cid"), CancellationToken.None);
+        var act = () => AssignHandler(Interactive("ext-cid")).HandleAsync(new AssignTaskCommand(TaskId, "ext-cid"), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>();
         task.AssigneeUserId.Should().BeNull();
@@ -547,7 +547,7 @@ public class TaskWorkRulesTests
         var task = AddTask(assignee: null);
         var caller = Interactive("ext-ben", RoleService.RoleNames.Editor, beaconUserId: "ben");
 
-        var act = () => AssignHandler(caller).Handle(new AssignTaskCommand(TaskId, "ana"), CancellationToken.None);
+        var act = () => AssignHandler(caller).HandleAsync(new AssignTaskCommand(TaskId, "ana"), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>();
         task.AssigneeUserId.Should().BeNull();
@@ -558,7 +558,7 @@ public class TaskWorkRulesTests
     {
         var task = AddTask(assignee: null);
 
-        var act = () => AssignHandler(Interactive("ext-ben", RoleService.RoleNames.Editor)).Handle(new AssignTaskCommand(TaskId, "ext-ana"), CancellationToken.None);
+        var act = () => AssignHandler(Interactive("ext-ben", RoleService.RoleNames.Editor)).HandleAsync(new AssignTaskCommand(TaskId, "ext-ana"), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>();
         task.AssigneeUserId.Should().BeNull();
@@ -571,7 +571,7 @@ public class TaskWorkRulesTests
     {
         var task = AddTask(assignee: "ext-ana");
 
-        var act = () => AssignHandler(Interactive("ext-ben", RoleService.RoleNames.Editor)).Handle(new AssignTaskCommand(TaskId, newAssignee), CancellationToken.None);
+        var act = () => AssignHandler(Interactive("ext-ben", RoleService.RoleNames.Editor)).HandleAsync(new AssignTaskCommand(TaskId, newAssignee), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>();
         task.AssigneeUserId.Should().Be("ext-ana");
@@ -582,7 +582,7 @@ public class TaskWorkRulesTests
     {
         var task = AddTask(assignee: null);
 
-        await AssignHandler(Interactive("ext-ben", RoleService.RoleNames.Editor)).Handle(new AssignTaskCommand(TaskId, null), CancellationToken.None);
+        await AssignHandler(Interactive("ext-ben", RoleService.RoleNames.Editor)).HandleAsync(new AssignTaskCommand(TaskId, null), CancellationToken.None);
 
         task.AssigneeUserId.Should().BeNull();
     }
@@ -592,7 +592,7 @@ public class TaskWorkRulesTests
     {
         var task = AddTask(assignee: "ext-ana");
 
-        await AssignHandler(Interactive("ext-admin", RoleService.RoleNames.Admin)).Handle(new AssignTaskCommand(TaskId, "ext-ben"), CancellationToken.None);
+        await AssignHandler(Interactive("ext-admin", RoleService.RoleNames.Admin)).HandleAsync(new AssignTaskCommand(TaskId, "ext-ben"), CancellationToken.None);
 
         task.AssigneeUserId.Should().Be("ext-ben");
     }
@@ -605,7 +605,7 @@ public class TaskWorkRulesTests
     {
         var task = AddTask(assignee: "ext-ana");
 
-        await AssignHandler(Interactive("ext-ana")).Handle(new AssignTaskCommand(TaskId, newAssignee), CancellationToken.None);
+        await AssignHandler(Interactive("ext-ana")).HandleAsync(new AssignTaskCommand(TaskId, newAssignee), CancellationToken.None);
 
         task.AssigneeUserId.Should().Be(stored);
     }
@@ -617,7 +617,7 @@ public class TaskWorkRulesTests
     {
         var task = AddTask(assignee: null);
 
-        var act = () => AssignHandler(Interactive("ext-admin", RoleService.RoleNames.Admin)).Handle(new AssignTaskCommand(TaskId, assignee), CancellationToken.None);
+        var act = () => AssignHandler(Interactive("ext-admin", RoleService.RoleNames.Admin)).HandleAsync(new AssignTaskCommand(TaskId, assignee), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*existing, enabled user*");
         task.AssigneeUserId.Should().BeNull();
@@ -629,7 +629,7 @@ public class TaskWorkRulesTests
         var capture = new SqlCapture().ThenScalar("ext-ana").ThenRowsAffected(0);
         var handler = new AssignTaskHandler(capture.Factory(), FixedActor(new BeaconActor("ext-ana", false)), Configuration(userManagement: false), new RecordingSecurityAudit(), NullLogger<AssignTaskHandler>.Instance);
 
-        var act = () => handler.Handle(new AssignTaskCommand(TaskId, null), CancellationToken.None);
+        var act = () => handler.HandleAsync(new AssignTaskCommand(TaskId, null), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*reassigned meanwhile*");
     }
@@ -640,7 +640,7 @@ public class TaskWorkRulesTests
         var capture = new SqlCapture().ThenScalar("ext-ana").ThenRowsAffected(1);
         var handler = new AssignTaskHandler(capture.Factory(), FixedActor(new BeaconActor("ext-ana", false)), Configuration(userManagement: false), new RecordingSecurityAudit(), NullLogger<AssignTaskHandler>.Instance);
 
-        await handler.Handle(new AssignTaskCommand(TaskId, null), CancellationToken.None);
+        await handler.HandleAsync(new AssignTaskCommand(TaskId, null), CancellationToken.None);
 
         capture.Commands.Should().HaveCount(2);
         var update = capture.Commands[1];
@@ -656,7 +656,7 @@ public class TaskWorkRulesTests
         var capture = new SqlCapture().ThenScalar("ext-ana").ThenScalar(false);
         var handler = new AssignTaskHandler(capture.Factory(), FixedActor(new BeaconActor("ext-admin", true)), Configuration(userManagement: true), new RecordingSecurityAudit(), NullLogger<AssignTaskHandler>.Instance);
 
-        var act = () => handler.Handle(new AssignTaskCommand(TaskId, "ext-ben"), CancellationToken.None);
+        var act = () => handler.HandleAsync(new AssignTaskCommand(TaskId, "ext-ben"), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*existing, enabled user*");
         capture.Commands.Should().HaveCount(2, "the write never runs for an assignee who is not an active user");
@@ -673,9 +673,9 @@ public class TaskWorkRulesTests
     [Test]
     public async Task AMissingTask_IsRefusedToAnEditorLikeATaskThatIsNotTheirs_AndReportedAsMissingToAnAdmin()
     {
-        var editor = () => ResolveHandler(Interactive("ext-ben", RoleService.RoleNames.Editor)).Handle(new ResolveTaskCommand(404, null), CancellationToken.None);
-        var notTheirs = () => ResolveHandler(Interactive("ext-ben", RoleService.RoleNames.Editor)).Handle(new ResolveTaskCommand(TaskId, null), CancellationToken.None);
-        var admin = () => ResolveHandler(Interactive("ext-admin", RoleService.RoleNames.Admin)).Handle(new ResolveTaskCommand(404, null), CancellationToken.None);
+        var editor = () => ResolveHandler(Interactive("ext-ben", RoleService.RoleNames.Editor)).HandleAsync(new ResolveTaskCommand(404, null), CancellationToken.None);
+        var notTheirs = () => ResolveHandler(Interactive("ext-ben", RoleService.RoleNames.Editor)).HandleAsync(new ResolveTaskCommand(TaskId, null), CancellationToken.None);
+        var admin = () => ResolveHandler(Interactive("ext-admin", RoleService.RoleNames.Admin)).HandleAsync(new ResolveTaskCommand(404, null), CancellationToken.None);
         AddTask(assignee: "ext-ana");
 
         var missingForEditor = (await editor.Should().ThrowAsync<BeaconForbiddenException>()).Which;
@@ -691,7 +691,7 @@ public class TaskWorkRulesTests
         var logs = new LogRecorder();
         var handler = new SnoozeTaskHandler(Factory(), Actor(Interactive("ext-ben", RoleService.RoleNames.Editor)), logs.For<SnoozeTaskHandler>());
 
-        var act = () => handler.Handle(new SnoozeTaskCommand(TaskId, DateTime.UtcNow.AddHours(1)), CancellationToken.None);
+        var act = () => handler.HandleAsync(new SnoozeTaskCommand(TaskId, DateTime.UtcNow.AddHours(1)), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>();
         var entry = logs.Entries.Should().ContainSingle().Subject;
@@ -707,7 +707,7 @@ public class TaskWorkRulesTests
         // Earlier versions stored the id /auth/me reports (here the user name) as the assignee.
         var task = AddTask(assignee: "ben");
 
-        await ResolveHandler(Interactive("ext-ben", RoleService.RoleNames.Editor, beaconUserId: "ben")).Handle(new ResolveTaskCommand(TaskId, "done"), CancellationToken.None);
+        await ResolveHandler(Interactive("ext-ben", RoleService.RoleNames.Editor, beaconUserId: "ben")).HandleAsync(new ResolveTaskCommand(TaskId, "done"), CancellationToken.None);
 
         task.Resolved.Should().BeTrue();
         task.ResolvedByUserId.Should().Be("ext-ben");
@@ -719,7 +719,7 @@ public class TaskWorkRulesTests
         // A numeric id is an owner id only for an API key, never a stored assignee's name for it.
         var task = AddTask(assignee: "2");
 
-        var act = () => ResolveHandler(ApiKeyOf("ben", userId: 2)).Handle(new ResolveTaskCommand(TaskId, null), CancellationToken.None);
+        var act = () => ResolveHandler(ApiKeyOf("ben", userId: 2)).HandleAsync(new ResolveTaskCommand(TaskId, null), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>();
         task.Resolved.Should().BeFalse();
@@ -735,8 +735,8 @@ public class TaskWorkRulesTests
         var task = AddTask(assignee: null);
         var editor = Interactive("host-sub-7", RoleService.RoleNames.Editor, beaconUserId: "maria");
 
-        await AssignHandler(editor).Handle(new AssignTaskCommand(TaskId, "maria"), CancellationToken.None);
-        await ResolveHandler(editor).Handle(new ResolveTaskCommand(TaskId, "done"), CancellationToken.None);
+        await AssignHandler(editor).HandleAsync(new AssignTaskCommand(TaskId, "maria"), CancellationToken.None);
+        await ResolveHandler(editor).HandleAsync(new ResolveTaskCommand(TaskId, "done"), CancellationToken.None);
 
         task.AssigneeUserId.Should().Be("host-sub-7");
         task.Resolved.Should().BeTrue();
@@ -750,7 +750,7 @@ public class TaskWorkRulesTests
         _users.Clear();
         var task = AddTask(assignee: null);
 
-        await AssignHandler(Interactive("host-admin", RoleService.RoleNames.Admin)).Handle(new AssignTaskCommand(TaskId, "host-sub-9"), CancellationToken.None);
+        await AssignHandler(Interactive("host-admin", RoleService.RoleNames.Admin)).HandleAsync(new AssignTaskCommand(TaskId, "host-sub-9"), CancellationToken.None);
 
         task.AssigneeUserId.Should().Be("host-sub-9");
     }
@@ -762,7 +762,7 @@ public class TaskWorkRulesTests
         _users.Clear();
         var task = AddTask(assignee: null);
 
-        var act = () => AssignHandler(Interactive("host-sub-7", RoleService.RoleNames.Editor)).Handle(new AssignTaskCommand(TaskId, "host-sub-9"), CancellationToken.None);
+        var act = () => AssignHandler(Interactive("host-sub-7", RoleService.RoleNames.Editor)).HandleAsync(new AssignTaskCommand(TaskId, "host-sub-9"), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>();
         task.AssigneeUserId.Should().BeNull();

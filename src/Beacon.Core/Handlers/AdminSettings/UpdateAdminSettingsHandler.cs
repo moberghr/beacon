@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 using Beacon.Core.Helpers;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
-using MediatR;
+using Warp.Core.Handlers;
 
 namespace Beacon.Core.Handlers.AdminSettings;
 
@@ -29,7 +29,7 @@ internal sealed class UpdateAdminSettingsHandler(
     public const string LimitsAdminOnlyMessage =
         "Only an Admin can change the LLM concurrency limit, the requests or tokens per minute, or whether they are enforced.";
 
-    public async Task<Unit> Handle(UpdateAdminSettingsCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(UpdateAdminSettingsCommand request, CancellationToken cancellationToken)
     {
         // The UI sends `null` for "leave secret as is" and a string for "replace".
         // Pull current settings so we can preserve any secret the caller didn't touch.

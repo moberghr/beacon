@@ -1,5 +1,5 @@
 using Beacon.Core.Data;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Authorization;
 using Beacon.Core.SecurityAudit;
@@ -13,7 +13,7 @@ internal sealed class DeleteRecipientHandler(
     TimeProvider timeProvider)
     : IRequestHandler<DeleteRecipientCommand, Unit>
 {
-    public async Task<Unit> Handle(DeleteRecipientCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(DeleteRecipientCommand request, CancellationToken cancellationToken)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 

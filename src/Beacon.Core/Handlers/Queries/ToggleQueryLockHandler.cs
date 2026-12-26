@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Beacon.Core.Data;
@@ -21,7 +21,7 @@ internal sealed class ToggleQueryLockHandler(
     ILogger<ToggleQueryLockHandler> logger)
     : IRequestHandler<ToggleQueryLockCommand, ToggleQueryLockResult>
 {
-    public async Task<ToggleQueryLockResult> Handle(
+    public async Task<ToggleQueryLockResult> HandleAsync(
         ToggleQueryLockCommand request,
         CancellationToken cancellationToken)
     {

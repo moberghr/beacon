@@ -1,5 +1,5 @@
 using Beacon.Core.Services;
-using MediatR;
+using Warp.Core.Handlers;
 using Beacon.Core.Authorization;
 
 namespace Beacon.Core.Handlers.Users;
@@ -7,7 +7,7 @@ namespace Beacon.Core.Handlers.Users;
 internal sealed class ToggleUserEnabledHandler(IUserManagementService userService, UserAdministrationRules rules)
     : IRequestHandler<ToggleUserEnabledCommand, Unit>
 {
-    public async Task<Unit> Handle(ToggleUserEnabledCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(ToggleUserEnabledCommand request, CancellationToken cancellationToken)
     {
         await rules.DemandMayChangeUserAsync(request.UserId, cancellationToken);
 

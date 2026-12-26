@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Enums;
@@ -12,7 +12,7 @@ namespace Beacon.Core.Handlers.McpLearning;
 internal sealed class GetLearnedPatternsHandler(IDbContextFactory<BeaconContext> contextFactory, IProjectAccessEvaluator projectAccess)
     : IRequestHandler<GetLearnedPatternsQuery, PagedList<LearnedPatternEntry>>
 {
-    public async Task<PagedList<LearnedPatternEntry>> Handle(GetLearnedPatternsQuery request, CancellationToken cancellationToken)
+    public async Task<PagedList<LearnedPatternEntry>> HandleAsync(GetLearnedPatternsQuery request, CancellationToken cancellationToken)
     {
         var scope = await projectAccess.GetScopeAsync(cancellationToken);
         var readable = scope.For(ProjectAction.Read);

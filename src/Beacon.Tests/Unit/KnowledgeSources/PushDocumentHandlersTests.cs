@@ -353,7 +353,7 @@ public class PushDocumentHandlersTests
             return Writer().WriteAsync(x, y, z);
         });
 
-        var push = () => PushHandler(writer).Handle(Command(), CancellationToken.None);
+        var push = () => PushHandler(writer).HandleAsync(Command(), CancellationToken.None);
 
         await push.Should().ThrowAsync<BeaconForbiddenException>();
         AssertNothingWritten();
@@ -364,8 +364,8 @@ public class PushDocumentHandlersTests
     {
         var writer = new StandInWriter((x, y, z) => Task.FromResult(new ImportedDocumentWriteResult(0, 0, 0, 0, 0) { KnowledgeSourceGone = true }));
 
-        var push = () => PushHandler(writer).Handle(Command(), CancellationToken.None);
-        var archive = () => ArchiveHandler(writer).Handle(new ArchivePushedDocumentCommand(ProjectId, Key, Path), CancellationToken.None);
+        var push = () => PushHandler(writer).HandleAsync(Command(), CancellationToken.None);
+        var archive = () => ArchiveHandler(writer).HandleAsync(new ArchivePushedDocumentCommand(ProjectId, Key, Path), CancellationToken.None);
 
         await push.Should().ThrowAsync<BeaconNotFoundException>().WithMessage(PushSourceAccess.SourceNotFoundMessage);
         await archive.Should().ThrowAsync<BeaconNotFoundException>().WithMessage(PushSourceAccess.SourceNotFoundMessage);
@@ -680,12 +680,12 @@ public class PushDocumentHandlersTests
         string content = Content,
         string? link = Link)
     {
-        return PushHandler(Writer()).Handle(Command(sourceKey, path, title, content, link), CancellationToken.None);
+        return PushHandler(Writer()).HandleAsync(Command(sourceKey, path, title, content, link), CancellationToken.None);
     }
 
     private Task ArchiveAsync(string path = Path)
     {
-        return ArchiveHandler(Writer()).Handle(new ArchivePushedDocumentCommand(ProjectId, Key, path), CancellationToken.None);
+        return ArchiveHandler(Writer()).HandleAsync(new ArchivePushedDocumentCommand(ProjectId, Key, path), CancellationToken.None);
     }
 
     private PushDocumentHandler PushHandler(IKnowledgeDocumentWriter writer)

@@ -56,7 +56,7 @@ public class AdminSettingsLlmConnectionTests
     [Test]
     public async Task ASecurityAdmin_ChangesTheOtherSettings_KeepingTheConnection()
     {
-        await Update(SecurityAdmin()).Handle(Command(model: "gpt-next", budget: 50), CancellationToken.None);
+        await Update(SecurityAdmin()).HandleAsync(Command(model: "gpt-next", budget: 50), CancellationToken.None);
 
         _settings.Verify(
             x => x.SaveSettingsAsync(
@@ -79,7 +79,7 @@ public class AdminSettingsLlmConnectionTests
     [TestCase("regionCleared")]
     public async Task ASecurityAdmin_ChangingTheLlmConnection_IsForbidden_AndNothingIsSaved(string field)
     {
-        var act = () => Update(SecurityAdmin()).Handle(Changing(field), CancellationToken.None);
+        var act = () => Update(SecurityAdmin()).HandleAsync(Changing(field), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>().WithMessage(LlmConnectionSettings.AdminOnlyMessage);
         _settings.Verify(x => x.SaveSettingsAsync(It.IsAny<AppSettingsData>(), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -99,7 +99,7 @@ public class AdminSettingsLlmConnectionTests
             _ => Command() with { LlmRateLimitsEnabled = true }
         };
 
-        var act = () => Update(SecurityAdmin()).Handle(command, CancellationToken.None);
+        var act = () => Update(SecurityAdmin()).HandleAsync(command, CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>().WithMessage(UpdateAdminSettingsHandler.LimitsAdminOnlyMessage);
         _settings.Verify(x => x.SaveSettingsAsync(It.IsAny<AppSettingsData>(), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -108,7 +108,7 @@ public class AdminSettingsLlmConnectionTests
     [Test]
     public async Task ASecurityAdmin_SendingTheStoredLimitsBack_Saves()
     {
-        await Update(SecurityAdmin()).Handle(Command(budget: 75) with { LlmRateLimitsEnabled = false }, CancellationToken.None);
+        await Update(SecurityAdmin()).HandleAsync(Command(budget: 75) with { LlmRateLimitsEnabled = false }, CancellationToken.None);
 
         _settings.Verify(
             x => x.SaveSettingsAsync(
@@ -123,7 +123,7 @@ public class AdminSettingsLlmConnectionTests
     [TestCase(false)]
     public async Task AnAdmin_SavesTheLlmLimits_AndWhetherTheyAreEnforced(bool enabled)
     {
-        await Update(TestPermissions.Admin).Handle(
+        await Update(TestPermissions.Admin).HandleAsync(
             Command() with { LlmMaxConcurrentRequests = 12, LlmRequestsPerMinute = 30, LlmRateLimitsEnabled = enabled },
             CancellationToken.None);
 
@@ -152,8 +152,8 @@ public class AdminSettingsLlmConnectionTests
                 LlmRateLimitsEnabled = true
             });
 
-        await Update(SecurityAdmin()).Handle(Command(model: "gpt-next"), CancellationToken.None);
-        await Update(TestPermissions.Admin).Handle(Command(model: "gpt-latest"), CancellationToken.None);
+        await Update(SecurityAdmin()).HandleAsync(Command(model: "gpt-next"), CancellationToken.None);
+        await Update(TestPermissions.Admin).HandleAsync(Command(model: "gpt-latest"), CancellationToken.None);
 
         _settings.Verify(
             x => x.SaveSettingsAsync(It.Is<AppSettingsData>(y => y.LlmRateLimitsEnabled), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()),
@@ -163,7 +163,7 @@ public class AdminSettingsLlmConnectionTests
     [Test]
     public async Task AnAdmin_ChangesTheLlmConnection()
     {
-        await Update(TestPermissions.Admin).Handle(Changing("endpoint") with { LlmApiKey = "new-key" }, CancellationToken.None);
+        await Update(TestPermissions.Admin).HandleAsync(Changing("endpoint") with { LlmApiKey = "new-key" }, CancellationToken.None);
 
         _settings.Verify(x => x.SaveSettingsAsync(It.Is<AppSettingsData>(y => y.LlmEndpoint == "https://elsewhere.example"), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -172,7 +172,7 @@ public class AdminSettingsLlmConnectionTests
     [TestCase(null)]
     public async Task ASecurityAdmin_ChangingTheBaseUrl_IsForbidden_AndNothingIsSaved(string? baseUrl)
     {
-        var act = () => Update(SecurityAdmin()).Handle(Command() with { BaseUrl = baseUrl }, CancellationToken.None);
+        var act = () => Update(SecurityAdmin()).HandleAsync(Command() with { BaseUrl = baseUrl }, CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>().WithMessage(UpdateAdminSettingsHandler.BaseUrlAdminOnlyMessage);
         _settings.Verify(x => x.SaveSettingsAsync(It.IsAny<AppSettingsData>(), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -181,8 +181,8 @@ public class AdminSettingsLlmConnectionTests
     [Test]
     public async Task ASecurityAdmin_SendingTheStoredBaseUrlBack_ChangesNothing_AndAnAdminChangesIt()
     {
-        await Update(SecurityAdmin()).Handle(Command() with { BaseUrl = " https://beacon.example " }, CancellationToken.None);
-        await Update(TestPermissions.Admin).Handle(Command() with { BaseUrl = "https://beacon.example.org" }, CancellationToken.None);
+        await Update(SecurityAdmin()).HandleAsync(Command() with { BaseUrl = " https://beacon.example " }, CancellationToken.None);
+        await Update(TestPermissions.Admin).HandleAsync(Command() with { BaseUrl = "https://beacon.example.org" }, CancellationToken.None);
 
         _settings.Verify(x => x.SaveSettingsAsync(It.Is<AppSettingsData>(y => y.BaseUrl == "https://beacon.example.org"), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Once);
         _settings.Verify(x => x.SaveSettingsAsync(It.IsAny<AppSettingsData>(), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
@@ -191,10 +191,10 @@ public class AdminSettingsLlmConnectionTests
     [Test]
     public async Task ASecurityAdmin_TestsTheStoredConnection_ButNotAnotherEndpointWithTheStoredKey()
     {
-        var stored = await Test(SecurityAdmin()).Handle(
+        var stored = await Test(SecurityAdmin()).HandleAsync(
             new TestLlmConnectionCommand(null, "gpt", null, BedrockAuthMode.IamRole, null, null, null, null, null),
             CancellationToken.None);
-        var elsewhere = () => Test(SecurityAdmin()).Handle(
+        var elsewhere = () => Test(SecurityAdmin()).HandleAsync(
             new TestLlmConnectionCommand(null, "gpt", null, BedrockAuthMode.IamRole, null, "https://other-endpoint.example", null, null, null),
             CancellationToken.None);
 
@@ -209,8 +209,8 @@ public class AdminSettingsLlmConnectionTests
         _catalog = Catalog(aiEnabled: true, AiProvider.OpenAI, AiProvider.AzureOpenAI);
         var expected = "LLM provider Bedrock is not installed: reference Moberg.Beacon.AI.Bedrock and call AddBeaconBedrock().";
 
-        var update = () => Update(TestPermissions.Admin).Handle(Command() with { LlmProvider = AiProvider.Bedrock }, CancellationToken.None);
-        var test = () => Test(TestPermissions.Admin).Handle(TestCommand(AiProvider.Bedrock), CancellationToken.None);
+        var update = () => Update(TestPermissions.Admin).HandleAsync(Command() with { LlmProvider = AiProvider.Bedrock }, CancellationToken.None);
+        var test = () => Test(TestPermissions.Admin).HandleAsync(TestCommand(AiProvider.Bedrock), CancellationToken.None);
 
         await update.Should().ThrowExactlyAsync<InvalidOperationException>().WithMessage(expected);
         await test.Should().ThrowExactlyAsync<InvalidOperationException>().WithMessage(expected);
@@ -224,10 +224,10 @@ public class AdminSettingsLlmConnectionTests
         // The stored provider is Azure OpenAI; this host installs only OpenAI.
         _catalog = Catalog(aiEnabled: true, AiProvider.OpenAI);
 
-        await Update(SecurityAdmin()).Handle(Command(model: "gpt-next"), CancellationToken.None);
-        await Update(TestPermissions.Admin).Handle(Command() with { LlmProvider = null }, CancellationToken.None);
-        await Test(TestPermissions.Admin).Handle(TestCommand(null), CancellationToken.None);
-        await Test(TestPermissions.Admin).Handle(TestCommand(AiProvider.AzureOpenAI), CancellationToken.None);
+        await Update(SecurityAdmin()).HandleAsync(Command(model: "gpt-next"), CancellationToken.None);
+        await Update(TestPermissions.Admin).HandleAsync(Command() with { LlmProvider = null }, CancellationToken.None);
+        await Test(TestPermissions.Admin).HandleAsync(TestCommand(null), CancellationToken.None);
+        await Test(TestPermissions.Admin).HandleAsync(TestCommand(AiProvider.AzureOpenAI), CancellationToken.None);
 
         _settings.Verify(x => x.SaveSettingsAsync(It.IsAny<AppSettingsData>(), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
         _tester.Verify(x => x.TestAsync(It.IsAny<LlmConnectionTestParameters>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
@@ -238,8 +238,8 @@ public class AdminSettingsLlmConnectionTests
     {
         _catalog = Catalog(aiEnabled: false);
 
-        await Update(TestPermissions.Admin).Handle(Command() with { LlmProvider = AiProvider.Bedrock }, CancellationToken.None);
-        await Test(TestPermissions.Admin).Handle(TestCommand(AiProvider.Bedrock), CancellationToken.None);
+        await Update(TestPermissions.Admin).HandleAsync(Command() with { LlmProvider = AiProvider.Bedrock }, CancellationToken.None);
+        await Test(TestPermissions.Admin).HandleAsync(TestCommand(AiProvider.Bedrock), CancellationToken.None);
 
         _settings.Verify(x => x.SaveSettingsAsync(It.Is<AppSettingsData>(y => y.LlmProvider == AiProvider.Bedrock), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Once);
         _tester.Verify(x => x.TestAsync(It.Is<LlmConnectionTestParameters>(y => y.Provider == AiProvider.Bedrock), It.IsAny<CancellationToken>()), Times.Once);
@@ -248,8 +248,8 @@ public class AdminSettingsLlmConnectionTests
     [Test]
     public async Task PickingAnInstalledProvider_IsAllowed()
     {
-        await Update(TestPermissions.Admin).Handle(Command() with { LlmProvider = AiProvider.Bedrock }, CancellationToken.None);
-        await Test(TestPermissions.Admin).Handle(TestCommand(AiProvider.Claude) with { LlmApiKey = "claude-key" }, CancellationToken.None);
+        await Update(TestPermissions.Admin).HandleAsync(Command() with { LlmProvider = AiProvider.Bedrock }, CancellationToken.None);
+        await Test(TestPermissions.Admin).HandleAsync(TestCommand(AiProvider.Claude) with { LlmApiKey = "claude-key" }, CancellationToken.None);
 
         _settings.Verify(x => x.SaveSettingsAsync(It.Is<AppSettingsData>(y => y.LlmProvider == AiProvider.Bedrock), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Once);
         _tester.Verify(x => x.TestAsync(It.Is<LlmConnectionTestParameters>(y => y.Provider == AiProvider.Claude), It.IsAny<CancellationToken>()), Times.Once);
@@ -260,8 +260,8 @@ public class AdminSettingsLlmConnectionTests
     {
         _catalog = Catalog(aiEnabled: true, AiProvider.OpenAI);
 
-        var update = () => Update(SecurityAdmin()).Handle(Command() with { LlmProvider = AiProvider.Bedrock }, CancellationToken.None);
-        var test = () => Test(SecurityAdmin()).Handle(TestCommand(AiProvider.Bedrock), CancellationToken.None);
+        var update = () => Update(SecurityAdmin()).HandleAsync(Command() with { LlmProvider = AiProvider.Bedrock }, CancellationToken.None);
+        var test = () => Test(SecurityAdmin()).HandleAsync(TestCommand(AiProvider.Bedrock), CancellationToken.None);
 
         // A SecurityAdmin changing the provider is refused for that first (403), whether or not it is installed.
         await update.Should().ThrowAsync<BeaconForbiddenException>();
@@ -277,14 +277,14 @@ public class AdminSettingsLlmConnectionTests
             .ReturnsAsync(new AppSettingsData { BaseUrl = "https://beacon.example", LlmProvider = null });
         _catalog = Catalog(aiEnabled: true, AiProvider.OpenAI);
 
-        var notInstalled = () => Update(TestPermissions.Admin).Handle(Command() with { LlmProvider = AiProvider.Bedrock }, CancellationToken.None);
-        var notInstalledTest = () => Test(TestPermissions.Admin).Handle(TestCommand(AiProvider.Bedrock), CancellationToken.None);
+        var notInstalled = () => Update(TestPermissions.Admin).HandleAsync(Command() with { LlmProvider = AiProvider.Bedrock }, CancellationToken.None);
+        var notInstalledTest = () => Test(TestPermissions.Admin).HandleAsync(TestCommand(AiProvider.Bedrock), CancellationToken.None);
 
         await notInstalled.Should().ThrowExactlyAsync<InvalidOperationException>().WithMessage(LlmProviderInstallation.NotInstalledMessage(AiProvider.Bedrock));
         await notInstalledTest.Should().ThrowExactlyAsync<InvalidOperationException>().WithMessage(LlmProviderInstallation.NotInstalledMessage(AiProvider.Bedrock));
         _settings.Verify(x => x.SaveSettingsAsync(It.IsAny<AppSettingsData>(), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Never);
 
-        await Update(TestPermissions.Admin).Handle(Command() with { LlmProvider = AiProvider.OpenAI }, CancellationToken.None);
+        await Update(TestPermissions.Admin).HandleAsync(Command() with { LlmProvider = AiProvider.OpenAI }, CancellationToken.None);
 
         _settings.Verify(x => x.SaveSettingsAsync(It.Is<AppSettingsData>(y => y.LlmProvider == AiProvider.OpenAI), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Once);
         _tester.Verify(x => x.TestAsync(It.IsAny<LlmConnectionTestParameters>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -293,8 +293,8 @@ public class AdminSettingsLlmConnectionTests
     [Test]
     public async Task AnAdmin_ChangingTheEndpointWithoutTheKey_IsRefused_AndNothingIsSavedOrDialled()
     {
-        var update = () => Update(TestPermissions.Admin).Handle(Command() with { LlmEndpoint = "https://elsewhere.example" }, CancellationToken.None);
-        var test = () => Test(TestPermissions.Admin).Handle(TestCommand(AiProvider.AzureOpenAI) with { LlmEndpoint = "https://elsewhere.example" }, CancellationToken.None);
+        var update = () => Update(TestPermissions.Admin).HandleAsync(Command() with { LlmEndpoint = "https://elsewhere.example" }, CancellationToken.None);
+        var test = () => Test(TestPermissions.Admin).HandleAsync(TestCommand(AiProvider.AzureOpenAI) with { LlmEndpoint = "https://elsewhere.example" }, CancellationToken.None);
 
         await update.Should().ThrowExactlyAsync<InvalidOperationException>().WithMessage(LlmConnectionSettings.NewDestinationNeedsCredentialMessage);
         await test.Should().ThrowExactlyAsync<InvalidOperationException>().WithMessage(LlmConnectionSettings.NewDestinationNeedsCredentialMessage);
@@ -326,7 +326,7 @@ public class AdminSettingsLlmConnectionTests
     [Test]
     public async Task AnAdmin_ChangingTheProviderWithoutTheKey_IsRefused()
     {
-        var act = () => Update(TestPermissions.Admin).Handle(Command() with { LlmProvider = AiProvider.OpenAI }, CancellationToken.None);
+        var act = () => Update(TestPermissions.Admin).HandleAsync(Command() with { LlmProvider = AiProvider.OpenAI }, CancellationToken.None);
 
         await act.Should().ThrowExactlyAsync<InvalidOperationException>().WithMessage(LlmConnectionSettings.NewDestinationNeedsCredentialMessage);
     }
@@ -334,8 +334,8 @@ public class AdminSettingsLlmConnectionTests
     [Test]
     public async Task AnAdmin_ChangingTheEndpointWithTheKeyEnteredAgain_Saves()
     {
-        await Update(TestPermissions.Admin).Handle(Command() with { LlmEndpoint = "https://elsewhere.example", LlmApiKey = "new-key" }, CancellationToken.None);
-        await Test(TestPermissions.Admin).Handle(TestCommand(AiProvider.AzureOpenAI) with { LlmEndpoint = "https://elsewhere.example", LlmApiKey = "new-key" }, CancellationToken.None);
+        await Update(TestPermissions.Admin).HandleAsync(Command() with { LlmEndpoint = "https://elsewhere.example", LlmApiKey = "new-key" }, CancellationToken.None);
+        await Test(TestPermissions.Admin).HandleAsync(TestCommand(AiProvider.AzureOpenAI) with { LlmEndpoint = "https://elsewhere.example", LlmApiKey = "new-key" }, CancellationToken.None);
 
         _settings.Verify(
             x => x.SaveSettingsAsync(It.Is<AppSettingsData>(y => y.LlmEndpoint == "https://elsewhere.example" && y.LlmApiKey == "new-key"), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()),
@@ -346,7 +346,7 @@ public class AdminSettingsLlmConnectionTests
     [Test]
     public async Task AnAdmin_SendingTheStoredEndpointAgain_KeepsTheStoredKey()
     {
-        await Update(TestPermissions.Admin).Handle(Command() with { LlmEndpoint = "https://llm.example" }, CancellationToken.None);
+        await Update(TestPermissions.Admin).HandleAsync(Command() with { LlmEndpoint = "https://llm.example" }, CancellationToken.None);
 
         _settings.Verify(
             x => x.SaveSettingsAsync(It.Is<AppSettingsData>(y => y.LlmApiKey == "stored-key"), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()),
@@ -360,7 +360,7 @@ public class AdminSettingsLlmConnectionTests
             .Setup(x => x.GetSettingsAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new AppSettingsData { BaseUrl = "https://beacon.example", LlmProvider = AiProvider.AzureOpenAI, LlmEndpoint = "https://llm.example", LlmRegion = "westeurope" });
 
-        await Update(TestPermissions.Admin).Handle(Command() with { LlmEndpoint = "https://elsewhere.example" }, CancellationToken.None);
+        await Update(TestPermissions.Admin).HandleAsync(Command() with { LlmEndpoint = "https://elsewhere.example" }, CancellationToken.None);
 
         _settings.Verify(x => x.SaveSettingsAsync(It.IsAny<AppSettingsData>(), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -371,7 +371,7 @@ public class AdminSettingsLlmConnectionTests
     [TestCase("beacon.example")]
     public async Task ABaseUrlThatIsNotAnAbsoluteHttpsAddress_IsRefused_AndNothingIsSaved(string baseUrl)
     {
-        var act = () => Update(TestPermissions.Admin).Handle(Command() with { BaseUrl = baseUrl }, CancellationToken.None);
+        var act = () => Update(TestPermissions.Admin).HandleAsync(Command() with { BaseUrl = baseUrl }, CancellationToken.None);
 
         await act.Should().ThrowExactlyAsync<InvalidOperationException>().WithMessage(Beacon.Core.Helpers.BaseUrlPolicy.InvalidMessage);
         _settings.Verify(x => x.SaveSettingsAsync(It.IsAny<AppSettingsData>(), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -384,7 +384,7 @@ public class AdminSettingsLlmConnectionTests
             .Setup(x => x.GetSettingsAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new AppSettingsData { BaseUrl = "http://old.example", LlmProvider = AiProvider.AzureOpenAI, LlmRegion = "westeurope", LlmEndpoint = "https://llm.example", LlmApiKey = "stored-key" });
 
-        await Update(TestPermissions.Admin).Handle(Command(model: "gpt-next") with { BaseUrl = "http://old.example" }, CancellationToken.None);
+        await Update(TestPermissions.Admin).HandleAsync(Command(model: "gpt-next") with { BaseUrl = "http://old.example" }, CancellationToken.None);
 
         _settings.Verify(x => x.SaveSettingsAsync(It.Is<AppSettingsData>(y => y.LlmModel == "gpt-next"), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -394,7 +394,7 @@ public class AdminSettingsLlmConnectionTests
     [TestCase("HTTP://LLM.EXAMPLE/")]
     public async Task ANewHttpEndpoint_OnAHostOtherThanLoopback_IsRefused_AndNothingIsSaved(string endpoint)
     {
-        var act = () => Update(TestPermissions.Admin).Handle(Command() with { LlmEndpoint = endpoint, LlmApiKey = "new-key" }, CancellationToken.None);
+        var act = () => Update(TestPermissions.Admin).HandleAsync(Command() with { LlmEndpoint = endpoint, LlmApiKey = "new-key" }, CancellationToken.None);
 
         await act.Should().ThrowExactlyAsync<InvalidOperationException>().WithMessage(LlmEndpointRule.Message);
         _settings.Verify(x => x.SaveSettingsAsync(It.IsAny<AppSettingsData>(), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -406,7 +406,7 @@ public class AdminSettingsLlmConnectionTests
     [TestCase("http://[::1]:8080/")]
     public async Task ANewHttpsEndpoint_OrAnHttpOneOnALoopbackHost_IsSaved(string endpoint)
     {
-        await Update(TestPermissions.Admin).Handle(Command() with { LlmEndpoint = endpoint, LlmApiKey = "new-key" }, CancellationToken.None);
+        await Update(TestPermissions.Admin).HandleAsync(Command() with { LlmEndpoint = endpoint, LlmApiKey = "new-key" }, CancellationToken.None);
 
         _settings.Verify(x => x.SaveSettingsAsync(It.Is<AppSettingsData>(y => y.LlmEndpoint == endpoint), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -415,7 +415,7 @@ public class AdminSettingsLlmConnectionTests
     public async Task AllowInsecureEndpoint_LetsANewHttpEndpointBeSaved()
     {
         await Update(TestPermissions.Admin, allowInsecureEndpoint: true)
-            .Handle(Command() with { LlmEndpoint = "http://llm.internal", LlmApiKey = "new-key" }, CancellationToken.None);
+            .HandleAsync(Command() with { LlmEndpoint = "http://llm.internal", LlmApiKey = "new-key" }, CancellationToken.None);
 
         _settings.Verify(x => x.SaveSettingsAsync(It.Is<AppSettingsData>(y => y.LlmEndpoint == "http://llm.internal"), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -425,7 +425,7 @@ public class AdminSettingsLlmConnectionTests
     [TestCase(AiProvider.Bedrock)]
     public async Task AnHttpEndpoint_SavedWithAProviderThatDoesNotSendToIt_IsNotHeldToTheRule(AiProvider provider)
     {
-        await Update(TestPermissions.Admin).Handle(Command() with { LlmProvider = provider, LlmEndpoint = "http://llm.example", LlmApiKey = "new-key" }, CancellationToken.None);
+        await Update(TestPermissions.Admin).HandleAsync(Command() with { LlmProvider = provider, LlmEndpoint = "http://llm.example", LlmApiKey = "new-key" }, CancellationToken.None);
 
         _settings.Verify(x => x.SaveSettingsAsync(It.Is<AppSettingsData>(y => y.LlmProvider == provider && y.LlmEndpoint == "http://llm.example"), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -437,7 +437,7 @@ public class AdminSettingsLlmConnectionTests
             .Setup(x => x.GetSettingsAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new AppSettingsData { BaseUrl = "https://beacon.example", LlmProvider = AiProvider.OpenAI, LlmRegion = "westeurope", LlmEndpoint = "http://legacy.example", LlmApiKey = "stored-key" });
 
-        var act = () => Update(TestPermissions.Admin).Handle(Command() with { LlmEndpoint = "http://legacy.example", LlmApiKey = "new-key" }, CancellationToken.None);
+        var act = () => Update(TestPermissions.Admin).HandleAsync(Command() with { LlmEndpoint = "http://legacy.example", LlmApiKey = "new-key" }, CancellationToken.None);
 
         await act.Should().ThrowExactlyAsync<InvalidOperationException>().WithMessage(LlmEndpointRule.Message);
         _settings.Verify(x => x.SaveSettingsAsync(It.IsAny<AppSettingsData>(), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -447,7 +447,7 @@ public class AdminSettingsLlmConnectionTests
     [TestCase(AiProvider.Claude)]
     public async Task TestingAProviderThatDoesNotSendToTheEndpoint_IsNotHeldToTheRule(AiProvider provider)
     {
-        var result = await Test(TestPermissions.Admin).Handle(TestCommand(provider) with { LlmEndpoint = "http://llm.example", LlmApiKey = "new-key" }, CancellationToken.None);
+        var result = await Test(TestPermissions.Admin).HandleAsync(TestCommand(provider) with { LlmEndpoint = "http://llm.example", LlmApiKey = "new-key" }, CancellationToken.None);
 
         result.Error.Should().NotBe(LlmEndpointRule.Message);
         _tester.Verify(x => x.TestAsync(It.IsAny<LlmConnectionTestParameters>(), It.IsAny<CancellationToken>()), Times.Once);
@@ -460,7 +460,7 @@ public class AdminSettingsLlmConnectionTests
             .Setup(x => x.GetSettingsAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new AppSettingsData { BaseUrl = "https://beacon.example", LlmProvider = AiProvider.AzureOpenAI, LlmRegion = "westeurope", LlmEndpoint = "http://legacy.example", LlmApiKey = "stored-key" });
 
-        await Update(TestPermissions.Admin).Handle(Command(model: "gpt-next") with { LlmEndpoint = "http://legacy.example" }, CancellationToken.None);
+        await Update(TestPermissions.Admin).HandleAsync(Command(model: "gpt-next") with { LlmEndpoint = "http://legacy.example" }, CancellationToken.None);
 
         _settings.Verify(x => x.SaveSettingsAsync(It.Is<AppSettingsData>(y => y.LlmModel == "gpt-next"), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -468,7 +468,7 @@ public class AdminSettingsLlmConnectionTests
     [Test]
     public async Task TestingAnHttpAzureEndpoint_OnAHostOtherThanLoopback_FailsWithTheRule_WithoutDialling()
     {
-        var result = await Test(TestPermissions.Admin).Handle(TestCommand(AiProvider.AzureOpenAI) with { LlmEndpoint = "http://llm.example", LlmApiKey = "new-key" }, CancellationToken.None);
+        var result = await Test(TestPermissions.Admin).HandleAsync(TestCommand(AiProvider.AzureOpenAI) with { LlmEndpoint = "http://llm.example", LlmApiKey = "new-key" }, CancellationToken.None);
 
         result.Ok.Should().BeFalse();
         result.Error.Should().Be(LlmEndpointRule.Message);
@@ -479,7 +479,7 @@ public class AdminSettingsLlmConnectionTests
     [TestCase(true, "http://llm.internal")]
     public async Task TestingAnHttpAzureEndpoint_OnLoopback_OrWithAllowInsecureEndpoint_Dials(bool allowInsecureEndpoint, string endpoint)
     {
-        var result = await Test(TestPermissions.Admin, allowInsecureEndpoint).Handle(TestCommand(AiProvider.AzureOpenAI) with { LlmEndpoint = endpoint, LlmApiKey = "new-key" }, CancellationToken.None);
+        var result = await Test(TestPermissions.Admin, allowInsecureEndpoint).HandleAsync(TestCommand(AiProvider.AzureOpenAI) with { LlmEndpoint = endpoint, LlmApiKey = "new-key" }, CancellationToken.None);
 
         result.Ok.Should().BeTrue();
         _tester.Verify(x => x.TestAsync(It.Is<LlmConnectionTestParameters>(y => y.Endpoint == endpoint), It.IsAny<CancellationToken>()), Times.Once);

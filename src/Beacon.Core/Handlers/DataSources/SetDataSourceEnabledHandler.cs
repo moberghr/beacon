@@ -1,13 +1,13 @@
 using Beacon.Core.Authorization;
 using Beacon.Core.Services;
-using MediatR;
+using Warp.Core.Handlers;
 
 namespace Beacon.Core.Handlers.DataSources;
 
 internal sealed class SetDataSourceEnabledHandler(DataSourceService dataSourceService, IBeaconActorAccessor actorAccessor)
     : IRequestHandler<SetDataSourceEnabledCommand, Unit>
 {
-    public async Task<Unit> Handle(SetDataSourceEnabledCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(SetDataSourceEnabledCommand request, CancellationToken cancellationToken)
     {
         var actor = await actorAccessor.GetCurrentAsync(cancellationToken);
 

@@ -6,7 +6,7 @@ using Beacon.Core.Data.Enums;
 using Beacon.Core.Handlers.AiActors;
 using Beacon.Core.Models;
 using Beacon.Core.SecurityAudit;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -19,7 +19,7 @@ internal sealed class StartAiActorThinkHandler(
     ILogger<StartAiActorThinkHandler> logger)
     : IRequestHandler<StartAiActorThinkCommand, BackgroundTaskTicket>
 {
-    public async Task<BackgroundTaskTicket> Handle(StartAiActorThinkCommand request, CancellationToken cancellationToken)
+    public async Task<BackgroundTaskTicket> HandleAsync(StartAiActorThinkCommand request, CancellationToken cancellationToken)
     {
         await AiActorOwnership.EnsureCreatorOrAdminAsync(actorAccessor, contextFactory, request.ActorId, logger, cancellationToken);
 

@@ -198,7 +198,7 @@ public class FailedSectionTests
             (ProjectDocSectionType.DataModel, "Data Model", Failed));
 
         var result = await new GetProjectDocumentationHandler(store.Factory(), TestProjectAccess.Evaluator(TestProjectAccess.ReadableIn(DocumentationStore.ProjectId)))
-            .Handle(new GetProjectDocumentationQuery(DocumentationStore.ProjectId), CancellationToken.None);
+            .HandleAsync(new GetProjectDocumentationQuery(DocumentationStore.ProjectId), CancellationToken.None);
 
         result.Latest!.Sections.Select(x => (x.SectionType, x.Content)).Should().Equal(
             (ProjectDocSectionType.ProjectOverview, "The shop sells books."),

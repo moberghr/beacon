@@ -1,12 +1,12 @@
 using Beacon.Api.Authentication;
 using Beacon.Core.Handlers.McpGlossary;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Beacon.Api.Endpoints;
 
 /// <summary>
-/// REST surface for the admin-managed business glossary (Tier-3 ⑪). One endpoint = one MediatR handler
+/// REST surface for the admin-managed business glossary (Tier-3 ⑪). One endpoint = one request handler
 /// (§2.1.1); endpoints stay thin — resolve path/body, call <c>mediator.Send</c>, return the result.
 /// Business definitions are a governance surface, so the whole group is gated with the admin policy and an Admin by
 /// live roles (matching eval management), not the base authenticated policy (§1.1/§1.4).

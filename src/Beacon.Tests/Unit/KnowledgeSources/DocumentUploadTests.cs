@@ -745,13 +745,13 @@ public class DocumentUploadTests
         if (status)
         {
             await new GetDocumentUploadHandler(_store.Factory().Object, _tasks.Object, _time)
-                .Handle(new GetDocumentUploadQuery(SourceId, TaskId), CancellationToken.None);
+                .HandleAsync(new GetDocumentUploadQuery(SourceId, TaskId), CancellationToken.None);
 
             return;
         }
 
         await new GetUploadedDocumentsHandler(_store.Factory().Object, TestAudiences.Of(DocumentAudience.Project), _tasks.Object, _time)
-            .Handle(new GetUploadedDocumentsQuery { KnowledgeSourceId = SourceId }, CancellationToken.None);
+            .HandleAsync(new GetUploadedDocumentsQuery { KnowledgeSourceId = SourceId }, CancellationToken.None);
     }
 
     // Runs another upload while one waits, and puts the waiting one back.
@@ -783,7 +783,7 @@ public class DocumentUploadTests
             _time,
             NullLogger<UploadDocumentHandler>.Instance);
 
-        return handler.Handle(new UploadDocumentCommand(SourceId, fileName, file ?? Encoding.UTF8.GetBytes(Text), replace, expectedAudience), CancellationToken.None);
+        return handler.HandleAsync(new UploadDocumentCommand(SourceId, fileName, file ?? Encoding.UTF8.GetBytes(Text), replace, expectedAudience), CancellationToken.None);
     }
 
     private Task<BackgroundTaskOutcome> RunAsync()
@@ -833,7 +833,7 @@ public class DocumentUploadTests
             _audit,
             NullLogger<CreateUploadSourceHandler>.Instance);
 
-        return handler.Handle(new CreateUploadSourceCommand(ProjectId, name), CancellationToken.None);
+        return handler.HandleAsync(new CreateUploadSourceCommand(ProjectId, name), CancellationToken.None);
     }
 
     private Task DeleteAsync(int documentId)
@@ -847,7 +847,7 @@ public class DocumentUploadTests
             _audit,
             NullLogger<DeleteUploadedDocumentHandler>.Instance);
 
-        return handler.Handle(new DeleteUploadedDocumentCommand(SourceId, documentId), CancellationToken.None);
+        return handler.HandleAsync(new DeleteUploadedDocumentCommand(SourceId, documentId), CancellationToken.None);
     }
 
     private ImportedDocumentWriter Writer()

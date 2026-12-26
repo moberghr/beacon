@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Beacon.Core.Data;
@@ -46,7 +46,7 @@ internal sealed class UpdatePatternStatusHandler(
         McpPatternStatus.Pending
     };
 
-    public async Task<Unit> Handle(UpdatePatternStatusCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(UpdatePatternStatusCommand request, CancellationToken cancellationToken)
     {
         if (!ReviewStatuses.Contains(request.NewStatus))
         {

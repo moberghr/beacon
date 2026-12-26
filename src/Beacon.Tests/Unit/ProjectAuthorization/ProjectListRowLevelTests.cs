@@ -304,7 +304,7 @@ public class ProjectListRowLevelTests
         world.MakeRunnable(700, versionId);
         var handler = new GetQueryDetailHandler(DetailsWithRunnableVersion(7), world.Factory(), TestProjectAccess.Evaluator(Scope));
 
-        var details = await handler.Handle(new GetQueryDetailQuery { QueryId = 700 }, CancellationToken.None);
+        var details = await handler.HandleAsync(new GetQueryDetailQuery { QueryId = 700 }, CancellationToken.None);
 
         details.McpToolRunnableVersionNumber.Should().Be(named ? 7 : null);
         details.McpToolIssue.Should().Be(named ? null : GetQueryDetailHandler.UnreadableRunnableVersionIssue);
@@ -318,7 +318,7 @@ public class ProjectListRowLevelTests
             new Mock<IDbContextFactory<BeaconContext>>(MockBehavior.Strict).Object,
             TestProjectAccess.Evaluator(TestProjectAccess.Unrestricted));
 
-        var details = await handler.Handle(new GetQueryDetailQuery { QueryId = 700 }, CancellationToken.None);
+        var details = await handler.HandleAsync(new GetQueryDetailQuery { QueryId = 700 }, CancellationToken.None);
 
         details.McpToolRunnableVersionNumber.Should().Be(7);
         details.McpToolIssue.Should().BeNull();

@@ -1,6 +1,6 @@
 using Beacon.Core.Authorization;
 using Beacon.Core.Data;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 
 namespace Beacon.Core.Handlers.Tasks;
@@ -10,7 +10,7 @@ internal sealed class UnwatchTaskHandler(
     IBeaconUserContext userContext)
     : IRequestHandler<UnwatchTaskCommand, Unit>
 {
-    public async Task<Unit> Handle(UnwatchTaskCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(UnwatchTaskCommand request, CancellationToken cancellationToken)
     {
         if (!userContext.IsAuthenticated || string.IsNullOrEmpty(userContext.UserId))
         {

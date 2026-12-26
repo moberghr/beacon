@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Entities;
@@ -50,7 +50,7 @@ internal sealed class ApplyDocumentationPatchHandler(
     internal const string SourcePatternFailedMessage =
         "The learned pattern this patch was proposed from failed its replay, was rejected or is no longer approved: reject the patch.";
 
-    public async Task<Unit> Handle(ApplyDocumentationPatchCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(ApplyDocumentationPatchCommand request, CancellationToken cancellationToken)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
         var patch = await context.McpDocumentationPatches.FindAsync([request.PatchId], cancellationToken)

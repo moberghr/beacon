@@ -18,7 +18,7 @@ public class DocumentAudienceReaderCoverageTests
         ["src/Beacon.Core/HostDocs/DocumentAudienceRefusals.cs"] = "records the narrower of the two, decides nothing",
         ["src/Beacon.Core/ServiceConfiguration.cs"] = "registers the resolver",
         ["src/Beacon.MCP/ServiceConfiguration.cs"] = "registers the resolver",
-        ["src/Beacon.Core/Authorization/ProjectAccess/ProjectAuthorizationBehavior.cs"] = "caps every MediatR request, the document reads included",
+        ["src/Beacon.Core/Authorization/ProjectAccess/ProjectAuthorizationBehavior.cs"] = "caps every mediator request, the document reads included",
         ["src/Beacon.Core/Handlers/Projects/GetImportedDocumentHandler.cs"] = "behind ProjectAuthorizationBehavior",
         ["src/Beacon.Core/Handlers/Projects/GetImportedDocumentsHandler.cs"] = "behind ProjectAuthorizationBehavior",
         ["src/Beacon.Core/Handlers/KnowledgeSources/GetQuestionAnswersHandler.cs"] = "behind ProjectAuthorizationBehavior",

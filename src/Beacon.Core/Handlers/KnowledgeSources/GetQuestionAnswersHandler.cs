@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Authorization;
 using Beacon.Core.Data;
@@ -11,7 +11,7 @@ namespace Beacon.Core.Handlers.KnowledgeSources;
 internal sealed class GetQuestionAnswersHandler(IDbContextFactory<BeaconContext> contextFactory, IDocumentAudienceResolver audiences)
     : IRequestHandler<GetQuestionAnswersQuery, PagedList<QuestionAnswerItem>>
 {
-    public async Task<PagedList<QuestionAnswerItem>> Handle(GetQuestionAnswersQuery request, CancellationToken cancellationToken)
+    public async Task<PagedList<QuestionAnswerItem>> HandleAsync(GetQuestionAnswersQuery request, CancellationToken cancellationToken)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 

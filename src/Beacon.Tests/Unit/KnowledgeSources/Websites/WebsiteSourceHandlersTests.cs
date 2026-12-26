@@ -176,11 +176,11 @@ public class WebsiteSourceHandlersTests
 
     private Task<CreateWebsiteSourceResult> CreateAsync(string name, string address, WebsiteReadMode mode)
         => new CreateWebsiteSourceHandler(_world.Factory(), Policy(), Actors(), Permissions(), Options.Create(_options), _world.Audit, NullLogger<CreateWebsiteSourceHandler>.Instance)
-            .Handle(new CreateWebsiteSourceCommand(ProjectId, name, address, mode), CancellationToken.None);
+            .HandleAsync(new CreateWebsiteSourceCommand(ProjectId, name, address, mode), CancellationToken.None);
 
     private Task<UpdateWebsiteSourceResult> UpdateAsync(string name, string address, WebsiteReadMode mode)
         => new UpdateWebsiteSourceHandler(_world.Factory(), Policy(), Actors(), Permissions(), Options.Create(_options), _world.Audit, NullLogger<UpdateWebsiteSourceHandler>.Instance)
-            .Handle(new UpdateWebsiteSourceCommand(SourceId, name, address, mode), CancellationToken.None);
+            .HandleAsync(new UpdateWebsiteSourceCommand(SourceId, name, address, mode), CancellationToken.None);
 
     private Task<TestKnowledgeSourceResult> TestAsync()
     {
@@ -188,7 +188,7 @@ public class WebsiteSourceHandlersTests
         var reader = new WebsiteReader(new WebsiteClient(_site, new WebsiteRequestPacer(time), time), Options.Create(_options), time);
 
         return new TestWebsiteSourceHandler(_world.Factory(), Policy(), reader, Actors(), Permissions(), Options.Create(_options), _world.Audit, NullLogger<TestWebsiteSourceHandler>.Instance)
-            .Handle(new TestWebsiteSourceCommand(SourceId, null, null), CancellationToken.None);
+            .HandleAsync(new TestWebsiteSourceCommand(SourceId, null, null), CancellationToken.None);
     }
 
     private KnowledgeSourceHostPolicy Policy() => new(Options.Create(_options));

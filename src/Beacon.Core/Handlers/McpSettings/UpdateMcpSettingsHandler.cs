@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -22,7 +22,7 @@ internal sealed class UpdateMcpSettingsHandler(
     ILogger<UpdateMcpSettingsHandler> logger)
     : IRequestHandler<UpdateMcpSettingsCommand, Unit>
 {
-    public async Task<Unit> Handle(UpdateMcpSettingsCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(UpdateMcpSettingsCommand request, CancellationToken cancellationToken)
     {
         var data = request.Data;
 

@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Authentication;
 using Microsoft.Extensions.Options;
@@ -25,7 +25,7 @@ internal sealed class SetUserRolesHandler(
     IMcpCallerGrantsProvider? callerGrants = null)
     : IRequestHandler<SetUserRolesCommand, Unit>
 {
-    public async Task<Unit> Handle(SetUserRolesCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(SetUserRolesCommand request, CancellationToken cancellationToken)
     {
         await rules.DemandMayChangeUserAsync(request.UserId, cancellationToken);
 

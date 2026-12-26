@@ -12,7 +12,7 @@ using Beacon.Core.Authorization.ProjectAccess;
 using Beacon.Core.Handlers.Users;
 using Beacon.Core.Models;
 using Beacon.Core.Services;
-using MediatR;
+using Warp.Core.Handlers;
 
 namespace Beacon.Api.Endpoints;
 

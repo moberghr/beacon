@@ -1,7 +1,7 @@
 using Beacon.Core.Authorization;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Entities;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 
 namespace Beacon.Core.Handlers.Tasks;
@@ -11,7 +11,7 @@ internal sealed class WatchTaskHandler(
     IBeaconUserContext userContext)
     : IRequestHandler<WatchTaskCommand, Unit>
 {
-    public async Task<Unit> Handle(WatchTaskCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(WatchTaskCommand request, CancellationToken cancellationToken)
     {
         if (!userContext.IsAuthenticated || string.IsNullOrEmpty(userContext.UserId))
         {

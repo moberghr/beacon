@@ -17,7 +17,7 @@ using Beacon.Core.Services.Security;
 using Beacon.Core.SecurityAudit;
 using Beacon.Tests.Common;
 using FluentAssertions;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -35,7 +35,7 @@ using Microsoft.Extensions.Time.Testing;
 using Moq;
 using NUnit.Framework;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using NoResult = MediatR.Unit;
+using NoResult = Warp.Core.Handlers.Unit;
 
 namespace Beacon.Tests.Unit;
 

@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Data;
 using Beacon.Core.Models;
@@ -12,7 +12,7 @@ internal sealed class GetMcpProjectSettingsHandler(
     IMcpSettingsProvider settingsProvider)
     : IRequestHandler<GetMcpProjectSettingsQuery, GetMcpProjectSettingsResult>
 {
-    public async Task<GetMcpProjectSettingsResult> Handle(GetMcpProjectSettingsQuery request, CancellationToken cancellationToken)
+    public async Task<GetMcpProjectSettingsResult> HandleAsync(GetMcpProjectSettingsQuery request, CancellationToken cancellationToken)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
         var projectExists = await context.Projects

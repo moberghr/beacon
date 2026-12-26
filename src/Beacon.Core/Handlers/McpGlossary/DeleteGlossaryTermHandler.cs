@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Data;
 using Beacon.Core.Authorization;
@@ -16,7 +16,7 @@ namespace Beacon.Core.Handlers.McpGlossary;
 internal sealed class DeleteGlossaryTermHandler(IDbContextFactory<BeaconContext> contextFactory, ISecurityAuditRecorder securityAudit)
     : IRequestHandler<DeleteGlossaryTermCommand, Unit>
 {
-    public async Task<Unit> Handle(DeleteGlossaryTermCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(DeleteGlossaryTermCommand request, CancellationToken cancellationToken)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 

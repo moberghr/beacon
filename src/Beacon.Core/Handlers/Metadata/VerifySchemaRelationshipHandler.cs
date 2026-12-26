@@ -3,7 +3,7 @@ using Beacon.Core.Data;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Models;
 using Beacon.Core.Services.Metadata;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Beacon.Core.SecurityAudit;
@@ -30,7 +30,7 @@ internal sealed class VerifySchemaRelationshipHandler(
     internal const string ReviewedContentRequiredMessage =
         "Verifying a relationship needs the label and cardinality it was reviewed with.";
 
-    public async Task<Unit> Handle(VerifySchemaRelationshipCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(VerifySchemaRelationshipCommand request, CancellationToken cancellationToken)
     {
         var actor = await actorAccessor.GetCurrentAsync(cancellationToken);
         if (actor.BeaconUserId == null)

@@ -38,7 +38,7 @@ public class ApprovalNotifierOptionalTests
         var notifier = new Mock<IApprovalNotifier>();
         var handler = new ApproveQueryChangeHandler(service.Object, NullLogger<ApproveQueryChangeHandler>.Instance, notifier.Object);
 
-        await handler.Handle(
+        await handler.HandleAsync(
             new ApproveQueryChangeCommand { RequestId = 7, ExpectedContentHash = "abc" },
             CancellationToken.None);
 
@@ -55,7 +55,7 @@ public class ApprovalNotifierOptionalTests
         var notifier = new Mock<IApprovalNotifier>();
         var handler = new RejectQueryChangeHandler(service.Object, NullLogger<RejectQueryChangeHandler>.Instance, notifier.Object);
 
-        await handler.Handle(
+        await handler.HandleAsync(
             new RejectQueryChangeCommand { RequestId = 7 },
             CancellationToken.None);
 
@@ -72,7 +72,7 @@ public class ApprovalNotifierOptionalTests
         var logger = new RecordingLogger<ApproveQueryChangeHandler>();
         var handler = new ApproveQueryChangeHandler(service.Object, logger);
 
-        var act = async () => await handler.Handle(
+        var act = async () => await handler.HandleAsync(
             new ApproveQueryChangeCommand { RequestId = 7, ExpectedContentHash = "abc" },
             CancellationToken.None);
 
@@ -89,7 +89,7 @@ public class ApprovalNotifierOptionalTests
         var logger = new RecordingLogger<RejectQueryChangeHandler>();
         var handler = new RejectQueryChangeHandler(service.Object, logger);
 
-        var act = async () => await handler.Handle(
+        var act = async () => await handler.HandleAsync(
             new RejectQueryChangeCommand { RequestId = 7 },
             CancellationToken.None);
 

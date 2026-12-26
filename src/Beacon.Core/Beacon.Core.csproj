@@ -43,13 +43,14 @@
 		<PackageReference Include="CronExpressionDescriptor" />
 		<PackageReference Include="Cronos" />
 		<PackageReference Include="Dapper" />
-		<PackageReference Include="MediatR" />
 		<PackageReference Include="Microsoft.AspNetCore.DataProtection.EntityFrameworkCore" />
 		<PackageReference Include="Microsoft.EntityFrameworkCore" />
 		<PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
 		<PackageReference Include="Microsoft.Extensions.Caching.Memory" />
 		<PackageReference Include="Microsoft.Extensions.FileSystemGlobbing" />
 		<PackageReference Include="Microsoft.Extensions.Http" />
+		<!-- The in-memory mediator. Its source generator registers this assembly's handlers. -->
+		<PackageReference Include="Moberg.Warp.Mediator" />
 		<PackageReference Include="SqlParserCS" />
 		<PackageReference Include="Microsoft.Data.Sqlite" />
 		<PackageReference Include="System.IdentityModel.Tokens.Jwt" />

@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -25,7 +25,7 @@ internal sealed class RemoveKnowledgeSourceHandler(
     ILogger<RemoveKnowledgeSourceHandler> logger)
     : IRequestHandler<RemoveKnowledgeSourceCommand, Unit>
 {
-    public async Task<Unit> Handle(RemoveKnowledgeSourceCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(RemoveKnowledgeSourceCommand request, CancellationToken cancellationToken)
     {
         KnowledgeSourceInput.RequireAnyEnabled(options.Value);
         await KnowledgeSourceInput.RequireDataSourceAdminAsync(actorAccessor, permissionAccessor, request.KnowledgeSourceId, logger, cancellationToken);

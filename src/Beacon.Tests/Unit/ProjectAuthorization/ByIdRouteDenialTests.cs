@@ -15,7 +15,7 @@ using Beacon.Core.Handlers.KnowledgeSources;
 using Beacon.Tests.Common;
 using Beacon.Tests.Unit.HostDocs;
 using FluentAssertions;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -30,7 +30,7 @@ namespace Beacon.Tests.Unit.ProjectAuthorization;
 
 /// <summary>
 /// Every by-id route that runs a project check refuses a caller before the handler, over HTTP and through the real
-/// MediatR pipeline: 404 when the resource lies in a project the caller cannot read, 403 when it can read it but the
+/// mediator pipeline: 404 when the resource lies in a project the caller cannot read, 403 when it can read it but the
 /// route's action is refused. The handlers' own dependencies are not registered, so a request that reached its handler
 /// would fail with a server error instead.
 /// </summary>
@@ -154,8 +154,8 @@ public class ByIdRouteDenialTests
     }
 
     // The scopes the real evaluator gives on an all-open deployment where user 7 is project 1's ProjectAdmin: the
-    // ProjectAdmin passes every curation route's check (the request reaches its handler, whose dependencies are not
-    // registered); the ProjectAdmin's own API key keeps the role's other actions and is refused every curation (403).
+    // ProjectAdmin passes every curation route's check (the request reaches its handler, a stand-in
+    // that says so); the ProjectAdmin's own API key keeps the role's other actions and is refused every curation (403).
     [Test]
     public async Task EveryCurationRoute_PassesAProjectAdmin_AndRefusesItsApiKey()
     {
@@ -208,8 +208,7 @@ public class ByIdRouteDenialTests
         return ((IProjectAuthorizedRequest)RuntimeHelpers.GetUninitializedObject(request)).ProjectChecks.ToList();
     }
 
-    // A request that passes the route's checks reaches its handler, whose dependencies are not registered: the test server
-    // rethrows the handler's activation failure.
+    // A request that passes the route's checks reaches its handler: the test server rethrows what the stand-in throws.
     private static async Task<bool> ReachesHandlerAsync(WebApplication app, BeaconApiRoute route)
     {
         try
@@ -218,7 +217,7 @@ public class ByIdRouteDenialTests
 
             return status is not (HttpStatusCode.Forbidden or HttpStatusCode.NotFound);
         }
-        catch (InvalidOperationException ex) when (ex.Message.StartsWith("Unable to resolve service", StringComparison.Ordinal))
+        catch (HandlerReachedException)
         {
             return true;
         }
@@ -286,13 +285,12 @@ public class ByIdRouteDenialTests
         builder.Services.AddRouting();
         builder.Services.AddBeaconApiAuthorization();
         builder.Services.AddWebRequestPrincipal();
-        builder.Services.AddMediatR(x =>
-        {
-            x.RegisterServicesFromAssemblies(
-                typeof(Beacon.Core.Handlers.Projects.GetProjectsQuery).Assembly,
-                typeof(Beacon.AI.ServiceConfiguration).Assembly);
-            x.AddOpenBehavior(typeof(ProjectAuthorizationBehavior<,>));
-        });
+        builder.Services.AddWarpMediator(
+            null,
+            typeof(Beacon.Core.Handlers.Projects.GetProjectsQuery).Assembly,
+            typeof(Beacon.AI.ServiceConfiguration).Assembly);
+        builder.Services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ProjectAuthorizationBehavior<,>));
+        ReplaceHandlers(builder.Services);
         builder.Services.AddScoped(_ => TestProjectAccess.Authorizer(scope ?? Viewer, new FixedResolver(resolved), new SqlCapture().Factory()));
 
         // The upload route also looks for its source before it reads the file: a live one, so only the project check refuses.
@@ -359,6 +357,28 @@ public class ByIdRouteDenialTests
                 []));
 
         return factory.Object;
+    }
+
+    // The mediator constructs a request's handler before the pipeline runs, so every real handler, whose dependencies are not
+    // registered here, gives way to one that only tells it was reached.
+    private static void ReplaceHandlers(IServiceCollection services)
+    {
+        for (var i = 0; i < services.Count; i++)
+        {
+            var type = services[i].ServiceType;
+            if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IRequestHandler<,>))
+            {
+                services[i] = ServiceDescriptor.Transient(type, typeof(ReachedHandler<,>).MakeGenericType(type.GetGenericArguments()));
+            }
+        }
+    }
+
+    private sealed class HandlerReachedException : Exception;
+
+    private sealed class ReachedHandler<TRequest, TResponse> : IRequestHandler<TRequest, TResponse>
+        where TRequest : IRequest<TResponse>
+    {
+        public Task<TResponse> HandleAsync(TRequest request, CancellationToken cancellationToken) => throw new HandlerReachedException();
     }
 
     private sealed class FixedResolver(ResolvedProjectResource resolved) : IProjectResourceResolver

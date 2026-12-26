@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Beacon.Core.Data;
@@ -21,7 +21,7 @@ internal sealed class GetDataQualityOverviewHandler(
     LegacyListTruncation? truncation = null,
     ILogger<GetDataQualityOverviewHandler>? logger = null) : IRequestHandler<GetDataQualityOverviewQuery, List<DataQualityOverviewData>>
 {
-    public async Task<List<DataQualityOverviewData>> Handle(GetDataQualityOverviewQuery request, CancellationToken cancellationToken)
+    public async Task<List<DataQualityOverviewData>> HandleAsync(GetDataQualityOverviewQuery request, CancellationToken cancellationToken)
     {
         var readable = (await projectAccess.GetScopeAsync(cancellationToken)).For(ProjectAction.Read);
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);

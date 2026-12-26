@@ -468,8 +468,8 @@ public class MigrationRunTaskTests
         await using var scope = provider.CreateAsyncScope();
         var handler = new GetMigrationJobRunHandler(_tasks.Object, scope.ServiceProvider.GetRequiredService<MigrationJobAccess>());
 
-        var read = await handler.Handle(new GetMigrationJobRunQuery(AllowedJob, 41), CancellationToken.None);
-        var refused = () => handler.Handle(new GetMigrationJobRunQuery(WideningJob, 41), CancellationToken.None);
+        var read = await handler.HandleAsync(new GetMigrationJobRunQuery(AllowedJob, 41), CancellationToken.None);
+        var refused = () => handler.HandleAsync(new GetMigrationJobRunQuery(WideningJob, 41), CancellationToken.None);
 
         read.Should().BeSameAs(status);
         await refused.Should().ThrowAsync<BeaconForbiddenException>();
@@ -531,7 +531,7 @@ public class MigrationRunTaskTests
             scope.ServiceProvider.GetRequiredService<MigrationWritePolicy>(),
             scope.ServiceProvider.GetRequiredService<BackgroundTaskRequesterPermissions>());
 
-        return await handler.Handle(new StartMigrationJobRunCommand(jobId), CancellationToken.None);
+        return await handler.HandleAsync(new StartMigrationJobRunCommand(jobId), CancellationToken.None);
     }
 
     // The job's scope: no request, run as the user who started the task, as the background task service sets it.

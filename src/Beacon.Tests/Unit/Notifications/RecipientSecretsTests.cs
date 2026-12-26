@@ -297,7 +297,7 @@ public class RecipientSecretsTests
     {
         var store = StoreWith(NotificationType.Webhook, Hook, Headers);
 
-        await UpdateHandler(store).Handle(
+        await UpdateHandler(store).HandleAsync(
             new UpdateRecipientCommand(1, "renamed", "new description", "https://***.example.com/********", (int)NotificationType.Webhook, MaskedHeaders, null),
             CancellationToken.None);
 
@@ -314,7 +314,7 @@ public class RecipientSecretsTests
         var store = new RecipientStore();
         store.Recipients.Add(new Recipient { Id = 1, Name = "slack", NotificationType = NotificationType.Slack, Destination = Slack });
 
-        await UpdateHandler(store).Handle(
+        await UpdateHandler(store).HandleAsync(
             new UpdateRecipientCommand(1, "slack", null, "https://hooks.slack.com/********", (int)NotificationType.Slack, null, null),
             CancellationToken.None);
 
@@ -329,7 +329,7 @@ public class RecipientSecretsTests
         var store = StoreWith(NotificationType.Webhook, Hook, Headers);
         var before = (store.Recipients.Single().Destination, store.Recipients.Single().HeadersJson);
 
-        var act = () => UpdateHandler(store).Handle(
+        var act = () => UpdateHandler(store).HandleAsync(
             new UpdateRecipientCommand(1, "hook", null, "https://collector.example.net/in", (int)NotificationType.Webhook, null, null),
             CancellationToken.None);
 
@@ -343,7 +343,7 @@ public class RecipientSecretsTests
     {
         var store = StoreWith(NotificationType.Webhook, Hook, null);
 
-        var act = () => UpdateHandler(store).Handle(
+        var act = () => UpdateHandler(store).HandleAsync(
             new UpdateRecipientCommand(1, "hook", null, "https://169.254.169.254/latest/meta-data", (int)NotificationType.Webhook, null, null),
             CancellationToken.None);
 
@@ -357,10 +357,10 @@ public class RecipientSecretsTests
         var store = new RecipientStore();
         var handler = new CreateRecipientHandler(NotificationTestKit.Factory(store), NotificationTestKit.Editor(), TestChangeApprovals.Recipients(NotificationTestKit.Protector()), TestProjectAccess.Actors(), new RecordingSecurityAudit());
 
-        var destination = () => handler.Handle(
+        var destination = () => handler.HandleAsync(
             new CreateRecipientCommand("hook", null, "http://10.0.0.5:8080/admin", (int)NotificationType.Webhook, null, null),
             CancellationToken.None);
-        var headers = () => handler.Handle(
+        var headers = () => handler.HandleAsync(
             new CreateRecipientCommand("hook", null, "https://hooks.example.com/in", (int)NotificationType.Webhook, "{\"X-Forwarded-For\":\"127.0.0.1\"}", null),
             CancellationToken.None);
 

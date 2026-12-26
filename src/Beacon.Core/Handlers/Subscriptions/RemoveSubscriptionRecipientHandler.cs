@@ -1,5 +1,5 @@
 using Beacon.Core.Services;
-using MediatR;
+using Warp.Core.Handlers;
 using Beacon.Core.Authorization;
 
 namespace Beacon.Core.Handlers.Subscriptions;
@@ -7,7 +7,7 @@ namespace Beacon.Core.Handlers.Subscriptions;
 internal sealed class RemoveSubscriptionRecipientHandler(ISubscriptionService subscriptionService)
     : IRequestHandler<RemoveSubscriptionRecipientCommand, Unit>
 {
-    public async Task<Unit> Handle(RemoveSubscriptionRecipientCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(RemoveSubscriptionRecipientCommand request, CancellationToken cancellationToken)
     {
         await subscriptionService.RemoveRecipient(request.SubscriptionId, request.RecipientId, cancellationToken);
 

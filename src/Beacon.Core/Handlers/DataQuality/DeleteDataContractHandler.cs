@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Beacon.Core.Authorization;
@@ -20,7 +20,7 @@ internal sealed class DeleteDataContractHandler(
     TimeProvider timeProvider,
     ILogger<DeleteDataContractHandler> logger) : IRequestHandler<DeleteDataContractCommand, Unit>
 {
-    public async Task<Unit> Handle(DeleteDataContractCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(DeleteDataContractCommand request, CancellationToken cancellationToken)
     {
         var actor = await actorAccessor.GetCurrentAsync(cancellationToken);
 

@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -23,7 +23,7 @@ internal sealed class DeleteUploadedDocumentHandler(
     ILogger<DeleteUploadedDocumentHandler> logger)
     : IRequestHandler<DeleteUploadedDocumentCommand, Unit>
 {
-    public async Task<Unit> Handle(DeleteUploadedDocumentCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(DeleteUploadedDocumentCommand request, CancellationToken cancellationToken)
     {
         KnowledgeSourceInput.RequireEnabled(options.Value, KnowledgeSourceType.Upload);
         await KnowledgeSourceInput.RequireDataSourceAdminAsync(actorAccessor, permissionAccessor, request.KnowledgeSourceId, logger, cancellationToken);

@@ -1,6 +1,6 @@
 using Beacon.Core.Authorization;
 using Beacon.Core.Data;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Beacon.Core.SecurityAudit;
@@ -15,7 +15,7 @@ internal sealed class AssignTaskHandler(
     ILogger<AssignTaskHandler> logger)
     : IRequestHandler<AssignTaskCommand, Unit>
 {
-    public async Task<Unit> Handle(AssignTaskCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(AssignTaskCommand request, CancellationToken cancellationToken)
     {
         var actor = await actorAccessor.GetCurrentAsync(cancellationToken);
 

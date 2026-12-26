@@ -492,7 +492,7 @@ public class McpPlaygroundServiceTests
             actors,
             NullLogger<RecordQueryFeedbackHandler>.Instance);
 
-        var act = () => handler.Handle(new RecordQueryFeedbackCommand(31, McpUserVerdict.Incorrect), CancellationToken.None);
+        var act = () => handler.HandleAsync(new RecordQueryFeedbackCommand(31, McpUserVerdict.Incorrect), CancellationToken.None);
 
         await act.Should().NotThrowAsync();
         signal.UserVerdict.Should().Be(McpUserVerdict.Incorrect);

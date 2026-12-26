@@ -1,5 +1,5 @@
 using Beacon.Core.Authorization;
-using MediatR;
+using Warp.Core.Handlers;
 
 namespace Beacon.Core.Handlers.DataSources;
 

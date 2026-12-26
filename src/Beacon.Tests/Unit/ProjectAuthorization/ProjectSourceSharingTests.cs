@@ -44,7 +44,7 @@ public class ProjectSourceSharingTests
         var audit = new RecordingSecurityAudit(new BeaconActor("ext-ada", true) { Kind = BeaconPrincipalKind.User, BeaconUserId = 3, IsActiveUser = true });
 
         var result = await Unlink(Factory(links: links, offline: transactions), TestProjectAccess.Unrestricted, logs, audit)
-            .Handle(new UnlinkProjectDataSourceCommand(ProjectId, 10), CancellationToken.None);
+            .HandleAsync(new UnlinkProjectDataSourceCommand(ProjectId, 10), CancellationToken.None);
 
         result.Should().Be(new UnlinkProjectDataSourceResult(ProjectId, 10, true));
         links.Should().BeEmpty();
@@ -66,7 +66,7 @@ public class ProjectSourceSharingTests
         var links = new List<ProjectDataSource> { Link(ProjectId, source), Link(2, source) };
 
         var result = await Unlink(Factory(links: links, offline: new SqlCapture()), TestProjectAccess.Unrestricted)
-            .Handle(new UnlinkProjectDataSourceCommand(ProjectId, 10), CancellationToken.None);
+            .HandleAsync(new UnlinkProjectDataSourceCommand(ProjectId, 10), CancellationToken.None);
 
         result.LeftUnlinked.Should().BeFalse();
         links.Should().ContainSingle().Which.ProjectId.Should().Be(2);
@@ -80,9 +80,9 @@ public class ProjectSourceSharingTests
         var links = new List<ProjectDataSource> { Link(ProjectId, Source(10)), Link(ProjectId, hostSource) };
         var projectAdmin = TestProjectAccess.Scope(new Dictionary<int, ProjectRole> { [ProjectId] = ProjectRole.ProjectAdmin }, includesOpen: true, notOpen: []);
 
-        var byProjectAdmin = () => Unlink(Factory(links: links, offline: new SqlCapture()), projectAdmin).Handle(new UnlinkProjectDataSourceCommand(ProjectId, 10), CancellationToken.None);
-        var notLinked = () => Unlink(Factory(links: links, offline: new SqlCapture()), TestProjectAccess.Unrestricted).Handle(new UnlinkProjectDataSourceCommand(ProjectId, 11), CancellationToken.None);
-        var hosts = () => Unlink(Factory(links: links, offline: new SqlCapture()), TestProjectAccess.Unrestricted).Handle(new UnlinkProjectDataSourceCommand(ProjectId, 70), CancellationToken.None);
+        var byProjectAdmin = () => Unlink(Factory(links: links, offline: new SqlCapture()), projectAdmin).HandleAsync(new UnlinkProjectDataSourceCommand(ProjectId, 10), CancellationToken.None);
+        var notLinked = () => Unlink(Factory(links: links, offline: new SqlCapture()), TestProjectAccess.Unrestricted).HandleAsync(new UnlinkProjectDataSourceCommand(ProjectId, 11), CancellationToken.None);
+        var hosts = () => Unlink(Factory(links: links, offline: new SqlCapture()), TestProjectAccess.Unrestricted).HandleAsync(new UnlinkProjectDataSourceCommand(ProjectId, 70), CancellationToken.None);
 
         await byProjectAdmin.Should().ThrowAsync<BeaconForbiddenException>();
         await notLinked.Should().ThrowAsync<BeaconNotFoundException>();
@@ -95,7 +95,7 @@ public class ProjectSourceSharingTests
     {
         var capture = new SqlCapture().ThenThrow(new PostgresException("conflict", "ERROR", "ERROR", "40001"));
 
-        var act = () => Unlink(capture.Factory(), TestProjectAccess.Unrestricted).Handle(new UnlinkProjectDataSourceCommand(ProjectId, 10), CancellationToken.None);
+        var act = () => Unlink(capture.Factory(), TestProjectAccess.Unrestricted).HandleAsync(new UnlinkProjectDataSourceCommand(ProjectId, 10), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconConflictException>();
         capture.TransactionIsolationLevels.Should().Equal(IsolationLevel.Serializable);
@@ -156,8 +156,8 @@ public class ProjectSourceSharingTests
         var projectAdmin = DetailRows().ThenNoRows();
         var projectAdminScope = TestProjectAccess.Scope(new Dictionary<int, ProjectRole> { [ProjectId] = ProjectRole.ProjectAdmin }, includesOpen: true, notOpen: []);
 
-        await Detail(admin, TestProjectAccess.Unrestricted).Handle(new GetProjectDetailQuery(ProjectId), CancellationToken.None);
-        var forProjectAdmin = (await Detail(projectAdmin, projectAdminScope).Handle(new GetProjectDetailQuery(ProjectId), CancellationToken.None)).Project!;
+        await Detail(admin, TestProjectAccess.Unrestricted).HandleAsync(new GetProjectDetailQuery(ProjectId), CancellationToken.None);
+        var forProjectAdmin = (await Detail(projectAdmin, projectAdminScope).HandleAsync(new GetProjectDetailQuery(ProjectId), CancellationToken.None)).Project!;
 
         admin.Commands.Should().HaveCount(6);
         admin.Commands.Last().Should().Contain("project_members", "the other projects' ProjectAdmins are read for an Admin");
@@ -189,7 +189,7 @@ public class ProjectSourceSharingTests
                 Options.Create(new ProjectAuthorizationOptions()),
                 audit,
                 NullLogger<SetProjectAccessModeHandler>.Instance)
-            .Handle(new SetProjectAccessModeCommand(ProjectId, true), CancellationToken.None);
+            .HandleAsync(new SetProjectAccessModeCommand(ProjectId, true), CancellationToken.None);
 
         target.RequiresMembership.Should().BeTrue();
         audit.Single("Bea Auditor", "Finance").Should().BeEquivalentTo(

@@ -38,7 +38,7 @@ public class ContractRuleHistoryTests
         var result = new DataQualityRuleResult { Id = 900, DataQualityEvaluationId = 800, DataContractRuleId = old.Id, Passed = false, Message = "too few rows" };
         store.Results.Add(result);
 
-        await UpdateHandler(store).Handle(
+        await UpdateHandler(store).HandleAsync(
             new UpdateDataContractCommand(contract.Id, ChangeApprovalStore.Warehouse, "public", "orders", contract.Name, null, contract.CronExpression, false, false, 80, [Volume("new volume")]),
             CancellationToken.None);
         store.Commit();
@@ -60,7 +60,7 @@ public class ContractRuleHistoryTests
         var contract = store.AddContract(unchanged, changed);
         var unchangedId = unchanged.Id;
 
-        await UpdateHandler(store).Handle(
+        await UpdateHandler(store).HandleAsync(
             new UpdateDataContractCommand(contract.Id, ChangeApprovalStore.Warehouse, "public", "orders", contract.Name, null, contract.CronExpression, false, false, 80, [Volume("same volume"), Volume("new volume")]),
             CancellationToken.None);
         store.Commit();
@@ -83,7 +83,7 @@ public class ContractRuleHistoryTests
         store.Results.Add(new DataQualityRuleResult { Id = 901, DataQualityEvaluationId = 800, DataContractRuleId = earlier.Id, Passed = true });
         store.Results.Add(new DataQualityRuleResult { Id = 902, DataQualityEvaluationId = 800, DataContractRuleId = live.Id, Passed = true });
 
-        await UpdateHandler(store).Handle(
+        await UpdateHandler(store).HandleAsync(
             new UpdateDataContractCommand(contract.Id, ChangeApprovalStore.Ledger, "public", "orders", contract.Name, null, contract.CronExpression, false, false, 80, [Volume("volume")]),
             CancellationToken.None);
         store.Commit();
@@ -106,7 +106,7 @@ public class ContractRuleHistoryTests
             .ThenRow(StoredVolumeRule())
             .ThenRowsAffected(0);
 
-        var act = () => CapturedHandler(capture).Handle(ContractUpdate(), CancellationToken.None);
+        var act = () => CapturedHandler(capture).HandleAsync(ContractUpdate(), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconConflictException>().WithMessage(UpdateDataContractHandler.RulesReplacedMessage);
         var retire = capture.Timeline.Should().ContainSingle(x => x.StartsWith("UPDATE", StringComparison.Ordinal) && x.Contains(sqlServer ? "[DataContractRules]" : "data_contract_rules")).Subject;

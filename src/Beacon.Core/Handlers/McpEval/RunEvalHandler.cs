@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Services;
 using Beacon.Core.Worker;
@@ -18,7 +18,7 @@ internal sealed class RunEvalHandler(IMcpEvalService evalService, IBeaconSchedul
     /// <summary>The 400 for a run without a project: golden cases are project-scoped, so a run covers one project.</summary>
     public const string ProjectRequiredMessage = "An eval run needs a project.";
 
-    public async Task<RunEvalResult> Handle(RunEvalCommand request, CancellationToken cancellationToken)
+    public async Task<RunEvalResult> HandleAsync(RunEvalCommand request, CancellationToken cancellationToken)
     {
         // Refused before a run is created: a run without a project would never evaluate a case.
         if (request.ProjectId == null)

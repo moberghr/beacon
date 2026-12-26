@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Beacon.Core.Data;
@@ -24,7 +24,7 @@ internal sealed class UpdateGlossaryTermHandler(
     IDocChunkIndexingService? docChunkIndexing = null)
     : IRequestHandler<UpdateGlossaryTermCommand, Unit>
 {
-    public async Task<Unit> Handle(UpdateGlossaryTermCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(UpdateGlossaryTermCommand request, CancellationToken cancellationToken)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 
