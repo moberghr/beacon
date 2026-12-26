@@ -21,10 +21,10 @@
     <PackageVersion Include="Microsoft.ML.OnnxRuntime" Version="1.31.1" />
     <PackageVersion Include="Microsoft.ML.Tokenizers" Version="2.0.1" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.11.0" />
-    <PackageVersion Include="Moberg.Warp.Core" Version="8.5.1" />
-    <PackageVersion Include="Moberg.Warp.Dashboard" Version="8.5.1" />
-    <PackageVersion Include="Moberg.Warp.Provider.PostgreSql" Version="8.5.1" />
-    <PackageVersion Include="Moberg.Warp.Worker" Version="8.5.1" />
+    <PackageVersion Include="Moberg.Warp.Core" Version="11.0.0" />
+    <PackageVersion Include="Moberg.Warp.Dashboard" Version="11.0.0" />
+    <PackageVersion Include="Moberg.Warp.Provider.PostgreSql" Version="11.0.0" />
+    <PackageVersion Include="Moberg.Warp.Worker" Version="11.0.0" />
     <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.3.1" />
     <PackageVersion Include="Moq" Version="4.21.0" />
     <PackageVersion Include="MySql.Data" Version="26.10.0" />

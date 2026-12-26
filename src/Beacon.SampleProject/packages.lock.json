@@ -30,43 +30,44 @@
       },
       "Moberg.Warp.Core": {
         "type": "Direct",
-        "requested": "[8.5.1, )",
-        "resolved": "8.5.1",
-        "contentHash": "yCTsXdph4uPKD5KnPjwvgin1A2zo7COnwB0NLaiBE0RVoSOmCDLRMVi+sNeL1b8LY5Q2ji5z20f61Oeqzf+TYQ==",
+        "requested": "[11.0.0, )",
+        "resolved": "11.0.0",
+        "contentHash": "JlrLbZqikk4Vo1yNF3Ufi3ChrltHgvTqIKyhW04jK5iM8vaxbdi5kYBe9R0NaarVtaf++zQHB9nv1xsZTtU7wQ==",
         "dependencies": {
           "Cronos": "0.11.1",
-          "Microsoft.EntityFrameworkCore.Relational": "10.0.5"
+          "Microsoft.EntityFrameworkCore.Relational": "10.0.5",
+          "Moberg.Warp.Mediator": "11.0.0"
         }
       },
       "Moberg.Warp.Dashboard": {
         "type": "Direct",
-        "requested": "[8.5.1, )",
-        "resolved": "8.5.1",
-        "contentHash": "4++cAiEoWZXgXmJzWAMVj2u7LjnwIS+zwqS5PHrxS08DS1ec0cWXofWEIhMf7JpzQECScYS1+35phtP6k8r1tw==",
+        "requested": "[11.0.0, )",
+        "resolved": "11.0.0",
+        "contentHash": "Fo6Gu0EGgIDtsD8l3szpTOvsd20isZMM1M2p6u9z0dYGZPi4XPmkneOAE5e49DdHbWETCKTPvdVKRYP2cOtzKg==",
         "dependencies": {
-          "Moberg.Warp.Core": "8.5.1"
+          "Moberg.Warp.Core": "11.0.0"
         }
       },
       "Moberg.Warp.Provider.PostgreSql": {
         "type": "Direct",
-        "requested": "[8.5.1, )",
-        "resolved": "8.5.1",
-        "contentHash": "wjb17PLVVVAufWshWLhV1ViKGbV1CujADKB/K5jE8YFUVpyU/VUPtkM+0hRLemLSHgKB1H3ywi1hC8WoCJ6K1w==",
+        "requested": "[11.0.0, )",
+        "resolved": "11.0.0",
+        "contentHash": "BTXhc6NR9oiVijdXfj1cJIdvUsi6vTfT1H1EPC2RotHGqDb9yyuekWTLuAN5gIesLBYhE5+CRAnivxHRqYZ+vg==",
         "dependencies": {
           "DistributedLock.Postgres": "1.3.0",
-          "Moberg.Warp.Core": "8.5.1",
-          "Moberg.Warp.Worker": "8.5.1",
+          "Moberg.Warp.Core": "11.0.0",
+          "Moberg.Warp.Worker": "11.0.0",
           "Npgsql.EntityFrameworkCore.PostgreSQL": "10.0.1"
         }
       },
       "Moberg.Warp.Worker": {
         "type": "Direct",
-        "requested": "[8.5.1, )",
-        "resolved": "8.5.1",
-        "contentHash": "ClckQsmBtPWS6bW8vImJKeYgPeFAYsR6D4yArBQ1wALd8fiqo9G955MKet03ejfflsajO6dgl0QpCV7JUOYQ5Q==",
+        "requested": "[11.0.0, )",
+        "resolved": "11.0.0",
+        "contentHash": "GJtak+rcgBiY54B8OT9MFQck+Ncx0XDxIbGtqSQ7g1x81di0lc7z69MYZpy7a2usp8p4TIQm2hq3+g9GiM6jIg==",
         "dependencies": {
           "Microsoft.EntityFrameworkCore": "10.0.5",
-          "Moberg.Warp.Core": "8.5.1"
+          "Moberg.Warp.Core": "11.0.0"
         }
       },
       "OpenTelemetry.Exporter.OpenTelemetryProtocol": {
@@ -513,6 +514,11 @@
         "type": "Transitive",
         "resolved": "1.0.52",
         "contentHash": "oNv2JtYXhpdJrX63nibx1JT3uCESOBQ1LAk7Dtz/sr0+laW0KRM6eKp4CZ3MHDR2siIkKsY8MmUkeP5DKkQQ5w=="
+      },
+      "Moberg.Warp.Mediator": {
+        "type": "Transitive",
+        "resolved": "11.0.0",
+        "contentHash": "++qjKkjoETfj4LWYlJP98UDDS/oBzEmWhhaahYLQuyvQToSHvOWkqC4q4kWhzfM9Um7xqyeS7jdBgsaEVwfwqw=="
       },
       "ModelContextProtocol": {
         "type": "Transitive",
@@ -1226,43 +1232,44 @@
       },
       "Moberg.Warp.Core": {
         "type": "Direct",
-        "requested": "[8.5.1, )",
-        "resolved": "8.5.1",
-        "contentHash": "yCTsXdph4uPKD5KnPjwvgin1A2zo7COnwB0NLaiBE0RVoSOmCDLRMVi+sNeL1b8LY5Q2ji5z20f61Oeqzf+TYQ==",
+        "requested": "[11.0.0, )",
+        "resolved": "11.0.0",
+        "contentHash": "JlrLbZqikk4Vo1yNF3Ufi3ChrltHgvTqIKyhW04jK5iM8vaxbdi5kYBe9R0NaarVtaf++zQHB9nv1xsZTtU7wQ==",
         "dependencies": {
           "Cronos": "0.11.1",
-          "Microsoft.EntityFrameworkCore.Relational": "11.0.0"
+          "Microsoft.EntityFrameworkCore.Relational": "11.0.0",
+          "Moberg.Warp.Mediator": "11.0.0"
         }
       },
       "Moberg.Warp.Dashboard": {
         "type": "Direct",
-        "requested": "[8.5.1, )",
-        "resolved": "8.5.1",
-        "contentHash": "4++cAiEoWZXgXmJzWAMVj2u7LjnwIS+zwqS5PHrxS08DS1ec0cWXofWEIhMf7JpzQECScYS1+35phtP6k8r1tw==",
+        "requested": "[11.0.0, )",
+        "resolved": "11.0.0",
+        "contentHash": "Fo6Gu0EGgIDtsD8l3szpTOvsd20isZMM1M2p6u9z0dYGZPi4XPmkneOAE5e49DdHbWETCKTPvdVKRYP2cOtzKg==",
         "dependencies": {
-          "Moberg.Warp.Core": "8.5.1"
+          "Moberg.Warp.Core": "11.0.0"
         }
       },
       "Moberg.Warp.Provider.PostgreSql": {
         "type": "Direct",
-        "requested": "[8.5.1, )",
-        "resolved": "8.5.1",
-        "contentHash": "wjb17PLVVVAufWshWLhV1ViKGbV1CujADKB/K5jE8YFUVpyU/VUPtkM+0hRLemLSHgKB1H3ywi1hC8WoCJ6K1w==",
+        "requested": "[11.0.0, )",
+        "resolved": "11.0.0",
+        "contentHash": "BTXhc6NR9oiVijdXfj1cJIdvUsi6vTfT1H1EPC2RotHGqDb9yyuekWTLuAN5gIesLBYhE5+CRAnivxHRqYZ+vg==",
         "dependencies": {
           "DistributedLock.Postgres": "1.3.0",
-          "Moberg.Warp.Core": "8.5.1",
-          "Moberg.Warp.Worker": "8.5.1",
+          "Moberg.Warp.Core": "11.0.0",
+          "Moberg.Warp.Worker": "11.0.0",
           "Npgsql.EntityFrameworkCore.PostgreSQL": "11.0.0"
         }
       },
       "Moberg.Warp.Worker": {
         "type": "Direct",
-        "requested": "[8.5.1, )",
-        "resolved": "8.5.1",
-        "contentHash": "ClckQsmBtPWS6bW8vImJKeYgPeFAYsR6D4yArBQ1wALd8fiqo9G955MKet03ejfflsajO6dgl0QpCV7JUOYQ5Q==",
+        "requested": "[11.0.0, )",
+        "resolved": "11.0.0",
+        "contentHash": "GJtak+rcgBiY54B8OT9MFQck+Ncx0XDxIbGtqSQ7g1x81di0lc7z69MYZpy7a2usp8p4TIQm2hq3+g9GiM6jIg==",
         "dependencies": {
           "Microsoft.EntityFrameworkCore": "11.0.0",
-          "Moberg.Warp.Core": "8.5.1"
+          "Moberg.Warp.Core": "11.0.0"
         }
       },
       "OpenTelemetry.Exporter.OpenTelemetryProtocol": {
@@ -1716,6 +1723,11 @@
         "type": "Transitive",
         "resolved": "1.0.52",
         "contentHash": "oNv2JtYXhpdJrX63nibx1JT3uCESOBQ1LAk7Dtz/sr0+laW0KRM6eKp4CZ3MHDR2siIkKsY8MmUkeP5DKkQQ5w=="
+      },
+      "Moberg.Warp.Mediator": {
+        "type": "Transitive",
+        "resolved": "11.0.0",
+        "contentHash": "++qjKkjoETfj4LWYlJP98UDDS/oBzEmWhhaahYLQuyvQToSHvOWkqC4q4kWhzfM9Um7xqyeS7jdBgsaEVwfwqw=="
       },
       "ModelContextProtocol": {
         "type": "Transitive",
