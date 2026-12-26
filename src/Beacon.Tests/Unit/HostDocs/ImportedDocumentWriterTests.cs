@@ -1,11 +1,13 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Beacon.Core.Data.Entities;
 using Beacon.Core.Data.Entities.Projects;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.HostData;
 using Beacon.Core.HostDocs;
 using Beacon.Core.Models;
+using Beacon.Core.SecurityAudit;
 using Beacon.Core.Services;
 using Beacon.Tests.Common;
 using FluentAssertions;
@@ -23,15 +25,18 @@ public class ImportedDocumentWriterTests
     private const int KnowledgeSourceId = 12;
     private const string SourceKey = "confluence:12";
     private const string HostSourceKey = "docs:dir:docs/wiki";
+    private const string OwnSourceKey = "acme-help-center";
 
     private DocsStore _store = null!;
     private Mock<IDocChunkIndexingService> _indexer = null!;
+    private RecordingSecurityAudit _audit = null!;
 
     [SetUp]
     public void SetUp()
     {
         _store = new DocsStore();
         _indexer = new Mock<IDocChunkIndexingService>();
+        _audit = new RecordingSecurityAudit();
 
         // The knowledge source the pages are written for: live, of the project the writes are for.
         _store.ListFor<ProjectKnowledgeSource>().Add(new ProjectKnowledgeSource
@@ -437,6 +442,73 @@ public class ImportedDocumentWriterTests
     }
 
     [Test]
+    public async Task AHostsWrite_StagesOneEvent_WithIdsAndCountsOnly_InTheSameSave()
+    {
+        Seed(ProjectId, OwnSourceKey, "old-page");
+
+        await WriteAsync(new ImportedDocumentSet(OwnSourceKey, [HostPage("a", "Text of a."), HostPage("b", "Text of b.")], ImportedDocumentRemoval.CompleteSet));
+
+        var recorded = _audit.Single(OwnSourceKey, "old-page", "Title of a", "Text of a");
+        recorded.Action.Should().Be(SecurityAuditActions.DocumentsImported);
+        recorded.ProjectId.Should().Be(ProjectId);
+        recorded.ResourceType.Should().Be(SecurityAuditResources.Project);
+        _audit.Ways.Should().Equal("staged");
+        _store.SaveCount.Should().Be(1);
+        using var details = JsonDocument.Parse(recorded.DetailsJson!);
+        details.RootElement.GetProperty("fromExposeDocs").GetBoolean().Should().BeFalse();
+        details.RootElement.GetProperty("knowledgeSourceIds").GetArrayLength().Should().Be(0);
+        details.RootElement.GetProperty("sets").GetInt32().Should().Be(1);
+        details.RootElement.GetProperty("added").GetInt32().Should().Be(2);
+        details.RootElement.GetProperty("updated").GetInt32().Should().Be(0);
+        details.RootElement.GetProperty("unchanged").GetInt32().Should().Be(0);
+        details.RootElement.GetProperty("removed").GetInt32().Should().Be(1);
+        details.RootElement.GetProperty("overChunkLimit").GetInt32().Should().Be(0);
+    }
+
+    [Test]
+    public async Task AWriteThatOnlyArchives_OrOnlyChangesAnAudience_IsRecorded_AndOneThatChangesNothingIsNot()
+    {
+        await WriteAsync(new ImportedDocumentSet(OwnSourceKey, [HostPage("a", "Text.")], ImportedDocumentRemoval.PartialSet));
+        await WriteAsync(new ImportedDocumentSet(OwnSourceKey, [HostPage("a", "Text.")], ImportedDocumentRemoval.PartialSet));
+        _audit.Of(SecurityAuditActions.DocumentsImported).Should().ContainSingle("the second write changed nothing");
+
+        await WriteAsync(new ImportedDocumentSet(OwnSourceKey, [HostPage("a", "Text.") with { HostAudience = DocumentAudience.Public }], ImportedDocumentRemoval.PartialSet));
+        await WriteAsync(new ImportedDocumentSet(OwnSourceKey, [], ImportedDocumentRemoval.CompleteSet));
+
+        var events = _audit.Of(SecurityAuditActions.DocumentsImported);
+        events.Should().HaveCount(3);
+        events[1].DetailsJson.Should().Contain("\"updated\":1").And.Contain("\"removed\":0");
+        events[2].DetailsJson.Should().Contain("\"updated\":0").And.Contain("\"removed\":1");
+    }
+
+    [Test]
+    public async Task AWriteForAKnowledgeSource_NamesItsIdInTheEvent()
+    {
+        await WriteAsync(Complete(Page("101", "Loans are paid monthly.")));
+
+        _audit.Single(SourceKey, "Loans are paid").DetailsJson.Should().Contain($"\"knowledgeSourceIds\":[{KnowledgeSourceId}]");
+    }
+
+    [TestCase("docs:dir:docs/wiki")]
+    [TestCase("DOCS:Dir:docs/wiki")]
+    [TestCase("docs:res:Some.Assembly:docs/")]
+    public async Task AHostsWriteUnderAnExposeDocsKey_IsRefused_BeforeAnythingIsRead(string sourceKey)
+    {
+        var existing = Seed(ProjectId, sourceKey, "a");
+        var write = () => WriteAsync(new ImportedDocumentSet(sourceKey, [HostPage("a", "Text.")], ImportedDocumentRemoval.PartialSet));
+        var archive = () => WriteAsync(new ImportedDocumentSet(sourceKey, [], ImportedDocumentRemoval.CompleteSet));
+
+        // The message says why and never repeats the key (§1.11).
+        (await write.Should().ThrowAsync<ArgumentException>().WithMessage("*belong to ExposeDocs*")).Which.Message.Should().NotContain("wiki").And.NotContain("Some.Assembly");
+        await archive.Should().ThrowAsync<ArgumentException>().WithMessage("*belong to ExposeDocs*");
+
+        existing.Title.Should().Be("Seeded");
+        existing.ArchivedTime.Should().BeNull();
+        _store.SaveCount.Should().Be(0);
+        _audit.Events.Should().BeEmpty();
+    }
+
+    [Test]
     public async Task HostDocsSync_ArchivesAnUnregisteredHostSource_AndNeverTouchesKnowledgeSourceDocuments()
     {
         var root = Path.Combine(Path.GetTempPath(), "beacon-docs-writer-" + Guid.NewGuid().ToString("N"));
@@ -518,6 +590,11 @@ public class ImportedDocumentWriterTests
         };
     }
 
+    private static ImportedDocumentInput HostPage(string path, string content)
+    {
+        return new ImportedDocumentInput(path, $"Title of {path}", content, null);
+    }
+
     private ProjectImportedDocument Seed(int projectId, string sourceKey, string path, int? knowledgeSourceId = null)
     {
         var document = new ProjectImportedDocument
@@ -556,6 +633,6 @@ public class ImportedDocumentWriterTests
             .Setup(x => x.GetEffectiveSettingsAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new McpSettingsData { DocChunkWindowSentences = 5, DocChunkOverlapSentences = 1 });
 
-        return new ImportedDocumentWriter(_store.Factory().Object, settings.Object, NullLogger<ImportedDocumentWriter>.Instance, _indexer.Object);
+        return new ImportedDocumentWriter(_store.Factory().Object, settings.Object, _audit, NullLogger<ImportedDocumentWriter>.Instance, _indexer.Object);
     }
 }

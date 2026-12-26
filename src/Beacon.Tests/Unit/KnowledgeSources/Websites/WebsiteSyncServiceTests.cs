@@ -269,7 +269,7 @@ public class WebsiteSyncServiceTests
                 factory,
                 new KnowledgeSourceHostPolicy(options),
                 new WebsiteReader(new WebsiteClient(_site, new WebsiteRequestPacer(_time), _time), options, _time),
-                new ImportedDocumentWriter(factory, settings.Object, NullLogger<ImportedDocumentWriter>.Instance, Mock.Of<IDocChunkIndexingService>()),
+                new ImportedDocumentWriter(factory, settings.Object, new RecordingSecurityAudit(), NullLogger<ImportedDocumentWriter>.Instance, Mock.Of<IDocChunkIndexingService>()),
                 options,
                 _time,
                 _logs.For<WebsiteSyncService>())

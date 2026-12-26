@@ -861,6 +861,7 @@ public class DocumentUploadTests
         return new ImportedDocumentWriter(
             _store.Factory().Object,
             settings.Object,
+            _audit,
             NullLogger<ImportedDocumentWriter>.Instance,
             Mock.Of<IDocChunkIndexingService>());
     }

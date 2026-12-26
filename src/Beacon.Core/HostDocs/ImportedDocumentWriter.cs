@@ -7,6 +7,7 @@ using Beacon.Core.Data.Enums;
 using Beacon.Core.KnowledgeSources;
 using Beacon.Core.KnowledgeSources.Uploads;
 using Beacon.Core.Models;
+using Beacon.Core.SecurityAudit;
 using Beacon.Core.Services;
 using Beacon.Core.Services.Shared;
 using Microsoft.EntityFrameworkCore;
@@ -96,8 +97,15 @@ public sealed record ImportedDocumentSet(
     /// <summary>
     /// Saves the context in place of its own <c>SaveChangesAsync</c>, given what the write changed, so the caller's security
     /// events commit with it; generated ids are set once it has saved. Not called when nothing changed. One set per write.
+    /// A write without it records <see cref="SecurityAuditActions.DocumentsImported"/>.
     /// </summary>
     internal Func<BeaconContext, IReadOnlyList<ImportedDocumentChange>, CancellationToken, Task>? SaveAsync { get; init; }
+
+    /// <summary>
+    /// The set is the <c>ExposeDocs</c> synchronisation's own. Only such a set may use a source key
+    /// <see cref="HostDocsSource.OwnsKey"/> names; any other is refused, since the next synchronisation would undo it.
+    /// </summary>
+    internal bool FromExposeDocs { get; init; }
 }
 
 /// <summary>
@@ -223,7 +231,8 @@ public interface IImportedDocumentWriter
     /// Upserts every set's documents, keyed by (project, source key, path) compared ignoring case as SQL Server's unique
     /// index compares them, archives what each set's removal says, re-chunks every new or rewritten document, and
     /// embeds the new chunks when anything changed (the glossary and generated documentation are not re-indexed). A set touches only documents of the given project
-    /// under its own source key. One unit of work: a single save for the whole call, none when nothing changed.
+    /// under its own source key; one under a key of <c>ExposeDocs</c> (<c>docs:dir:</c>, <c>docs:res:</c>) is refused. One
+    /// unit of work: a single save for the whole call, with a security audit event of ids and counts, none when nothing changed.
     /// </summary>
     Task<ImportedDocumentWriteResult> WriteAsync(int projectId, IReadOnlyList<ImportedDocumentSet> sets, CancellationToken cancellationToken);
 }
@@ -257,6 +266,7 @@ internal interface IKnowledgeDocumentWriter : IImportedDocumentWriter
 internal sealed class ImportedDocumentWriter(
     IDbContextFactory<BeaconContext> contextFactory,
     IMcpSettingsProvider settingsProvider,
+    ISecurityAuditRecorder securityAudit,
     ILogger<ImportedDocumentWriter> logger,
     IDocChunkIndexingService? docChunkIndexingService = null) : IKnowledgeDocumentWriter
 {
@@ -307,7 +317,7 @@ internal sealed class ImportedDocumentWriter(
     // first, in the write's own transaction, as a removal takes it. A removal that committed first leaves nothing to
     // write (null); one that comes later waits for this write and then wipes what it wrote. Leaving without a commit rolls
     // back what the sets' own preparation saved.
-    private static async Task<SetsWritten?> WriteInTransactionAsync(
+    private async Task<SetsWritten?> WriteInTransactionAsync(
         BeaconContext context,
         int projectId,
         Func<BeaconContext, CancellationToken, Task<IReadOnlyList<ImportedDocumentSet>>> setsInTransaction,
@@ -410,7 +420,7 @@ internal sealed class ImportedDocumentWriter(
     }
 
     // Upserts, archives and re-chunks in the given context with one save, none when nothing changed.
-    private static async Task<SetsWritten> WriteSetsAsync(
+    private async Task<SetsWritten> WriteSetsAsync(
         BeaconContext context,
         int projectId,
         IReadOnlyList<ImportedDocumentSet> sets,
@@ -632,12 +642,18 @@ internal sealed class ImportedDocumentWriter(
         context.ProjectImportedDocuments.AddRange(added);
         context.McpDocChunks.AddRange(chunks);
 
+        var written = new SetsWritten(added.Count, rechunk.Count - added.Count + reassigned, unchanged, archived.Count, chunks.Count)
+        {
+            LeftOutForChunks = leftOut
+        };
+
         var saveAsync = sets
             .Select(x => x.SaveAsync)
             .Where(x => x != null)
             .FirstOrDefault();
         if (saveAsync == null)
         {
+            await securityAudit.StageAsync(context, ImportedEvent(projectId, sets, written), cancellationToken);
             await context.SaveChangesAsync(cancellationToken);
         }
         else
@@ -650,12 +666,28 @@ internal sealed class ImportedDocumentWriter(
             await saveAsync(context, changes, cancellationToken);
         }
 
-        return new SetsWritten(added.Count, rechunk.Count - added.Count + reassigned, unchanged, archived.Count, chunks.Count)
+        return written with
         {
             DocumentIds = IdsOf(listed),
-            RewrittenIds = IdsOf(rechunk),
-            LeftOutForChunks = leftOut
+            RewrittenIds = IdsOf(rechunk)
         };
+    }
+
+    // Ids and counts only (§1.7): a source key is text a host chose, so the event does not carry it.
+    private static SecurityAuditEntry ImportedEvent(int projectId, IReadOnlyList<ImportedDocumentSet> sets, SetsWritten written)
+    {
+        return new SecurityAuditEntry(SecurityAuditActions.DocumentsImported)
+            .On(SecurityAuditResources.Project, projectId)
+            .InProject(projectId)
+            .With(new SecurityAuditDetails()
+                .Add("fromExposeDocs", sets.Any(x => x.FromExposeDocs))
+                .Add("knowledgeSourceIds", KnowledgeSourceIdsOf(sets))
+                .Add("sets", sets.Count)
+                .Add("added", written.Added)
+                .Add("updated", written.Updated)
+                .Add("unchanged", written.Unchanged)
+                .Add("removed", written.Removed)
+                .Add("overChunkLimit", written.LeftOutForChunks));
     }
 
     // Judged on the rows as the source's locked row left them: a concurrent write of the same source waits for this one.
@@ -769,6 +801,11 @@ internal sealed class ImportedDocumentWriter(
             if (string.IsNullOrWhiteSpace(set.SourceKey) || set.SourceKey.Length > ProjectImportedDocument.MaxSourceKeyLength)
             {
                 throw new ArgumentException($"Imported document set {i}: the source key must be 1 to {ProjectImportedDocument.MaxSourceKeyLength} characters.", nameof(sets));
+            }
+
+            if (!set.FromExposeDocs && HostDocsSource.OwnsKey(set.SourceKey))
+            {
+                throw new ArgumentException($"Imported document set {i}: source keys starting with '{HostDocsSource.DirectoryPrefix}' or '{HostDocsSource.ResourcePrefix}' belong to ExposeDocs; use a source key of your own.", nameof(sets));
             }
 
             var removePaths = set.RemovePaths.ToHashSet(StringComparer.OrdinalIgnoreCase);
