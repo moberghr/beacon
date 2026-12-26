@@ -1,14 +1,14 @@
 using Beacon.Core.Authorization;
 using Beacon.Core.BackgroundTasks;
 using Beacon.Core.Data.Enums;
-using MediatR;
+using Warp.Core.Handlers;
 
 namespace Beacon.Core.Handlers.DataMigration;
 
 internal sealed class GetMigrationJobRunHandler(IBackgroundTaskService backgroundTasks, MigrationJobAccess access)
     : IRequestHandler<GetMigrationJobRunQuery, BackgroundTaskStatus?>
 {
-    public async Task<BackgroundTaskStatus?> Handle(GetMigrationJobRunQuery request, CancellationToken cancellationToken)
+    public async Task<BackgroundTaskStatus?> HandleAsync(GetMigrationJobRunQuery request, CancellationToken cancellationToken)
     {
         await access.DemandForJobAsync(request.MigrationJobId, cancellationToken);
 

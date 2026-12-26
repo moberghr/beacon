@@ -19,7 +19,7 @@ public class EvalRunStartTests
         var scheduler = new Mock<IBeaconScheduler>(MockBehavior.Strict);
         var handler = new RunEvalHandler(evalService.Object, scheduler.Object);
 
-        var act = () => handler.Handle(new RunEvalCommand(null, 3), CancellationToken.None);
+        var act = () => handler.HandleAsync(new RunEvalCommand(null, 3), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage(RunEvalHandler.ProjectRequiredMessage);
         evalService.VerifyNoOtherCalls();
@@ -36,7 +36,7 @@ public class EvalRunStartTests
         var scheduler = new Mock<IBeaconScheduler>();
         var handler = new RunEvalHandler(evalService.Object, scheduler.Object);
 
-        var result = await handler.Handle(new RunEvalCommand(5, 3), CancellationToken.None);
+        var result = await handler.HandleAsync(new RunEvalCommand(5, 3), CancellationToken.None);
 
         result.RunId.Should().Be(12);
         scheduler.Verify(x => x.EnqueueMcpEval(12), Times.Once);

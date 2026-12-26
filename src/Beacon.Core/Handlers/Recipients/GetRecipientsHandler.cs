@@ -5,7 +5,7 @@ using Beacon.Core.Data.Enums;
 using Beacon.Core.Helpers;
 using Beacon.Core.Models.Approvals;
 using Beacon.Core.Notifications;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 
 namespace Beacon.Core.Handlers.Recipients;
@@ -28,7 +28,7 @@ internal sealed class GetRecipientsHandler(
     RecipientDestinationHasher hasher)
     : IRequestHandler<GetRecipientsQuery, PagedList<RecipientEntry>>
 {
-    public async Task<PagedList<RecipientEntry>> Handle(GetRecipientsQuery request, CancellationToken cancellationToken)
+    public async Task<PagedList<RecipientEntry>> HandleAsync(GetRecipientsQuery request, CancellationToken cancellationToken)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 

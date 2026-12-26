@@ -313,7 +313,7 @@ public class McpCallerGrantsTests
             [new McpGroupProjectsConfiguration("Beacon.Sales", [Finance, Sales])],
             [new McpAccessMappingConfiguration(GroupId, "editor", [new McpAccessMappingProject("9", "viewer")])], 0);
 
-        await world.Handler(isAdmin: true).Handle(command, CancellationToken.None);
+        await world.Handler(isAdmin: true).HandleAsync(command, CancellationToken.None);
 
         world.Settings.Select(x => x.Key).Should().Equal(McpCallerGrantRules.GroupProjectsSettingKey("Beacon.Sales"));
         world.Settings.Single().Value.Should().Be("[7,8]");
@@ -344,7 +344,7 @@ public class McpCallerGrantsTests
         world.Store(McpCallerGrantRules.GroupProjectsSettingKey("Beacon.Sales"), "[7,8]");
         var command = new UpdateMcpCallerGrantsCommand([new McpGroupProjectsConfiguration("beacon.sales", [Finance, Sales, Sales])], [], 0);
 
-        await world.Handler(isAdmin: true).Handle(command, CancellationToken.None);
+        await world.Handler(isAdmin: true).HandleAsync(command, CancellationToken.None);
 
         world.SaveCount.Should().Be(0);
         world.Saved.Should().BeEmpty();
@@ -376,7 +376,7 @@ public class McpCallerGrantsTests
         var provider = world.Provider(new McpUserCallerOptions());
         (await provider.GetStoredAsync(CancellationToken.None)).IsEmpty.Should().BeTrue();
 
-        await world.Handler(isAdmin: true, provider).Handle(
+        await world.Handler(isAdmin: true, provider).HandleAsync(
             new UpdateMcpCallerGrantsCommand([new McpGroupProjectsConfiguration("Beacon.Sales", [Sales])], [], 0),
             CancellationToken.None);
         world.Commit();
@@ -450,7 +450,7 @@ public class McpCallerGrantsTests
             [],
             [new McpAccessMappingConfiguration("Beacon.Legal", null, [new McpAccessMappingProject("9", "Editor")])], 0);
 
-        await world.Handler(isAdmin: true).Handle(command, CancellationToken.None);
+        await world.Handler(isAdmin: true).HandleAsync(command, CancellationToken.None);
 
         world.Settings.Select(x => x.Key).Should().Equal(McpCallerGrantRules.AccessMappingSettingKey("Beacon.Legal"));
         world.Audit.Events.Should().ContainSingle().Which.DetailsJson.Should()
@@ -470,7 +470,7 @@ public class McpCallerGrantsTests
             [],
             [new McpAccessMappingConfiguration("Beacon.Sales", null, [new McpAccessMappingProject("7", "Viewer"), new McpAccessMappingProject(secondProjectId, "Viewer")])], 0);
 
-        var act = () => world.Handler(isAdmin: true).Handle(command, CancellationToken.None);
+        var act = () => world.Handler(isAdmin: true).HandleAsync(command, CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage(reason);
         world.SaveCount.Should().Be(0);
@@ -484,7 +484,7 @@ public class McpCallerGrantsTests
             [],
             [new McpAccessMappingConfiguration("Beacon.Sales", "Viewer", []), new McpAccessMappingConfiguration("beacon.sales", "Editor", [])], 0);
 
-        var act = () => world.Handler(isAdmin: true).Handle(command, CancellationToken.None);
+        var act = () => world.Handler(isAdmin: true).HandleAsync(command, CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*more than once*");
         world.SaveCount.Should().Be(0);
@@ -497,7 +497,7 @@ public class McpCallerGrantsTests
         world.History.Add(new AppSettingHistory { Id = 41, SettingKey = McpCallerGrantRules.GroupProjectsSettingKey("Beacon.Sales"), OldValue = "[7]" });
         var stale = new UpdateMcpCallerGrantsCommand([new McpGroupProjectsConfiguration("Beacon.Sales", [Sales])], [], 40);
 
-        var act = () => world.Handler(isAdmin: true).Handle(stale, CancellationToken.None);
+        var act = () => world.Handler(isAdmin: true).HandleAsync(stale, CancellationToken.None);
 
         (await act.Should().ThrowAsync<BeaconConflictException>()).WithMessage(UpdateMcpCallerGrantsHandler.ChangedMessage);
         world.SaveCount.Should().Be(0);
@@ -554,7 +554,7 @@ public class McpCallerGrantsTests
         var world = new World();
         var command = new UpdateMcpCallerGrantsCommand([new McpGroupProjectsConfiguration("Beacon.Sales", [Sales])], [], 0);
 
-        var act = () => world.Handler(isAdmin: false).Handle(command, CancellationToken.None);
+        var act = () => world.Handler(isAdmin: false).HandleAsync(command, CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>();
         world.SaveCount.Should().Be(0);
@@ -570,7 +570,7 @@ public class McpCallerGrantsTests
             [],
             [new McpAccessMappingConfiguration("Beacon.Sales", null, [new McpAccessMappingProject(projectId.ToString(), role)])], 0);
 
-        var act = () => world.Handler(isAdmin: true).Handle(command, CancellationToken.None);
+        var act = () => world.Handler(isAdmin: true).HandleAsync(command, CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage(reason);
         world.SaveCount.Should().Be(0);
@@ -591,9 +591,9 @@ public class McpCallerGrantsTests
         world.History.Add(new AppSettingHistory { Id = 57, SettingKey = "Mcp.EnforceReadOnly" });
         var handler = world.View(users, TestPermissions.Holding(BeaconPermissions.SecurityAdmin));
 
-        var result = await handler.Handle(new GetMcpCallerGrantsQuery(), CancellationToken.None);
+        var result = await handler.HandleAsync(new GetMcpCallerGrantsQuery(), CancellationToken.None);
 
-        var forAdmin = await world.View(users, TestPermissions.Admin).Handle(new GetMcpCallerGrantsQuery(), CancellationToken.None);
+        var forAdmin = await world.View(users, TestPermissions.Admin).HandleAsync(new GetMcpCallerGrantsQuery(), CancellationToken.None);
 
         forAdmin.CanEdit.Should().BeTrue();
         result.CanEdit.Should().BeFalse();

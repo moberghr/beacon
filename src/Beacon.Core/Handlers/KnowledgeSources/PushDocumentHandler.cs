@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -26,7 +26,7 @@ internal sealed class PushDocumentHandler(
 {
     internal const string PathTakenMessage = "Another document of this source has a path the database does not tell apart from this one.";
 
-    public async Task<PushDocumentResult> Handle(PushDocumentCommand request, CancellationToken cancellationToken)
+    public async Task<PushDocumentResult> HandleAsync(PushDocumentCommand request, CancellationToken cancellationToken)
     {
         KnowledgeSourceInput.RequireEnabled(options.Value, KnowledgeSourceType.Push);
         var limits = options.Value.Push;

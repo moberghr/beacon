@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.Extensions.Logging;
 using Beacon.Core.Data.Enums;
 using Beacon.AI.Services.Ai.AiActor;
@@ -31,7 +31,7 @@ internal sealed class CreateAiActorHandler : IRequestHandler<CreateAiActorComman
     /// <summary>Why a caller who is not an Admin cannot create an actor whose changes do not wait for approval.</summary>
     public const string ApprovalOffRefusal = "Only an Admin can create an AI actor whose changes do not wait for approval.";
 
-    public async Task<CreateAiActorResult> Handle(
+    public async Task<CreateAiActorResult> HandleAsync(
         CreateAiActorCommand request,
         CancellationToken cancellationToken)
     {

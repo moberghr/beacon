@@ -22,7 +22,7 @@ public class PreviewHandlerTests
     {
         var stored = new RecordingStoredQueryPreview { Answer = () => throw new BeaconException(Cause) };
 
-        var result = await QueryHandler(stored).Handle(new ExecuteQueryPreviewCommand { QueryId = 5, Page = 1, PageSize = 20 }, CancellationToken.None);
+        var result = await QueryHandler(stored).HandleAsync(new ExecuteQueryPreviewCommand { QueryId = 5, Page = 1, PageSize = 20 }, CancellationToken.None);
 
         result.Success.Should().BeFalse();
         result.ErrorMessage.Should().Be(Cause);
@@ -34,7 +34,7 @@ public class PreviewHandlerTests
     {
         var stored = new RecordingStoredQueryPreview { Answer = () => throw new IOException("db.internal:5432 refused user 'reporting' for value 'alice@example.com'") };
 
-        var result = await QueryHandler(stored).Handle(new ExecuteQueryPreviewCommand { QueryId = 5, Page = 1, PageSize = 20 }, CancellationToken.None);
+        var result = await QueryHandler(stored).HandleAsync(new ExecuteQueryPreviewCommand { QueryId = 5, Page = 1, PageSize = 20 }, CancellationToken.None);
 
         result.Success.Should().BeFalse();
         result.ErrorMessage.Should().Be(QueryService.PreviewFailedMessage);
@@ -46,7 +46,7 @@ public class PreviewHandlerTests
         const string redacted = "Query execution failed: column [value] does not exist";
         var stored = new RecordingStoredQueryPreview { Answer = () => throw new QueryExecutionFailedException(redacted) };
 
-        var result = await StepHandler(stored).Handle(new ExecuteStepPreviewCommand { QueryId = 5, StepOrder = 2, Page = 0, PageSize = 20 }, CancellationToken.None);
+        var result = await StepHandler(stored).HandleAsync(new ExecuteStepPreviewCommand { QueryId = 5, StepOrder = 2, Page = 0, PageSize = 20 }, CancellationToken.None);
 
         result.Success.Should().BeFalse();
         result.ErrorMessage.Should().Be(redacted);
@@ -66,7 +66,7 @@ public class PreviewHandlerTests
     {
         var stored = new RecordingStoredQueryPreview { Answer = () => throw new OperationCanceledException() };
 
-        var act = () => QueryHandler(stored).Handle(new ExecuteQueryPreviewCommand { QueryId = 5, Page = 0, PageSize = 20 }, CancellationToken.None);
+        var act = () => QueryHandler(stored).HandleAsync(new ExecuteQueryPreviewCommand { QueryId = 5, Page = 0, PageSize = 20 }, CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("Query #5 preview failed.");
     }
@@ -77,7 +77,7 @@ public class PreviewHandlerTests
         var draft = new QueryDraft { FinalQuery = "SELECT * FROM @result1" };
         var stored = new RecordingStoredQueryPreview();
 
-        var result = await QueryHandler(stored).Handle(new ExecuteQueryPreviewCommand { QueryId = 5, Draft = draft, Page = 0, PageSize = 20 }, CancellationToken.None);
+        var result = await QueryHandler(stored).HandleAsync(new ExecuteQueryPreviewCommand { QueryId = 5, Draft = draft, Page = 0, PageSize = 20 }, CancellationToken.None);
 
         result.Success.Should().BeTrue();
         stored.DraftRuns.Should().ContainSingle().Which.Draft.Should().BeSameAs(draft);
@@ -89,7 +89,7 @@ public class PreviewHandlerTests
     {
         var stored = new RecordingStoredQueryPreview { Answer = () => throw new BeaconException(Cause) };
 
-        var result = await StepHandler(stored).Handle(new ExecuteStepPreviewCommand { QueryId = 5, StepOrder = 2, Page = 0, PageSize = 20 }, CancellationToken.None);
+        var result = await StepHandler(stored).HandleAsync(new ExecuteStepPreviewCommand { QueryId = 5, StepOrder = 2, Page = 0, PageSize = 20 }, CancellationToken.None);
 
         result.Success.Should().BeFalse();
         result.ErrorMessage.Should().Be(Cause);
@@ -101,7 +101,7 @@ public class PreviewHandlerTests
     {
         var stored = new RecordingStoredQueryPreview { Answer = () => throw new OperationCanceledException() };
 
-        var act = () => StepHandler(stored).Handle(new ExecuteStepPreviewCommand { QueryId = 5, StepOrder = 2, Page = 0, PageSize = 20 }, CancellationToken.None);
+        var act = () => StepHandler(stored).HandleAsync(new ExecuteStepPreviewCommand { QueryId = 5, StepOrder = 2, Page = 0, PageSize = 20 }, CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("Step preview failed for query #5 step 2.");
     }

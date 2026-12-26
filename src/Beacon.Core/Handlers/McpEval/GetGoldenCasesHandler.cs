@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.Extensions.Logging;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Data;
@@ -18,7 +18,7 @@ internal sealed class GetGoldenCasesHandler(IDbContextFactory<BeaconContext> con
     ILogger<GetGoldenCasesHandler>? logger = null)
     : IRequestHandler<GetGoldenCasesQuery, List<GoldenCaseItem>>
 {
-    public async Task<List<GoldenCaseItem>> Handle(GetGoldenCasesQuery request, CancellationToken cancellationToken)
+    public async Task<List<GoldenCaseItem>> HandleAsync(GetGoldenCasesQuery request, CancellationToken cancellationToken)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 

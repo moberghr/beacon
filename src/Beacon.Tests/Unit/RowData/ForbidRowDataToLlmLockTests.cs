@@ -68,7 +68,7 @@ public class ForbidRowDataToLlmLockTests
     public async Task TheLocksQuery_ListsTheThreeFields()
     {
         var locks = await new GetMcpDeploymentLocksHandler(Options.Create(new McpDeploymentOptions { ForceReadOnly = false, ForcePiiDetection = false, ForbidRowDataToLlm = true }))
-            .Handle(new GetMcpDeploymentLocksQuery(), CancellationToken.None);
+            .HandleAsync(new GetMcpDeploymentLocksQuery(), CancellationToken.None);
 
         locks.LockedFields.Should().Equal("EnableEvalJudge", "EnableSampleValueCollection", "EnableValueGrounding");
     }
@@ -93,7 +93,7 @@ public class ForbidRowDataToLlmLockTests
             new RecordingSecurityAudit(),
             NullLogger<UpdateMcpSettingsHandler>.Instance);
 
-        var act = () => handler.Handle(new UpdateMcpSettingsCommand(data), CancellationToken.None);
+        var act = () => handler.HandleAsync(new UpdateMcpSettingsCommand(data), CancellationToken.None);
 
         var refused = (await act.Should().ThrowAsync<SettingLockedException>()).Which;
         refused.FieldName.Should().Be(field);
@@ -114,7 +114,7 @@ public class ForbidRowDataToLlmLockTests
             new RecordingSecurityAudit(),
             NullLogger<UpdateMcpProjectSettingsHandler>.Instance);
 
-        var act = () => handler.Handle(
+        var act = () => handler.HandleAsync(
             new UpdateMcpProjectSettingsCommand(ProjectId, new McpProjectSettingsData { EnableValueGrounding = value }),
             CancellationToken.None);
 

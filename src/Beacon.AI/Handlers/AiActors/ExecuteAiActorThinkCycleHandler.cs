@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Beacon.Core.Data.Enums;
@@ -29,7 +29,7 @@ internal sealed class ExecuteAiActorThinkCycleHandler : IRequestHandler<ExecuteA
         _contextFactory = contextFactory;
     }
 
-    public async Task<ExecuteAiActorThinkCycleResult> Handle(
+    public async Task<ExecuteAiActorThinkCycleResult> HandleAsync(
         ExecuteAiActorThinkCycleCommand request,
         CancellationToken cancellationToken)
     {

@@ -145,7 +145,7 @@ public class RecipientReviewViewTests
     {
         var store = new ChangeApprovalStore();
         var recipient = store.AddRecipient(Destination, ChangeApprovalStore.HookHash(Destination));
-        await UpdateHandler(store).Handle(new UpdateRecipientCommand(recipient.Id, recipient.Name, null, Moved, (int)NotificationType.Webhook, null, null), CancellationToken.None);
+        await UpdateHandler(store).HandleAsync(new UpdateRecipientCommand(recipient.Id, recipient.Name, null, Moved, (int)NotificationType.Webhook, null, null), CancellationToken.None);
         store.Commit();
         var request = store.Requests.Single();
 
@@ -171,7 +171,7 @@ public class RecipientReviewViewTests
     {
         var store = new ChangeApprovalStore();
         var recipient = store.AddRecipient(Destination, ChangeApprovalStore.HookHash(Destination));
-        await UpdateHandler(store).Handle(new UpdateRecipientCommand(recipient.Id, recipient.Name, null, "https://other.example.org/in/" + Secret, (int)NotificationType.Webhook, null, null), CancellationToken.None);
+        await UpdateHandler(store).HandleAsync(new UpdateRecipientCommand(recipient.Id, recipient.Name, null, "https://other.example.org/in/" + Secret, (int)NotificationType.Webhook, null, null), CancellationToken.None);
         store.Commit();
         var request = store.Requests.Single();
 
@@ -205,14 +205,14 @@ public class RecipientReviewViewTests
     public async Task TheRecipientsPage_ShowsThoseWhoChangeRecipients_TheFingerprintsAReviewerSees()
     {
         var store = new ChangeApprovalStore();
-        var created = await CreateHandler(store).Handle(
+        var created = await CreateHandler(store).HandleAsync(
             new CreateRecipientCommand("ops hook", null, Destination, (int)NotificationType.Webhook, """{"Authorization":"Bearer s3cr3t-value"}""", null),
             CancellationToken.None);
         store.Commit();
         var proposed = (await Approvals(store).GetDetailAsync(store.Requests.Single().Id, ChangeApprovalScope.Approver, CancellationToken.None))!.ProposedRecipientDestination!;
 
-        var editor = (await RecipientsHandler(store, TestPermissions.Admin).Handle(new GetRecipientsQuery(), CancellationToken.None)).Items.Single();
-        var reader = (await RecipientsHandler(store, TestPermissions.None).Handle(new GetRecipientsQuery(), CancellationToken.None)).Items.Single();
+        var editor = (await RecipientsHandler(store, TestPermissions.Admin).HandleAsync(new GetRecipientsQuery(), CancellationToken.None)).Items.Single();
+        var reader = (await RecipientsHandler(store, TestPermissions.None).HandleAsync(new GetRecipientsQuery(), CancellationToken.None)).Items.Single();
 
         created.Should().BeEquivalentTo(new { AwaitingApproval = true, Message = CreateRecipientResult.SubmittedForApprovalMessage }, x => x.ExcludingMissingMembers());
         editor.DefinitionFingerprint.Should().NotBeNull().And.Be(proposed.Fingerprint);
@@ -243,14 +243,14 @@ public class RecipientReviewViewTests
     {
         var store = new ChangeApprovalStore();
         var recipient = store.AddRecipient(Destination, ChangeApprovalStore.HookHash(Destination));
-        await UpdateHandler(store).Handle(new UpdateRecipientCommand(recipient.Id, recipient.Name, null, "https://other.example.org/in/" + Secret, (int)NotificationType.Webhook, null, null), CancellationToken.None);
+        await UpdateHandler(store).HandleAsync(new UpdateRecipientCommand(recipient.Id, recipient.Name, null, "https://other.example.org/in/" + Secret, (int)NotificationType.Webhook, null, null), CancellationToken.None);
         store.Commit();
         var request = store.Requests.Single();
         string[] hashes = [recipient.ApprovedDestinationHash!, request.DefinitionHash];
 
         var responses = new object?[]
         {
-            await RecipientsHandler(store, TestPermissions.Admin).Handle(new GetRecipientsQuery(), CancellationToken.None),
+            await RecipientsHandler(store, TestPermissions.Admin).HandleAsync(new GetRecipientsQuery(), CancellationToken.None),
             await Approvals(store).GetPendingAsync(new GetChangeApprovalsQuery(), null, ChangeApprovalScope.Approver, CancellationToken.None),
             await Approvals(store).GetDetailAsync(request.Id, ChangeApprovalScope.Approver, CancellationToken.None)
         };

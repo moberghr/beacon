@@ -2,7 +2,7 @@ using Beacon.Core.Data;
 using Beacon.Core.Helpers;
 using Beacon.Core.Models.Queries;
 using Beacon.Core.Services;
-using MediatR;
+using Warp.Core.Handlers;
 using Beacon.Core.Authorization;
 using Beacon.Core.Notifications;
 using Microsoft.EntityFrameworkCore;
@@ -15,7 +15,7 @@ internal sealed class GetQueriesHandler(
     IDbContextFactory<BeaconContext> contextFactory)
     : IRequestHandler<GetQueriesQuery, PagedList<QueryListItem>>
 {
-    public async Task<PagedList<QueryListItem>> Handle(GetQueriesQuery request, CancellationToken cancellationToken)
+    public async Task<PagedList<QueryListItem>> HandleAsync(GetQueriesQuery request, CancellationToken cancellationToken)
     {
         var scope = await projectAccess.GetScopeAsync(cancellationToken);
         var readable = scope.For(ProjectAction.Read);

@@ -29,7 +29,7 @@ public class McpOverviewHandlerTests
         configuration.SavedQueryTools.NamedToolLimit = 7;
         var handler = new GetMcpOverviewHandler(configuration, new Playground([new McpBuiltInTool("get_context", "Project Overview"), new McpBuiltInTool("search", "Search Catalog")]));
 
-        var result = await handler.Handle(new GetMcpOverviewQuery(), CancellationToken.None);
+        var result = await handler.HandleAsync(new GetMcpOverviewQuery(), CancellationToken.None);
 
         result.BuiltInTools.Should().Equal(new McpOverviewBuiltInTool("get_context", "Project Overview"), new McpOverviewBuiltInTool("search", "Search Catalog"));
         result.SavedQueryNamedToolLimit.Should().Be(7);
@@ -40,7 +40,7 @@ public class McpOverviewHandlerTests
     {
         var handler = new GetMcpOverviewHandler(new BeaconConfiguration());
 
-        var act = () => handler.Handle(new GetMcpOverviewQuery(), CancellationToken.None);
+        var act = () => handler.HandleAsync(new GetMcpOverviewQuery(), CancellationToken.None);
 
         (await act.Should().ThrowAsync<InvalidOperationException>()).WithMessage("*AddBeaconMcp()*");
     }

@@ -36,7 +36,7 @@ public class ListEmbedGrantsHandlerTests
         var elsewhere = Grant(4, 3, version, query);
         data.Store.ListFor<EmbedGrant>().AddRange([active, revoked, expired, elsewhere]);
 
-        var result = await Handler(data, TestProjectAccess.ReadableIn(1)).Handle(new ListEmbedGrantsQuery { Sort = "id" }, CancellationToken.None);
+        var result = await Handler(data, TestProjectAccess.ReadableIn(1)).HandleAsync(new ListEmbedGrantsQuery { Sort = "id" }, CancellationToken.None);
 
         result.Items.Select(x => (x.Id, x.Status)).Should().Equal(
             (1, EmbedGrantStatuses.Active),
@@ -65,7 +65,7 @@ public class ListEmbedGrantsHandlerTests
         query.ActiveVersion = newer;
         data.Store.ListFor<EmbedGrant>().Add(Grant(1, 1, pinned, query));
 
-        var result = await Handler(data, TestProjectAccess.ReadableIn(1)).Handle(new ListEmbedGrantsQuery(), CancellationToken.None);
+        var result = await Handler(data, TestProjectAccess.ReadableIn(1)).HandleAsync(new ListEmbedGrantsQuery(), CancellationToken.None);
 
         result.Items.Should().ContainSingle().Which.Status.Should().Be(EmbedGrantStatuses.Superseded);
     }

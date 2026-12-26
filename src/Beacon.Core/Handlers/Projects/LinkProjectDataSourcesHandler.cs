@@ -1,5 +1,5 @@
 using System.Data;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -25,7 +25,7 @@ internal sealed class LinkProjectDataSourcesHandler(
     ILogger<LinkProjectDataSourcesHandler> logger)
     : IRequestHandler<LinkProjectDataSourcesCommand, LinkProjectDataSourcesResult>
 {
-    public async Task<LinkProjectDataSourcesResult> Handle(LinkProjectDataSourcesCommand request, CancellationToken cancellationToken)
+    public async Task<LinkProjectDataSourcesResult> HandleAsync(LinkProjectDataSourcesCommand request, CancellationToken cancellationToken)
     {
         var dataSourceIds = (request.DataSourceIds ?? [])
             .Distinct()

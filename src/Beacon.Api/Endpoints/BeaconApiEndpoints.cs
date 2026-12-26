@@ -115,6 +115,9 @@ public static class BeaconApiEndpoints
         // Fails startup when Core would read no request's caller (its off-request principal is still registered).
         services.TryAddEnumerable(ServiceDescriptor.Transient<IStartupFilter, RequestPrincipalStartupCheck>());
 
+        // Fails startup when the host's mediator would run Beacon's handlers outside the request's scope.
+        services.TryAddEnumerable(ServiceDescriptor.Transient<IStartupFilter, MediatorScopeStartupCheck>());
+
         // Notes the active permission mapping and separation of duties at startup.
         services.TryAddEnumerable(ServiceDescriptor.Transient<IStartupFilter, BeaconPermissionStartupNote>());
 

@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Beacon.Core.Authorization;
@@ -17,7 +17,7 @@ internal sealed class GetProjectDetailHandler(
     IOptions<ProjectAuthorizationOptions> options)
     : IRequestHandler<GetProjectDetailQuery, GetProjectDetailResult>
 {
-    public async Task<GetProjectDetailResult> Handle(
+    public async Task<GetProjectDetailResult> HandleAsync(
         GetProjectDetailQuery request,
         CancellationToken cancellationToken)
     {

@@ -211,7 +211,7 @@ public class PushSourceHandlersTests
     [Test]
     public async Task Create_InAProjectThatDoesNotExist_IsNotFound()
     {
-        var create = () => CreateHandler().Handle(new CreatePushSourceCommand(99, "CRM", "crm", null), CancellationToken.None);
+        var create = () => CreateHandler().HandleAsync(new CreatePushSourceCommand(99, "CRM", "crm", null), CancellationToken.None);
 
         await create.Should().ThrowAsync<BeaconNotFoundException>();
     }
@@ -256,7 +256,7 @@ public class PushSourceHandlersTests
     {
         Stored(10, apiKeyIds: [40]);
 
-        var nameOnly = () => UpdateHandler().Handle(new UpdatePushSourceCommand(10, "Renamed", null), CancellationToken.None);
+        var nameOnly = () => UpdateHandler().HandleAsync(new UpdatePushSourceCommand(10, "Renamed", null), CancellationToken.None);
 
         await nameOnly.Should().ThrowAsync<BeaconValidationException>().WithMessage(PushSourceInput.ApiKeysMissingMessage);
         AssertNothingWritten();
@@ -290,8 +290,8 @@ public class PushSourceHandlersTests
         Stored(10);
         Stored(11).Type = KnowledgeSourceType.Confluence;
 
-        await StateHandler().Handle(new SetKnowledgeSourceStateCommand(10, false), CancellationToken.None);
-        var confluence = () => StateHandler().Handle(new SetKnowledgeSourceStateCommand(11, false), CancellationToken.None);
+        await StateHandler().HandleAsync(new SetKnowledgeSourceStateCommand(10, false), CancellationToken.None);
+        var confluence = () => StateHandler().HandleAsync(new SetKnowledgeSourceStateCommand(11, false), CancellationToken.None);
 
         _sources[0].DisabledTime.Should().NotBeNull();
         await confluence.Should().ThrowAsync<KnowledgeSourceRefusedException>().WithMessage(KnowledgeSourceHostPolicy.DisabledMessage);
@@ -305,8 +305,8 @@ public class PushSourceHandlersTests
         _options.Push.Enabled = false;
         _options.Enabled = true;
 
-        var disable = () => StateHandler().Handle(new SetKnowledgeSourceStateCommand(10, false), CancellationToken.None);
-        var remove = () => RemoveHandler().Handle(new RemoveKnowledgeSourceCommand(10), CancellationToken.None);
+        var disable = () => StateHandler().HandleAsync(new SetKnowledgeSourceStateCommand(10, false), CancellationToken.None);
+        var remove = () => RemoveHandler().HandleAsync(new RemoveKnowledgeSourceCommand(10), CancellationToken.None);
 
         await disable.Should().ThrowAsync<KnowledgeSourceRefusedException>().WithMessage(KnowledgeSourceHostPolicy.PushDisabledMessage);
         await remove.Should().ThrowAsync<KnowledgeSourceRefusedException>().WithMessage(KnowledgeSourceHostPolicy.PushDisabledMessage);
@@ -347,7 +347,7 @@ public class PushSourceHandlersTests
         _world.Serve(chunks);
         _world.Serve(embeddings);
 
-        await RemoveHandler().Handle(new RemoveKnowledgeSourceCommand(10), CancellationToken.None);
+        await RemoveHandler().HandleAsync(new RemoveKnowledgeSourceCommand(10), CancellationToken.None);
 
         _sources.Single().ArchivedTime.Should().NotBeNull();
         _sources.Single().EncryptedCredentials.Should().BeNull();
@@ -443,12 +443,12 @@ public class PushSourceHandlersTests
 
     private Task<CreatePushSourceResult> CreateAsync(string name = "CRM", string key = "crm", List<int>? apiKeyIds = null)
     {
-        return CreateHandler().Handle(new CreatePushSourceCommand(ProjectId, name, key, apiKeyIds), CancellationToken.None);
+        return CreateHandler().HandleAsync(new CreatePushSourceCommand(ProjectId, name, key, apiKeyIds), CancellationToken.None);
     }
 
     private Task<UpdatePushSourceResult> UpdateAsync(int id, string name, params int[] apiKeyIds)
     {
-        return UpdateHandler().Handle(new UpdatePushSourceCommand(id, name, apiKeyIds.ToList()), CancellationToken.None);
+        return UpdateHandler().HandleAsync(new UpdatePushSourceCommand(id, name, apiKeyIds.ToList()), CancellationToken.None);
     }
 
     private UpdatePushSourceHandler UpdateHandler()

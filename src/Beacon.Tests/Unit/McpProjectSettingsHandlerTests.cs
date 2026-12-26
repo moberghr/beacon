@@ -50,7 +50,7 @@ public class McpProjectSettingsHandlerTests
     {
         var data = new McpProjectSettingsData { MaxRowLimit = 50, RetainQueryContent = false, CustomPiiPatterns = ["iban"] };
 
-        await CreateUpdateHandler().Handle(new UpdateMcpProjectSettingsCommand(ProjectId, data), CancellationToken.None);
+        await CreateUpdateHandler().HandleAsync(new UpdateMcpProjectSettingsCommand(ProjectId, data), CancellationToken.None);
 
         _rows.Should().ContainSingle();
         _rows[0].ProjectId.Should().Be(ProjectId);
@@ -69,7 +69,7 @@ public class McpProjectSettingsHandlerTests
         _rows.Add(new McpProjectSettings { Id = 7, ProjectId = ProjectId, MaxRowLimit = 50, EnablePiiDetection = false });
 
         // Unlocked: under a lock the stored override of the locked field would be kept (see the lock tests below).
-        await CreateUpdateHandler(Unlocked()).Handle(
+        await CreateUpdateHandler(Unlocked()).HandleAsync(
             new UpdateMcpProjectSettingsCommand(ProjectId, new McpProjectSettingsData { MaxRowLimit = 75 }),
             CancellationToken.None);
 
@@ -83,7 +83,7 @@ public class McpProjectSettingsHandlerTests
     {
         var handler = CreateUpdateHandler(new McpDeploymentOptions { ForceReadOnly = true });
 
-        var act = () => handler.Handle(
+        var act = () => handler.HandleAsync(
             new UpdateMcpProjectSettingsCommand(ProjectId, new McpProjectSettingsData { EnforceReadOnly = false, MaxRowLimit = 10 }),
             CancellationToken.None);
 
@@ -100,7 +100,7 @@ public class McpProjectSettingsHandlerTests
         // null = inherit; the inherited value is pinned by the lock, so there is nothing to refuse.
         var handler = CreateUpdateHandler(new McpDeploymentOptions { ForceNoContentRetention = true });
 
-        await handler.Handle(
+        await handler.HandleAsync(
             new UpdateMcpProjectSettingsCommand(ProjectId, new McpProjectSettingsData { RetainQueryContent = null, MaxRowLimit = 10 }),
             CancellationToken.None);
 
@@ -114,7 +114,7 @@ public class McpProjectSettingsHandlerTests
     {
         _rows.Add(new McpProjectSettings { Id = 7, ProjectId = ProjectId, EnableSampleValueCollection = true, EnableValueGrounding = false, EnableEvalJudge = true, MaxRowLimit = 50 });
 
-        await CreateUpdateHandler(new McpDeploymentOptions { ForbidRowDataToLlm = true }).Handle(
+        await CreateUpdateHandler(new McpDeploymentOptions { ForbidRowDataToLlm = true }).HandleAsync(
             new UpdateMcpProjectSettingsCommand(ProjectId, new McpProjectSettingsData { MaxRowLimit = 75 }),
             CancellationToken.None);
 
@@ -133,7 +133,7 @@ public class McpProjectSettingsHandlerTests
         _rows.Add(new McpProjectSettings { Id = 7, ProjectId = ProjectId, EnforceReadOnly = true });
         _global.Add(new McpSettings { EnforceReadOnly = false });
 
-        await CreateUpdateHandler(new McpDeploymentOptions { ForceReadOnly = true, ForcePiiDetection = false }, TestPermissions.Holding(BeaconPermissions.SecurityAdmin)).Handle(
+        await CreateUpdateHandler(new McpDeploymentOptions { ForceReadOnly = true, ForcePiiDetection = false }, TestPermissions.Holding(BeaconPermissions.SecurityAdmin)).HandleAsync(
             new UpdateMcpProjectSettingsCommand(ProjectId, new McpProjectSettingsData { MaxRowLimit = 75 }),
             CancellationToken.None);
 
@@ -146,7 +146,7 @@ public class McpProjectSettingsHandlerTests
     {
         var handler = CreateUpdateHandler(new McpDeploymentOptions { ForceNoContentRetention = true });
 
-        var act = () => handler.Handle(
+        var act = () => handler.HandleAsync(
             new UpdateMcpProjectSettingsCommand(ProjectId, new McpProjectSettingsData { RetainQueryContent = true }),
             CancellationToken.None);
 
@@ -158,7 +158,7 @@ public class McpProjectSettingsHandlerTests
     {
         // Review finding F009: null = inherit; a non-null EMPTY list is a real override ("no custom patterns for
         // this project") and must round-trip as "[]", or the UI toggle turns itself off on the next GET.
-        await CreateUpdateHandler().Handle(
+        await CreateUpdateHandler().HandleAsync(
             new UpdateMcpProjectSettingsCommand(ProjectId, new McpProjectSettingsData { CustomPiiPatterns = [] }),
             CancellationToken.None);
 
@@ -173,7 +173,7 @@ public class McpProjectSettingsHandlerTests
         // that agrees with the lock today — it would silently take effect the day the lock is lifted.
         var handler = CreateUpdateHandler(new McpDeploymentOptions { ForceReadOnly = true });
 
-        var act = () => handler.Handle(
+        var act = () => handler.HandleAsync(
             new UpdateMcpProjectSettingsCommand(ProjectId, new McpProjectSettingsData { EnforceReadOnly = true }),
             CancellationToken.None);
 
@@ -185,7 +185,7 @@ public class McpProjectSettingsHandlerTests
     [Test]
     public async Task Update_InvalidPiiRegex_IsRejectedBeforeAnyWrite()
     {
-        var act = () => CreateUpdateHandler().Handle(
+        var act = () => CreateUpdateHandler().HandleAsync(
             new UpdateMcpProjectSettingsCommand(ProjectId, new McpProjectSettingsData { CustomPiiPatterns = ["(unclosed"] }),
             CancellationToken.None);
 
@@ -197,7 +197,7 @@ public class McpProjectSettingsHandlerTests
     [TestCase(-1)]
     public async Task Update_MaxRowLimitBelowOne_IsRejectedBeforeAnyWrite(int maxRowLimit)
     {
-        var act = () => CreateUpdateHandler().Handle(
+        var act = () => CreateUpdateHandler().HandleAsync(
             new UpdateMcpProjectSettingsCommand(ProjectId, new McpProjectSettingsData { MaxRowLimit = maxRowLimit }),
             CancellationToken.None);
 
@@ -210,7 +210,7 @@ public class McpProjectSettingsHandlerTests
     [TestCase(-1)]
     public async Task Update_LearningSignalRetentionDaysBelowOne_IsRejectedBeforeAnyWrite(int retentionDays)
     {
-        var act = () => CreateUpdateHandler().Handle(
+        var act = () => CreateUpdateHandler().HandleAsync(
             new UpdateMcpProjectSettingsCommand(ProjectId, new McpProjectSettingsData { LearningSignalRetentionDays = retentionDays }),
             CancellationToken.None);
 
@@ -227,7 +227,7 @@ public class McpProjectSettingsHandlerTests
         var data = new McpProjectSettingsData();
         typeof(McpProjectSettingsData).GetProperty(field)!.SetValue(data, value);
 
-        var act = () => CreateUpdateHandler().Handle(new UpdateMcpProjectSettingsCommand(ProjectId, data), CancellationToken.None);
+        var act = () => CreateUpdateHandler().HandleAsync(new UpdateMcpProjectSettingsCommand(ProjectId, data), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage($"{field} must be {range}.");
         _rows.Should().BeEmpty();
@@ -237,7 +237,7 @@ public class McpProjectSettingsHandlerTests
     [Test]
     public async Task Update_OverridesWithinTheirRanges_AreWritten()
     {
-        await CreateUpdateHandler().Handle(
+        await CreateUpdateHandler().HandleAsync(
             new UpdateMcpProjectSettingsCommand(ProjectId, new McpProjectSettingsData { StatementTimeoutSeconds = 1, MaxConcurrentQueriesPerKey = 2, ValueGroundingMaxProbes = 0 }),
             CancellationToken.None);
 
@@ -250,7 +250,7 @@ public class McpProjectSettingsHandlerTests
     [Test]
     public async Task Update_OneRowAndOneDay_AreWritten()
     {
-        await CreateUpdateHandler().Handle(
+        await CreateUpdateHandler().HandleAsync(
             new UpdateMcpProjectSettingsCommand(ProjectId, new McpProjectSettingsData { MaxRowLimit = 1, LearningSignalRetentionDays = 1 }),
             CancellationToken.None);
 
@@ -263,7 +263,7 @@ public class McpProjectSettingsHandlerTests
     [Test]
     public async Task Update_NullRowCapAndRetention_KeepTheGlobalValues()
     {
-        await CreateUpdateHandler().Handle(
+        await CreateUpdateHandler().HandleAsync(
             new UpdateMcpProjectSettingsCommand(ProjectId, new McpProjectSettingsData { MaxRowLimit = null, LearningSignalRetentionDays = null }),
             CancellationToken.None);
 
@@ -276,7 +276,7 @@ public class McpProjectSettingsHandlerTests
     [Test]
     public async Task Update_UnknownProject_Throws()
     {
-        var act = () => CreateUpdateHandler().Handle(
+        var act = () => CreateUpdateHandler().HandleAsync(
             new UpdateMcpProjectSettingsCommand(999, new McpProjectSettingsData { MaxRowLimit = 1 }),
             CancellationToken.None);
 
@@ -293,7 +293,7 @@ public class McpProjectSettingsHandlerTests
             clampedFields: ["MaxRowLimit"]);
 
         var result = await new GetMcpProjectSettingsHandler(CreateFactory(), provider.Object)
-            .Handle(new GetMcpProjectSettingsQuery(ProjectId), CancellationToken.None);
+            .HandleAsync(new GetMcpProjectSettingsQuery(ProjectId), CancellationToken.None);
 
         result.ProjectId.Should().Be(ProjectId);
         result.Overrides.MaxRowLimit.Should().Be(5000);
@@ -307,7 +307,7 @@ public class McpProjectSettingsHandlerTests
     public async Task Get_NoRow_ReturnsEmptyOverrides()
     {
         var result = await new GetMcpProjectSettingsHandler(CreateFactory(), _provider.Object)
-            .Handle(new GetMcpProjectSettingsQuery(ProjectId), CancellationToken.None);
+            .HandleAsync(new GetMcpProjectSettingsQuery(ProjectId), CancellationToken.None);
 
         result.Overrides.Should().NotBeNull();
         result.Overrides.MaxRowLimit.Should().BeNull();
@@ -317,7 +317,7 @@ public class McpProjectSettingsHandlerTests
     public async Task Get_UnknownProject_Throws()
     {
         var act = () => new GetMcpProjectSettingsHandler(CreateFactory(), _provider.Object)
-            .Handle(new GetMcpProjectSettingsQuery(999), CancellationToken.None);
+            .HandleAsync(new GetMcpProjectSettingsQuery(999), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("Project 999 not found.");
     }
@@ -333,7 +333,7 @@ public class McpProjectSettingsHandlerTests
         }
 
         var act = () => CreateUpdateHandler(Unlocked(), TestPermissions.Holding(BeaconPermissions.SecurityAdmin))
-            .Handle(new UpdateMcpProjectSettingsCommand(ProjectId, new McpProjectSettingsData { EnforceReadOnly = requested, MaxRowLimit = 99 }), CancellationToken.None);
+            .HandleAsync(new UpdateMcpProjectSettingsCommand(ProjectId, new McpProjectSettingsData { EnforceReadOnly = requested, MaxRowLimit = 99 }), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>().WithMessage(McpSafetySettings.AdminOnlyMessage);
         _rows.Where(x => x.MaxRowLimit == 99).Should().BeEmpty("nothing of a refused change is written");
@@ -348,7 +348,7 @@ public class McpProjectSettingsHandlerTests
         _rows.Add(new McpProjectSettings { ProjectId = ProjectId, EnablePiiDetection = true });
 
         var act = () => CreateUpdateHandler(Unlocked(), TestPermissions.Holding(BeaconPermissions.SecurityAdmin))
-            .Handle(new UpdateMcpProjectSettingsCommand(ProjectId, new McpProjectSettingsData { EnablePiiDetection = null }), CancellationToken.None);
+            .HandleAsync(new UpdateMcpProjectSettingsCommand(ProjectId, new McpProjectSettingsData { EnablePiiDetection = null }), CancellationToken.None);
 
         if (forbidden)
         {
@@ -365,11 +365,11 @@ public class McpProjectSettingsHandlerTests
     public async Task ASecurityAdmin_PinsThemOn_AndAnAdminTurnsThemOff()
     {
         await CreateUpdateHandler(Unlocked(), TestPermissions.Holding(BeaconPermissions.SecurityAdmin))
-            .Handle(new UpdateMcpProjectSettingsCommand(ProjectId, new McpProjectSettingsData { EnforceReadOnly = true, EnablePiiDetection = true }), CancellationToken.None);
+            .HandleAsync(new UpdateMcpProjectSettingsCommand(ProjectId, new McpProjectSettingsData { EnforceReadOnly = true, EnablePiiDetection = true }), CancellationToken.None);
         var pinnedOn = (_rows[0].EnforceReadOnly, _rows[0].EnablePiiDetection);
 
         await CreateUpdateHandler(Unlocked())
-            .Handle(new UpdateMcpProjectSettingsCommand(ProjectId, new McpProjectSettingsData { EnforceReadOnly = false, EnablePiiDetection = false }), CancellationToken.None);
+            .HandleAsync(new UpdateMcpProjectSettingsCommand(ProjectId, new McpProjectSettingsData { EnforceReadOnly = false, EnablePiiDetection = false }), CancellationToken.None);
 
         pinnedOn.Should().Be((true, true));
         _rows[0].EnforceReadOnly.Should().BeFalse();
@@ -383,7 +383,7 @@ public class McpProjectSettingsHandlerTests
     public async Task UnderTheDefaultLocks_AnAdminOverridingReadOnlyEnforcementOrPiiDetectionForAProject_IsRefused(bool? readOnly, bool? pii, string field)
     {
         var act = () => CreateUpdateHandler(new McpDeploymentOptions(), TestPermissions.Admin)
-            .Handle(new UpdateMcpProjectSettingsCommand(ProjectId, new McpProjectSettingsData { EnforceReadOnly = readOnly, EnablePiiDetection = pii, MaxRowLimit = 99 }), CancellationToken.None);
+            .HandleAsync(new UpdateMcpProjectSettingsCommand(ProjectId, new McpProjectSettingsData { EnforceReadOnly = readOnly, EnablePiiDetection = pii, MaxRowLimit = 99 }), CancellationToken.None);
 
         (await act.Should().ThrowAsync<SettingLockedException>()).Which.FieldName.Should().Be(field);
         _rows.Should().BeEmpty();
@@ -396,7 +396,7 @@ public class McpProjectSettingsHandlerTests
     {
         _rows.Add(new McpProjectSettings { Id = 7, ProjectId = ProjectId, MaxRowLimit = 50, EnablePiiDetection = false });
 
-        await CreateUpdateHandler(Unlocked()).Handle(
+        await CreateUpdateHandler(Unlocked()).HandleAsync(
             new UpdateMcpProjectSettingsCommand(ProjectId, new McpProjectSettingsData { MaxRowLimit = 75 }),
             CancellationToken.None);
 
@@ -415,7 +415,7 @@ public class McpProjectSettingsHandlerTests
     {
         _rows.Add(new McpProjectSettings { Id = 7, ProjectId = ProjectId, GlobalInstruction = "Answer briefly." });
 
-        await CreateUpdateHandler(Unlocked()).Handle(
+        await CreateUpdateHandler(Unlocked()).HandleAsync(
             new UpdateMcpProjectSettingsCommand(ProjectId, new McpProjectSettingsData { GlobalInstruction = "Answer with the table names." }),
             CancellationToken.None);
 
@@ -427,7 +427,7 @@ public class McpProjectSettingsHandlerTests
     [Test]
     public async Task Update_AProjectInstructionOverItsLength_IsRejectedBeforeAnyWrite()
     {
-        var act = () => CreateUpdateHandler().Handle(
+        var act = () => CreateUpdateHandler().HandleAsync(
             new UpdateMcpProjectSettingsCommand(ProjectId, new McpProjectSettingsData { GlobalInstruction = new string('a', 4001) }),
             CancellationToken.None);
 
@@ -442,7 +442,7 @@ public class McpProjectSettingsHandlerTests
     {
         var instruction = new string('a', 4000);
 
-        await CreateUpdateHandler().Handle(
+        await CreateUpdateHandler().HandleAsync(
             new UpdateMcpProjectSettingsCommand(ProjectId, new McpProjectSettingsData { GlobalInstruction = instruction }),
             CancellationToken.None);
 
@@ -458,7 +458,7 @@ public class McpProjectSettingsHandlerTests
         _global.Add(new McpSettings { CustomPiiPatterns = "[\"(?<!x)iban\"]" });
         _rows.Add(new McpProjectSettings { Id = 7, ProjectId = ProjectId, CustomPiiPatterns = "[\"(?=x)secret\"]" });
 
-        var added = () => CreateUpdateHandler(Unlocked()).Handle(
+        var added = () => CreateUpdateHandler(Unlocked()).HandleAsync(
             new UpdateMcpProjectSettingsCommand(ProjectId, new McpProjectSettingsData { CustomPiiPatterns = ["(?=x)secret", "(?=y)card"] }),
             CancellationToken.None);
 
@@ -466,7 +466,7 @@ public class McpProjectSettingsHandlerTests
             .WithMessage("Custom PII patterns cannot use lookarounds, backreferences or atomic groups.");
         _saveCalls.Should().Be(0);
 
-        await CreateUpdateHandler(Unlocked()).Handle(
+        await CreateUpdateHandler(Unlocked()).HandleAsync(
             new UpdateMcpProjectSettingsCommand(ProjectId, new McpProjectSettingsData { MaxRowLimit = 20, CustomPiiPatterns = ["(?=x)secret", "(?<!x)iban"] }),
             CancellationToken.None);
 
@@ -482,7 +482,7 @@ public class McpProjectSettingsHandlerTests
         var data = new McpProjectSettingsData();
         typeof(McpProjectSettingsData).GetProperty(field)!.SetValue(data, value);
 
-        var act = () => CreateUpdateHandler().Handle(new UpdateMcpProjectSettingsCommand(ProjectId, data), CancellationToken.None);
+        var act = () => CreateUpdateHandler().HandleAsync(new UpdateMcpProjectSettingsCommand(ProjectId, data), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage($"{field} must be {range}.");
         _rows.Should().BeEmpty();
@@ -497,7 +497,7 @@ public class McpProjectSettingsHandlerTests
         var stored = new McpProjectSettings { Id = 7, ProjectId = ProjectId, MaxRowLimit = 50, DocChunkWindowSentences = 1000, DocChunkTopK = 400 };
         _rows.Add(stored);
 
-        await CreateUpdateHandler(Unlocked()).Handle(
+        await CreateUpdateHandler(Unlocked()).HandleAsync(
             new UpdateMcpProjectSettingsCommand(ProjectId, new McpProjectSettingsData { MaxRowLimit = 20, DocChunkWindowSentences = 1000, DocChunkTopK = 400 }),
             CancellationToken.None);
 
@@ -506,7 +506,7 @@ public class McpProjectSettingsHandlerTests
         stored.DocChunkWindowSentences.Should().Be(1000);
         stored.DocChunkTopK.Should().Be(400);
 
-        var act = () => CreateUpdateHandler(Unlocked()).Handle(
+        var act = () => CreateUpdateHandler(Unlocked()).HandleAsync(
             new UpdateMcpProjectSettingsCommand(ProjectId, new McpProjectSettingsData { MaxRowLimit = 20, DocChunkWindowSentences = 1000, DocChunkTopK = 401 }),
             CancellationToken.None);
 

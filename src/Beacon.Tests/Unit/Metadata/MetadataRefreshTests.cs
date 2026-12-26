@@ -44,8 +44,8 @@ public class MetadataRefreshTests
         var world = new MetadataWorld();
         var handler = RefreshHandler(world, cooldownMinutes: 15);
 
-        await handler.Handle(new RefreshDataSourceMetadataCommand(DataSourceId), CancellationToken.None);
-        var again = () => handler.Handle(new RefreshDataSourceMetadataCommand(DataSourceId), CancellationToken.None);
+        await handler.HandleAsync(new RefreshDataSourceMetadataCommand(DataSourceId), CancellationToken.None);
+        var again = () => handler.HandleAsync(new RefreshDataSourceMetadataCommand(DataSourceId), CancellationToken.None);
 
         await again.Should().ThrowAsync<BeaconRateLimitedException>().WithMessage("*less than 15 minutes ago*");
         world.Scans.Should().Be(1);
@@ -58,8 +58,8 @@ public class MetadataRefreshTests
         var world = new MetadataWorld();
         var handler = RefreshHandler(world, cooldownMinutes: 15, audit: audit);
 
-        await handler.Handle(new RefreshDataSourceMetadataCommand(DataSourceId), CancellationToken.None);
-        var again = () => handler.Handle(new RefreshDataSourceMetadataCommand(DataSourceId), CancellationToken.None);
+        await handler.HandleAsync(new RefreshDataSourceMetadataCommand(DataSourceId), CancellationToken.None);
+        var again = () => handler.HandleAsync(new RefreshDataSourceMetadataCommand(DataSourceId), CancellationToken.None);
         await again.Should().ThrowAsync<BeaconRateLimitedException>();
 
         var refreshed = audit.Single("ext-dsa");
@@ -71,7 +71,7 @@ public class MetadataRefreshTests
 
         var exempt = new RecordingSecurityAudit();
         await RefreshHandler(new MetadataWorld(), permissions: TestPermissions.Holding(BeaconPermissions.DataSourceAdmin), audit: exempt)
-            .Handle(new RefreshDataSourceMetadataCommand(DataSourceId), CancellationToken.None);
+            .HandleAsync(new RefreshDataSourceMetadataCommand(DataSourceId), CancellationToken.None);
         exempt.Single().DetailsJson.Should().Be("{\"forced\":true,\"cooldownExempt\":true}");
     }
 
@@ -83,7 +83,7 @@ public class MetadataRefreshTests
         var handler = RefreshHandler(world, audit: audit);
         world.BeforeExtract = () => throw new InvalidOperationException("scan failed");
 
-        var act = () => handler.Handle(new RefreshDataSourceMetadataCommand(DataSourceId), CancellationToken.None);
+        var act = () => handler.HandleAsync(new RefreshDataSourceMetadataCommand(DataSourceId), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>();
         audit.Events.Should().BeEmpty();
@@ -103,8 +103,8 @@ public class MetadataRefreshTests
         });
         var handler = RefreshHandler(world, cooldownMinutes: 15);
 
-        await handler.Handle(new RefreshDataSourceMetadataCommand(DataSourceId), CancellationToken.None);
-        await handler.Handle(new RefreshDataSourceMetadataCommand(DataSourceId + 1), CancellationToken.None);
+        await handler.HandleAsync(new RefreshDataSourceMetadataCommand(DataSourceId), CancellationToken.None);
+        await handler.HandleAsync(new RefreshDataSourceMetadataCommand(DataSourceId + 1), CancellationToken.None);
 
         world.Scans.Should().Be(2);
     }
@@ -115,8 +115,8 @@ public class MetadataRefreshTests
         var world = new MetadataWorld();
         var handler = RefreshHandler(world, cooldownMinutes: 0);
 
-        await handler.Handle(new RefreshDataSourceMetadataCommand(DataSourceId), CancellationToken.None);
-        await handler.Handle(new RefreshDataSourceMetadataCommand(DataSourceId), CancellationToken.None);
+        await handler.HandleAsync(new RefreshDataSourceMetadataCommand(DataSourceId), CancellationToken.None);
+        await handler.HandleAsync(new RefreshDataSourceMetadataCommand(DataSourceId), CancellationToken.None);
 
         world.Scans.Should().Be(2);
     }
@@ -129,9 +129,9 @@ public class MetadataRefreshTests
         var failures = 1;
         world.BeforeExtract = () => failures-- > 0 ? throw new InvalidOperationException("The data source could not be reached.") : Task.CompletedTask;
 
-        var failed = () => handler.Handle(new RefreshDataSourceMetadataCommand(DataSourceId), CancellationToken.None);
+        var failed = () => handler.HandleAsync(new RefreshDataSourceMetadataCommand(DataSourceId), CancellationToken.None);
         await failed.Should().ThrowAsync<InvalidOperationException>();
-        await handler.Handle(new RefreshDataSourceMetadataCommand(DataSourceId), CancellationToken.None);
+        await handler.HandleAsync(new RefreshDataSourceMetadataCommand(DataSourceId), CancellationToken.None);
 
         world.Scans.Should().Be(2);
     }
@@ -143,9 +143,9 @@ public class MetadataRefreshTests
         var time = new FakeTimeProvider(DateTimeOffset.UtcNow);
         var handler = RefreshHandler(world, cooldownMinutes: 15, time: time);
 
-        await handler.Handle(new RefreshDataSourceMetadataCommand(DataSourceId), CancellationToken.None);
+        await handler.HandleAsync(new RefreshDataSourceMetadataCommand(DataSourceId), CancellationToken.None);
         time.Advance(TimeSpan.FromMinutes(16));
-        await handler.Handle(new RefreshDataSourceMetadataCommand(DataSourceId), CancellationToken.None);
+        await handler.HandleAsync(new RefreshDataSourceMetadataCommand(DataSourceId), CancellationToken.None);
 
         world.Scans.Should().Be(2);
     }
@@ -158,10 +158,10 @@ public class MetadataRefreshTests
         var settings = new RefreshSettings { CurrentValue = new MetadataRefreshOptions { ForcedRefreshCooldownMinutes = 60 } };
         var handler = RefreshHandler(world, settings: settings, time: time);
 
-        await handler.Handle(new RefreshDataSourceMetadataCommand(DataSourceId), CancellationToken.None);
+        await handler.HandleAsync(new RefreshDataSourceMetadataCommand(DataSourceId), CancellationToken.None);
         time.Advance(TimeSpan.FromMinutes(6));
         settings.CurrentValue = new MetadataRefreshOptions { ForcedRefreshCooldownMinutes = 5 };
-        await handler.Handle(new RefreshDataSourceMetadataCommand(DataSourceId), CancellationToken.None);
+        await handler.HandleAsync(new RefreshDataSourceMetadataCommand(DataSourceId), CancellationToken.None);
 
         world.Scans.Should().Be(2);
     }
@@ -174,8 +174,8 @@ public class MetadataRefreshTests
         var release = new TaskCompletionSource();
         world.BeforeExtract = () => release.Task;
 
-        var running = handler.Handle(new RefreshDataSourceMetadataCommand(DataSourceId), CancellationToken.None);
-        var second = () => handler.Handle(new RefreshDataSourceMetadataCommand(DataSourceId), CancellationToken.None);
+        var running = handler.HandleAsync(new RefreshDataSourceMetadataCommand(DataSourceId), CancellationToken.None);
+        var second = () => handler.HandleAsync(new RefreshDataSourceMetadataCommand(DataSourceId), CancellationToken.None);
 
         await second.Should().ThrowAsync<BeaconRateLimitedException>().WithMessage(ForcedMetadataRefreshCooldown.AlreadyRunningMessage);
         release.SetResult();
@@ -189,8 +189,8 @@ public class MetadataRefreshTests
         var world = new MetadataWorld();
         var handler = RefreshHandler(world, cooldownMinutes: 15, permissions: TestPermissions.Holding(BeaconPermissions.DataSourceAdmin));
 
-        await handler.Handle(new RefreshDataSourceMetadataCommand(DataSourceId), CancellationToken.None);
-        await handler.Handle(new RefreshDataSourceMetadataCommand(DataSourceId), CancellationToken.None);
+        await handler.HandleAsync(new RefreshDataSourceMetadataCommand(DataSourceId), CancellationToken.None);
+        await handler.HandleAsync(new RefreshDataSourceMetadataCommand(DataSourceId), CancellationToken.None);
 
         world.Scans.Should().Be(2);
     }
@@ -203,8 +203,8 @@ public class MetadataRefreshTests
         var release = new TaskCompletionSource();
         world.BeforeExtract = () => release.Task;
 
-        var running = handler.Handle(new RefreshDataSourceMetadataCommand(DataSourceId), CancellationToken.None);
-        var second = () => handler.Handle(new RefreshDataSourceMetadataCommand(DataSourceId), CancellationToken.None);
+        var running = handler.HandleAsync(new RefreshDataSourceMetadataCommand(DataSourceId), CancellationToken.None);
+        var second = () => handler.HandleAsync(new RefreshDataSourceMetadataCommand(DataSourceId), CancellationToken.None);
 
         await second.Should().ThrowAsync<BeaconRateLimitedException>().WithMessage(ForcedMetadataRefreshCooldown.AlreadyRunningMessage);
         release.SetResult();
@@ -217,7 +217,7 @@ public class MetadataRefreshTests
         var world = new MetadataWorld();
         var handler = RefreshHandler(world, cooldownMinutes: 15, cache: world.Cache);
 
-        await handler.Handle(new RefreshDataSourceMetadataCommand(DataSourceId), CancellationToken.None);
+        await handler.HandleAsync(new RefreshDataSourceMetadataCommand(DataSourceId), CancellationToken.None);
         await world.DataSourceService().UpdateDataSource(
             new Beacon.Core.Models.DataSources.DataSourceData
             {
@@ -228,7 +228,7 @@ public class MetadataRefreshTests
                 ConfirmTargetChange = true
             },
             CancellationToken.None);
-        await handler.Handle(new RefreshDataSourceMetadataCommand(DataSourceId), CancellationToken.None);
+        await handler.HandleAsync(new RefreshDataSourceMetadataCommand(DataSourceId), CancellationToken.None);
 
         world.Scans.Should().Be(2);
     }

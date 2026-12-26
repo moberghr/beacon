@@ -1,14 +1,14 @@
 using Beacon.Core.Models.Queries;
 using Beacon.Core.Services;
 using Beacon.Core.Authorization;
-using MediatR;
+using Warp.Core.Handlers;
 
 namespace Beacon.Core.Handlers.Queries;
 
 internal sealed class UpdateQueryHandler(IQueryService queryService)
     : IRequestHandler<UpdateQueryCommand, UpdateQueryResult>
 {
-    public async Task<UpdateQueryResult> Handle(UpdateQueryCommand request, CancellationToken cancellationToken)
+    public async Task<UpdateQueryResult> HandleAsync(UpdateQueryCommand request, CancellationToken cancellationToken)
     {
         if (request.Query == null)
         {

@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Beacon.AI.Services;
@@ -27,7 +27,7 @@ internal sealed class InstructDocumentationHandler(
     internal const string LockedSectionMessage =
         "This section can list values discovered in the data, which this deployment does not send to the LLM provider. Regenerate the documentation to change it.";
 
-    public async Task<InstructDocumentationResult> Handle(
+    public async Task<InstructDocumentationResult> HandleAsync(
         InstructDocumentationCommand request,
         CancellationToken cancellationToken)
     {

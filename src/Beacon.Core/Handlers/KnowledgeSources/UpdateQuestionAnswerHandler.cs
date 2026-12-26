@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Beacon.Core.Authorization;
@@ -20,7 +20,7 @@ internal sealed class UpdateQuestionAnswerHandler(
     IDocChunkIndexingService? docChunkIndexing = null)
     : IRequestHandler<UpdateQuestionAnswerCommand, QuestionAnswerSaved>
 {
-    public async Task<QuestionAnswerSaved> Handle(UpdateQuestionAnswerCommand request, CancellationToken cancellationToken)
+    public async Task<QuestionAnswerSaved> HandleAsync(UpdateQuestionAnswerCommand request, CancellationToken cancellationToken)
     {
         KnowledgeSourceInput.RequireEnabled(options.Value, KnowledgeSourceType.QuestionAnswers);
         var text = QuestionAnswerInput.Text(request.Question, request.Answer, request.Link, options.Value.QuestionAnswers);

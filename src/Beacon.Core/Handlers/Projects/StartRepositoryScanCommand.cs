@@ -1,6 +1,6 @@
 using Beacon.Core.Authorization;
 using Beacon.Core.BackgroundTasks;
-using MediatR;
+using Warp.Core.Handlers;
 
 namespace Beacon.Core.Handlers.Projects;
 

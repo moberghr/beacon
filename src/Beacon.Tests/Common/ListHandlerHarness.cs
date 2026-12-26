@@ -6,7 +6,7 @@ using Beacon.Core.Authorization;
 using Beacon.Core.Authorization.ProjectAccess;
 using Beacon.Core.Data;
 using Beacon.Core.Worker;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -16,7 +16,7 @@ using Microsoft.Extensions.Logging;
 namespace Beacon.Tests.Common;
 
 /// <summary>
-/// Sends requests through the real Beacon Core and AI registrations (MediatR pipeline, handlers, services) with the
+/// Sends requests through the real Beacon Core and AI registrations (mediator pipeline, handlers, services) with the
 /// database replaced by a <see cref="SqlCapture"/> that answers every count with one and every other read with no rows,
 /// and project access fixed to a given scope (and no functional permission): what each handler sends to the database,
 /// without one (§4.7). The by-id
@@ -52,7 +52,7 @@ internal sealed class ListHandlerHarness
         var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
         try
         {
-            await mediator.Send(request);
+            await mediator.SendObjectAsync(request);
         }
         catch (Exception ex) when (capture.Commands.Count > 0)
         {
@@ -73,7 +73,7 @@ internal sealed class ListHandlerHarness
         await using var provider = Build(factory, services);
         await using var scope = provider.CreateAsyncScope();
 
-        return await scope.ServiceProvider.GetRequiredService<IMediator>().Send(request);
+        return await scope.ServiceProvider.GetRequiredService<IMediator>().SendObjectAsync(request);
     }
 
     private ServiceProvider Build(IDbContextFactory<BeaconContext> factory, Action<IServiceCollection>? configure = null)

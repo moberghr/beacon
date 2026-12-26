@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -42,7 +42,7 @@ internal sealed class VerifySecurityAuditHandler(
 
     private readonly ILogger _auditLogger = loggerFactory.CreateLogger(BeaconTelemetry.AuditLogCategory);
 
-    public async Task<VerifySecurityAuditResult> Handle(VerifySecurityAuditCommand request, CancellationToken cancellationToken)
+    public async Task<VerifySecurityAuditResult> HandleAsync(VerifySecurityAuditCommand request, CancellationToken cancellationToken)
     {
         var (from, to) = SecurityAuditWindow.Validate(request.From, request.To, GetSecurityAuditEventsHandler.MaxRangeDays);
         var eventIds = request.EventIds is { Count: > 0 } ? request.EventIds.Distinct().ToList() : null;

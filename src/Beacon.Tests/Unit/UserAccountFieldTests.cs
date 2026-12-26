@@ -110,7 +110,7 @@ public class UserAccountFieldTests
             new LogRecorder().For<UserAdministrationRules>());
 
         await new UpdateUserHandler(users.Object, rules)
-            .Handle(new UpdateUserCommand(2, "  ana  ", "  ", "Ana", true), CancellationToken.None);
+            .HandleAsync(new UpdateUserCommand(2, "  ana  ", "  ", "Ana", true), CancellationToken.None);
 
         users.Verify(
             x => x.UpdateUserAsync(It.Is<UpdateUserRequest>(y => y.UserName == "ana" && y.Email == null), It.IsAny<CancellationToken>()),
@@ -124,9 +124,9 @@ public class UserAccountFieldTests
             .ReturnsAsync(new BaseResponse { Success = true });
 
         await new CreateInternalUserHandler(users.Object, rules, TestProjectAccess.Actors(1, "ext-admin"))
-            .Handle(new CreateInternalUserCommand(" ben ", " ben@example.test ", null, Password, []), CancellationToken.None);
+            .HandleAsync(new CreateInternalUserCommand(" ben ", " ben@example.test ", null, Password, []), CancellationToken.None);
         await new CreateExternalUserHandler(users.Object, rules, TestProjectAccess.Actors(1, "ext-admin"))
-            .Handle(new CreateExternalUserCommand("sub-1", "\tcyd ", "", null, []), CancellationToken.None);
+            .HandleAsync(new CreateExternalUserCommand("sub-1", "\tcyd ", "", null, []), CancellationToken.None);
 
         users.Verify(
             x => x.CreateInternalUserAsync(It.Is<CreateInternalUserRequest>(y => y.UserName == "ben" && y.Email == "ben@example.test"), It.IsAny<CancellationToken>()),

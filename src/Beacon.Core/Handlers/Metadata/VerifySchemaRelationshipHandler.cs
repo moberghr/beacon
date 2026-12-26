@@ -3,7 +3,7 @@ using Beacon.Core.Data;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Models;
 using Beacon.Core.Services.Metadata;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Beacon.Core.SecurityAudit;
@@ -23,14 +23,14 @@ internal sealed class VerifySchemaRelationshipHandler(
     IBeaconActorAccessor actorAccessor,
     ISecurityAuditRecorder securityAudit,
     ILogger<VerifySchemaRelationshipHandler> logger)
-    : IRequestHandler<VerifySchemaRelationshipCommand>
+    : IRequestHandler<VerifySchemaRelationshipCommand, Unit>
 {
     internal const string UnidentifiedVerifierMessage = "Verifying a relationship needs a signed-in Beacon user: who verified it is recorded.";
 
     internal const string ReviewedContentRequiredMessage =
         "Verifying a relationship needs the label and cardinality it was reviewed with.";
 
-    public async Task Handle(VerifySchemaRelationshipCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(VerifySchemaRelationshipCommand request, CancellationToken cancellationToken)
     {
         var actor = await actorAccessor.GetCurrentAsync(cancellationToken);
         if (actor.BeaconUserId == null)
@@ -104,6 +104,8 @@ internal sealed class VerifySchemaRelationshipHandler(
 
         // Verification changes which prompt block the edge renders under, so the graph must be rebuilt.
         schemaGraphService.Invalidate(request.DataSourceId);
+
+        return Unit.Value;
     }
 }
 
@@ -116,7 +118,7 @@ internal sealed class VerifySchemaRelationshipHandler(
 public record VerifySchemaRelationshipCommand(
     int DataSourceId,
     [property: ProjectScopeExempt("bound to the route's data source by the handler (404 when it is another source's)")] int Id,
-    bool IsVerified) : IRequest, IProjectAuthorizedRequest
+    bool IsVerified) : IRequest<Unit>, IProjectAuthorizedRequest
 {
     /// <summary>The relationship's label as the curator reviewed it; required to verify, ignored to unverify.</summary>
     public string? ReviewedLabel { get; init; }

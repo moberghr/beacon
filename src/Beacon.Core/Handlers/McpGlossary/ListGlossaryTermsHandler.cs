@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Authorization;
 using Beacon.Core.Data;
@@ -14,7 +14,7 @@ namespace Beacon.Core.Handlers.McpGlossary;
 internal sealed class ListGlossaryTermsHandler(IDbContextFactory<BeaconContext> contextFactory)
     : IRequestHandler<ListGlossaryTermsQuery, PagedList<GlossaryTermItem>>
 {
-    public async Task<PagedList<GlossaryTermItem>> Handle(ListGlossaryTermsQuery request, CancellationToken cancellationToken)
+    public async Task<PagedList<GlossaryTermItem>> HandleAsync(ListGlossaryTermsQuery request, CancellationToken cancellationToken)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 

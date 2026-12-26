@@ -15,7 +15,6 @@ using Beacon.Core.Services;
 using Beacon.Core.Services.Security;
 using Beacon.Tests.Common;
 using FluentAssertions;
-using MediatR;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
@@ -32,6 +31,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Moq;
 using NUnit.Framework;
+using Warp.Core.Handlers;
 
 namespace Beacon.Tests.Unit;
 

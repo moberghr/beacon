@@ -43,7 +43,7 @@ public class CreateEmbedGrantHandlerTests
         var query = data.Query(5, null, [Step(1, 10, "SELECT * FROM loans WHERE branch = {branch} AND since >= {since}", Parameter("branch", ParameterType.Number), Parameter("since", ParameterType.DateTime))]);
         var audit = new RecordingSecurityAudit(RecordingSecurityAudit.User(3, "ext-ada"));
 
-        var result = await Handler(data, audit: audit).Handle(Command(fixedParameters: new Dictionary<string, string> { ["since"] = "2026-01-01" }, locked: ["branch"]), CancellationToken.None);
+        var result = await Handler(data, audit: audit).HandleAsync(Command(fixedParameters: new Dictionary<string, string> { ["since"] = "2026-01-01" }, locked: ["branch"]), CancellationToken.None);
 
         var grant = data.Store.ListFor<EmbedGrant>().Should().ContainSingle().Subject;
         grant.QueryVersionId.Should().Be(query.ActiveVersionId!.Value);
@@ -90,7 +90,7 @@ public class CreateEmbedGrantHandlerTests
                 return inner.SaveWithEventsAsync(context, change, events, cancellationToken);
             });
 
-        var act = () => Handler(data, audit: racing.Object).Handle(Command(), CancellationToken.None);
+        var act = () => Handler(data, audit: racing.Object).HandleAsync(Command(), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*changed while the grant was created*");
         data.Store.ListFor<EmbedGrant>().Should().BeEmpty();
@@ -105,7 +105,7 @@ public class CreateEmbedGrantHandlerTests
         var data = Seed();
         data.Query(5, null, [Step(1, 10, "SELECT 1")], approval: approval);
 
-        var act = () => Handler(data).Handle(Command(), CancellationToken.None);
+        var act = () => Handler(data).HandleAsync(Command(), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*no approved active version*");
         data.Store.ListFor<EmbedGrant>().Should().BeEmpty();
@@ -118,7 +118,7 @@ public class CreateEmbedGrantHandlerTests
         data.Query(5, null, [Step(1, 10, "SELECT 1")]);
         var strict = new BeaconConfiguration { ApprovalWorkflow = new ApprovalWorkflowOptions { Enabled = true, RequireApprovedVersionToRun = true } };
 
-        var act = () => Handler(data, configuration: strict).Handle(Command(), CancellationToken.None);
+        var act = () => Handler(data, configuration: strict).HandleAsync(Command(), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*no approved active version*");
     }
@@ -130,7 +130,7 @@ public class CreateEmbedGrantHandlerTests
         data.DataSource(11, "ledger");
         data.Query(5, null, [Step(1, 10, "SELECT 1"), Step(2, 11, "SELECT 2")]);
 
-        var act = () => Handler(data).Handle(Command(), CancellationToken.None);
+        var act = () => Handler(data).HandleAsync(Command(), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*does not link every data source*");
     }
@@ -143,11 +143,11 @@ public class CreateEmbedGrantHandlerTests
         data.Query(5, null, [Step(1, 10, "SELECT 1")]);
         var admin = new BeaconActor("ext-ada", true) { Kind = BeaconPrincipalKind.User, BeaconUserId = 3, IsActiveUser = true, IsLiveAdmin = true, RoleLevel = RoleService.RoleLevels.Admin };
 
-        var act = () => Handler(data, caller: admin).Handle(Command(), CancellationToken.None);
+        var act = () => Handler(data, caller: admin).HandleAsync(Command(), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*would render nothing*");
         data.Store.ListFor<ProjectMember>().Add(new ProjectMember { ProjectId = 1, UserId = 3, Role = ProjectRole.Viewer });
-        await Handler(data, caller: admin).Handle(Command(), CancellationToken.None);
+        await Handler(data, caller: admin).HandleAsync(Command(), CancellationToken.None);
         data.Store.ListFor<EmbedGrant>().Should().ContainSingle();
     }
 
@@ -158,7 +158,7 @@ public class CreateEmbedGrantHandlerTests
         data.Query(5, null, [Step(1, 10, "SELECT 1")]);
         var key = new BeaconActor("ext-ada", false) { Kind = BeaconPrincipalKind.ApiKey, BeaconUserId = 3, IsActiveUser = true, ApiKeyId = 4 };
 
-        var act = () => Handler(data, caller: key).Handle(Command(), CancellationToken.None);
+        var act = () => Handler(data, caller: key).HandleAsync(Command(), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>();
     }
@@ -173,10 +173,10 @@ public class CreateEmbedGrantHandlerTests
         approval.RequestedByUserId = requestedBy;
         approval.ReviewedByUserId = reviewedBy;
 
-        var act = () => Handler(data).Handle(Command(), CancellationToken.None);
+        var act = () => Handler(data).HandleAsync(Command(), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>();
-        var withoutWorkflow = await Handler(data, configuration: new BeaconConfiguration()).Handle(Command(), CancellationToken.None);
+        var withoutWorkflow = await Handler(data, configuration: new BeaconConfiguration()).HandleAsync(Command(), CancellationToken.None);
         withoutWorkflow.Secret.Should().NotBeNullOrEmpty("with the workflow off nobody approves a change");
     }
 
@@ -186,7 +186,7 @@ public class CreateEmbedGrantHandlerTests
         var data = Seed();
         data.Query(5, null, [Step(1, 10, "SELECT 1")]);
 
-        var act = () => Handler(data, options: new EmbedOptions()).Handle(Command(), CancellationToken.None);
+        var act = () => Handler(data, options: new EmbedOptions()).HandleAsync(Command(), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*not enabled*");
     }
@@ -198,7 +198,7 @@ public class CreateEmbedGrantHandlerTests
         var data = Seed();
         data.Query(5, null, [Step(1, 10, "SELECT 1")]);
 
-        var act = () => Handler(data).Handle(Command() with { ExpiresInDays = days }, CancellationToken.None);
+        var act = () => Handler(data).HandleAsync(Command() with { ExpiresInDays = days }, CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*1 to 90 days*");
     }
@@ -210,8 +210,8 @@ public class CreateEmbedGrantHandlerTests
         data.Query(5, null, [Step(1, 10, "SELECT 1")]);
         var options = new EmbedOptions { Enabled = true, MaxOrigins = 1 };
 
-        var wildcard = () => Handler(data).Handle(Command() with { AllowedOrigins = ["https://*.example.com"] }, CancellationToken.None);
-        var tooMany = () => Handler(data, options: options).Handle(Command() with { AllowedOrigins = ["https://a.example", "https://b.example"] }, CancellationToken.None);
+        var wildcard = () => Handler(data).HandleAsync(Command() with { AllowedOrigins = ["https://*.example.com"] }, CancellationToken.None);
+        var tooMany = () => Handler(data, options: options).HandleAsync(Command() with { AllowedOrigins = ["https://a.example", "https://b.example"] }, CancellationToken.None);
 
         await wildcard.Should().ThrowAsync<InvalidOperationException>();
         await tooMany.Should().ThrowAsync<InvalidOperationException>().WithMessage("*at most 1*");
@@ -228,7 +228,7 @@ public class CreateEmbedGrantHandlerTests
         data.Query(5, null, [Step(1, 10, "SELECT * FROM loans WHERE branch = {branch}", Parameter("branch", ParameterType.Number))]);
         var fixedParameters = JsonSerializer.Deserialize<Dictionary<string, string>>(fixedJson)!;
 
-        var act = () => Handler(data).Handle(Command(fixedParameters, locked), CancellationToken.None);
+        var act = () => Handler(data).HandleAsync(Command(fixedParameters, locked), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage(expected);
         data.Store.ListFor<EmbedGrant>().Should().BeEmpty();
@@ -240,8 +240,8 @@ public class CreateEmbedGrantHandlerTests
         var data = Seed();
         data.Query(5, null, [Step(1, 10, "SELECT 1")]);
 
-        var empty = () => Handler(data).Handle(Command() with { Name = "  " }, CancellationToken.None);
-        var overlong = () => Handler(data).Handle(Command() with { Name = new string('n', 101) }, CancellationToken.None);
+        var empty = () => Handler(data).HandleAsync(Command() with { Name = "  " }, CancellationToken.None);
+        var overlong = () => Handler(data).HandleAsync(Command() with { Name = new string('n', 101) }, CancellationToken.None);
 
         await empty.Should().ThrowAsync<InvalidOperationException>().WithMessage("*1–100 characters*");
         await overlong.Should().ThrowAsync<InvalidOperationException>().WithMessage("*1–100 characters*");

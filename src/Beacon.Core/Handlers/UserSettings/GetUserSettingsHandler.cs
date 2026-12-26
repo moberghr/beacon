@@ -1,6 +1,6 @@
 using Beacon.Core.Authorization;
 using Beacon.Core.Services;
-using MediatR;
+using Warp.Core.Handlers;
 
 namespace Beacon.Core.Handlers.UserSettings;
 
@@ -9,7 +9,7 @@ internal sealed class GetUserSettingsHandler(
     IUserManagementService userManagement)
     : IRequestHandler<GetUserSettingsQuery, GetUserSettingsResult>
 {
-    public async Task<GetUserSettingsResult> Handle(GetUserSettingsQuery request, CancellationToken cancellationToken)
+    public async Task<GetUserSettingsResult> HandleAsync(GetUserSettingsQuery request, CancellationToken cancellationToken)
     {
         if (!userContext.IsAuthenticated || string.IsNullOrEmpty(userContext.UserName))
         {

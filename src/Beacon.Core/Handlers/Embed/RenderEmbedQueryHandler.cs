@@ -3,7 +3,7 @@ using Beacon.Core.Authorization.ProjectAccess;
 using Beacon.Core.SavedQueries;
 using Beacon.Core.SecurityAudit;
 using Beacon.Core.Services.Embed;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -40,7 +40,7 @@ internal sealed class RenderEmbedQueryHandler(
     public const string ParametersRefused = "parameters";
     public const string Busy = "busy";
 
-    public async Task<RenderEmbedQueryResult> Handle(RenderEmbedQueryCommand request, CancellationToken cancellationToken)
+    public async Task<RenderEmbedQueryResult> HandleAsync(RenderEmbedQueryCommand request, CancellationToken cancellationToken)
     {
         var options = embedOptions.Value;
         var caller = await actorAccessor.GetCurrentAsync(cancellationToken);

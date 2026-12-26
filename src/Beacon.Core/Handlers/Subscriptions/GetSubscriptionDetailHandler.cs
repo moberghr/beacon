@@ -3,7 +3,7 @@ using Beacon.Core.Data.Enums;
 using Beacon.Core.Helpers;
 using Beacon.Core.Models.Approvals;
 using Beacon.Core.Services;
-using MediatR;
+using Warp.Core.Handlers;
 using Beacon.Core.Authorization;
 
 namespace Beacon.Core.Handlers.Subscriptions;
@@ -11,7 +11,7 @@ namespace Beacon.Core.Handlers.Subscriptions;
 internal sealed class GetSubscriptionDetailHandler(ISubscriptionService subscriptionService, RecipientDeliveryApproval deliveryApproval)
     : IRequestHandler<GetSubscriptionDetailQuery, GetSubscriptionDetailResult>
 {
-    public async Task<GetSubscriptionDetailResult> Handle(GetSubscriptionDetailQuery request, CancellationToken cancellationToken)
+    public async Task<GetSubscriptionDetailResult> HandleAsync(GetSubscriptionDetailQuery request, CancellationToken cancellationToken)
     {
         var data = await subscriptionService.GetSubscriptionDetails(request.SubscriptionId, cancellationToken);
 

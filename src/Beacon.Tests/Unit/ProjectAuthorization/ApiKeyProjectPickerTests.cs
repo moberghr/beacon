@@ -29,7 +29,7 @@ public class ApiKeyProjectPickerTests
     [Test]
     public async Task ForAnApiKey_TheListHoldsOnlyTheProjectsReadWithoutTheAdminBypass()
     {
-        var page = await Handler().Handle(new GetProjectsQuery { ForApiKey = true }, CancellationToken.None);
+        var page = await Handler().HandleAsync(new GetProjectsQuery { ForApiKey = true }, CancellationToken.None);
 
         page.Items.Select(x => x.Id).Should().BeEquivalentTo([1, 2]);
         page.TotalCount.Should().Be(2);
@@ -39,7 +39,7 @@ public class ApiKeyProjectPickerTests
     [Test]
     public async Task Otherwise_AnAdminListsEveryProject()
     {
-        var page = await Handler().Handle(new GetProjectsQuery(), CancellationToken.None);
+        var page = await Handler().HandleAsync(new GetProjectsQuery(), CancellationToken.None);
 
         page.Items.Select(x => x.Id).Should().BeEquivalentTo([1, 2, 3]);
     }

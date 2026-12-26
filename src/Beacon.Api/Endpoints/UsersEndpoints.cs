@@ -1,7 +1,7 @@
 using Beacon.Api.Authentication;
 using Beacon.Core.Authorization;
 using Beacon.Core.Handlers.Users;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Beacon.Api.Endpoints;

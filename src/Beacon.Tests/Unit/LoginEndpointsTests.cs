@@ -20,7 +20,7 @@ using Beacon.Api.Authentication;
 using Beacon.Core;
 using Beacon.Core.Handlers.Users;
 using Beacon.Core.Models;
-using MediatR;
+using Warp.Core.Handlers;
 using Beacon.UI;
 using AuthenticationOptions = Beacon.Core.AuthenticationOptions;
 using Microsoft.Extensions.DependencyInjection.Extensions;

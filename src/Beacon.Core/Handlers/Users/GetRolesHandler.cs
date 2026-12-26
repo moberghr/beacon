@@ -1,7 +1,7 @@
 using Beacon.Core.Configuration;
 using Beacon.Core.Data;
 using Beacon.Core.Services;
-using MediatR;
+using Warp.Core.Handlers;
 using Beacon.Core.Authorization;
 using Microsoft.Extensions.Options;
 using Microsoft.EntityFrameworkCore;
@@ -11,7 +11,7 @@ namespace Beacon.Core.Handlers.Users;
 internal sealed class GetRolesHandler(IRoleService roleService, IOptions<RoleMappingOptions> roleMapping)
     : IRequestHandler<GetRolesQuery, GetRolesResult>
 {
-    public async Task<GetRolesResult> Handle(GetRolesQuery request, CancellationToken cancellationToken)
+    public async Task<GetRolesResult> HandleAsync(GetRolesQuery request, CancellationToken cancellationToken)
     {
         // An upgrade path: installations set up before the functional roles existed get them the first time roles are
         // listed to be assigned (first-run setup and single sign-on provisioning seed them too).

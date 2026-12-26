@@ -141,13 +141,13 @@ Do this in the job's scope **before** Beacon code runs. An unmarked scope withou
 
 ## Reference implementation: Moberg Warp
 
-[Moberg Warp](https://moberghr.github.io/warp/) is a PostgreSQL-backed job runner with recurring jobs and a dashboard. The reference host (`src/Beacon.SampleProject`) uses Warp 8.5; the code below matches it. Warp 8.3 and later ship a `net10.0` and a `net11.0` build, so a .NET 11 host needs at least that.
+[Moberg Warp](https://moberghr.github.io/warp/) is a PostgreSQL-backed job runner with recurring jobs and a dashboard. The reference host (`src/Beacon.SampleProject`) uses Warp 11.0; the code below matches it. Beacon needs Warp 11.0 or later in a host that uses Warp: Beacon's own requests run on Warp's in-memory mediator, which is a package of its own (`Moberg.Warp.Mediator`) from that version. Keep all Warp packages on one version.
 
 ```bash
-dotnet add package Moberg.Warp.Core --version 8.5.1
-dotnet add package Moberg.Warp.Worker --version 8.5.1
-dotnet add package Moberg.Warp.Provider.PostgreSql --version 8.5.1
-dotnet add package Moberg.Warp.Dashboard --version 8.5.1   # optional dashboard
+dotnet add package Moberg.Warp.Core --version 11.0.0
+dotnet add package Moberg.Warp.Worker --version 11.0.0
+dotnet add package Moberg.Warp.Provider.PostgreSql --version 11.0.0
+dotnet add package Moberg.Warp.Dashboard --version 11.0.0   # optional dashboard
 dotnet add package EFCore.NamingConventions                 # UseSnakeCaseNamingConvention
 dotnet add package Microsoft.EntityFrameworkCore.Design     # for dotnet ef (the EF Core version of your target framework)
 dotnet tool install --global dotnet-ef
@@ -221,7 +221,7 @@ using Warp.Core.Handlers;
 
 public sealed class SystemWorkBehavior<TRequest, TResponse>(ISystemWorkScope systemWork)
     : IPipelineBehavior<TRequest, TResponse>
-    where TRequest : IRequest<TResponse>
+    where TRequest : IJob, IRequest<TResponse>   // jobs only, never an in-memory request
 {
     public Task<TResponse> HandleAsync(TRequest request, RequestHandlerDelegate<TRequest, TResponse> next, CancellationToken cancellationToken)
     {
@@ -230,6 +230,8 @@ public sealed class SystemWorkBehavior<TRequest, TResponse>(ISystemWorkScope sys
     }
 }
 ```
+
+Keep the `IJob` constraint. Warp runs one pipeline for jobs and in-memory requests, and Beacon's own requests use it too: without the constraint, a request your code sends with no signed-in caller would count as system work.
 
 **4. One job + handler per Beacon entry point:**
 
@@ -450,7 +452,7 @@ The policy reads the Beacon session, which applies to `/beacon` and the prefixes
 
 ### Live job status in the UI
 
-The reference host also pushes `JobStatusChanged` (Processing / Succeeded / Failed) to the user who started a documentation job or a background task, through the SignalR hub. It tags the job with `BeaconUserId` metadata (the `notifyUserId` Beacon passes: the enqueuing user's hub user id, their `Users.ExternalId`) and a second pipeline behaviour sends the event to `Clients.User` with it; see `src/Beacon.SampleProject/Warp/JobStatusChangedBehavior.cs`. Without it everything works; the UI just does not show live progress for those jobs.
+The reference host also pushes `JobStatusChanged` (Processing / Succeeded / Failed) to the user who started a documentation job or a background task, through the SignalR hub. It tags the job with `BeaconUserId` metadata (the `notifyUserId` Beacon passes: the enqueuing user's hub user id, their `Users.ExternalId`) and a second pipeline behaviour, for jobs only as well, sends the event to `Clients.User` with it; see `src/Beacon.SampleProject/Warp/JobStatusChangedBehavior.cs`. Without it everything works; the UI just does not show live progress for those jobs.
 
 ## Other job runners
 

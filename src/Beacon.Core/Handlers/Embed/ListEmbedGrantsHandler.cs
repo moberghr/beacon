@@ -3,7 +3,7 @@ using Beacon.Core.Authorization;
 using Beacon.Core.Authorization.ProjectAccess;
 using Beacon.Core.Data;
 using Beacon.Core.Helpers;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 
 namespace Beacon.Core.Handlers.Embed;
@@ -21,7 +21,7 @@ internal sealed class ListEmbedGrantsHandler(
     TimeProvider timeProvider)
     : IRequestHandler<ListEmbedGrantsQuery, PagedList<EmbedGrantListItem>>
 {
-    public async Task<PagedList<EmbedGrantListItem>> Handle(ListEmbedGrantsQuery request, CancellationToken cancellationToken)
+    public async Task<PagedList<EmbedGrantListItem>> HandleAsync(ListEmbedGrantsQuery request, CancellationToken cancellationToken)
     {
         var readable = (await projectAccess.GetScopeAsync(cancellationToken)).For(ProjectAction.Read);
         var now = timeProvider.GetUtcNow().UtcDateTime;
