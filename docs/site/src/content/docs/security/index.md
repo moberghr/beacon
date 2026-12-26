@@ -148,7 +148,7 @@ Each lock with examples and what a refused change looks like: → [Deployment lo
 | **Security audit trail**: one append-only event per security-relevant action: sign-ins and sign-outs, users and roles, API keys, project access, data sources, delivery, settings, saved queries, approvals, ownership, alert tasks, curation, data contracts, migration jobs, and every read of audit data. Ids, codes and keyed digests only, no personal data or secrets | `SecurityAuditEvents` table; each event signed (HMAC-SHA256 under `Beacon:Audit:IntegrityKey`), verified on request, on the schedule the host sets (hourly in the sample host) and before a purge; kept forever unless `Beacon:Audit:RetentionDays` is set; copied to the `Beacon.Audit` log stream (9104) once committed | Auditors, on the **Security Audit** page or through `GET /beacon/api/security-audit` (each read itself recorded) |
 | **MCP audit log**: one row per tool call, refusals and failures included: tool, caller, project, data source, rows, timing, trace id, MCP session id, a keyed hash of the parameters, and every statement the call ran on a data source (its SQL where the project retains content) | `McpAuditLog` and `McpAuditStatement` tables; optional fail-closed mode (`Beacon:Mcp:Audit:Required`); retention via `RetentionDays` | Auditors, through `GET /beacon/api/mcp/audit` (each read recorded in the security audit trail) |
 | **Settings history**: admin settings, MCP settings, migration write-target changes, with old and new value (secrets as `***`) | `AppSettingHistory` table | Auditors and SecurityAdmins |
-| **Security log events**: structured log events 7101 to 7123 with ids only, no personal data | Your log pipeline. The log events themselves are not stored; the actions most of them report are also recorded in the security audit trail. Refused and hidden reads (7108, 7109), skipped scheduled work (7111), read-only transaction ends (7116), key-ring and re-encryption notices (7121, 7122) and row data sent to the LLM (7123) are on the log only | Your SIEM |
+| **Security log events**: structured log events 7101 to 7126 with ids only, no personal data | Your log pipeline. The log events themselves are not stored; the actions most of them report are also recorded in the security audit trail. Refused and hidden reads (7108, 7109), skipped scheduled work (7111), read-only transaction ends (7116), key-ring and re-encryption notices (7121, 7122) and row data sent to the LLM (7123) are on the log only | Your SIEM |
 
 Queries, subscriptions, recipients, data contracts and migration jobs also record who created them and who changed them last; an Auditor or a UserAdmin lists what a user owns, created or changed last. → [Security audit trail](/security/audit-trail/)
 
@@ -165,7 +165,8 @@ Queries, subscriptions, recipients, data contracts and migration jobs also recor
 | AccessHidden | 7109 | DataProtectionKeyRing | 7121 |
 | DataSourceUnlinked | 7110 | StoredValuesReEncrypted | 7122 |
 | ScheduledWorkSkipped | 7111 | RowDataSentToLlm | 7123 |
-| ProjectCreatedOpen | 7112 | | |
+| ProjectCreatedOpen | 7112 | UserLockedOut | 7124 |
+| HostUserRefused | 7125 | HostUserUnresolved | 7126 |
 
 Alert at least on 7119 (break-glass), 7113/7114 (role changes, new users), 7115 (write targets) and 7116 (a statement tried to end SQL Server's read-only transaction), and on any increment of the counters `beacon.security_audit.write_failures` (a security audit event was not stored) and `beacon.security_audit.verification_failures` (stored events failed verification). → [MCP observability & audit](/mcp/observability-and-audit/)
 

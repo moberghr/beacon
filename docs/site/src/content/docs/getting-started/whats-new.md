@@ -484,6 +484,19 @@ could run a saved query without either. Saved query tools and embedding work as 
 - [ ] **Code that injects, calls or replaces `ISavedQueryToolExecutor`:** it no longer compiles. Run saved queries as
       [saved query tools](/mcp/saved-query-tools/) over MCP, or through [embedding](/integrate/embedding/).
 
+### A host that owns sign-in can keep Beacon's users in step
+
+Register an `IBeaconHostUserResolver` with `AddHostUserResolver<T>()` and your application decides who may use Beacon
+and with which roles, for the sessions it signs in: Beacon creates and updates the user, and disables one your resolver
+refuses. It replaces calls to `GetOrCreateExternalUserAsync` and the obsolete `AssignRoleAsync` / `RemoveRoleAsync`
+from host code. Nothing changes without a resolver.
+
+- **Apply the new migration.** `AddUserHostDisabledTime` adds one nullable column to `users`, on PostgreSQL and on SQL
+  Server.
+- **Roles you gave earlier stay.** The resolver takes away only roles it gave itself; remove others on the Users page.
+
+→ [Keep users in step from host code](/security/user-management/#keep-users-in-step-from-host-code)
+
 ## Release notes
 
 The full list of changes is on the [5.0.0.0 release](https://github.com/moberghr/beacon/releases/tag/5.0.0.0).

@@ -306,6 +306,21 @@ describe('UserDialog roles', () => {
     expect(screen.getByText('Entra')).toBeInTheDocument();
   });
 
+  it('marks a role the host application gave, and says who gives it back when an Admin removes it anyway', async () => {
+    mswServer.use(permissionsForRoles(['Admin']));
+    serve();
+
+    const auditor = await renderEdit(user({ roles: [{ id: 3, name: 'Viewer', level: 1, fromHost: true, canRemove: false, canForceRemove: true }] }));
+
+    await waitFor(() => expect(auditor).toBeEnabled());
+    expect(screen.getByRole('checkbox', { name: 'Viewer' })).toBeDisabled();
+    expect(screen.getByText('Host')).toHaveAttribute('title', "Given by the host application: change the user's access there");
+    expect(screen.queryByText('Entra')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Viewer anyway' }));
+    const confirm = await screen.findByRole('dialog', { name: 'Remove role anyway' });
+    expect(within(confirm).getByText(/the host application gave this role/i)).toBeInTheDocument();
+  });
+
   it('lets an Admin change their own roles', async () => {
     signedInAs('bea');
     mswServer.use(permissionsForRoles(['Admin']));

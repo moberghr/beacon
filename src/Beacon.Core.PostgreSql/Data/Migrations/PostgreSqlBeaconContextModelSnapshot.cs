@@ -953,6 +953,10 @@ namespace Beacon.Core.PostgreSql.Data.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("failed_sign_in_count");
 
+                    b.Property<DateTime?>("HostDisabledTime")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("host_disabled_time");
+
                     b.Property<string>("IdentityProvider")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)")

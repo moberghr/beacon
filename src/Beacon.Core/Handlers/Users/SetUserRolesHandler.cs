@@ -22,9 +22,13 @@ internal sealed class SetUserRolesHandler(
     ISecurityAuditRecorder securityAudit,
     AdminRoleGrantApproval adminRoleGrants,
     IOptions<McpCallerOptions>? callerOptions = null,
-    IMcpCallerGrantsProvider? callerGrants = null)
+    IMcpCallerGrantsProvider? callerGrants = null,
+    HostUserResolverRegistration? hostResolver = null)
     : IRequestHandler<SetUserRolesCommand, Unit>
 {
+    internal const string HostRoleRemovalMessage =
+        "This role comes from the host application and would be given again on the user's next request: change the user's access there.";
+
     public async Task<Unit> HandleAsync(SetUserRolesCommand request, CancellationToken cancellationToken)
     {
         await rules.DemandMayChangeUserAsync(request.UserId, cancellationToken);
@@ -89,6 +93,17 @@ internal sealed class SetUserRolesHandler(
         if (removesMappedRole)
         {
             throw new BeaconConflictException(ExternalAccessHandRules.RemovalMessage);
+        }
+
+        // Nor is one the host user resolver gave, while the host has one: the user's next request would give it again.
+        var removesHostRole = hostResolver != null
+            && !request.Force
+            && currentRoles
+                .Where(x => removed.Contains(x.RoleId))
+                .Any(x => x.Source == RoleGrantSource.Host);
+        if (removesHostRole)
+        {
+            throw new BeaconConflictException(HostRoleRemovalMessage);
         }
 
         await rules.DemandMayAssignAsync(
@@ -234,6 +249,7 @@ internal sealed class SetUserRolesHandler(
 /// not exist 400. Removing a role an identity provider access mapping still gives is a 409, unless <c>Force</c>: a live
 /// Admin removes it anyway (anyone else sending it: 403), recorded with <c>forced</c>; it lifts only that rule, and the
 /// user's next call grants the role again while their token still carries the mapped role or group.
+/// A role the host user resolver gave follows the same rule while the host has a resolver.
 /// </summary>
 [ProjectScopeExempt("user management, gated by the UserAdmin permission; no project data", Policy = BeaconPermissions.UserAdminPolicy)]
 public record SetUserRolesCommand(int UserId, int[] RoleIds, bool Force = false) : IRequest<Unit>;

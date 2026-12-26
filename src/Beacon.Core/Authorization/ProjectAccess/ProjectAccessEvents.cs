@@ -14,7 +14,8 @@ namespace Beacon.Core.Authorization.ProjectAccess;
 /// password sign-in refused; the Data Protection key ring found without a repository, acknowledged as unencrypted, or
 /// holding keys stored without encryption (revoked and replaced); stored values moved from a previous encryption key to
 /// the current one; a request to the LLM provider whose prompt carries row-derived data (sample values, value matches,
-/// column values, result rows); and a user locked out of password sign-in after too many wrong passwords. Ids only
+/// column values, result rows); a user locked out of password sign-in after too many wrong passwords; and a host session
+/// refused by the host user resolver, or because its user could not be resolved. Ids only
 /// (§1.11). Public so every Beacon assembly logs them with the same ids.
 /// </summary>
 public static class ProjectAccessEvents
@@ -43,4 +44,6 @@ public static class ProjectAccessEvents
     public static readonly EventId StoredValuesReEncrypted = new(7122, nameof(StoredValuesReEncrypted));
     public static readonly EventId RowDataSentToLlm = new(7123, nameof(RowDataSentToLlm));
     public static readonly EventId UserLockedOut = new(7124, nameof(UserLockedOut));
+    public static readonly EventId HostUserRefused = new(7125, nameof(HostUserRefused));
+    public static readonly EventId HostUserUnresolved = new(7126, nameof(HostUserUnresolved));
 }

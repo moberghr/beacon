@@ -80,6 +80,59 @@ options.EnableUserManagement(x =>
 
 It is set in code only, never from configuration: a configuration value that turned it on would let the first caller of a fresh installation be provisioned without setup.
 
+#### Keep users in step from host code
+
+Register an `IBeaconHostUserResolver` and the host decides, in one place, who may use Beacon and with which roles. Without one, nothing changes.
+
+```csharp
+public sealed class AppBeaconUsers(AppDbContext db) : IBeaconHostUserResolver
+{
+    public async Task<BeaconHostUser?> ResolveAsync(ClaimsPrincipal principal, CancellationToken cancellationToken)
+    {
+        var id = principal.FindFirstValue(ClaimTypes.NameIdentifier)!;
+        var person = await db.People
+            .Where(x => x.Id == id)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return person is not { MayUseReports: true }
+            ? null                                   // may not use Beacon
+            : new BeaconHostUser(id, person.UserName, person.Email, person.DisplayName, ["Viewer"]);
+    }
+}
+
+// next to AddBeaconServices(…), on the BeaconBuilder it returns:
+beacon.AddHostUserResolver<AppBeaconUsers>(x => x.CacheDuration = TimeSpan.FromMinutes(2));
+```
+
+Beacon asks the resolver about every session on its own routes, before anything reads the session's user, and brings the stored user in line:
+
+| The resolver | Beacon |
+|---|---|
+| returns a person Beacon does not know | creates the user, with identity provider `host` |
+| returns a person Beacon knows | updates the user name, e-mail address, display name and the roles **it** gave; writes nothing when nothing changed |
+| returns `null` | answers `403`; disables the stored user and revokes their API keys, as an administrator would |
+| returns a person it refused before | enables the user again; revoked API keys stay revoked |
+| throws, or returns something that cannot be stored | answers `503` and changes nothing |
+
+**Throw when your own store cannot be read; never return `null` for a failure.** `null` disables the user and revokes their API keys for good.
+
+- **The id.** `ExternalId` must be the session's `ClaimTypes.NameIdentifier`, which is how Beacon finds the user on every request. Any other value refuses the request.
+- **The user name** must be unique. One that another user holds refuses the request (`503`; the log says `user_name_taken`).
+- **Roles.** `Viewer` and `Editor` are given as named. `Admin` needs `AllowAdminRole = true`, and the functional roles need `AllowFunctionalRoles = true`; both are off, so passing your identity provider's role names straight through makes nobody an Admin. Any other name, a role you created in Beacon included, gives nothing. The resolver never gives project membership. Roles it could not give are logged once per user and process as a Warning, by count.
+- **While the [approval workflow](/security/approvals/) reviews grants of the Admin role** (`CoversAdminRoleGrants`), the resolver gives `Admin` to nobody who does not hold it already: there is no person to review it against. Startup warns. Give the first Admins the role before you turn the review on; an `Admin` role the resolver gave earlier stays while it still names it.
+- **With separation of duties on**, functional roles that would give a person both halves of a conflicting pair are all left out.
+- **Roles assigned in Beacon stay.** The resolver removes only the roles it gave. On the Users page those are marked **Host**; removing one by hand answers `409`, unless an Admin removes it anyway, and then the resolver gives it back at its next answer.
+- **A user disabled in Beacon stays disabled**, whatever the resolver says, until someone enables them in Beacon. An archived user is refused and never created again. An internal (password) user with the same id is refused and left alone, and a super admin is refused but never disabled.
+- **Sessions.** A change of roles, user name, e-mail address or enabled state renews the user's security stamp, as in Beacon's own user management. A host's own session goes on; a session in the `Beacon.Auth` cookie signs in again.
+- **How soon.** An answer is kept per person for `CacheDuration` (2 minutes by default, 15 at most, zero asks on every request) in each process. A failure is never kept.
+- **Who is not asked about.** API keys, bearer tokens, mapped MCP callers and embed tokens. A person who never comes back is therefore never disabled by the resolver, and their API keys keep working: disable or archive people who leave in Beacon too.
+- **MCP with Entra tokens** provisions a user of its own per person, by the token's object id. A user the resolver created is not reused for it: if the session's id is that same object id, or both use the same user name, whichever arrives second is refused.
+- **Audit.** Every change is a [security event](/security/audit-trail/) by the system with `source` = `host_resolver`, ids and counts only. A refusal is logged as event 7125 and a failure as 7126 (Error).
+
+The host does not start when a resolver is registered without `HostOwnsSignIn`, without `UseBeaconAuthentication` (or `UseBeaconPipeline`), in the MCP gateway, or in another way than `AddHostUserResolver`.
+
+The resolver runs in a DI scope of its own, before Beacon knows the user: read your own store in it, and do not call Beacon.
+
 ## Managing users
 
 An Admin or a UserAdmin manages users on **Users** (`/beacon/users`):
@@ -331,7 +384,7 @@ The cookie is `HttpOnly`, `SameSite=Lax` and `Secure` when the request is HTTPS.
 
 ## Who assigned a role
 
-Every `user_roles` row records when the role was assigned (`AssignedAt`) and who assigned it (`AssignedByUserId`, the assigner's external id): when an Admin or UserAdmin creates a user, changes a user's roles, or calls `IUserManagementService.AssignRoleAsync`. It is empty where Beacon grants the role itself: the default role at a first SSO or MCP sign-in, and the super admin's Admin role at setup. Identity-provider mapped permissions are never stored.
+Every `user_roles` row records when the role was assigned (`AssignedAt`) and who assigned it (`AssignedByUserId`, the assigner's external id): when an Admin or UserAdmin creates a user, changes a user's roles, or calls `IUserManagementService.AssignRoleAsync`. It is empty where Beacon grants the role itself: the default role at a first SSO or MCP sign-in, a role the [host's resolver](#keep-users-in-step-from-host-code) gave, and the super admin's Admin role at setup. Identity-provider mapped permissions are never stored.
 
 ## Owned resources
 

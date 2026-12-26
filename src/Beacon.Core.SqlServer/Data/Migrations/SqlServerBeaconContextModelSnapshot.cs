@@ -750,6 +750,9 @@ namespace Beacon.Core.SqlServer.Data.Migrations
                     b.Property<int>("FailedSignInCount")
                         .HasColumnType("int");
 
+                    b.Property<DateTime?>("HostDisabledTime")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("IdentityProvider")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");

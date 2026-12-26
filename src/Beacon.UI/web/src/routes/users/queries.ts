@@ -16,7 +16,9 @@ export interface UserRoleEntry {
   level: number;
   /** True when an identity provider access mapping gave the role. */
   fromIdentityProvider?: boolean;
-  /** False while such a mapping still names the role: removing it here would be undone on the user's next call. */
+  /** True when the host application gave the role (its user resolver). */
+  fromHost?: boolean;
+  /** False while its source (a mapping, the host) still gives the role: removing it here would be undone on the user's next call. */
   canRemove?: boolean;
   /** True for such a role when the caller is an Admin: it may be removed anyway, and may come back on the next call. */
   canForceRemove?: boolean;
