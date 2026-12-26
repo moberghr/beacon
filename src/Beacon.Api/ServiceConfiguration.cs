@@ -66,6 +66,7 @@ public static class ServiceConfiguration
 
         var options = new BeaconApiOptions();
         configure?.Invoke(options);
+        options.ExternalLogin?.Validate();
 
         services.TryAddSingleton(options);
 

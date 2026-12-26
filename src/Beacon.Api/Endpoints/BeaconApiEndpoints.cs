@@ -79,6 +79,11 @@ public static class BeaconApiEndpoints
                 .Build());
         });
 
+        // The host's own sign-in schemes, when it names them (Authentication.HostSchemes), and Beacon's 401/403 bodies then,
+        // whatever the host's default challenge scheme is. After AddAuthorization, which registers the handler it wraps.
+        services.AddBeaconHostSchemes();
+        BeaconAuthorizationResultHandler.AddTo(services);
+
         // One policy per functional permission (and per pair a route admits): the Admin role, or the role each permission
         // is mapped to (Beacon:Authorization:Roles, names compared ignoring case), as the session's role claims carry them.
         // On a host without Beacon user management the mapped roles count only with Roles:HonourHostRoleClaims, as in the
@@ -281,7 +286,8 @@ public static class BeaconApiEndpoints
         {
             endpoints.MapHub<BeaconHub>(HubPath, x => x.CloseOnAuthenticationExpiration = true)
                 .RequireAuthorization(AuthPolicyName)
-                .RequireAuthorization(HubAccessPolicy);
+                .RequireAuthorization(HubAccessPolicy)
+                .WithBeaconHostSchemes(endpoints.ServiceProvider);
         }
 
         return endpoints;

@@ -379,6 +379,22 @@ them. The migration `AddDocumentIndexingQueue` adds one nullable column to the p
       the job, `reindexFailed` is `false` for a document whose embedding the job has not done yet.
 - [ ] **Code that calls `IImportedDocumentWriter`:** `ImportedDocumentWriteResult.IndexingPending` is new.
 
+### Name your own sign-in scheme
+
+`options.Authentication.HostSchemes` names the authentication schemes of your application whose signed-in user Beacon
+accepts on its own routes and on the realtime hub. Until now Beacon looked for a scheme named `Cookies` only. Empty by
+default, and nothing changes until you set it. → [Name your sign-in scheme](/integrate/authentication/#name-your-sign-in-scheme)
+
+- [ ] **You named your cookie scheme `Cookies` for Beacon, or turned realtime off:** you can give the scheme its own name
+      and list it in `HostSchemes`.
+
+### Sign out when your app owns sign-in
+
+`ExternalLoginOptions.LogoutUrl` names your app's sign-out page: the UI then shows **Sign out** and opens it. Unset by
+default, and then no **Sign out** is shown, as before. **Sign out everywhere** is no longer offered to someone signed in
+with your app's session, for themselves or for other users: it never ended such a session.
+→ [Ending your app's session](/integrate/authentication/#ending-your-apps-session)
+
 ### Beacon's requests run on Warp's mediator, not MediatR
 
 Beacon's packages no longer reference MediatR. Their in-memory requests run on the mediator of

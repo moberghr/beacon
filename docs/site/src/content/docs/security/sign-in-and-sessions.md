@@ -47,6 +47,8 @@ An invalid entry fails startup:
 Beacon:Authentication:AdditionalPaths:1 must be a path prefix such as /warp: it starts with '/', is not '/' alone and has no query or fragment.
 ```
 
+A host whose own scheme signs people in can name it in `Authentication.HostSchemes` (set in code, empty by default). Beacon then accepts that session on the same routes. See [Name your sign-in scheme](/integrate/authentication/#name-your-sign-in-scheme).
+
 ## The session cookie
 
 A successful password or single sign-on sign-in issues the `Beacon.Auth` cookie. Its fixed properties are `HttpOnly = true`, `SameSite = Lax`, and sliding expiration on. These are not configurable.
@@ -121,6 +123,8 @@ Each user has a security stamp. Changing it ends every session that carries the 
 - a password change by the user, including the password a user chooses at their first sign-in after an administrator set one.
 
 A change of the display name alone does not renew it. The sessions end within one revalidation interval at most.
+
+Only sessions Beacon issued carry the stamp. A session of the host's own sign-in does not, so the UI offers no sign out everywhere there; ending it is the host's job. See [Ending your app's session](/integrate/authentication/#ending-your-apps-session).
 
 A person ends their own other sessions with:
 

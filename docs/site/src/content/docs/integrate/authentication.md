@@ -223,19 +223,77 @@ The `Beacon.Auth` cookie is HttpOnly, SameSite=Lax and Secure on HTTPS. Changing
 When Beacon runs inside your product and your users already sign in to it:
 
 1. Leave `EnableUserManagement()` and `EnableLoginForm` off.
-2. Register your authentication scheme as usual; keep `AddBeaconCookieAuthentication("/beacon")` only if you also want the Beacon cookie.
+2. Register your authentication scheme as usual, and [name it to Beacon](#name-your-sign-in-scheme); keep `AddBeaconCookieAuthentication("/beacon")` only if you also want the Beacon cookie.
 3. Make your principal carry `ClaimTypes.NameIdentifier` and a role claim of `Admin`, `Editor` or `Viewer` (your claims transformation can map your roles).
-4. Tell the UI where to send signed-out users:
+4. Tell the UI where to send signed-out users, and where your app signs people out:
 
 ```csharp
 builder.Services.AddBeaconApiServices(x =>
-    x.ExternalLogin = new ExternalLoginOptions { LoginUrl = "/account/login" });
+    x.ExternalLogin = new ExternalLoginOptions { LoginUrl = "/account/login", LogoutUrl = "/account/logout" });
 ```
+
+`LogoutUrl` is optional: a path that starts with a single `/`, or an absolute `http`/`https` URL; anything else fails startup. With it the UI shows **Sign out** and opens that page with a full-page `GET`. Without it the UI shows no **Sign out**.
 
 Without Beacon's user store:
 
 - project membership comes from an `IProjectMembershipSource` you register, or projects stay open;
 - only the `Admin` role claim grants functional permissions, unless `Beacon:Authorization:Roles:HonourHostRoleClaims` is `true`, in which case a role claim named like a permission's role grants it.
+
+### Name your sign-in scheme
+
+By default Beacon reads the user your default scheme signed in, or else a session of the scheme named `Cookies`. The
+realtime hub reads `Cookies` only. When your browser session belongs to a scheme with another name, name it:
+
+```csharp
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)   // your API's default
+    .AddJwtBearer(…)
+    .AddCookie("AppSession", …);                                             // your browser session
+
+builder.Services.AddBeaconServices(builder.Configuration, options =>
+{
+    options.Authentication.HostSchemes = ["AppSession"];
+    // …
+});
+```
+
+On `/beacon` and the prefixes in `Beacon:Authentication:AdditionalPaths`, and nowhere else:
+
+- Your schemes are asked in the order you list them, when no default scheme authenticated the request and it has no
+  `Beacon.Auth` session. The first that succeeds is the caller; two sessions are never combined.
+- A request with an `Authorization: Bearer` header is never answered with your session, also when the key or token is
+  refused. API keys and tokens keep their own scope and projects.
+- The realtime hub accepts the same sessions. It closes a connection after
+  `Beacon:Authentication:Session:RevalidateMinutes` (at least one minute), and the client reconnects through your scheme.
+- An API request that is refused gets Beacon's JSON 401 or 403, even when your default challenge redirects to a sign-in
+  page. Register an `IAuthorizationMiddlewareResultHandler` of your own before Beacon's services: one registered later
+  replaces Beacon's and decides these answers itself.
+
+Startup fails when an entry is blank, listed twice, not a registered scheme (names are case-sensitive), or one of
+Beacon's own, `Cookies` included: Beacon always asks that one first.
+
+:::caution
+Name only schemes that sign a person in with a browser session, never a scheme that reads API tokens: its callers would
+reach Beacon as people, without a key's scope or an MCP caller mapping.
+
+- Your session keeps its own lifetime and cookie flags. Beacon does not apply its absolute lifetime or "sign out
+  everywhere" to it, and Beacon's sign-out does not end it. See
+  [Ending your app's session](#ending-your-apps-session).
+- With Beacon's user management on, the session acts as the stored user whose external id is its
+  `ClaimTypes.NameIdentifier`, an Admin included. Your scheme must issue ids you trust for that. A disabled user is
+  still refused.
+- If your cookie is `SameSite=None`, set `Beacon:Security:OriginGuard` to `Enforce`, so another site cannot open the
+  realtime hub with it.
+:::
+
+### Ending your app's session
+
+Your session is yours to end; Beacon cannot do it:
+
+- **Sign out** only opens your `LogoutUrl`. That page clears your session, and the `Beacon.Auth` cookie too if your app issues one. If signing out needs a `POST`, point `LogoutUrl` at a page that asks for it.
+- **Sign out everywhere** is not shown to someone signed in with your session, neither for themselves nor for other users in user management: your session carries no Beacon security stamp, so a new stamp ends nothing. To end a person's sessions on every device, do it in your app.
+- **Cutting off access** does not need the session to end. With Beacon's user management on, a user you disable in Beacon is refused at their next request, whoever issued the session. Without it, access follows the claims your app puts on the principal.
+
+`POST /beacon/api/users/{id}/sign-out-everywhere` still answers a UserAdmin: it ends the user's `Beacon.Auth` sessions and refuses their bearer tokens issued before it, and leaves your app's sessions as they are.
 
 ## Choosing a combination
 
