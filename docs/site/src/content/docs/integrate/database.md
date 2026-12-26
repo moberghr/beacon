@@ -60,7 +60,7 @@ With a connection string, Beacon builds its own data source with `SearchPath=bea
 ```csharp
 var app = builder.Build();
 
-// Creates the beacon schema if missing, then applies pending EF Core migrations.
+// Creates the beacon schema if missing, applies pending EF Core migrations, then adds missing system roles.
 Beacon.Core.ServiceConfiguration.UseBeacon(app.Services, createSchema: true);
 ```
 
@@ -81,8 +81,23 @@ await Beacon.Core.PostgreSql.BeaconPostgreSqlMigrator.MigrateAsync(dataSource);
 await Beacon.Core.SqlServer.BeaconSqlServerMigrator.MigrateAsync(connectionString);
 ```
 
-Both create the `beacon` schema when it is missing and apply the pending migrations; both are idempotent. Over a shared PostgreSQL data source the migrator refuses one with `Multiplexing` or `No Reset On Close`, as `UsePostgreSql` does.
+Both create the `beacon` schema when it is missing, apply the pending migrations and add the missing [system roles](#system-roles); both are idempotent. Over a shared PostgreSQL data source the migrator refuses one with `Multiplexing` or `No Reset On Close`, as `UsePostgreSql` does.
 | The application login cannot create schemas or extensions | Pre-create the `beacon` schema (and on PostgreSQL the `vector` extension) as an administrator, grant the application login ownership of the schema, then call `UseBeacon(app.Services)` without `createSchema`. |
+
+### System roles
+
+`UseBeacon` and the standalone migrators end by adding the system roles that are missing: Admin, Editor, Viewer and the six [functional roles](/security/authorization/#holding-a-permission). They exist before the first request on every host, also with user management off or with `HostOwnsSignIn` on, so a host that provisions its own users does not call `IRoleService.SeedSystemRolesAsync()` first. Existing roles are never changed, nothing is written when none is missing, and instances that seed at the same time add each role once.
+
+`UseBeacon` reads the functional roles' names from `Beacon:Authorization:Roles`. A standalone migrator reads no configuration and uses the default names. If you rename functional roles, pass it your mapping; otherwise it also adds each renamed role under its default name, a role that grants nothing:
+
+```csharp
+var roleMapping = configuration.GetSection(RoleMappingOptions.SectionName).Get<RoleMappingOptions>() ?? new();
+await Beacon.Core.PostgreSql.BeaconPostgreSqlMigrator.MigrateAsync(dataSource, roleMapping);
+```
+
+`RoleMappingOptions` is in `Beacon.Core.Configuration`. An invalid mapping throws before the database is touched. `UseBeacon` logs a warning when a role of yours already has a functional role's name; a standalone migrator does not log, and leaves that role as it is too.
+
+Migrations applied from a SQL script or with `dotnet ef database update` add no roles: run a migrator or `UseBeacon` afterwards.
 
 ### pgvector on PostgreSQL
 
