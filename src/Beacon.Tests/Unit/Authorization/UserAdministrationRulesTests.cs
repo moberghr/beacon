@@ -285,6 +285,44 @@ public class UserAdministrationRulesTests
     }
 
     [Test]
+    public async Task ARoleTheHostGave_IsNotRemovedByHand_WhileTheHostHasAResolver_UnlessAnAdminForcesIt()
+    {
+        var row = new BeaconUserRole { UserId = BenId, RoleId = EditorRole, Role = _roles.First(x => x.Id == EditorRole), Source = RoleGrantSource.Host };
+        _userRoles.Add(row);
+
+        var act = () => HostRolesHandler(HostResolver()).HandleAsync(new SetUserRolesCommand(BenId, [ViewerRole]), CancellationToken.None);
+        await act.Should().ThrowAsync<BeaconConflictException>().WithMessage("*host application*");
+        _userRoles.Should().Contain(row);
+
+        await HostRolesHandler(HostResolver()).HandleAsync(new SetUserRolesCommand(BenId, [ViewerRole], Force: true), CancellationToken.None);
+        _userRoles.Should().NotContain(row);
+        _audit.Of(SecurityAuditActions.RolesChanged).Should().ContainSingle().Which.DetailsJson.Should().Contain("\"forced\":true");
+
+        _userRoles.Add(row);
+        await HostRolesHandler(null).HandleAsync(new SetUserRolesCommand(BenId, [ViewerRole]), CancellationToken.None);
+        _userRoles.Should().NotContain(row, "without a resolver nothing gives the role again");
+    }
+
+    [Test]
+    public async Task TheUsers_SayWhichRolesTheHostGave_AndWhoMayRemoveThem()
+    {
+        _userRoles.Add(new BeaconUserRole { UserId = BenId, RoleId = EditorRole, Role = _roles.First(x => x.Id == EditorRole), Source = RoleGrantSource.Host });
+
+        var asAdmin = await new GetUsersHandler(Factory(), Admin(), hostResolver: HostResolver()).HandleAsync(new GetUsersQuery(), CancellationToken.None);
+        var asUserAdmin = await new GetUsersHandler(Factory(), UserAdmin(), hostResolver: HostResolver()).HandleAsync(new GetUsersQuery(), CancellationToken.None);
+        var noResolver = await new GetUsersHandler(Factory(), Admin()).HandleAsync(new GetUsersQuery(), CancellationToken.None);
+
+        RolesOf(asAdmin).Should().Equal(new Dictionary<int, (bool, bool)> { [ViewerRole] = (true, false), [EditorRole] = (false, true) });
+        RolesOf(asUserAdmin).Should().Equal(new Dictionary<int, (bool, bool)> { [ViewerRole] = (true, false), [EditorRole] = (false, false) });
+        RolesOf(noResolver).Should().Equal(new Dictionary<int, (bool, bool)> { [ViewerRole] = (true, false), [EditorRole] = (true, false) });
+        noResolver.Items
+            .SelectMany(x => x.Roles)
+            .Where(x => x.FromHost)
+            .Should().ContainSingle()
+            .Which.Should().Match<UserRoleEntry>(x => x.Id == EditorRole && !x.FromIdentityProvider);
+    }
+
+    [Test]
     public async Task TheUsers_OfferARemovalAnyway_OnlyToAnAdmin_AndOnlyForARoleAMappingStillGives()
     {
         _userRoles.Add(new BeaconUserRole { UserId = BenId, RoleId = EditorRole, Role = _roles.First(x => x.Id == EditorRole), Source = RoleGrantSource.IdentityProvider });
@@ -860,6 +898,20 @@ public class UserAdministrationRulesTests
             NotReviewed(),
             Options.Create(MappedCallers(mode, mappedGlobalRole)));
     }
+
+    private SetUserRolesHandler HostRolesHandler(HostUserResolverRegistration? hostResolver)
+    {
+        return new SetUserRolesHandler(
+            Factory(),
+            Rules(Admin(), false),
+            TestProjectAccess.Actors(CallerId, "ext-ana"),
+            new FakeTimeProvider(DateTimeOffset.UtcNow),
+            _audit,
+            NotReviewed(),
+            hostResolver: hostResolver);
+    }
+
+    private static HostUserResolverRegistration HostResolver() => new(new HostUserResolverOptions());
 
     private Task<PagedList<UserEntry>> ListUsers(IBeaconPermissionAccessor permissions, McpMembershipManagement mode, string mappedGlobalRole)
     {

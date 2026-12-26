@@ -102,6 +102,8 @@ builder.Services.AddBeacon(builder.Configuration, options => { /* … */ })
 - **One Beacon user per person.** A provisioned user is stored by subject and issuer, as single sign-on stores its users.
   Someone who also signs in to Beacon with the same provider is one user, so disabling them or signing them out everywhere
   holds for both. The e-mail address is stored only when the token says `email_verified`.
+  A user that a [host user resolver](/security/user-management/#keep-users-in-step-from-host-code) created stays separate:
+  with the same id or user name, whichever arrives second is refused.
 - **MCP only.** These tokens open no session on Beacon's REST API: they get `401` there.
 - **One bearer set-up.** A host that already calls `AddBeaconJwtAuthentication`, or sets
   `Beacon:Authentication:Oidc:McpJwksEndpoint`, fails startup until one of them is removed.

@@ -28087,6 +28087,10 @@
           "canForceRemove": {
             "type": "boolean",
             "default": false
+          },
+          "fromHost": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

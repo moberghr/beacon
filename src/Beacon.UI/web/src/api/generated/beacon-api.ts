@@ -7580,6 +7580,8 @@ export interface components {
             canRemove?: boolean;
             /** @default false */
             canForceRemove?: boolean;
+            /** @default false */
+            fromHost?: boolean;
         };
         UserSettingsView: {
             userName: string;

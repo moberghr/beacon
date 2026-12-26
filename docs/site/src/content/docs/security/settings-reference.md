@@ -426,6 +426,16 @@ options.UserManagement.RequirePasswordComplexity = true;
 | `UserManagement.MinimumPasswordLength` | int | `8` | The code value; the key `Beacon:UserManagement:MinimumPasswordLength` can only raise it. | requires at least 12 (the profile also fills the key) |
 | `UserManagement.SetupToken` | string | unset | The first-run setup token; the configuration key of the same name is read when this is unset. | not judged |
 
+### Host user resolver
+
+Set with `AddHostUserResolver<T>(x => …)` on the `BeaconBuilder`, and off without it. There is no configuration key for it. Details: [Keep users in step from host code](/security/user-management/#keep-users-in-step-from-host-code).
+
+| Option | Type | Default | Effect | Regulated profile |
+|---|---|---|---|---|
+| `CacheDuration` | TimeSpan | 2 minutes | How long the resolver's answer is kept per person, in each process. Zero to 15 minutes. | not judged |
+| `AllowAdminRole` | bool | `false` | Lets the resolver give the Admin role, except while the approval workflow reviews its grants. | not judged |
+| `AllowFunctionalRoles` | bool | `false` | Lets the resolver give the functional roles. | not judged |
+
 ### JWT bearer authentication
 
 Set with `AddBeaconJwtAuthentication`. There is no configuration key for it. Details: [User management](/security/user-management/) and [Authentication](/integrate/authentication/).

@@ -121,6 +121,9 @@ public static class BeaconApiEndpoints
         // Fails startup when the host's mediator would run Beacon's handlers outside the request's scope.
         services.TryAddEnumerable(ServiceDescriptor.Transient<IStartupFilter, MediatorScopeStartupCheck>());
 
+        // Fails startup when a host user resolver is registered but could not decide who uses Beacon.
+        services.TryAddEnumerable(ServiceDescriptor.Transient<IStartupFilter, HostUserResolverStartupCheck>());
+
         // Notes the active permission mapping and separation of duties at startup.
         services.TryAddEnumerable(ServiceDescriptor.Transient<IStartupFilter, BeaconPermissionStartupNote>());
 

@@ -69,6 +69,17 @@ const EDIT_KEEPING_SIGN_IN_SCHEMA = EDIT_SCHEMA.extend({
 export const FORCE_ROLE_REMOVAL_NOTE =
   'An identity provider access mapping gave this role. If the mapping still applies, the identity provider may add it back at the user\'s next call.';
 
+/** The same for a role the host application gave. */
+export const FORCE_HOST_ROLE_REMOVAL_NOTE =
+  'The host application gave this role. If it still gives it, the role comes back at the user\'s next request.';
+
+/** What a role given from outside Beacon shows next to it. */
+function roleSource(role: UserRoleEntry) {
+  return role.fromHost
+    ? { label: 'Host', given: 'Given by the host application', change: 'change the user\'s access there' }
+    : { label: 'Entra', given: 'Given by an identity provider access mapping', change: 'remove the role or group there' };
+}
+
 type CreateInternalForm = z.infer<typeof INTERNAL_SCHEMA>;
 type CreateExternalForm = z.infer<typeof EXTERNAL_SCHEMA>;
 type EditForm = z.infer<typeof EDIT_SCHEMA>;
@@ -208,9 +219,10 @@ function RoleGroup({
       {sub && <div className="mb-1.5 text-xs text-text-muted">{sub}</div>}
       <div className="grid gap-1.5">
         {roles.map(r => {
-          const mapped = held?.find(x => x.id === r.id && x.fromIdentityProvider);
+          const mapped = held?.find(x => x.id === r.id && (x.fromIdentityProvider || x.fromHost));
+          const source = mapped && roleSource(mapped);
           const forced = forceRemoved?.has(r.id) ?? false;
-          // A role a mapping still gives stays ticked: the user's next call would grant it again. An Admin may remove
+          // A role a mapping or the host still gives stays ticked: the user's next call would grant it again. An Admin may remove
           // it anyway, after confirming.
           const assignable = mayAssignRole(r, isAdmin) && (mapped?.canRemove !== false || forced);
           const forceTarget = mapped?.canRemove === false && mapped.canForceRemove === true && !forced && selected.has(r.id)
@@ -227,13 +239,9 @@ function RoleGroup({
                 />
                 <span><strong>{r.name}</strong>{r.description ? ` — ${r.description}` : ''}</span>
               </label>
-              {mapped && (
-                <Pill
-                  title={mapped.canRemove === false
-                    ? 'Given by an identity provider access mapping: remove the role or group there'
-                    : 'Given by an identity provider access mapping'}
-                >
-                  Entra
+              {mapped && source && (
+                <Pill title={mapped.canRemove === false ? `${source.given}: ${source.change}` : source.given}>
+                  {source.label}
                 </Pill>
               )}
               {forceTarget && onForceRemove && (
@@ -242,7 +250,9 @@ function RoleGroup({
                   variant="ghost"
                   size="sm"
                   aria-label={`Remove ${r.name} anyway`}
-                  title="Remove this role although an identity provider access mapping still gives it"
+                  title={mapped?.fromHost
+                    ? 'Remove this role although the host application still gives it'
+                    : 'Remove this role although an identity provider access mapping still gives it'}
                   onClick={() => onForceRemove(forceTarget)}
                 >
                   Remove anyway
@@ -589,7 +599,7 @@ function EditUserForm({ open, user, onClose }: { open: boolean; user: UserEntry;
         title="Remove role anyway"
         message={
           confirmingForce
-            ? <>Remove the <strong>{confirmingForce.name}</strong> role from this user anyway? {FORCE_ROLE_REMOVAL_NOTE} The role is removed when you save the user.</>
+            ? <>Remove the <strong>{confirmingForce.name}</strong> role from this user anyway? {confirmingForce.fromHost ? FORCE_HOST_ROLE_REMOVAL_NOTE : FORCE_ROLE_REMOVAL_NOTE} The role is removed when you save the user.</>
             : ''
         }
         confirmLabel="Remove anyway"

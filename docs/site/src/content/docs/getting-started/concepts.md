@@ -151,6 +151,6 @@ See [Configuration](/getting-started/configuration/) and [Admin settings](/secur
 - **MCP audit log**: one row per MCP tool call, including refusals and errors, with every statement the call ran on a data source. Readable by Auditors and Admins.
 - **Setting history**: every admin setting, MCP setting and migration-write-target change, with old value, new value and who changed it.
 - **Security audit trail**: one append-only, signed event per security-relevant action (sign-ins, users and roles, API keys, project access, data sources, delivery, settings, approvals, ownership, curation, data quality, migrations and reads of audit data), by id only. Auditors read and verify it on the **Security Audit** page.
-- **Security log events**: structured log events (event ids 7101 to 7123) for membership changes, refused access, sign-in events and more. They go to the host's log pipeline.
+- **Security log events**: structured log events (event ids 7101 to 7126) for membership changes, refused access, sign-in events and more. They go to the host's log pipeline.
 
 See [Security audit trail](/security/audit-trail/) and [MCP observability & audit](/mcp/observability-and-audit/).

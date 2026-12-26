@@ -83,6 +83,21 @@ public class ApiKeyLifecycleTests
     }
 
     [Test]
+    public async Task AUserTheHostDisabled_IsNoLongerTheHostsToEnable_OnceAPersonDecides()
+    {
+        var store = new FakeStore();
+        var user = store.AddUser(2, enabled: false);
+        user.HostDisabledTime = DateTime.UtcNow;
+        var users = BuildUsers(store);
+
+        await users.ToggleUserEnabledAsync(2, CancellationToken.None);
+        await users.ToggleUserEnabledAsync(2, CancellationToken.None);
+
+        user.IsEnabled.Should().BeFalse();
+        user.HostDisabledTime.Should().BeNull("a person disabled the user last, so the host's resolver does not enable them");
+    }
+
+    [Test]
     public async Task ReEnablingAUser_DoesNotBringTheirKeysBack()
     {
         var store = new FakeStore();

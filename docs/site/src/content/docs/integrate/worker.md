@@ -31,7 +31,7 @@ need `Moberg.Beacon.Api`.
 |---|---|---|
 | `IBeaconUserContext` | Registered by `Moberg.Beacon.Api` | Registered; nobody is ever signed in |
 | `IBeaconScheduler` | Required | Optional (see [Scheduling from a worker](#scheduling-from-a-worker)) |
-| Routes | API, UI, MCP | None. `AddApi`, `AddMcp`, `AddCookieAuth`, `AddOidc`, `AddMcpOidcCallers`, `UseBeaconPipeline` and `MapBeacon` throw |
+| Routes | API, UI, MCP | None. `AddApi`, `AddMcp`, `AddCookieAuth`, `AddOidc`, `AddHostUserResolver`, `AddMcpOidcCallers`, `UseBeaconPipeline` and `MapBeacon` throw |
 | User management | Your choice | Required, unless you state that the web host has none |
 
 Beacon brings no job runner here either. Your runner opens a scope per job and marks it as system work before it calls

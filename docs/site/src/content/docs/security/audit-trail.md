@@ -105,7 +105,7 @@ Every action belongs to one category, the part of its name before the dot.
 |---|---|
 | `identity.super_admin_created` | First-run setup created the super admin. |
 | `identity.user_created` | An administrator created a user. |
-| `identity.user_provisioned` | Single sign-on created a user at their first sign-in. |
+| `identity.user_provisioned` | Single sign-on created a user at their first sign-in, or the [host's user resolver](/security/user-management/#keep-users-in-step-from-host-code) created one (`source` = `host_resolver`, as on every change it makes). |
 | `identity.user_updated` | A user's account changed (which fields changed, as flags, and whether their sessions and API keys ended with it). |
 | `identity.user_enabled`, `identity.user_disabled`, `identity.user_archived` | A user was enabled, disabled or archived (with how many of their API keys were revoked). |
 | `identity.last_super_admin_change_refused` | Disabling or archiving the last (enabled) super admin was refused; the event is `refused` and carries the attempt as a code. |

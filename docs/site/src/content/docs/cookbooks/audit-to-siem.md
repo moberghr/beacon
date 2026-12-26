@@ -84,7 +84,7 @@ Ship the stream with whatever reads your container's stdout, such as the `awslog
 The full field list is in [MCP observability and audit](/mcp/observability-and-audit/#the-beaconaudit-log-event-catalogue)
 and [Shipping to a SIEM](/security/audit-trail/#shipping-to-a-siem).
 
-The structured security log events 7101 to 7123 (membership and role changes, sessions, break-glass sign-ins, refused
+The structured security log events 7101 to 7126 (membership and role changes, sessions, break-glass sign-ins, refused
 access, row data sent to an LLM, and more) have their own ids: route them too. The list is in the
 [security model](/security/#12-audit-and-security-events). Alert at least on 7119 (break-glass), 7113 and 7114 (role
 changes, new users), 7115 (write targets) and 7116 (a statement tried to end SQL Server's read-only transaction).

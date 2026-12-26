@@ -6,6 +6,7 @@ using Beacon.Api.Authentication;
 using Beacon.Api.Endpoints;
 using Beacon.Connector.SqlServer;
 using Beacon.Core;
+using Beacon.Core.Authentication;
 using Beacon.Core.Authorization;
 using Beacon.Core.BackgroundTasks;
 using Beacon.Core.Data;
@@ -178,6 +179,7 @@ public class BeaconWorkerRegistrationTests
             () => builder.AddMcp(),
             () => builder.AddCookieAuth<NoTransformation>(),
             () => builder.AddOidc(),
+            () => builder.AddHostUserResolver<IBeaconHostUserResolver>(),
             () => builder.AddMcpOidcCallers(),
             () => services.AddBeaconApiServices(),
             () => services.AddBeaconApiAuthorization(),
@@ -191,6 +193,8 @@ public class BeaconWorkerRegistrationTests
         {
             step.Should().Throw<InvalidOperationException>().WithMessage("*AddBeaconWorker*");
         }
+
+        services.Should().NotContain(x => x.ServiceType == typeof(IBeaconHostUserResolver));
     }
 
     [Test]

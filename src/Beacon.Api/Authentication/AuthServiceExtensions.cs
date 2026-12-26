@@ -407,6 +407,16 @@ public static class AuthServiceExtensions
         return app;
     }
 
+    // The host user resolver's step, only while the host registered one (AddHostUserResolver).
+    private static void UseBeaconHostUserResolver(this IApplicationBuilder app)
+    {
+        if (app.ApplicationServices.GetService<HostUserResolverRegistration>() is { } registration)
+        {
+            app.UseMiddleware<HostUserResolverMiddleware>();
+            registration.InPipeline = true;
+        }
+    }
+
     /// <summary>
     /// Beacon's authentication in the order it needs (§1.9): the host's <c>UseAuthentication</c>, then one Beacon step —
     /// a presented API key or bearer JWT (when enabled), which decides whatever the host's schemes read, else the
@@ -425,6 +435,7 @@ public static class AuthServiceExtensions
         app.UseMiddleware<BeaconRequestLimitsMiddleware>();
         app.UseAuthentication();
         app.UseMiddleware<BeaconAuthenticationMiddleware>();
+        app.UseBeaconHostUserResolver();
         app.UseBeaconEmbedAuthentication();
 
         // After authentication: a remote sign-in callback (an OIDC form post from the identity provider) is answered by
