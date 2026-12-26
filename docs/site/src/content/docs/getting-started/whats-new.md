@@ -455,6 +455,20 @@ could run a saved query without either. Saved query tools and embedding work as 
 - [ ] **Code that injects, calls or replaces `ISavedQueryToolExecutor`:** it no longer compiles. Run saved queries as
       [saved query tools](/mcp/saved-query-tools/) over MCP, or through [embedding](/integrate/embedding/).
 
+### Migration adds the system roles
+
+`UseBeacon` and the standalone migrators now add the system roles that are missing (Admin, Editor, Viewer and the
+functional roles) right after the migrations, so they exist before the first request on every host.
+→ [System roles](/integrate/database/#system-roles)
+
+- [ ] **Code that calls `IRoleService.SeedSystemRolesAsync()` before it creates users:** no longer needed on a host that
+      migrates this way. It keeps working. A schema applied from a SQL script or with `dotnet ef` still needs it.
+- [ ] **A standalone migrator on a host that renames functional roles** (`Beacon:Authorization:Roles`): pass
+      `BeaconPostgreSqlMigrator.MigrateAsync` or `BeaconSqlServerMigrator.MigrateAsync` your `RoleMappingOptions`. Without
+      it they also add the default names, as roles that grant nothing.
+- [ ] **An invalid `Beacon:Authorization` mapping:** `UseBeacon` now throws before it touches the database. Before, it
+      migrated and the host failed at startup.
+
 ## Release notes
 
 The full list of changes is on the [5.0.0.0 release](https://github.com/moberghr/beacon/releases/tag/5.0.0.0).
