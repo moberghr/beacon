@@ -106,7 +106,7 @@ public sealed class AppBeaconUsers(AppDbContext db) : IBeaconHostUserResolver
 beacon.AddHostUserResolver<AppBeaconUsers>(x => x.CacheDuration = TimeSpan.FromMinutes(2));
 ```
 
-Beacon asks the resolver about every session on its own routes, before anything reads the session's user, and brings the stored user in line:
+Beacon asks the resolver about every session on its own routes, before anything reads the session's user, and brings the stored user in line. When your session belongs to a scheme that is neither your default nor named `Cookies`, [name it](/integrate/authentication/#name-your-sign-in-scheme) in `Authentication.HostSchemes` first:
 
 | The resolver | Beacon |
 |---|---|

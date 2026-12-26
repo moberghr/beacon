@@ -383,7 +383,7 @@ internal static class BeaconSessionEvents
     }
 
     // The realtime hub's requests (negotiate and connect), by their endpoint or, before routing, by the hub's route.
-    private static bool IsHubRequest(HttpContext httpContext)
+    internal static bool IsHubRequest(HttpContext httpContext)
     {
         return httpContext.GetEndpoint()?.Metadata.GetMetadata<HubMetadata>() != null
             || httpContext.Request.Path.StartsWithSegments(Endpoints.BeaconApiEndpoints.HubPath);

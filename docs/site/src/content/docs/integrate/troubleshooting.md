@@ -46,6 +46,7 @@ description: "Startup failures, empty pages, 401s and 404s, jobs that do nothing
 | Saves fail with 400 "antiforgery" | No `AddAntiforgery`/`UseAntiforgery`, or a different header name without the SPA header. | Configure antiforgery with `HeaderName = "X-XSRF-TOKEN"`. |
 | An error shows as "Internal server error" in the UI | Business-rule exceptions are not mapped to problem+json. | Add the [error handler](/integrate/host-setup/#error-responses). |
 | A project, query or data source is missing for a user | Project access: the project is restricted and they are not a member, or the data source is not linked to a project they can read. | Add them as a member or link the data source. Restricted resources answer 404 on purpose. |
+| Your own sign-in works, but Beacon's hub answers 401, or `/beacon/api` answers 401 or your sign-in redirect | Your session's scheme is not your default scheme, or the hub does not know it. | [Name it](/integrate/authentication/#name-your-sign-in-scheme) in `Authentication.HostSchemes`. |
 | No live updates | Realtime off, or `AddBeaconApiServices()` missing, or a proxy blocks WebSockets on `/beacon/api/hub`. | Check `realtimeEnabled` in `GET /beacon/api/auth/me`. |
 
 ## Scheduled checks

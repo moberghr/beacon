@@ -157,6 +157,20 @@ public class HostUserResolverPipelineTests
     }
 
     [Test]
+    public async Task ASessionOfANamedHostScheme_IsAskedAbout_AndRefusedLikeAnyOther()
+    {
+        await using var host = await TestHost.StartAsync(namedOnly: true);
+
+        var allowed = await host.GetAsync("/beacon/api/roles", "ada", "Admin");
+        host.Resolver.Answer = _ => null;
+        var refused = await host.GetAsync("/beacon/api/roles", "ben");
+
+        (await allowed.Content.ReadAsStringAsync()).Should().Be("Viewer", "the stored roles replace the session's own");
+        refused.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        host.Resolver.Asked.Should().Equal("ada", "ben");
+    }
+
+    [Test]
     public async Task ASessionCarryingAScopedCallersClaims_IsRefused_WithoutAsking()
     {
         await using var host = await TestHost.StartAsync();
@@ -275,6 +289,7 @@ public class HostUserResolverPipelineTests
             bool hostOwnsSignIn = true,
             bool useBeaconAuthentication = true,
             bool reviewAdminGrants = false,
+            bool namedOnly = false,
             Action<IServiceCollection>? services = null)
         {
             var configuration = new BeaconConfiguration();
@@ -303,6 +318,14 @@ public class HostUserResolverPipelineTests
             builder.Services.AddSingleton(RecordingSecurityAudit.Accessor(BeaconActor.Nobody));
             builder.Services.AddScoped<AdminRoleGrantApproval>();
             builder.Services.AddAuthentication(scheme).AddScheme<AuthenticationSchemeOptions, HeaderSignIn>(scheme, null);
+            if (namedOnly)
+            {
+                // No default scheme reads the session: only Beacon does, by the name the host gives it.
+                configuration.Authentication.HostSchemes = [scheme];
+                builder.Services.Configure<Microsoft.AspNetCore.Authentication.AuthenticationOptions>(x => x.DefaultScheme = null);
+                builder.Services.AddAuthentication().AddScheme<AuthenticationSchemeOptions, HeaderSignIn>("Unnamed", null);
+            }
+
             builder.Services.AddAuthorization();
             builder.Services.AddTransient<IStartupFilter, HostUserResolverStartupCheck>();
             new BeaconBuilder(builder.Services, builder.Configuration).AddHostUserResolver<TestResolver>(configure);
