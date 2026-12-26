@@ -18,11 +18,17 @@ public interface IMcpHostUserResolver
     Task<McpHostUser?> FindAsync(McpTokenIdentity token, CancellationToken cancellationToken);
 }
 
-/// <summary>What Beacon validated about a delegated Entra access token: never a claim the token could set for itself.</summary>
-/// <param name="TenantId">The token's tenant (<c>tid</c>), one Beacon accepts.</param>
-/// <param name="ObjectId">The person's directory object id (<c>oid</c>), stable across applications, unlike <c>sub</c>.</param>
-/// <param name="ClientId">The client application the token was issued to (<c>azp</c>, or <c>appid</c> in a v1 token).</param>
-/// <param name="Scopes">The delegated scopes (<c>scp</c>).</param>
+/// <summary>
+/// What Beacon validated about a person's access token, from Entra or from the OpenID Connect provider the host configured
+/// (<see cref="Beacon.Core.Configuration.McpOidcOptions"/>): never a claim the token could set for itself.
+/// </summary>
+/// <param name="TenantId">The token's Entra tenant (<c>tid</c>), one Beacon accepts; for another provider its issuer (<c>iss</c>).</param>
+/// <param name="ObjectId">
+/// The person's Entra directory object id (<c>oid</c>), stable across applications, unlike Entra's <c>sub</c>; for another
+/// provider its subject claim (<c>sub</c> by default), to be compared case-sensitively.
+/// </param>
+/// <param name="ClientId">The client application the token was issued to.</param>
+/// <param name="Scopes">The scopes the token carries.</param>
 public sealed record McpTokenIdentity(string TenantId, string ObjectId, string? ClientId, IReadOnlyList<string> Scopes);
 
 /// <summary>A host user an MCP token resolved to.</summary>

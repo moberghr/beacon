@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Beacon.Core.Authentication;
+using Beacon.Core.Configuration;
 using Beacon.Core.HostData;
 
 namespace Beacon.Core.Mcp;
@@ -14,6 +15,8 @@ namespace Beacon.Core.Mcp;
 /// allowed client when <see cref="HostUserMcpCallerOptions.AllowedClientIds"/> is set, and the host's
 /// <see cref="IMcpHostUserResolver"/> knows its person. Such a caller reaches the host project only, with the Execute
 /// scope; what it may do inside the host is the host's decision per tool call (<see cref="HostUserMcpHostPrincipalFactory"/>).
+/// With <see cref="HostUserMcpCallerOptions.Oidc"/> set, the token is a person's access token of that OpenID Connect
+/// provider instead (<see cref="McpOidcTokenRules"/>), and the resolver gets its issuer and subject.
 /// </summary>
 /// <remarks>
 /// Refused: other tenants and audiences, ID tokens and app-only tokens (no system callers), tokens without <c>oid</c> or
@@ -41,6 +44,65 @@ public sealed partial class HostUserMcpCallerMapper(
         ArgumentNullException.ThrowIfNull(jwtPrincipal);
 
         var settings = options.Value;
+        var identity = settings.Oidc == null
+            ? EntraIdentity(jwtPrincipal, settings)
+            : OidcIdentity(jwtPrincipal, settings.Oidc);
+        if (identity == null)
+        {
+            return null;
+        }
+
+        var callerHash = subjectHasher.Hash(identity.TenantId, identity.ObjectId);
+        var user = await users.FindAsync(identity, cancellationToken);
+        if (user == null)
+        {
+            LogRefused(logger, callerHash, "the host application has no user for this token");
+            return null;
+        }
+
+        var projectId = await hostProject.GetProjectIdAsync(cancellationToken);
+        if (projectId == null)
+        {
+            LogRefused(logger, callerHash, "the host project has not been synced yet");
+            return null;
+        }
+
+        List<Claim> carried =
+        [
+            new(TenantClaim, identity.TenantId),
+            new(ObjectIdClaim, identity.ObjectId),
+            new(ScopesClaim, string.Join(' ', identity.Scopes))
+        ];
+        if (identity.ClientId != null)
+        {
+            carried.Add(new Claim(ClientIdClaim, identity.ClientId));
+        }
+
+        return new McpCaller(
+            McpCallerKind.User,
+            user.DisplayName,
+            callerHash,
+            BeaconUserId: null,
+            AllowedProjectIds: [projectId.Value],
+            McpCallerScope.Execute,
+            HostClaims: carried);
+    }
+
+    // The refusal is logged; null is a refused token.
+    private McpTokenIdentity? OidcIdentity(ClaimsPrincipal jwtPrincipal, McpOidcOptions oidc)
+    {
+        var verdict = McpOidcTokenRules.Judge(jwtPrincipal, oidc);
+        if (verdict.Refusal != null || verdict.Subject == null)
+        {
+            LogRefused(logger, verdict.Subject == null ? null : subjectHasher.Hash(oidc.Authority, verdict.Subject), verdict.Explanation);
+            return null;
+        }
+
+        return new McpTokenIdentity(oidc.Authority, verdict.Subject, verdict.ClientId, verdict.Scopes);
+    }
+
+    private McpTokenIdentity? EntraIdentity(ClaimsPrincipal jwtPrincipal, HostUserMcpCallerOptions settings)
+    {
         var tenantId = Claim(jwtPrincipal, "tid");
         if (tenantId == null || !string.Equals(tenantId, settings.TenantId, StringComparison.OrdinalIgnoreCase))
         {
@@ -84,39 +146,7 @@ public sealed partial class HostUserMcpCallerMapper(
             return null;
         }
 
-        var user = await users.FindAsync(new McpTokenIdentity(tenantId, objectId, clientId, scopes), cancellationToken);
-        if (user == null)
-        {
-            LogRefused(logger, callerHash, "the host application has no user for this token");
-            return null;
-        }
-
-        var projectId = await hostProject.GetProjectIdAsync(cancellationToken);
-        if (projectId == null)
-        {
-            LogRefused(logger, callerHash, "the host project has not been synced yet");
-            return null;
-        }
-
-        List<Claim> carried =
-        [
-            new(TenantClaim, tenantId),
-            new(ObjectIdClaim, objectId),
-            new(ScopesClaim, string.Join(' ', scopes))
-        ];
-        if (clientId != null)
-        {
-            carried.Add(new Claim(ClientIdClaim, clientId));
-        }
-
-        return new McpCaller(
-            McpCallerKind.User,
-            user.DisplayName,
-            callerHash,
-            BeaconUserId: null,
-            AllowedProjectIds: [projectId.Value],
-            McpCallerScope.Execute,
-            HostClaims: carried);
+        return new McpTokenIdentity(tenantId, objectId, clientId, scopes);
     }
 
     /// <summary>The token identity the mapper carried on <paramref name="caller"/>, or <c>null</c> when it carries none.</summary>

@@ -178,6 +178,7 @@ public class BeaconWorkerRegistrationTests
             () => builder.AddMcp(),
             () => builder.AddCookieAuth<NoTransformation>(),
             () => builder.AddOidc(),
+            () => builder.AddMcpOidcCallers(),
             () => services.AddBeaconApiServices(),
             () => services.AddBeaconApiAuthorization(),
             () => services.AddBeaconMcpServices(_ => { }),
@@ -306,6 +307,29 @@ public class BeaconWorkerRegistrationTests
             ["Beacon:Migrations:Enabled"] = "true",
             ["Beacon:KnowledgeSources:Enabled"] = "true",
             ["Beacon:KnowledgeSources:AllowedHosts:0"] = "wiki.example.test"
+        };
+        var runner = new JobRunner();
+        using var host = Host(new Store(), runner, settings);
+
+        await host.StartAsync();
+        await host.StopAsync();
+
+        runner.Started.Should().BeTrue();
+    }
+
+    [Test]
+    public async Task McpCallersOfAnotherProvider_StartAWorker_WhichValidatesNoToken()
+    {
+        // The web host needs the bearer validation and Beacon:PublicBaseUrl for these callers; a worker serves none.
+        var settings = new Dictionary<string, string?>
+        {
+            ["Beacon:Mcp:Callers:Oidc:Authority"] = "https://id.example.test",
+            ["Beacon:Mcp:Callers:Oidc:Audience"] = "beacon-api",
+            ["Beacon:Mcp:Callers:Oidc:RequiredScopes:0"] = "beacon.query",
+            ["Beacon:Mcp:Callers:Oidc:AllowedClientIds:0"] = "agent-client",
+            ["Beacon:Mcp:Callers:Oidc:RolesClaim"] = "roles",
+            ["Beacon:Mcp:Callers:Users:Enabled"] = "true",
+            ["Beacon:Mcp:Callers:Users:RequiredRoles:0"] = "Beacon.User"
         };
         var runner = new JobRunner();
         using var host = Host(new Store(), runner, settings);

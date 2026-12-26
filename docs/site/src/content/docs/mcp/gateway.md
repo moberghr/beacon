@@ -8,6 +8,10 @@ This page is the whole recipe for one use case: **an MCP server for your own app
 person**, through your own authorization, with every call audited. Beacon's data product (data sources, SQL, saved queries,
 subscriptions) is not part of it. If that is what you want, follow [Integrate Beacon](/integrate/) instead.
 
+People who sign in with another OpenID Connect provider work too: use `x.Oidc(...)` in place of `x.Entra(...)`, see
+[OpenID Connect callers](/mcp/oidc-callers/#in-the-gateway). The rest of this page applies unchanged, apart from the Entra app
+registration.
+
 :::tip[Using Claude Code or another coding agent?]
 With Claude Code, install Beacon's plugin: `/plugin marketplace add moberghr/beacon`, then
 `/plugin install beacon@moberg-beacon`. Its skills (`beacon-gateway`, `beacon-tool`, `beacon-entra`) follow this guide.
@@ -119,7 +123,8 @@ What you get, and what you do not have to write:
 
 - **Callers:** delegated tokens of your tenant and registration with the `mcp.access` scope (`RequireScope` changes it),
   whose person your resolver knows. App-only tokens, ID tokens, other tenants and other scopes are refused. Entra roles and
-  groups are never read.
+  groups are never read. With `Oidc(...)`: access tokens of that provider with every required scope, issued to a listed
+  client.
 - **Tools:** your marked endpoints as `api_<name>`, plus `get_context`, `search` and `get_documentation` for your docs. No
   SQL tools, no saved-query tools, no data sources. Each tool's description ends with a note that it runs with the
   caller's permissions in your application; when your endpoints run with less (self-service only, say), word it yourself
@@ -273,7 +278,7 @@ By hand:
 | `AADSTS9010010` | The MCP URL is not an `identifierUris` entry (exactly), or the domain is not verified. |
 | 401 `invalid_token` | Wrong issuer or audience: check `AzureAd:TenantId` / `ClientId`, and that the token is v2. |
 | 403 at `/beacon/mcp` | The token is valid but not a caller: wrong scope or client, the person unknown to your resolver, or the host project not synced yet. The log has the reason with the caller hash. |
-| 503 with `Retry-After` | Entra's signing keys could not be fetched. |
+| 503 with `Retry-After` | The signing keys of Entra (or of the `Oidc` provider, or its discovery document) could not be fetched. |
 | Re-prompted to sign in every hour | `offline_access` missing from `scopes_supported` or not consented. |
 | A tool error "failed with an unexpected error" | The endpoint threw and no `IExceptionHandler` took it. |
 | Startup: "relies on '…' being its only authentication scheme" | Name your default: `AddAuthentication("YourScheme")`. |

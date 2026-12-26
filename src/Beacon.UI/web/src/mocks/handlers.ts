@@ -1516,6 +1516,7 @@ const mcpHandlers = [
       issuers: [],
       audiences: [],
       allowedTenants: [],
+      oidc: null,
       users: {
         enabled: false,
         requiredRoles: [],

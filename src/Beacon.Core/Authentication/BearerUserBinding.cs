@@ -18,7 +18,8 @@ internal enum BearerRefusal
     DisabledUser,
     ArchivedUser,
     NoUserStore,
-    IssuedBeforeSignOut
+    IssuedBeforeSignOut,
+    McpOnly
 }
 
 /// <summary>
@@ -253,7 +254,7 @@ internal static class BearerUserBinding
         return ExactClaim(token, claimType);
     }
 
-    private static bool IsEntraIssuer(string? issuer)
+    internal static bool IsEntraIssuer(string? issuer)
     {
         return Uri.TryCreate(issuer, UriKind.Absolute, out var uri)
             && uri.Scheme == Uri.UriSchemeHttps
@@ -265,7 +266,7 @@ internal static class BearerUserBinding
         return ExactClaims(token, type).Any(x => !string.IsNullOrWhiteSpace(x));
     }
 
-    private static IEnumerable<string> ExactClaims(ClaimsPrincipal token, string type)
+    internal static IEnumerable<string> ExactClaims(ClaimsPrincipal token, string type)
     {
         return token.Claims
             .Where(x => string.Equals(x.Type, type, StringComparison.Ordinal))

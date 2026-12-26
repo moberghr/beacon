@@ -139,6 +139,8 @@ builder.Services.AddBeaconJwtAuthentication(jwt =>
 
 An absent `Callers` section admits no JWT caller on MCP; it fails closed. Startup validates the section, including that bearer JWT validation is on with explicit issuers and audiences. Audit rows identify Entra callers by a keyed hash (`Beacon:Mcp:CallerHashKey`, else derived from the encryption key). Full reference: [Entra ID callers](/mcp/entra-callers/).
 
+For another OpenID Connect provider, set `Beacon:Mcp:Callers:Oidc` and call `.AddMcpOidcCallers()` instead: [OpenID Connect callers](/mcp/oidc-callers/).
+
 ## Connect a client
 
 ### Claude Code

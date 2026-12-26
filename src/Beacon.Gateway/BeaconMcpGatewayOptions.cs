@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.Extensions.Configuration;
 using Beacon.Core;
+using Beacon.Core.Configuration;
 using Beacon.Core.HostDocs;
 using Beacon.Core.Mcp;
 using Beacon.MCP.HostEndpoints;
@@ -79,6 +80,8 @@ public sealed class BeaconMcpGatewayOptions
 
     internal BeaconMcpGatewayEntra? EntraConfiguration { get; private set; }
 
+    internal McpOidcOptions? OidcConfiguration { get; private set; }
+
     internal Type? UserResolverType { get; private set; }
 
     internal IReadOnlyList<Action<HostEndpointToolOptions>> ToolConfigurations => _tools;
@@ -117,6 +120,23 @@ public sealed class BeaconMcpGatewayOptions
         EntraConfiguration = new BeaconMcpGatewayEntra(tenantId, clientId, instance);
 
         return EntraConfiguration;
+    }
+
+    /// <summary>
+    /// Accept access tokens of another OpenID Connect provider than Microsoft Entra ID, in place of
+    /// <see cref="Entra(IConfiguration)"/>: its issuer, the audience it puts in tokens for this application, the scopes a
+    /// token must carry and the clients it may be issued to (<see cref="McpOidcOptions"/>). The signing keys come from the
+    /// provider's discovery document, and MCP clients are sent there to sign in. The host's
+    /// <see cref="IMcpHostUserResolver"/> gets the issuer as <see cref="McpTokenIdentity.TenantId"/> and the subject as
+    /// <see cref="McpTokenIdentity.ObjectId"/>. Needs <c>Beacon:PublicBaseUrl</c>.
+    /// </summary>
+    public BeaconMcpGatewayOptions Oidc(Action<McpOidcOptions> configure)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        OidcConfiguration = new McpOidcOptions();
+        configure(OidcConfiguration);
+
+        return this;
     }
 
     /// <summary>Who a token is in the host application, and what a tool call runs as (see <see cref="IMcpHostUserResolver"/>). Required.</summary>
@@ -161,7 +181,7 @@ public sealed class BeaconMcpGatewayOptions
         return this;
     }
 
-    internal void Validate()
+    internal void Validate(IConfiguration configuration)
     {
         var missing = new List<string>();
         if (string.IsNullOrWhiteSpace(ProjectName))
@@ -174,9 +194,9 @@ public sealed class BeaconMcpGatewayOptions
             missing.Add("Database(db => db.UsePostgreSql(...) or db.UseSqlServer(...))");
         }
 
-        if (EntraConfiguration == null)
+        if (EntraConfiguration == null && OidcConfiguration == null)
         {
-            missing.Add("Entra(builder.Configuration.GetSection(\"AzureAd\"))");
+            missing.Add("Entra(builder.Configuration.GetSection(\"AzureAd\")) or Oidc(...) for another OpenID Connect provider");
         }
 
         if (UserResolverType == null)
@@ -189,8 +209,37 @@ public sealed class BeaconMcpGatewayOptions
             throw new InvalidOperationException($"AddBeaconMcpGateway: set {string.Join(", ", missing)}.");
         }
 
-        EntraConfiguration!.Validate();
+        if (EntraConfiguration != null && OidcConfiguration != null)
+        {
+            throw new InvalidOperationException("AddBeaconMcpGateway: Entra(...) and Oidc(...) are both set; a gateway accepts the tokens of one identity provider.");
+        }
+
+        EntraConfiguration?.Validate();
+        if (OidcConfiguration != null)
+        {
+            ValidateOidc(OidcConfiguration, configuration);
+        }
+
         AdminConfiguration?.Validate();
+    }
+
+    private static void ValidateOidc(McpOidcOptions oidc, IConfiguration configuration)
+    {
+        var failures = oidc.Failures("Oidc").ToList();
+        if (oidc.RolesClaim != null || oidc.GroupsClaim != null)
+        {
+            failures.Add("Oidc:RolesClaim and Oidc:GroupsClaim have no effect in a gateway: your IMcpHostUserResolver decides what a person may do. Leave them out.");
+        }
+
+        if (McpOidcOptions.PublicBaseUrlFailure(configuration) is { } publicBaseUrl)
+        {
+            failures.Add(publicBaseUrl);
+        }
+
+        if (failures.Count > 0)
+        {
+            throw new InvalidOperationException($"AddBeaconMcpGateway: {string.Join(" ", failures)}");
+        }
     }
 }
 

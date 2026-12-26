@@ -31,6 +31,8 @@ namespace Beacon.Core.Mcp;
 /// While <see cref="McpUserCallerOptions.ManageMembership"/> is on, the user's stored global role and project member
 /// rows are brought to what <see cref="McpUserCallerOptions.AccessMappings"/> give the token before the caller is
 /// returned (<see cref="IExternalAccessReconciler"/>); a reconciliation that fails refuses the call.
+/// With <see cref="McpCallerOptions.Oidc"/> set, the token is a person's access token of that provider instead, judged by
+/// <see cref="McpOidcTokenRules"/>: user mode only, with the roles and groups of the claims the options name.
 /// Anything else is unknown and gets <c>null</c> (no access). The projects a caller is mapped to are its configured
 /// ones; what it reaches in them is decided per request by the project access evaluator: a system caller its
 /// configured projects, a user caller its configured projects within its Beacon user's access (a restricted project
@@ -75,6 +77,11 @@ public sealed class ConfiguredMcpCallerMapper(
     public async Task<McpCaller?> MapAsync(ClaimsPrincipal jwtPrincipal, CancellationToken cancellationToken)
     {
         var settings = options.Value;
+        if (settings.Oidc != null)
+        {
+            return await MapOidcAsync(jwtPrincipal, settings, settings.Oidc, cancellationToken);
+        }
+
         var tenantId = GetClaim(jwtPrincipal, "tid");
         if (tenantId == null || !settings.AllowedTenants.Contains(tenantId, StringComparer.OrdinalIgnoreCase))
         {
@@ -171,6 +178,64 @@ public sealed class ConfiguredMcpCallerMapper(
                 cancellationToken);
         }
 
+        return await MapUserAsync(
+            jwtPrincipal,
+            settings,
+            EntraIdentity(jwtPrincipal, tenantId, objectId),
+            GetClaimValues(jwtPrincipal, "roles"),
+            GetClaimValues(jwtPrincipal, "groups"),
+            subjectHash,
+            cancellationToken);
+    }
+
+    // A person's token of the configured OpenID Connect provider. There are no systems here: a client's own token is refused.
+    private async Task<McpCaller?> MapOidcAsync(
+        ClaimsPrincipal jwtPrincipal,
+        McpCallerOptions settings,
+        McpOidcOptions oidc,
+        CancellationToken cancellationToken)
+    {
+        var verdict = McpOidcTokenRules.Judge(jwtPrincipal, oidc);
+        var subjectHash = verdict.Subject == null ? null : subjectHasher.Hash(oidc.Authority, verdict.Subject);
+        if (verdict.Refusal != null || subjectHash == null)
+        {
+            return await RefuseAsync(
+                verdict.Refusal ?? McpCallerRefusalCodes.SubjectMissing,
+                verdict.Explanation,
+                jwtPrincipal,
+                subjectHash,
+                cancellationToken);
+        }
+
+        if (!settings.Users.Enabled)
+        {
+            return await RefuseAsync(
+                McpCallerRefusalCodes.UserCallersOff,
+                "a user token while Beacon:Mcp:Callers:Users:Enabled is off",
+                jwtPrincipal,
+                subjectHash,
+                cancellationToken);
+        }
+
+        return await MapUserAsync(
+            jwtPrincipal,
+            settings,
+            OidcIdentity(jwtPrincipal, oidc.Authority, verdict.Subject!, subjectHash),
+            OidcClaimValues(jwtPrincipal, oidc.RolesClaim),
+            OidcClaimValues(jwtPrincipal, oidc.GroupsClaim),
+            subjectHash,
+            cancellationToken);
+    }
+
+    private async Task<McpCaller?> MapUserAsync(
+        ClaimsPrincipal jwtPrincipal,
+        McpCallerOptions settings,
+        ExternalIdentity identity,
+        HashSet<string> roles,
+        HashSet<string> groups,
+        string subjectHash,
+        CancellationToken cancellationToken)
+    {
         // The grants in force: the configured ones plus those stored in Beacon. Who is admitted is configuration only.
         McpUserCallerOptions users;
         try
@@ -190,8 +255,6 @@ public sealed class ConfiguredMcpCallerMapper(
                 cancellationToken);
         }
 
-        var roles = GetClaimValues(jwtPrincipal, "roles");
-        var groups = GetClaimValues(jwtPrincipal, "groups");
         if (!IsUserAdmitted(users, roles, groups))
         {
             return await RefuseAsync(
@@ -205,7 +268,7 @@ public sealed class ConfiguredMcpCallerMapper(
         ProvisionedUser? beaconUser = null;
         if (users.AutoProvision)
         {
-            var provisioning = await ProvisionUserAsync(jwtPrincipal, tenantId, objectId, subjectHash, users, cancellationToken);
+            var provisioning = await ProvisionUserAsync(identity, subjectHash, users, cancellationToken);
             if (!provisioning.Accepted)
             {
                 return await RefuseAsync(
@@ -579,9 +642,7 @@ public sealed class ConfiguredMcpCallerMapper(
     // The user id and sign-out-everywhere instant are cached for ProvisionedUserCacheDuration: a sign-out everywhere
     // reaches a cached caller's tokens within that minute.
     private async Task<(bool Accepted, ProvisionedUser? User)> ProvisionUserAsync(
-        ClaimsPrincipal principal,
-        string tenantId,
-        string objectId,
+        ExternalIdentity identity,
         string subjectHash,
         McpUserCallerOptions users,
         CancellationToken cancellationToken)
@@ -605,13 +666,13 @@ public sealed class ConfiguredMcpCallerMapper(
             ProvisionedUser user;
             try
             {
-                user = await GetOrCreateUserAsync(userManagementService, principal, tenantId, objectId, users, cancellationToken);
+                user = await GetOrCreateUserAsync(userManagementService, identity, users, cancellationToken);
             }
             catch (DbUpdateException ex) when (DbUniqueViolation.IsUniqueViolation(ex))
             {
                 // A concurrent first request for the same oid inserted the user between our read and our insert:
                 // the second attempt reads the row that request created.
-                user = await GetOrCreateUserAsync(userManagementService, principal, tenantId, objectId, users, cancellationToken);
+                user = await GetOrCreateUserAsync(userManagementService, identity, users, cancellationToken);
             }
 
             cache.Set(cacheKey, user, BeaconCacheEntries.For(ProvisionedUserCacheDuration));
@@ -641,29 +702,76 @@ public sealed class ConfiguredMcpCallerMapper(
 
     private static async Task<ProvisionedUser> GetOrCreateUserAsync(
         IUserManagementService userService,
-        ClaimsPrincipal principal,
-        string tenantId,
-        string objectId,
+        ExternalIdentity identity,
         McpUserCallerOptions users,
         CancellationToken cancellationToken)
+    {
+        var user = await userService.GetOrCreateExternalUserAsync(
+            identity.ExternalId,
+            identity.Provider,
+            identity.UserName,
+            identity.Email,
+            identity.DisplayName,
+            users.DefaultRoleName,
+            cancellationToken);
+
+        // An OpenID Connect sub is case-sensitive; a case-insensitive database collation must not make two people one.
+        if (identity.IsCaseSensitive && !string.Equals(user.ExternalId, identity.ExternalId, StringComparison.Ordinal))
+        {
+            throw new BeaconException("The stored user belongs to another subject.");
+        }
+
+        return new ProvisionedUser(user.Id, user.TokensValidAfter);
+    }
+
+    // Keyed on the Entra oid (stable across apps, unlike the pairwise sub) within the tenant. The provider string is
+    // tenant-based rather than the issuer so v1 and v2 tokens resolve to the same user.
+    private static ExternalIdentity EntraIdentity(ClaimsPrincipal principal, string tenantId, string objectId)
     {
         var email = GetClaim(principal, "email") ?? GetClaim(principal, "upn");
         var displayName = GetClaim(principal, "name");
         var userName = GetClaim(principal, "preferred_username") ?? email ?? displayName ?? objectId;
 
-        // Keyed on the Entra oid (stable across apps, unlike the pairwise sub) within the tenant. The provider string is
-        // tenant-based rather than the issuer so v1 and v2 tokens resolve to the same user.
-        var user = await userService.GetOrCreateExternalUserAsync(
-            objectId,
-            $"entra:{tenantId}",
-            userName,
-            email,
-            displayName,
-            users.DefaultRoleName,
-            cancellationToken);
-
-        return new ProvisionedUser(user.Id, user.TokensValidAfter);
+        return new ExternalIdentity(objectId, $"entra:{tenantId}", userName, email, displayName, IsCaseSensitive: false);
     }
+
+    // Keyed on the subject and the issuer, as single sign-on stores its users: someone who also signs in to Beacon with this
+    // provider is one Beacon user, so disabling them or signing them out everywhere holds for their MCP tokens too. An
+    // e-mail address the provider has not verified is anybody's claim and is left out.
+    private static ExternalIdentity OidcIdentity(ClaimsPrincipal principal, string issuer, string subject, string subjectHash)
+    {
+        var isEmailVerified = string.Equals(BearerUserBinding.ExactClaim(principal, "email_verified"), "true", StringComparison.OrdinalIgnoreCase);
+        var email = isEmailVerified ? Within(BearerUserBinding.ExactClaim(principal, "email"), 255) : null;
+        var displayName = Within(BearerUserBinding.ExactClaim(principal, "name"), 200);
+        var userName = Within(BearerUserBinding.ExactClaim(principal, "preferred_username"), 100)
+            ?? Within(email, 100)
+            ?? Within(displayName, 100)
+            ?? Within(subject, 100)
+            ?? $"oidc-{subjectHash[..32]}";
+
+        return new ExternalIdentity(subject, issuer, userName, email, displayName, IsCaseSensitive: true);
+    }
+
+    // The columns' lengths (BeaconContext.UserManagement); a longer value is left out rather than failing the call.
+    private static string? Within(string? value, int maxLength)
+    {
+        return value?.Length <= maxLength ? value : null;
+    }
+
+    private static HashSet<string> OidcClaimValues(ClaimsPrincipal principal, string? claim)
+    {
+        return (claim == null ? [] : BearerUserBinding.ExactClaims(principal, claim))
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
+
+    private sealed record ExternalIdentity(
+        string ExternalId,
+        string Provider,
+        string UserName,
+        string? Email,
+        string? DisplayName,
+        bool IsCaseSensitive);
 
     private sealed record ProvisionedUser(int Id, DateTime? TokensValidAfter);
 

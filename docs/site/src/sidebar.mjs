@@ -104,6 +104,7 @@ export const SECTIONS = [
       { label: 'Server & tools', slug: 'mcp/server' },
       { label: 'Connect AI clients', slug: 'mcp/connect' },
       { label: 'Entra ID callers', slug: 'mcp/entra-callers' },
+      { label: 'OpenID Connect callers', slug: 'mcp/oidc-callers' },
       { label: 'Observability & audit', slug: 'mcp/observability-and-audit' },
     ],
   },
