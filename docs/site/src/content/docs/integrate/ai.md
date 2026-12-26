@@ -66,7 +66,7 @@ The provider is built from `Beacon:LLM` each time the process starts. Keep that 
 
 Every LLM call goes through one queue that allows at most `Limits:MaxConcurrentRequests` calls at a time (default 50). Background work (documentation generation, document indexing, learning, scheduled AI actor cycles, eval judging) holds at most half of them (at least one), so interactive calls always find room. A call waits for a slot at most `Limits:InteractiveQueueWaitSeconds` (default 60) or, for background work, `Limits:BackgroundQueueWaitSeconds` (default 300), each capped at an hour, and at most `Limits:MaxQueuedRequests` interactive calls (default 200) and half as many background calls (at least one) wait at once, so a burst of background work cannot turn interactive calls away; past either limit the call fails with `LlmQueueSaturatedException` (*The LLM is busy. Try again later.*) without reaching the provider. The wait and waiter limits are read at startup; the concurrency limit follows **Max concurrent requests** in Admin Settings as soon as it is saved (a lower limit takes effect as running calls finish and never cancels one).
 
-Each attempt holds a slot only while it runs. For Claude and Bedrock the queue is the only retry layer (the Bedrock SDK makes no retries of its own, except that a request the service refuses because the host's clock is more than four minutes off is signed again with the service's time and sent once more): a transient failure (Claude 408, 429, 5xx or 529; Bedrock throttling, service unavailable, model not ready, model timeout, internal error or any 408, 429 or 5xx; a connection failure; a provider timeout) is tried up to three times, waiting a random share of 1, 2, 4… seconds (at most 30) or, when the provider sent `Retry-After`, that wait plus up to 10 % and never less than the random share (a wait over 60 seconds fails the call); a call that still fails surfaces as `LlmTransientException`. OpenAI and Azure OpenAI retry 408, 429, 5xx and connection failures themselves (up to three retries) and the queue does not retry them again: a status they stopped retrying surfaces as an `HttpRequestException` carrying it, a connection failure or timeout as an `AiServiceException`. A cancelled call is never retried.
+Each attempt holds a slot only while it runs. For Claude and Bedrock the queue is the only retry layer (the Bedrock SDK makes no retries of its own, except that a request the service refuses because the host's clock is more than four minutes off is signed again with the service's time and sent once more): a transient failure (Claude 408, 429, 5xx or 529; Bedrock throttling, service unavailable, model not ready, model timeout, internal error or any 408, 429 or 5xx; a connection failure; a provider timeout) is tried up to three times, waiting a random share of 1, 2, 4… seconds (at most 30) or, when the provider sent `Retry-After`, that wait plus up to 10 % and never less than the random share (a wait over 60 seconds fails the call); a call that still fails surfaces as `LlmTransientException`. OpenAI and Azure OpenAI retry 408, 429, 5xx and connection failures themselves (up to three retries) and the queue does not retry them again: a status they stopped retrying surfaces as an `HttpRequestException` carrying it, a connection failure or timeout as an `AiServiceException`. Only an overload or rate limit that the Responses API reports inside its answer is left to the queue, as for Claude. A cancelled call is never retried.
 
 `TokensPerMinute` and `RequestsPerMinute` apply only while `Limits:RateLimitsEnabled` (Admin Settings: **Enforce requests/tokens per minute**) is on; it is off by default. Each is then a token bucket holding a minute's allowance and refilling evenly over the minute: every attempt reserves one request and an estimate of its tokens (prompt characters / 4 plus `MaxTokens`) before it is sent, waits for them within its queue wait (or fails with `LlmQueueSaturatedException` when they cannot come in time), holds them while it waits for a slot (an attempt that is never sent gives them back), and settles the tokens with every count the response reports (input, cached and output) when it reports input or cached tokens (otherwise the estimate stands). Calls wait for the buckets in arrival order, so a large call is never overtaken by smaller ones; an interactive call may pass waiting background work, and background work leaves a quarter of each bucket for interactive calls. `0` or less is unlimited. `MonthlyBudget` is recorded, not enforced; use your provider's own spend limits for a hard cap.
 
@@ -138,11 +138,28 @@ if (response.ToolCalls.Count > 0 && !response.Truncated)
 | Provider | Tools |
 |---|---|
 | Claude, also on Bedrock | Claude 3 and later |
-| OpenAI | GPT-3.5 to GPT-5.6, o1, o3 and o4 models, `gpt-6-sol`, `gpt-6-luna`. From GPT-5.4 on, Beacon turns the model's reasoning off (`reasoning_effort: none`) for a request with tools, as the Chat Completions API requires. Not `gpt-6-astra`, GPT-6.1, GPT-6.2 or GPT-6.3, and not the `pro`, `codex` and `deep-research` models: they take tools only on OpenAI's Responses API, which Beacon does not use. Not the `search-preview` models either |
-| Azure OpenAI | The same models, told by the deployment's name, and `gpt-6.1-terra`; reasoning is turned off only for GPT-6. A name that does not say its model counts as supported, so name a GPT-6 deployment after its model. The first of `astra`, `sol`, `terra` and `luna` after the version counts |
+| OpenAI | GPT-3.5 to GPT-5.6 with their `pro` and `codex` models, GPT-6 to GPT-6.3 (`astra`, `sol`, `terra`, `luna`), o1, o3 and o4 models. Not the `deep-research` and `search-preview` models |
+| Azure OpenAI | The same models, told by the deployment's name. A name that does not say its model counts as supported, on Chat Completions, so name a GPT-6, `pro` or `codex` deployment after its model |
 | Bedrock, other models | The models AWS documents: Amazon Nova, DeepSeek V3, Mistral Large and Small, Qwen3, gpt-oss and others. Not Llama, and not an application inference profile whose ARN does not name its model |
 
-`gpt-6.1-terra` follows the vendors' documentation and was not called live: OpenAI's says its tools need the Responses API, Microsoft's that they work without reasoning.
+#### Which OpenAI API is used
+
+Beacon picks the API from the model's name; there is nothing to set, and your code does not change:
+
+| Models | A request with tools | Any other request |
+|---|---|---|
+| OpenAI GPT-5.4 to GPT-5.6; GPT-6 to GPT-6.3 on OpenAI and Azure OpenAI | Responses API | Chat Completions |
+| `gpt-5…-pro`, `gpt-5…-codex`, `o1-pro` and `o3-pro` on OpenAI and Azure OpenAI | Responses API | Responses API |
+| Every other model, the other GPT-5 deployments on Azure OpenAI included | Chat Completions | Chat Completions |
+
+On the Responses API:
+
+- The model reasons as it does by default, also with tools (GPT-5.4 does not unless asked, and Beacon does not ask). Its reasoning counts as output: it is billed, and it uses up `MaxTokens`, so leave room for it. An answer that runs out of room is `Truncated` and can be empty.
+- Beacon sends `store: false`, so the service keeps no response to retrieve later. A turn that called tools carries its encrypted reasoning in `ProviderContent`, which `ChatMessage.FromResponse` sends back for you. If you store a conversation, store that too, and append to its messages rather than rewriting them: the newest models drop reasoning whose earlier messages changed.
+- Azure OpenAI is called at `{Endpoint}/openai/v1/responses`. The resource's region must offer the Responses API, and a gateway in front of it must let that path through.
+- `pro` models can take longer than the 5 minutes Beacon waits for an answer.
+
+The Responses API follows the vendors' documentation and is tested against hand-written answers; it was not called live.
 
 ## Local embeddings (optional)
 

@@ -13,18 +13,20 @@ using Beacon.Core.Models.Ai;
 namespace Beacon.AI.Services.LlmProviders;
 
 /// <summary>
-/// The chat-completions API of OpenAI and of Azure OpenAI deployments, over plain HTTP. Sends the request the vendor
-/// SDKs sent before (OpenAI: <c>max_completion_tokens</c>; Azure: <c>max_tokens</c> at a pinned API version) and
-/// retries like their default policy: up to <see cref="MaxRetries"/> times on 408, 429, 5xx and transport failures,
-/// waiting as the service asks (<c>retry-after-ms</c> / <c>Retry-After</c>, up to <see cref="MaxRetryAfter"/>) or with
-/// exponential backoff. Each attempt, sending and reading the body, must finish within the attempt timeout (by default
+/// The APIs of OpenAI and of Azure OpenAI deployments, over plain HTTP: Chat Completions, and the Responses API
+/// (<see cref="OpenAiResponses"/>) for what a model answers only there or answers better there (<see cref="OpenAiTools"/>).
+/// To Chat Completions it sends the request the vendor SDKs sent before (OpenAI: <c>max_completion_tokens</c>; Azure:
+/// <c>max_tokens</c> at a pinned API version). It retries like their default policy: up to <see cref="MaxRetries"/> times
+/// on 408, 429, 5xx and transport failures, waiting as the service asks (<c>retry-after-ms</c> / <c>Retry-After</c>, up
+/// to <see cref="MaxRetryAfter"/>) or with exponential backoff. Each attempt, sending and reading the body, must finish within the attempt timeout (by default
 /// the clients' <see cref="LlmHttpClients.Timeout"/>); one that does not is not retried. This provider is its own retry
 /// layer: a status it stopped retrying surfaces as an <see cref="HttpRequestException"/> carrying the status, and a
 /// connection failure still failing after its retries, or a timeout, as a plain <see cref="AiServiceException"/> (the
 /// failure kept as its inner exception) that the request queue does not retry again and that is never mistaken for the
 /// caller's cancellation. A streamed completion follows the same rules until its first update: an attempt then covers the
-/// whole stream, and nothing is retried once text has been handed over. A failure names the provider and the HTTP status only: never the response body, the request or
-/// the key.
+/// whole stream, and nothing is retried once text has been handed over. The Responses API reports an overload or a rate
+/// limit inside its answer: that is a <see cref="LlmTransientException"/>, which the request queue retries. A failure names
+/// the provider, the HTTP status and the error code only: never the response body, the request or the key.
 /// </summary>
 internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
 {
@@ -52,6 +54,8 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
 
     private static readonly Uri OpenAiChatCompletionsUri = new("https://api.openai.com/v1/chat/completions");
 
+    private static readonly Uri OpenAiResponsesUri = new("https://api.openai.com/v1/responses");
+
     private static readonly TimeSpan BaseRetryDelay = TimeSpan.FromMilliseconds(800);
 
     // Matched by prefix in this order.
@@ -70,6 +74,7 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
     private readonly HttpClient _httpClient;
     private readonly bool _isAzure;
     private readonly Uri _requestUri;
+    private readonly Uri _responsesUri;
     private readonly string _apiKey;
     private readonly string _model;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
@@ -81,6 +86,7 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
         HttpClient httpClient,
         bool isAzure,
         Uri requestUri,
+        Uri responsesUri,
         string apiKey,
         string model,
         Func<TimeSpan, CancellationToken, Task>? delay,
@@ -94,6 +100,7 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
         _httpClient = httpClient;
         _isAzure = isAzure;
         _requestUri = requestUri;
+        _responsesUri = responsesUri;
         _apiKey = apiKey;
         _model = model;
         _toolMode = OpenAiTools.ModeOf(model, isAzure);
@@ -107,7 +114,11 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
 
     internal bool IsAzure => _isAzure;
 
+    /// <summary>Where a Chat Completions request goes.</summary>
     internal Uri RequestUri => _requestUri;
+
+    /// <summary>Where a Responses API request goes.</summary>
+    internal Uri ResponsesUri => _responsesUri;
 
     private string DisplayName => _isAzure ? "Azure OpenAI" : "OpenAI";
 
@@ -119,7 +130,7 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
         TimeProvider? timeProvider = null,
         TimeSpan? attemptTimeout = null)
     {
-        return new OpenAiCompatibleProvider(httpClient, isAzure: false, OpenAiChatCompletionsUri, apiKey, model, delay, timeProvider, attemptTimeout);
+        return new OpenAiCompatibleProvider(httpClient, isAzure: false, OpenAiChatCompletionsUri, OpenAiResponsesUri, apiKey, model, delay, timeProvider, attemptTimeout);
     }
 
     public static OpenAiCompatibleProvider ForAzure(
@@ -140,10 +151,12 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
             throw new ArgumentException("The Azure OpenAI deployment name cannot be a dot segment.", nameof(deployment));
         }
 
+        // The Responses API takes the deployment as the model, and the v1 API no version.
         return new OpenAiCompatibleProvider(
             httpClient,
             isAzure: true,
-            AzureChatCompletionsUri(endpoint, deployment, allowInsecureEndpoint),
+            AzureUri(endpoint, $"deployments/{Uri.EscapeDataString(deployment)}/chat/completions", $"api-version={AzureApiVersion}", allowInsecureEndpoint),
+            AzureUri(endpoint, "v1/responses", null, allowInsecureEndpoint),
             apiKey,
             deployment,
             delay,
@@ -154,8 +167,10 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
     public async Task<Beacon.Core.Models.Ai.LlmResponse> CompleteAsync(LlmRequest request, CancellationToken cancellationToken = default)
     {
         var body = RequestBody(request, stream: false);
+        var usesResponses = UsesResponses(request);
+        var answer = await SendWithRetriesAsync(() => SendOnceAsync(body, usesResponses, cancellationToken), cancellationToken);
 
-        return Completion(await SendWithRetriesAsync(() => SendOnceAsync(body, cancellationToken), cancellationToken));
+        return usesResponses ? ResponsesCompletion(request, answer) : Completion(answer);
     }
 
     public async IAsyncEnumerable<LlmStreamUpdate> StreamAsync(
@@ -175,6 +190,11 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
     public bool SupportsTools(LlmTier tier = LlmTier.Default)
     {
         return _toolMode != OpenAiToolMode.None;
+    }
+
+    private bool UsesResponses(LlmRequest request)
+    {
+        return _toolMode == OpenAiToolMode.ResponsesOnly || (_toolMode == OpenAiToolMode.Responses && request.UsesTools);
     }
 
     private async Task<T> SendWithRetriesAsync<T>(Func<Task<Attempt<T>>> sendOnce, CancellationToken cancellationToken)
@@ -237,7 +257,7 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
             or HttpStatusCode.GatewayTimeout;
     }
 
-    private static Uri AzureChatCompletionsUri(string endpoint, string deployment, bool allowInsecureEndpoint)
+    private static Uri AzureUri(string endpoint, string path, string? parameter, bool allowInsecureEndpoint)
     {
         ArgumentException.ThrowIfNullOrEmpty(endpoint);
 
@@ -260,9 +280,9 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
         }
 
         var basePath = endpointUri.GetLeftPart(UriPartial.Path).TrimEnd('/');
-        var query = endpointUri.Query.Length > 1 ? $"{endpointUri.Query}&" : "?";
+        var query = string.Join('&', new[] { endpointUri.Query.TrimStart('?'), parameter }.Where(x => !string.IsNullOrEmpty(x)));
 
-        return new Uri($"{basePath}/openai/deployments/{Uri.EscapeDataString(deployment)}/chat/completions{query}api-version={AzureApiVersion}");
+        return new Uri($"{basePath}/openai/{path}{(query.Length > 0 ? "?" : string.Empty)}{query}");
     }
 
     private static bool IsTransportFailure(Exception exception)
@@ -358,12 +378,12 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
     }
 
     // One attempt under its own deadline: HttpClient's timeout stops at the response headers, so the body read needs one too.
-    private async Task<Attempt<byte[]>> SendOnceAsync(byte[] body, CancellationToken cancellationToken)
+    private async Task<Attempt<byte[]>> SendOnceAsync(byte[] body, bool usesResponses, CancellationToken cancellationToken)
     {
         using var timeout = new CancellationTokenSource(_attemptTimeout, _timeProvider);
         using var attempt = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
 
-        return await WithinAttemptAsync(() => SendAndReadAsync(body, attempt.Token, cancellationToken), timeout, cancellationToken);
+        return await WithinAttemptAsync(() => SendAndReadAsync(body, usesResponses, attempt.Token, cancellationToken), timeout, cancellationToken);
     }
 
     // One attempt at a stream, up to its first update: until then a failure is an attempt's failure and may be retried.
@@ -412,7 +432,8 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
     {
         using var timeout = new CancellationTokenSource(_attemptTimeout, _timeProvider);
         using var attempt = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
-        using var request = CreateRequest(body, "text/event-stream");
+        var usesResponses = UsesResponses(completionRequest);
+        using var request = CreateRequest(body, usesResponses, "text/event-stream");
         using var response = await WithinAttemptAsync(
             () => _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, attempt.Token),
             timeout,
@@ -427,15 +448,38 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
             yield break;
         }
 
+        await using var events = LlmEventStream
+            .ReadAsync(response.Content, MaxResponseBytes, TooLarge, attempt.Token)
+            .GetAsyncEnumerator(attempt.Token);
         var text = new LlmStreamText(MaxResponseBytes, TooLarge);
+        if (usesResponses)
+        {
+            var answer = new OpenAiResponsesAnswer(DisplayName, text, completionRequest.UsesTools);
+            while (!answer.IsComplete
+                && await WithinAttemptAsync(() => events.MoveNextAsync().AsTask(), timeout, cancellationToken)
+                && events.Current != StreamEnd)
+            {
+                using var document = Parse(Encoding.UTF8.GetBytes(events.Current));
+                if (answer.ReadEvent(document.RootElement) is { } update)
+                {
+                    yield return update;
+                }
+            }
+
+            if (!answer.IsComplete)
+            {
+                throw new HttpIOException(HttpRequestError.ResponseEnded);
+            }
+
+            yield return new LlmStreamUpdate { Completion = ResponsesCompletion(completionRequest, answer) };
+            yield break;
+        }
+
         var answered = false;
         string? finishReason = null;
         var calls = new SortedDictionary<int, ToolCallParts>();
         int? inputTokens = null;
         int? outputTokens = null;
-        await using var events = LlmEventStream
-            .ReadAsync(response.Content, MaxResponseBytes, TooLarge, attempt.Token)
-            .GetAsyncEnumerator(attempt.Token);
         while (await WithinAttemptAsync(() => events.MoveNextAsync().AsTask(), timeout, cancellationToken))
         {
             if (events.Current == StreamEnd)
@@ -526,9 +570,9 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
         }
     }
 
-    private async Task<Attempt<byte[]>> SendAndReadAsync(byte[] body, CancellationToken cancellationToken, CancellationToken callerToken)
+    private async Task<Attempt<byte[]>> SendAndReadAsync(byte[] body, bool usesResponses, CancellationToken cancellationToken, CancellationToken callerToken)
     {
-        using var request = CreateRequest(body, "application/json");
+        using var request = CreateRequest(body, usesResponses, "application/json");
         using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
 
         if (response.IsSuccessStatusCode)
@@ -553,9 +597,9 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
         return new AiServiceException($"{DisplayName} returned a response larger than {MaxResponseBytes} bytes.");
     }
 
-    private HttpRequestMessage CreateRequest(byte[] body, string accept)
+    private HttpRequestMessage CreateRequest(byte[] body, bool usesResponses, string accept)
     {
-        var request = new HttpRequestMessage(HttpMethod.Post, _requestUri)
+        var request = new HttpRequestMessage(HttpMethod.Post, usesResponses ? _responsesUri : _requestUri)
         {
             Content = new ByteArrayContent(body)
             {
@@ -583,6 +627,13 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
 
         using var buffer = new MemoryStream();
         using var writer = new Utf8JsonWriter(buffer);
+        if (UsesResponses(request))
+        {
+            OpenAiResponses.WriteRequest(writer, request, _model, _isAzure, stream);
+            writer.Flush();
+
+            return buffer.ToArray();
+        }
 
         writer.WriteStartObject();
         writer.WriteString("model", _model);
@@ -612,12 +663,6 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
         if (request.Tools.Count > 0)
         {
             WriteTools(writer, request.Tools);
-        }
-
-        // Left out, the model reasons, and refuses the tools (OpenAiTools).
-        if (request.UsesTools && _toolMode == OpenAiToolMode.WithoutReasoning)
-        {
-            writer.WriteString("reasoning_effort", "none");
         }
 
         // Without include_usage a stream reports no token counts.
@@ -729,6 +774,30 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
             .ToList();
 
         return Response(ContentOf(choice, "message"), inputTokens, outputTokens, StringOf(choice, "finish_reason"), calls);
+    }
+
+    private Beacon.Core.Models.Ai.LlmResponse ResponsesCompletion(LlmRequest request, byte[] body)
+    {
+        using var document = Parse(body);
+        var answer = new OpenAiResponsesAnswer(DisplayName, new LlmStreamText(MaxResponseBytes, TooLarge), request.UsesTools);
+        answer.ReadWhole(document.RootElement);
+
+        return ResponsesCompletion(request, answer);
+    }
+
+    // The API may leave the usage of an incomplete answer out: a missing count is estimated, whole or streamed.
+    private Beacon.Core.Models.Ai.LlmResponse ResponsesCompletion(LlmRequest request, OpenAiResponsesAnswer answer)
+    {
+        var counted = LlmStreamUsage.OrEstimated(request, answer.Characters, answer.InputTokens, answer.OutputTokens);
+
+        return Response(answer.Text, counted.InputTokens, counted.OutputTokens, finishReason: null, [.. answer.Calls]) with
+        {
+            Truncated = answer.Truncated,
+            UsageEstimated = counted.Estimated,
+            ProviderContent = answer.Calls.Count > 0
+                ? new LlmProviderContent(OpenAiResponses.ContentFormat(_isAzure), answer.ItemsJson)
+                : null
+        };
     }
 
     // A streamed call: the first part carries its id and name, every part a piece of its arguments.
@@ -889,20 +958,15 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
         }
     }
 
-    private static string? ErrorCodeOf(JsonElement root)
+    internal static string? ErrorCodeOf(JsonElement root)
     {
-        if (root.ValueKind == JsonValueKind.Object
-            && root.TryGetProperty("error", out var error)
-            && error.ValueKind == JsonValueKind.Object
-            && error.TryGetProperty("code", out var code)
-            && code.ValueKind == JsonValueKind.String
-            && code.GetString() is { } token
-            && ErrorCodeToken().IsMatch(token))
-        {
-            return token;
-        }
+        return root.ValueKind == JsonValueKind.Object && root.TryGetProperty("error", out var error) ? CodeOf(error) : null;
+    }
 
-        return null;
+    /// <summary>The error's code when it is a plain token; anything else could be the service's text.</summary>
+    internal static string? CodeOf(JsonElement error)
+    {
+        return StringOf(error, "code") is { } token && ErrorCodeToken().IsMatch(token) ? token : null;
     }
 
     private string FailureMessage(HttpStatusCode status, string? errorCode)
