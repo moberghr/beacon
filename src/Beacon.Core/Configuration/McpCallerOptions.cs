@@ -1,3 +1,4 @@
+using Beacon.Core.Worker.Hosting;
 using System.Security.Claims;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
@@ -196,10 +197,15 @@ internal static class McpHostClaimTypes
 /// The functional permission role names (<c>Beacon:Authorization:Roles</c>): a provisioned user's default role may not be
 /// one of them, nor the Admin role.
 /// </param>
+/// <param name="worker">
+/// Set in a process registered with <c>AddBeaconWorker</c>: it shares the web host's configuration but accepts no token,
+/// so the bearer JWT options are the web host's to check.
+/// </param>
 internal sealed class McpCallerOptionsValidator(
     JwtAuthenticationOptions? jwtOptions = null,
     IOptions<RoleMappingOptions>? roleMapping = null,
-    IConfiguration? configuration = null) : IValidateOptions<McpCallerOptions>
+    IConfiguration? configuration = null,
+    BeaconWorkerMarker? worker = null) : IValidateOptions<McpCallerOptions>
 {
     public ValidateOptionsResult Validate(string? name, McpCallerOptions options)
     {
@@ -390,6 +396,11 @@ internal sealed class McpCallerOptionsValidator(
             failures.Add($"{section}:Users has no RequiredRoles or RequiredGroups, which admits every user of the tenant. Set RequiredRoles/RequiredGroups, or set Users:AllowAnyTenantUser = true to allow that explicitly.");
         }
 
+        if (worker != null)
+        {
+            return;
+        }
+
         if (jwtOptions == null || !jwtOptions.EnableBearerAuthentication)
         {
             failures.Add($"{section} is configured but bearer JWT authentication is not enabled (AddBeaconJwtAuthentication with EnableBearerAuthentication = true, or AddMcpOidcCallers for {McpOidcOptions.SectionName}).");
@@ -421,7 +432,7 @@ internal sealed class McpCallerOptionsValidator(
             failures.Add($"{section} cannot be combined with AllowedTenants or Systems, which are Entra's: use one identity provider, and API keys for systems.");
         }
 
-        if (configuration != null && McpOidcOptions.PublicBaseUrlFailure(configuration) is { } publicBaseUrl)
+        if (worker == null && configuration != null && McpOidcOptions.PublicBaseUrlFailure(configuration) is { } publicBaseUrl)
         {
             failures.Add(publicBaseUrl);
         }
@@ -446,7 +457,7 @@ internal sealed class McpCallerOptionsValidator(
             failures.Add($"{usersSection} maps roles or groups, but neither {section}:RolesClaim nor {section}:GroupsClaim is set: no role or group is read from a token without them.");
         }
 
-        if (jwtOptions == null)
+        if (worker != null || jwtOptions == null)
         {
             return;
         }

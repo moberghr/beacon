@@ -7,6 +7,7 @@ using Beacon.Api.SignalR;
 using Beacon.Core;
 using Beacon.Core.Authorization;
 using Beacon.Core.Services;
+using Beacon.Core.Worker.Hosting;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
@@ -61,6 +62,8 @@ public static class ServiceConfiguration
     /// </summary>
     public static IServiceCollection AddBeaconApiServices(this IServiceCollection services, Action<BeaconApiOptions>? configure)
     {
+        BeaconWorkerHost.Refuse(services, "Beacon's REST API (AddApi, AddBeaconApiServices)");
+
         var options = new BeaconApiOptions();
         configure?.Invoke(options);
         options.ExternalLogin?.Validate();

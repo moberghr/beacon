@@ -50,6 +50,7 @@ public class StoredConnectionPathTests
         ["src/Beacon.Core/Services/DataSourceService.cs"] = "encrypts a connection on create and update; its StoredConnection helper decrypts the stored one only to compare an update's connection, target and definition with it, to empty the old connection's driver pool, and for the engine probe a held source gets once at its approval (the probe at approval: transport check, then the engine verifier), never to connect a query",
         ["src/Beacon.Core/Services/DatabaseMetadataService.cs"] = "projects the encrypted value, never decrypted, to tell whether a source's connection changed while its metadata scan ran",
         ["src/Beacon.Core/Services/StoredValueReEncryptionService.cs"] = "re-encrypts stored values under the current key",
+        ["src/Beacon.Core/Worker/Hosting/BeaconWorkerStartup.cs"] = "asks at a worker's start only which key reads the stored value (EncryptionService.Identify); the plaintext is never returned, logged or connected with",
         ["src/Beacon.Core/Services/Providers/DataSourceTransportStatus.cs"] = "projects the encrypted value and hands it to the resolver's badge check",
         ["src/Beacon.AI/Services/Ai/AiActor/AiActorService.cs"] = "projects a data source with empty connection data"
     };

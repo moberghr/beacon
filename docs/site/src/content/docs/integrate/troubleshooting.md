@@ -8,6 +8,9 @@ description: "Startup failures, empty pages, 401s and 404s, jobs that do nothing
 | Message (or symptom) | Cause | Fix |
 |---|---|---|
 | `Implementation of IBeaconScheduler is required.` | No scheduler registered. | `options.AddBeaconScheduler<T>()`. → [Background jobs](/integrate/background-jobs/) |
+| `AddBeaconWorker needs user management` | The worker's options leave it off. | `options.EnableUserManagement()`, as in the web host. → [Worker process](/integrate/worker/#what-is-checked-at-startup) |
+| `None of the … stored encrypted values checked can be read` | A worker has another encryption key than the web host. | Give it the web host's `Beacon:EncryptionKey` and `Beacon:PreviousEncryptionKeys`. |
+| `… is not available in a process registered with AddBeaconWorker` | A step that serves Beacon's routes in a worker. | Remove it, or register the process with `AddBeacon`. |
 | `CS9137` (interceptors) at build | `AddOpenApi`/`MapOpenApi` without a direct `Microsoft.AspNetCore.OpenApi` reference. | Add the package to your project, or drop the two calls. |
 | `CS0122 'RoleService' is inaccessible` | A claims transformation copied from the reference host uses Beacon's internal role constants. | Use the version on [Host wiring](/integrate/host-setup/#the-claims-transformation). |
 | An `InvalidOperationException` about `Beacon:EncryptionKey` | Key missing, too short, not random, a published example, or a `${…}` placeholder. | `openssl rand -base64 32` into a secret store / `Beacon__EncryptionKey`. |

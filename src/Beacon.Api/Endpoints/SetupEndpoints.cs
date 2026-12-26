@@ -9,6 +9,7 @@ using Beacon.Core.Helpers;
 using Beacon.Core.Models.UserManagement;
 using Beacon.Core.Services;
 using Beacon.Core.Services.Security;
+using Beacon.Core.Worker.Hosting;
 using Warp.Core.Handlers;
 
 namespace Beacon.Api.Endpoints;
@@ -22,6 +23,8 @@ public static class SetupEndpoints
 {
     public static void MapSetupEndpoints(this WebApplication app, string basePath)
     {
+        BeaconWorkerHost.Refuse(app.Services, "MapSetupEndpoints");
+
         var group = app.MapGroup($"{basePath}/api/setup")
             .AddEndpointFilter<SetupRateLimitFilter>();
 

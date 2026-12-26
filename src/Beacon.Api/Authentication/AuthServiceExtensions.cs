@@ -18,6 +18,7 @@ using Beacon.Core.Authentication.Providers;
 using Beacon.Core.Authorization;
 using Beacon.Core.Configuration;
 using Beacon.Core.Http;
+using Beacon.Core.Worker.Hosting;
 
 namespace Beacon.Api.Authentication;
 
@@ -37,6 +38,8 @@ public static class AuthServiceExtensions
     /// </summary>
     public static IServiceCollection AddBeaconCookieAuthentication(this IServiceCollection services, string basePath = "/")
     {
+        BeaconWorkerHost.Refuse(services, "Beacon's cookie sign-in (AddCookieAuth, AddBeaconCookieAuthentication)");
+
         services.AddHttpContextAccessor();
 
         // Register user context. AddBeaconApiServices registers the same pair independently, so
@@ -139,6 +142,8 @@ public static class AuthServiceExtensions
         this IServiceCollection services,
         IConfiguration configuration)
     {
+        BeaconWorkerHost.Refuse(services, "Single sign-on (AddOidc, AddBeaconOidcAuthentication)");
+
         var options = OidcAuthenticationOptions.FromConfiguration(configuration);
 
         services.Configure<OidcAuthenticationOptions>(configuration.GetSection(OidcAuthenticationOptions.SectionName));
@@ -218,6 +223,8 @@ public static class AuthServiceExtensions
         this IServiceCollection services,
         Action<JwtAuthenticationOptions> configure)
     {
+        BeaconWorkerHost.Refuse(services, "AddBeaconJwtAuthentication");
+
         var options = new JwtAuthenticationOptions();
         configure(options);
 
@@ -348,6 +355,7 @@ public static class AuthServiceExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
+        BeaconWorkerHost.Refuse(services, "MCP callers of another provider (AddMcpOidcCallers, AddBeaconMcpOidcCallers)");
 
         var callers = configuration.GetSection(McpCallerOptions.SectionName).Get<McpCallerOptions>();
         if (callers is not { Users.Enabled: true, Oidc: { } oidc })

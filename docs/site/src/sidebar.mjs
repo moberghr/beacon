@@ -136,6 +136,7 @@ export const SECTIONS = [
       { label: 'Sign-in & identity', slug: 'integrate/authentication' },
       { label: 'Access control', slug: 'integrate/access-control' },
       { label: 'Background jobs', slug: 'integrate/background-jobs' },
+      { label: 'Worker process', slug: 'integrate/worker' },
       { label: 'Data-source connectors', slug: 'integrate/connectors' },
       { label: 'AI providers', slug: 'integrate/ai' },
       { label: 'Embedding saved queries', slug: 'integrate/embedding' },
