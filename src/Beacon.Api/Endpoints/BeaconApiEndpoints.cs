@@ -6,6 +6,7 @@ using Beacon.Core.Configuration;
 using Beacon.Core.Mcp;
 using Beacon.Core.Services;
 using Beacon.Core.Services.Embed;
+using Beacon.Core.Worker.Hosting;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Microsoft.AspNetCore.Antiforgery;
@@ -47,6 +48,8 @@ public static class BeaconApiEndpoints
 
     public static IServiceCollection AddBeaconApiAuthorization(this IServiceCollection services)
     {
+        BeaconWorkerHost.Refuse(services, "AddBeaconApiAuthorization");
+
         // The per-caller limits of /beacon/api and of the anonymous requests Beacon refuses (Beacon:RateLimits), here as
         // well as in AddBeaconApiServices: every host that maps Beacon's routes registers its policies.
         services.TryAddSingleton<BeaconApiRateLimiter>();
@@ -188,6 +191,8 @@ public static class BeaconApiEndpoints
 
     public static IEndpointRouteBuilder MapBeaconApi(this IEndpointRouteBuilder endpoints)
     {
+        BeaconWorkerHost.Refuse(endpoints.ServiceProvider, "MapBeaconApi");
+
         // Group-level auth policy: every endpoint requires an authenticated cookie session.
         // Endpoints opt out via .AllowAnonymous() (health, auth/me, csrf).
         // The rate-limit filter is outermost: a caller over its Beacon:RateLimits:Api limit gets 429 before anything runs.

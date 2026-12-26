@@ -1,6 +1,7 @@
 using Beacon.Core.Authentication;
 using Beacon.Core.Configuration;
 using Beacon.Core.Mcp;
+using Beacon.Core.Worker.Hosting;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -47,6 +48,8 @@ public static class McpDiscoveryEndpoints
 
     public static IEndpointRouteBuilder MapMcpDiscovery(this IEndpointRouteBuilder endpoints)
     {
+        BeaconWorkerHost.Refuse(endpoints.ServiceProvider, "MapMcpDiscovery");
+
         // Startup-time (once, not per-request): without Beacon:PublicBaseUrl the discovery documents
         // and WWW-Authenticate challenges reflect the request Host header, which a client (or a
         // misconfigured proxy) controls. AllowedHosts defaults to *, so nothing else validates it.

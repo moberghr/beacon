@@ -1,3 +1,4 @@
+using Beacon.Core.Worker.Hosting;
 using System.Security.Claims;
 using Microsoft.Extensions.Options;
 using Beacon.Core.Authentication;
@@ -184,9 +185,14 @@ internal static class McpHostClaimTypes
 /// The functional permission role names (<c>Beacon:Authorization:Roles</c>): a provisioned user's default role may not be
 /// one of them, nor the Admin role.
 /// </param>
+/// <param name="worker">
+/// Set in a process registered with <c>AddBeaconWorker</c>: it shares the web host's configuration but accepts no token,
+/// so the bearer JWT options are the web host's to check.
+/// </param>
 internal sealed class McpCallerOptionsValidator(
     JwtAuthenticationOptions? jwtOptions = null,
-    IOptions<RoleMappingOptions>? roleMapping = null) : IValidateOptions<McpCallerOptions>
+    IOptions<RoleMappingOptions>? roleMapping = null,
+    BeaconWorkerMarker? worker = null) : IValidateOptions<McpCallerOptions>
 {
     public ValidateOptionsResult Validate(string? name, McpCallerOptions options)
     {
@@ -371,6 +377,11 @@ internal sealed class McpCallerOptionsValidator(
         if (users.Enabled && users.RequiredRoles.Count == 0 && users.RequiredGroups.Count == 0 && !users.AllowAnyTenantUser)
         {
             failures.Add($"{section}:Users has no RequiredRoles or RequiredGroups, which admits every user of the tenant. Set RequiredRoles/RequiredGroups, or set Users:AllowAnyTenantUser = true to allow that explicitly.");
+        }
+
+        if (worker != null)
+        {
+            return;
         }
 
         if (jwtOptions == null || !jwtOptions.EnableBearerAuthentication)
