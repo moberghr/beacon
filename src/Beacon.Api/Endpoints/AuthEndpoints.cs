@@ -49,9 +49,9 @@ internal static class AuthEndpoints
     }
 
     // RealtimeEnabled is per caller once signed in: true only where the hub would admit them (BeaconHubAccess), so the
-    // shell never opens a connection the hub refuses. SignOutEverywhereEnabled: the caller is a signed-in session (no API
-    // key, no MCP caller) on a host whose sessions are checked against Beacon's user store (user management on), so
-    // "sign out everywhere" can end their other sessions. GatewayMode is reported signed out too, so the shell never shows
+    // shell never opens a connection the hub refuses. SignOutEverywhereEnabled: the caller's session is one Beacon's own
+    // sign-in issued (it carries Beacon's session stamp) on a host that checks it against the user store (user management
+    // on), so a new stamp ends sessions like it. A host's own session, an API key and an MCP caller carry no stamp. GatewayMode is reported signed out too, so the shell never shows
     // a signed-out visitor of the MCP gateway a page the gateway does not serve (first-run setup).
     internal static async Task<CurrentUserResponse> GetCurrentUser(
         IBeaconUserContext userContext,
@@ -92,9 +92,7 @@ internal static class AuthEndpoints
         var userManagement = httpContext.RequestServices?.GetService<BeaconConfiguration>()?.UserManagement.Enabled == true;
 
         return userManagement
-            && !BeaconUserLookup.IsApiKey(httpContext.User)
-            && !BeaconUserLookup.IsMcpCaller(httpContext.User)
-            && !string.IsNullOrEmpty(httpContext.User.FindFirst(ClaimTypes.NameIdentifier)?.Value);
+            && httpContext.User.HasClaim(x => x.Type == BeaconClaims.SessionStamp && x.Issuer == BeaconClaims.Issuer);
     }
 
     private static async Task<CurrentPermissionsResponse> GetCurrentPermissions(
@@ -154,10 +152,10 @@ internal sealed record CurrentUserResponse(
         new(null, null, null, null, false, Array.Empty<string>(), realtimeEnabled, externalLogin, GatewayMode: gatewayMode);
 }
 
-internal sealed record ExternalLoginResponse(string LoginUrl, string ReturnUrlParameter)
+internal sealed record ExternalLoginResponse(string LoginUrl, string ReturnUrlParameter, string? LogoutUrl = null)
 {
     public static ExternalLoginResponse? From(ExternalLoginOptions? options) =>
-        options == null ? null : new ExternalLoginResponse(options.LoginUrl, options.ReturnUrlParameter);
+        options == null ? null : new ExternalLoginResponse(options.LoginUrl, options.ReturnUrlParameter, options.LogoutUrl);
 }
 
 /// <summary>
