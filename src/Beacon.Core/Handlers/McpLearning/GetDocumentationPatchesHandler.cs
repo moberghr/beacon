@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Enums;
@@ -18,7 +18,7 @@ internal sealed class GetDocumentationPatchesHandler(
     IBeaconPermissionAccessor permissionAccessor)
     : IRequestHandler<GetDocumentationPatchesQuery, PagedList<DocumentationPatchEntry>>
 {
-    public async Task<PagedList<DocumentationPatchEntry>> Handle(GetDocumentationPatchesQuery request, CancellationToken cancellationToken)
+    public async Task<PagedList<DocumentationPatchEntry>> HandleAsync(GetDocumentationPatchesQuery request, CancellationToken cancellationToken)
     {
         var scope = await projectAccess.GetScopeAsync(cancellationToken);
         var readable = scope.For(ProjectAction.Read);

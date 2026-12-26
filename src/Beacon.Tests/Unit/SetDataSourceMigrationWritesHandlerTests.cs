@@ -264,6 +264,6 @@ public class SetDataSourceMigrationWritesHandlerTests
             _logs.For<SetDataSourceMigrationWritesHandler>(),
             _snapshots.Object);
 
-        await handler.Handle(command, CancellationToken.None);
+        await handler.HandleAsync(command, CancellationToken.None);
     }
 }

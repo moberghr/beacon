@@ -53,7 +53,7 @@ One component, the project access evaluator, decides every access, for the UI, t
 - **Scheduled work runs as its recorded owner**, re-checked right before every SQL statement or LLM call. If the owner may no longer do it, the run is recorded as skipped and is never run as the system.
 - **Grounding is project-scoped:** glossary terms, verified examples, learned patterns and evaluation cases of one project never reach another project's prompts, even when the projects share a data source.
 
-Every MediatR request declares how it is authorized, and tests fail when a new request does not. → [Authorization](/security/authorization/)
+Every request declares how it is authorized, and tests fail when a new request does not. → [Authorization](/security/authorization/)
 
 ## 4. Separated duties
 

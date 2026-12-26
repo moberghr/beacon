@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Beacon.Core.Authorization;
@@ -17,9 +17,9 @@ internal sealed class UpdateKnowledgeSuggestionHandler(
     IContentRetentionPolicy contentRetentionPolicy,
     IOptions<KnowledgeSourceOptions> options,
     ISecurityAuditRecorder securityAudit)
-    : IRequestHandler<UpdateKnowledgeSuggestionCommand>
+    : IRequestHandler<UpdateKnowledgeSuggestionCommand, Unit>
 {
-    public async Task Handle(UpdateKnowledgeSuggestionCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(UpdateKnowledgeSuggestionCommand request, CancellationToken cancellationToken)
     {
         WaitingSuggestions.RequireEnabled(options.Value);
         var question = QuestionAnswerInput.Question(request.Question);
@@ -38,6 +38,8 @@ internal sealed class UpdateKnowledgeSuggestionHandler(
                     .InProject(request.ProjectId)
             ],
             cancellationToken);
+
+        return Unit.Value;
     }
 
     private static async Task<int> SaveAsync(
@@ -77,7 +79,7 @@ public record UpdateKnowledgeSuggestionCommand(
     string Question,
     string? Answer,
     string? Link)
-    : IRequest, IProjectAuthorizedRequest
+    : IRequest<Unit>, IProjectAuthorizedRequest
 {
     IEnumerable<ProjectCheck> IProjectAuthorizedRequest.ProjectChecks =>
     [

@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -45,7 +45,7 @@ internal sealed class UploadDocumentHandler(
     // Encrypting a file takes many times its size in memory: a burst of uploads waits its turn with the bare files.
     private static readonly SemaphoreSlim Encryptions = new(MaxConcurrentEncryptions, MaxConcurrentEncryptions);
 
-    public async Task<BackgroundTaskTicket> Handle(UploadDocumentCommand request, CancellationToken cancellationToken)
+    public async Task<BackgroundTaskTicket> HandleAsync(UploadDocumentCommand request, CancellationToken cancellationToken)
     {
         KnowledgeSourceInput.RequireEnabled(options.Value, KnowledgeSourceType.Upload);
         await KnowledgeSourceInput.RequireDataSourceAdminAsync(actorAccessor, permissionAccessor, request.KnowledgeSourceId, logger, cancellationToken);

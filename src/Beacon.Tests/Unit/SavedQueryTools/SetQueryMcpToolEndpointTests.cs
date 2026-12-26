@@ -1,7 +1,7 @@
 using Beacon.Api.Endpoints;
 using Beacon.Core.Authorization;
 using FluentAssertions;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;

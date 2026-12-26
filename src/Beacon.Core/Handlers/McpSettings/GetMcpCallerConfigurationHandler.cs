@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.Extensions.Options;
 using Beacon.Core.Authentication;
 using Beacon.Core.Authorization;
@@ -13,7 +13,7 @@ internal sealed class GetMcpCallerConfigurationHandler(
     JwtAuthenticationOptions? jwtOptions = null)
     : IRequestHandler<GetMcpCallerConfigurationQuery, GetMcpCallerConfigurationResult>
 {
-    public Task<GetMcpCallerConfigurationResult> Handle(GetMcpCallerConfigurationQuery request, CancellationToken cancellationToken)
+    public Task<GetMcpCallerConfigurationResult> HandleAsync(GetMcpCallerConfigurationQuery request, CancellationToken cancellationToken)
     {
         var callers = callerOptions.Value;
         var users = callers.Users;

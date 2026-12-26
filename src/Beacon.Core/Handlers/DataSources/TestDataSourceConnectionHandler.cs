@@ -1,7 +1,7 @@
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Models.DataSources;
 using Beacon.Core.Services;
-using MediatR;
+using Warp.Core.Handlers;
 using Beacon.Core.Authorization;
 
 namespace Beacon.Core.Handlers.DataSources;
@@ -9,7 +9,7 @@ namespace Beacon.Core.Handlers.DataSources;
 internal sealed class TestDataSourceConnectionHandler(DataSourceService dataSourceService)
     : IRequestHandler<TestDataSourceConnectionCommand, TestDataSourceConnectionResult>
 {
-    public async Task<TestDataSourceConnectionResult> Handle(TestDataSourceConnectionCommand request, CancellationToken cancellationToken)
+    public async Task<TestDataSourceConnectionResult> HandleAsync(TestDataSourceConnectionCommand request, CancellationToken cancellationToken)
     {
         var data = new DataSourceData
         {

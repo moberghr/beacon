@@ -1,6 +1,6 @@
 using Beacon.Core.Data;
 using Beacon.Core.Helpers;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Beacon.Core.Authorization;
@@ -17,7 +17,7 @@ internal sealed class GetUsersHandler(
     IMcpCallerGrantsProvider? callerGrants = null)
     : IRequestHandler<GetUsersQuery, PagedList<UserEntry>>
 {
-    public async Task<PagedList<UserEntry>> Handle(GetUsersQuery request, CancellationToken cancellationToken)
+    public async Task<PagedList<UserEntry>> HandleAsync(GetUsersQuery request, CancellationToken cancellationToken)
     {
         // Only an Admin now (live roles) removes a role a mapping still gives anyway.
         var mayForce = (await permissionAccessor.GetCurrentAsync(cancellationToken)).IsAdmin;

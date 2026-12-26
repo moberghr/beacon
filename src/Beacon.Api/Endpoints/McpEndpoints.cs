@@ -8,7 +8,7 @@ using Beacon.Core.Handlers.McpLearning;
 using Beacon.Core.Handlers.McpOverview;
 using Beacon.Core.Handlers.McpSettings;
 using Beacon.Core.Models;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Beacon.Api.Endpoints;

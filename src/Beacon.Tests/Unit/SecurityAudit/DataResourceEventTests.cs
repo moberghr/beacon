@@ -135,7 +135,7 @@ public class DataResourceEventTests
     {
         var store = new ChangeApprovalStore();
 
-        var created = await CreateContract(store, new BeaconConfiguration()).Handle(CreateCommand(Volume()), CancellationToken.None);
+        var created = await CreateContract(store, new BeaconConfiguration()).HandleAsync(CreateCommand(Volume()), CancellationToken.None);
 
         var contractCreated = _audit.Single("orders contract");
         contractCreated.Should().BeEquivalentTo(
@@ -151,7 +151,7 @@ public class DataResourceEventTests
     {
         var store = new ChangeApprovalStore();
 
-        await CreateContract(store, TestChangeApprovals.On()).Handle(CreateCommand(CustomSql()), CancellationToken.None);
+        await CreateContract(store, TestChangeApprovals.On()).HandleAsync(CreateCommand(CustomSql()), CancellationToken.None);
         store.Commit();
 
         var request = store.Requests.Should().ContainSingle().Subject;
@@ -172,7 +172,7 @@ public class DataResourceEventTests
         var store = new ChangeApprovalStore();
         var contract = store.AddContract(ChangeApprovalStore.Volume());
 
-        await UpdateContract(store).Handle(
+        await UpdateContract(store).HandleAsync(
             new UpdateDataContractCommand(contract.Id, ChangeApprovalStore.Ledger, "public", "orders", contract.Name, null, contract.CronExpression, true, false, 80, [Volume()]),
             CancellationToken.None);
 
@@ -200,7 +200,7 @@ public class DataResourceEventTests
             _time,
             NullLogger<DeleteDataContractHandler>.Instance);
 
-        await handler.Handle(new DeleteDataContractCommand(contract.Id), CancellationToken.None);
+        await handler.HandleAsync(new DeleteDataContractCommand(contract.Id), CancellationToken.None);
 
         _audit.Single().Should().BeEquivalentTo(
             new { Action = SecurityAuditActions.ContractArchived, ResourceId = contract.Id.ToString() },
@@ -220,11 +220,11 @@ public class DataResourceEventTests
             .Setup(x => x.EvaluateContractAsync(contract.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new DataQualityEvaluationData { Id = 88, DataContractId = contract.Id, OverallScore = 66.5, PassedRules = 2, FailedRules = 1, TotalRules = 4, AwaitingApprovalRules = 1 });
 
-        var notTheOwner = () => Evaluate(store, evaluation.Object, TestChangeApprovals.Caller("ext-editor", 5)).Handle(new EvaluateDataContractCommand(contract.Id), CancellationToken.None);
+        var notTheOwner = () => Evaluate(store, evaluation.Object, TestChangeApprovals.Caller("ext-editor", 5)).HandleAsync(new EvaluateDataContractCommand(contract.Id), CancellationToken.None);
         await notTheOwner.Should().ThrowAsync<BeaconForbiddenException>();
         _audit.Events.Should().BeEmpty();
 
-        await Evaluate(store, evaluation.Object, Caller()).Handle(new EvaluateDataContractCommand(contract.Id), CancellationToken.None);
+        await Evaluate(store, evaluation.Object, Caller()).HandleAsync(new EvaluateDataContractCommand(contract.Id), CancellationToken.None);
 
         var evaluated = _audit.Single();
         evaluated.Action.Should().Be(SecurityAuditActions.ContractEvaluated);
@@ -287,7 +287,7 @@ public class DataResourceEventTests
             .Setup(x => x.CreateDbContextAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => new RecordingBeaconContext(new Dictionary<Type, object>(), saved));
 
-        await new CreateQueryHandler(factory.Object, Caller()).Handle(new CreateQueryCommand { Name = "Late payments" }, CancellationToken.None);
+        await new CreateQueryHandler(factory.Object, Caller()).HandleAsync(new CreateQueryCommand { Name = "Late payments" }, CancellationToken.None);
 
         saved.OfType<Query>().Single().Should().BeEquivalentTo(new { OwnerUserId = Ada, CreatedByUserId = Ada, ModifiedByUserId = (string?)null }, x => x.ExcludingMissingMembers());
     }

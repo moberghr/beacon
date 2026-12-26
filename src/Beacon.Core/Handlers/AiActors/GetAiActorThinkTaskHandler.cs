@@ -1,14 +1,14 @@
 using Beacon.Core.Authorization;
 using Beacon.Core.BackgroundTasks;
 using Beacon.Core.Data.Enums;
-using MediatR;
+using Warp.Core.Handlers;
 
 namespace Beacon.Core.Handlers.AiActors;
 
 internal sealed class GetAiActorThinkTaskHandler(IBackgroundTaskService backgroundTasks)
     : IRequestHandler<GetAiActorThinkTaskQuery, BackgroundTaskStatus?>
 {
-    public Task<BackgroundTaskStatus?> Handle(GetAiActorThinkTaskQuery request, CancellationToken cancellationToken)
+    public Task<BackgroundTaskStatus?> HandleAsync(GetAiActorThinkTaskQuery request, CancellationToken cancellationToken)
         => backgroundTasks.GetStatusAsync(BackgroundTaskKind.AiActorThink, request.ActorId, request.TaskId, cancellationToken);
 }
 

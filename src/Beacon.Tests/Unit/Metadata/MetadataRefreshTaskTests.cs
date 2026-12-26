@@ -37,7 +37,7 @@ public class MetadataRefreshTaskTests
         var tasks = Tasks(Ticket);
         var world = new World();
 
-        var ticket = await world.StartHandler(tasks.Object).Handle(new StartDataSourceMetadataRefreshCommand(DataSourceId), CancellationToken.None);
+        var ticket = await world.StartHandler(tasks.Object).HandleAsync(new StartDataSourceMetadataRefreshCommand(DataSourceId), CancellationToken.None);
 
         ticket.Should().Be(Ticket);
         tasks.Verify(x => x.StartAsync(BackgroundTaskKind.MetadataRefresh, DataSourceId, It.IsNotNull<Func<int, SecurityAuditEntry>?>(), It.IsAny<CancellationToken>()), Times.Once);
@@ -50,7 +50,7 @@ public class MetadataRefreshTaskTests
         var audit = new RecordingSecurityAudit(RecordingSecurityAudit.User(4, "ext-dsa"));
         var world = new World();
 
-        await world.StartHandler(Tasks(Ticket, audit).Object).Handle(new StartDataSourceMetadataRefreshCommand(DataSourceId), CancellationToken.None);
+        await world.StartHandler(Tasks(Ticket, audit).Object).HandleAsync(new StartDataSourceMetadataRefreshCommand(DataSourceId), CancellationToken.None);
 
         var started = audit.Single("ext-dsa");
         started.Should().BeEquivalentTo(
@@ -66,7 +66,7 @@ public class MetadataRefreshTaskTests
         await world.Executor().ExecuteAsync(new BackgroundTaskContext(1, DataSourceId, null), CancellationToken.None);
         var tasks = Tasks(Ticket);
 
-        var start = () => world.StartHandler(tasks.Object).Handle(new StartDataSourceMetadataRefreshCommand(DataSourceId), CancellationToken.None);
+        var start = () => world.StartHandler(tasks.Object).HandleAsync(new StartDataSourceMetadataRefreshCommand(DataSourceId), CancellationToken.None);
 
         await start.Should().ThrowAsync<BeaconRateLimitedException>().WithMessage("*less than 15 minutes ago*");
         tasks.Verify(x => x.StartAsync(It.IsAny<BackgroundTaskKind>(), It.IsAny<int>(), It.IsAny<Func<int, SecurityAuditEntry>?>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -78,7 +78,7 @@ public class MetadataRefreshTaskTests
         var world = new World { Permissions = TestPermissions.Holding(BeaconPermissions.DataSourceAdmin) };
         await world.Executor().ExecuteAsync(new BackgroundTaskContext(1, DataSourceId, null), CancellationToken.None);
 
-        var ticket = await world.StartHandler(Tasks(Ticket).Object).Handle(new StartDataSourceMetadataRefreshCommand(DataSourceId), CancellationToken.None);
+        var ticket = await world.StartHandler(Tasks(Ticket).Object).HandleAsync(new StartDataSourceMetadataRefreshCommand(DataSourceId), CancellationToken.None);
 
         ticket.Should().Be(Ticket);
     }
@@ -90,7 +90,7 @@ public class MetadataRefreshTaskTests
         world.Cooldown.TryStart(DataSourceId, 15, ignoreCooldown: true).Should().BeNull();
         var tasks = Tasks(Ticket);
 
-        var start = () => world.StartHandler(tasks.Object).Handle(new StartDataSourceMetadataRefreshCommand(DataSourceId), CancellationToken.None);
+        var start = () => world.StartHandler(tasks.Object).HandleAsync(new StartDataSourceMetadataRefreshCommand(DataSourceId), CancellationToken.None);
 
         await start.Should().ThrowAsync<BeaconRateLimitedException>().WithMessage(ForcedMetadataRefreshCooldown.AlreadyRunningMessage);
         tasks.Verify(x => x.StartAsync(It.IsAny<BackgroundTaskKind>(), It.IsAny<int>(), It.IsAny<Func<int, SecurityAuditEntry>?>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -102,7 +102,7 @@ public class MetadataRefreshTaskTests
         var audit = new RecordingSecurityAudit();
         var world = new World();
 
-        var start = () => world.StartHandler(Tasks(null, audit).Object).Handle(new StartDataSourceMetadataRefreshCommand(DataSourceId), CancellationToken.None);
+        var start = () => world.StartHandler(Tasks(null, audit).Object).HandleAsync(new StartDataSourceMetadataRefreshCommand(DataSourceId), CancellationToken.None);
 
         await start.Should().ThrowAsync<BeaconRateLimitedException>().WithMessage(ForcedMetadataRefreshCooldown.AlreadyRunningMessage);
         audit.Ways.Should().BeEmpty();
@@ -113,7 +113,7 @@ public class MetadataRefreshTaskTests
     {
         var world = new World();
 
-        await world.StartHandler(Tasks(Ticket).Object).Handle(new StartDataSourceMetadataRefreshCommand(DataSourceId), CancellationToken.None);
+        await world.StartHandler(Tasks(Ticket).Object).HandleAsync(new StartDataSourceMetadataRefreshCommand(DataSourceId), CancellationToken.None);
 
         world.Cooldown.TryStart(DataSourceId, 15, ignoreCooldown: true).Should().BeNull();
     }
@@ -204,7 +204,7 @@ public class MetadataRefreshTaskTests
             .ReturnsAsync(status);
 
         var read = await new GetDataSourceMetadataRefreshHandler(tasks.Object)
-            .Handle(new GetDataSourceMetadataRefreshQuery(DataSourceId, 31), CancellationToken.None);
+            .HandleAsync(new GetDataSourceMetadataRefreshQuery(DataSourceId, 31), CancellationToken.None);
 
         read.Should().BeSameAs(status);
     }

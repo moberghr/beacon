@@ -1,5 +1,5 @@
 using System.Data;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Beacon.Core.Authorization;
@@ -18,7 +18,7 @@ internal sealed class UnlinkProjectDataSourceHandler(
     ILogger<UnlinkProjectDataSourceHandler> logger)
     : IRequestHandler<UnlinkProjectDataSourceCommand, UnlinkProjectDataSourceResult>
 {
-    public async Task<UnlinkProjectDataSourceResult> Handle(UnlinkProjectDataSourceCommand request, CancellationToken cancellationToken)
+    public async Task<UnlinkProjectDataSourceResult> HandleAsync(UnlinkProjectDataSourceCommand request, CancellationToken cancellationToken)
     {
         // An Admin now (live roles), whatever role claims the session was signed in with.
         var actor = await actorAccessor.GetCurrentAsync(cancellationToken);

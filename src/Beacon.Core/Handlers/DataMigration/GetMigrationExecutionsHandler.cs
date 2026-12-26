@@ -2,7 +2,7 @@ using Beacon.Core.Data.Enums;
 using Beacon.Core.Helpers;
 using Beacon.Core.Models.DataMigration;
 using Beacon.Core.Services;
-using MediatR;
+using Warp.Core.Handlers;
 using Beacon.Core.Authorization;
 
 namespace Beacon.Core.Handlers.DataMigration;
@@ -14,7 +14,7 @@ internal sealed class GetMigrationExecutionsHandler(
     MigrationWritePolicy writePolicy)
     : IRequestHandler<GetMigrationExecutionsQuery, PagedList<MigrationExecutionDto>>
 {
-    public async Task<PagedList<MigrationExecutionDto>> Handle(
+    public async Task<PagedList<MigrationExecutionDto>> HandleAsync(
         GetMigrationExecutionsQuery request,
         CancellationToken cancellationToken)
     {

@@ -4,7 +4,7 @@ using Beacon.Core.Data;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Notifications;
 using Beacon.Core.Models.QueryExecutionHistory;
-using MediatR;
+using Warp.Core.Handlers;
 
 namespace Beacon.Core.Handlers.Notifications;
 
@@ -13,7 +13,7 @@ internal sealed class GetNotificationDetailHandler(
     IProjectAccessEvaluator projectAccess)
     : IRequestHandler<GetNotificationDetailQuery, GetNotificationDetailResult>
 {
-    public async Task<GetNotificationDetailResult> Handle(GetNotificationDetailQuery request, CancellationToken cancellationToken)
+    public async Task<GetNotificationDetailResult> HandleAsync(GetNotificationDetailQuery request, CancellationToken cancellationToken)
     {
         // A run outside the caller's projects reads as not found, like a missing one.
         var scope = await StoredRunAccess.ScopeOfAsync(projectAccess, cancellationToken);

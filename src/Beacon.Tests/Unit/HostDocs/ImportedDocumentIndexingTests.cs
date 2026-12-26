@@ -209,7 +209,7 @@ public class ImportedDocumentIndexingTests
         await WriteAsync("b.md", "Claims live elsewhere.");
 
         var result = await new GetImportedDocumentsHandler(_store.Factory().Object, TestAudiences.Project, _indexing.Object)
-            .Handle(new GetImportedDocumentsQuery(ProjectId), CancellationToken.None);
+            .HandleAsync(new GetImportedDocumentsQuery(ProjectId), CancellationToken.None);
 
         result.Documents.Select(x => (x.Path, x.Indexing)).Should().Equal(
             ("a.md", DocumentIndexingState.Indexed),
@@ -219,7 +219,7 @@ public class ImportedDocumentIndexingTests
     private async Task<DocumentIndexingState?> StateAsync(bool withIndexer = true)
     {
         var result = await new GetImportedDocumentHandler(_store.Factory().Object, TestAudiences.Project, withIndexer ? _indexing.Object : null)
-            .Handle(new GetImportedDocumentQuery(ProjectId, _store.Documents.Single().Id), CancellationToken.None);
+            .HandleAsync(new GetImportedDocumentQuery(ProjectId, _store.Documents.Single().Id), CancellationToken.None);
 
         return result.Document!.Indexing;
     }

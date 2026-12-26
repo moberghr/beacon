@@ -1,5 +1,5 @@
 using Beacon.Core.Handlers.QueryVersions;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 

@@ -47,7 +47,7 @@ public class ProjectMembershipHandlersTests
 
         var audit = new RecordingSecurityAudit(Caller());
 
-        var result = await SetMember(factory, ProjectAdminScope(), audit: audit).Handle(new SetProjectMemberCommand(ProjectId, MemberId, ProjectRole.Editor), CancellationToken.None);
+        var result = await SetMember(factory, ProjectAdminScope(), audit: audit).HandleAsync(new SetProjectMemberCommand(ProjectId, MemberId, ProjectRole.Editor), CancellationToken.None);
 
         result.Should().Be(new SetProjectMemberResult(ProjectId, MemberId, ProjectRole.Editor, true));
         saved.OfType<ProjectMember>().Should().ContainSingle().Which.Should().BeEquivalentTo(new
@@ -73,7 +73,7 @@ public class ProjectMembershipHandlersTests
             .ThenRowsAffected(0)
             .ThenScalar(true);
 
-        var act = () => SetMember(capture, ProjectAdminScope()).Handle(new SetProjectMemberCommand(ProjectId, MemberId, ProjectRole.Viewer), CancellationToken.None);
+        var act = () => SetMember(capture, ProjectAdminScope()).HandleAsync(new SetProjectMemberCommand(ProjectId, MemberId, ProjectRole.Viewer), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*at least one active project admin*");
         var update = capture.Commands[3];
@@ -90,7 +90,7 @@ public class ProjectMembershipHandlersTests
             .ThenScalar(true)
             .ThenRowsAffected(1);
 
-        var result = await SetMember(capture, TestProjectAccess.Unrestricted).Handle(new SetProjectMemberCommand(ProjectId, MemberId, ProjectRole.Viewer), CancellationToken.None);
+        var result = await SetMember(capture, TestProjectAccess.Unrestricted).HandleAsync(new SetProjectMemberCommand(ProjectId, MemberId, ProjectRole.Viewer), CancellationToken.None);
 
         result.Added.Should().BeFalse();
         capture.Commands[3].Should().StartWith("UPDATE beacon.project_members").And.NotContain("EXISTS");
@@ -101,7 +101,7 @@ public class ProjectMembershipHandlersTests
     {
         var capture = new SqlCapture();
 
-        var act = () => SetMember(capture, ProjectAdminScope()).Handle(new SetProjectMemberCommand(ProjectId, MemberId, (ProjectRole)9), CancellationToken.None);
+        var act = () => SetMember(capture, ProjectAdminScope()).HandleAsync(new SetProjectMemberCommand(ProjectId, MemberId, (ProjectRole)9), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>();
         capture.Commands.Should().BeEmpty();
@@ -114,7 +114,7 @@ public class ProjectMembershipHandlersTests
             .ThenRow(ProjectId, DBNull.Value)
             .ThenScalar(false);
 
-        var act = () => SetMember(capture, ProjectAdminScope()).Handle(new SetProjectMemberCommand(ProjectId, MemberId, ProjectRole.Viewer), CancellationToken.None);
+        var act = () => SetMember(capture, ProjectAdminScope()).HandleAsync(new SetProjectMemberCommand(ProjectId, MemberId, ProjectRole.Viewer), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconNotFoundException>();
     }
@@ -123,11 +123,11 @@ public class ProjectMembershipHandlersTests
     public async Task ManagingMembers_OfAProjectTheCallerCannotRead_IsNotFound_AndOfOneItOnlyReads_Forbidden()
     {
         var unreadable = () => SetMember(new SqlCapture().ThenRow(ProjectId, DBNull.Value), TestProjectAccess.ReadableIn(2))
-            .Handle(new SetProjectMemberCommand(ProjectId, MemberId, ProjectRole.Viewer), CancellationToken.None);
+            .HandleAsync(new SetProjectMemberCommand(ProjectId, MemberId, ProjectRole.Viewer), CancellationToken.None);
         var readOnly = () => SetMember(new SqlCapture().ThenRow(ProjectId, DBNull.Value), TestProjectAccess.ReadableIn(ProjectId))
-            .Handle(new SetProjectMemberCommand(ProjectId, MemberId, ProjectRole.Viewer), CancellationToken.None);
+            .HandleAsync(new SetProjectMemberCommand(ProjectId, MemberId, ProjectRole.Viewer), CancellationToken.None);
         var missing = () => SetMember(new SqlCapture().ThenNoRows(), ProjectAdminScope())
-            .Handle(new SetProjectMemberCommand(ProjectId, MemberId, ProjectRole.Viewer), CancellationToken.None);
+            .HandleAsync(new SetProjectMemberCommand(ProjectId, MemberId, ProjectRole.Viewer), CancellationToken.None);
 
         await unreadable.Should().ThrowAsync<BeaconNotFoundException>();
         await missing.Should().ThrowAsync<BeaconNotFoundException>();
@@ -142,10 +142,10 @@ public class ProjectMembershipHandlersTests
         var capture = new SqlCapture();
         var withoutUsers = Source(userManagement: false);
 
-        var set = () => SetMember(capture, ProjectAdminScope(), hostSource.Object).Handle(new SetProjectMemberCommand(ProjectId, MemberId, ProjectRole.Viewer), CancellationToken.None);
-        var remove = () => Remove(capture, ProjectAdminScope(), withoutUsers).Handle(new RemoveProjectMemberCommand(ProjectId, MemberId), CancellationToken.None);
-        var list = () => Members(capture, ProjectAdminScope(), hostSource.Object).Handle(new GetProjectMembersQuery { ProjectId = ProjectId }, CancellationToken.None);
-        var candidates = () => Candidates(capture, ProjectAdminScope(), withoutUsers, new RateLimiter()).Handle(new SearchProjectMemberCandidatesQuery(ProjectId, "ana"), CancellationToken.None);
+        var set = () => SetMember(capture, ProjectAdminScope(), hostSource.Object).HandleAsync(new SetProjectMemberCommand(ProjectId, MemberId, ProjectRole.Viewer), CancellationToken.None);
+        var remove = () => Remove(capture, ProjectAdminScope(), withoutUsers).HandleAsync(new RemoveProjectMemberCommand(ProjectId, MemberId), CancellationToken.None);
+        var list = () => Members(capture, ProjectAdminScope(), hostSource.Object).HandleAsync(new GetProjectMembersQuery { ProjectId = ProjectId }, CancellationToken.None);
+        var candidates = () => Candidates(capture, ProjectAdminScope(), withoutUsers, new RateLimiter()).HandleAsync(new SearchProjectMemberCandidatesQuery(ProjectId, "ana"), CancellationToken.None);
 
         await set.Should().ThrowAsync<BeaconConflictException>();
         await remove.Should().ThrowAsync<BeaconConflictException>();
@@ -163,7 +163,7 @@ public class ProjectMembershipHandlersTests
 
         var audit = new RecordingSecurityAudit(Caller());
 
-        await Remove(capture, ProjectAdminScope(), audit: audit).Handle(new RemoveProjectMemberCommand(ProjectId, MemberId), CancellationToken.None);
+        await Remove(capture, ProjectAdminScope(), audit: audit).HandleAsync(new RemoveProjectMemberCommand(ProjectId, MemberId), CancellationToken.None);
 
         var delete = capture.Commands[1];
         delete.Should().StartWith("DELETE FROM beacon.project_members");
@@ -183,7 +183,7 @@ public class ProjectMembershipHandlersTests
             .ThenRowsAffected(0)
             .ThenScalar(false);
 
-        var act = () => Remove(capture, ProjectAdminScope()).Handle(new RemoveProjectMemberCommand(ProjectId, MemberId), CancellationToken.None);
+        var act = () => Remove(capture, ProjectAdminScope()).HandleAsync(new RemoveProjectMemberCommand(ProjectId, MemberId), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconNotFoundException>();
     }
@@ -192,13 +192,13 @@ public class ProjectMembershipHandlersTests
     public async Task MemberCandidates_NeedTwoCharacters_AndNeverSelectEmail()
     {
         var shortSearch = () => Candidates(new SqlCapture(), ProjectAdminScope(), Source(), new RateLimiter())
-            .Handle(new SearchProjectMemberCandidatesQuery(ProjectId, " a "), CancellationToken.None);
+            .HandleAsync(new SearchProjectMemberCandidatesQuery(ProjectId, " a "), CancellationToken.None);
         var capture = new SqlCapture()
             .ThenRow(ProjectId, DBNull.Value)
             .ThenNoRows();
 
         var result = await Candidates(capture, ProjectAdminScope(), Source(), new RateLimiter())
-            .Handle(new SearchProjectMemberCandidatesQuery(ProjectId, "an"), CancellationToken.None);
+            .HandleAsync(new SearchProjectMemberCandidatesQuery(ProjectId, "an"), CancellationToken.None);
 
         await shortSearch.Should().ThrowAsync<InvalidOperationException>();
         result.Candidates.Should().BeEmpty();
@@ -217,7 +217,7 @@ public class ProjectMembershipHandlersTests
         }
 
         var act = () => Candidates(new SqlCapture().ThenRow(ProjectId, DBNull.Value), ProjectAdminScope(), Source(), limiter)
-            .Handle(new SearchProjectMemberCandidatesQuery(ProjectId, "ana"), CancellationToken.None);
+            .HandleAsync(new SearchProjectMemberCandidatesQuery(ProjectId, "ana"), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconRateLimitedException>();
     }
@@ -226,11 +226,11 @@ public class ProjectMembershipHandlersTests
     public async Task SetAccessMode_IsAnAdminsNow_AndRestrictingNeedsMemberships()
     {
         var notAdmin = () => AccessMode(new SqlCapture(), ProjectAdminScope(), Source())
-            .Handle(new SetProjectAccessModeCommand(ProjectId, true), CancellationToken.None);
+            .HandleAsync(new SetProjectAccessModeCommand(ProjectId, true), CancellationToken.None);
         var withoutMemberships = () => AccessMode(new SqlCapture(), TestProjectAccess.Unrestricted, Source(userManagement: false))
-            .Handle(new SetProjectAccessModeCommand(ProjectId, true), CancellationToken.None);
+            .HandleAsync(new SetProjectAccessModeCommand(ProjectId, true), CancellationToken.None);
         var missing = () => AccessMode(new SqlCapture().ThenNoRows(), TestProjectAccess.Unrestricted, Source())
-            .Handle(new SetProjectAccessModeCommand(ProjectId, true), CancellationToken.None);
+            .HandleAsync(new SetProjectAccessModeCommand(ProjectId, true), CancellationToken.None);
 
         await notAdmin.Should().ThrowAsync<BeaconForbiddenException>("a ProjectAdmin does not restrict or open a project");
         await withoutMemberships.Should().ThrowAsync<BeaconConflictException>();
@@ -249,7 +249,7 @@ public class ProjectMembershipHandlersTests
             includesOpen: true,
             notOpen: [20]);
 
-        var act = () => Link(capture, scope).Handle(new LinkProjectDataSourcesCommand(ProjectId, [20]), CancellationToken.None);
+        var act = () => Link(capture, scope).HandleAsync(new LinkProjectDataSourcesCommand(ProjectId, [20]), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>();
         capture.TransactionIsolationLevels.Should().Equal(IsolationLevel.Serializable);
@@ -278,7 +278,7 @@ public class ProjectMembershipHandlersTests
 
         var audit = new RecordingSecurityAudit(Caller());
 
-        var result = await Link(factory, ProjectAdminScope(), audit: audit).Handle(new LinkProjectDataSourcesCommand(ProjectId, [10, 11, 10]), CancellationToken.None);
+        var result = await Link(factory, ProjectAdminScope(), audit: audit).HandleAsync(new LinkProjectDataSourcesCommand(ProjectId, [10, 11, 10]), CancellationToken.None);
 
         result.LinkedDataSourceIds.Should().Equal(10);
         saved.OfType<ProjectDataSource>().Should().ContainSingle().Which.Should().BeEquivalentTo(new { ProjectId, DataSourceId = 10, LinkedByUserId = (int?)3 });
@@ -292,7 +292,7 @@ public class ProjectMembershipHandlersTests
     [Test]
     public async Task LinkDataSources_WithoutAnySource_IsABadRequest()
     {
-        var act = () => Link(new SqlCapture(), ProjectAdminScope()).Handle(new LinkProjectDataSourcesCommand(ProjectId, []), CancellationToken.None);
+        var act = () => Link(new SqlCapture(), ProjectAdminScope()).HandleAsync(new LinkProjectDataSourcesCommand(ProjectId, []), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>();
     }
@@ -326,7 +326,7 @@ public class ProjectMembershipHandlersTests
                 new FakeTimeProvider(DateTimeOffset.UtcNow),
                 audit,
                 NullLogger<SetProjectMemberHandler>.Instance)
-            .Handle(new SetProjectMemberCommand(ProjectId, MemberId, ProjectRole.Editor), CancellationToken.None);
+            .HandleAsync(new SetProjectMemberCommand(ProjectId, MemberId, ProjectRole.Editor), CancellationToken.None);
 
         var thrown = await act.Should().ThrowAsync<DbUpdateException>();
         thrown.Which.InnerException.Should().BeOfType<SqlCapturedException>();
@@ -346,7 +346,7 @@ public class ProjectMembershipHandlersTests
         var saved = new List<object>();
         var factory = Recording(saved, users: [new BeaconUser { Id = MemberId, ExternalId = "ext-ben", UserName = "ben", IsEnabled = false }]);
 
-        var act = () => SetMember(factory, ProjectAdminScope()).Handle(new SetProjectMemberCommand(ProjectId, MemberId, ProjectRole.Viewer), CancellationToken.None);
+        var act = () => SetMember(factory, ProjectAdminScope()).HandleAsync(new SetProjectMemberCommand(ProjectId, MemberId, ProjectRole.Viewer), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconNotFoundException>();
         saved.Should().BeEmpty();
@@ -358,12 +358,12 @@ public class ProjectMembershipHandlersTests
         var members = new List<ProjectMember> { Member(3, ProjectRole.ProjectAdmin) };
         var factory = Recording([], users: [members[0].User], members: members, offline: new SqlCapture());
 
-        var byProjectAdmin = () => Remove(factory, ProjectAdminScope()).Handle(new RemoveProjectMemberCommand(ProjectId, 3), CancellationToken.None);
+        var byProjectAdmin = () => Remove(factory, ProjectAdminScope()).HandleAsync(new RemoveProjectMemberCommand(ProjectId, 3), CancellationToken.None);
 
         await byProjectAdmin.Should().ThrowAsync<InvalidOperationException>().WithMessage("*at least one active project admin*");
         members.Should().ContainSingle();
 
-        await Remove(factory, TestProjectAccess.Unrestricted).Handle(new RemoveProjectMemberCommand(ProjectId, 3), CancellationToken.None);
+        await Remove(factory, TestProjectAccess.Unrestricted).HandleAsync(new RemoveProjectMemberCommand(ProjectId, 3), CancellationToken.None);
 
         members.Should().BeEmpty();
     }
@@ -374,7 +374,7 @@ public class ProjectMembershipHandlersTests
         var members = new List<ProjectMember> { Member(3, ProjectRole.ProjectAdmin), Member(MemberId, ProjectRole.ProjectAdmin) };
         var factory = Recording([], users: members.Select(x => x.User).ToList(), members: members, offline: new SqlCapture());
 
-        await Remove(factory, ProjectAdminScope()).Handle(new RemoveProjectMemberCommand(ProjectId, MemberId), CancellationToken.None);
+        await Remove(factory, ProjectAdminScope()).HandleAsync(new RemoveProjectMemberCommand(ProjectId, MemberId), CancellationToken.None);
 
         members.Should().ContainSingle().Which.UserId.Should().Be(3);
     }
@@ -385,8 +385,8 @@ public class ProjectMembershipHandlersTests
         var members = new List<ProjectMember> { Member(3, ProjectRole.ProjectAdmin) };
         var factory = Recording([], users: [members[0].User], members: members, offline: new SqlCapture());
 
-        var unchanged = await SetMember(factory, ProjectAdminScope()).Handle(new SetProjectMemberCommand(ProjectId, 3, ProjectRole.ProjectAdmin), CancellationToken.None);
-        var demote = () => SetMember(factory, ProjectAdminScope()).Handle(new SetProjectMemberCommand(ProjectId, 3, ProjectRole.Editor), CancellationToken.None);
+        var unchanged = await SetMember(factory, ProjectAdminScope()).HandleAsync(new SetProjectMemberCommand(ProjectId, 3, ProjectRole.ProjectAdmin), CancellationToken.None);
+        var demote = () => SetMember(factory, ProjectAdminScope()).HandleAsync(new SetProjectMemberCommand(ProjectId, 3, ProjectRole.Editor), CancellationToken.None);
 
         unchanged.Added.Should().BeFalse();
         await demote.Should().ThrowAsync<InvalidOperationException>().WithMessage("*at least one active project admin*");
@@ -405,8 +405,8 @@ public class ProjectMembershipHandlersTests
             .ThenRow(ProjectId, DBNull.Value)
             .ThenThrow(new PostgresException("conflict", "ERROR", "ERROR", "40001"));
 
-        var setRole = () => SetMember(demote, ProjectAdminScope()).Handle(new SetProjectMemberCommand(ProjectId, MemberId, ProjectRole.Viewer), CancellationToken.None);
-        var removal = () => Remove(remove, ProjectAdminScope()).Handle(new RemoveProjectMemberCommand(ProjectId, MemberId), CancellationToken.None);
+        var setRole = () => SetMember(demote, ProjectAdminScope()).HandleAsync(new SetProjectMemberCommand(ProjectId, MemberId, ProjectRole.Viewer), CancellationToken.None);
+        var removal = () => Remove(remove, ProjectAdminScope()).HandleAsync(new RemoveProjectMemberCommand(ProjectId, MemberId), CancellationToken.None);
 
         await setRole.Should().ThrowAsync<BeaconConflictException>();
         await removal.Should().ThrowAsync<BeaconConflictException>();
@@ -429,7 +429,7 @@ public class ProjectMembershipHandlersTests
         var factory = Recording([], users: users);
 
         var result = await Candidates(factory, ProjectAdminScope(), Source(), new RateLimiter())
-            .Handle(new SearchProjectMemberCandidatesQuery(ProjectId, "ANA"), CancellationToken.None);
+            .HandleAsync(new SearchProjectMemberCandidatesQuery(ProjectId, "ANA"), CancellationToken.None);
 
         result.Candidates.Select(x => (x.UserId, x.DisplayName)).Should().Equal((5, "Ana Lovelace"), (7, "Banana Split"));
     }
@@ -441,7 +441,7 @@ public class ProjectMembershipHandlersTests
             .ThenRow(ProjectId, DBNull.Value)
             .ThenNoRows();
 
-        await Candidates(capture, ProjectAdminScope(), Source(), new RateLimiter()).Handle(new SearchProjectMemberCandidatesQuery(ProjectId, "an"), CancellationToken.None);
+        await Candidates(capture, ProjectAdminScope(), Source(), new RateLimiter()).HandleAsync(new SearchProjectMemberCandidatesQuery(ProjectId, "an"), CancellationToken.None);
 
         capture.Commands[1].Should().Contain("lower(u.display_name)").And.NotContain("user_name").And.NotContain("email");
     }
@@ -452,7 +452,7 @@ public class ProjectMembershipHandlersTests
         var members = new List<ProjectMember> { Member(3, ProjectRole.ProjectAdmin, displayName: "Ada Lovelace"), Member(MemberId, ProjectRole.Viewer, displayName: null) };
         var factory = Recording([], members: members);
 
-        var page = await Members(factory, ProjectAdminScope(), Source()).Handle(new GetProjectMembersQuery { ProjectId = ProjectId }, CancellationToken.None);
+        var page = await Members(factory, ProjectAdminScope(), Source()).HandleAsync(new GetProjectMembersQuery { ProjectId = ProjectId }, CancellationToken.None);
 
         page.Items.Select(x => x.DisplayName).Should().BeEquivalentTo(["Ada Lovelace", $"User {MemberId}"]);
         page.Items.Should().NotContain(x => x.DisplayName.StartsWith("login", StringComparison.Ordinal), "the user name is never shown");
@@ -472,7 +472,7 @@ public class ProjectMembershipHandlersTests
         var registry = new TestHostDataSources(
             new HostDataSourceRegistration(typeof(ShopContext), new HostDbContextOptions { ProjectName = "Shop", ReadOnlyConnectionStringName = "ShopReadOnly" }));
 
-        var result = await Link(factory, TestProjectAccess.Unrestricted, registry).Handle(new LinkProjectDataSourcesCommand(ProjectId, [70]), CancellationToken.None);
+        var result = await Link(factory, TestProjectAccess.Unrestricted, registry).HandleAsync(new LinkProjectDataSourcesCommand(ProjectId, [70]), CancellationToken.None);
 
         result.LinkedDataSourceIds.Should().Equal(70);
     }
@@ -483,8 +483,8 @@ public class ProjectMembershipHandlersTests
         var duplicate = LinkScript().ThenThrow(new PostgresException("duplicate", "ERROR", "ERROR", "23505"));
         var serialization = LinkScript().ThenThrow(new PostgresException("conflict", "ERROR", "ERROR", "40001"));
 
-        var linkedConcurrently = () => Link(duplicate, ProjectAdminScope()).Handle(new LinkProjectDataSourcesCommand(ProjectId, [10]), CancellationToken.None);
-        var conflicting = () => Link(serialization, ProjectAdminScope()).Handle(new LinkProjectDataSourcesCommand(ProjectId, [10]), CancellationToken.None);
+        var linkedConcurrently = () => Link(duplicate, ProjectAdminScope()).HandleAsync(new LinkProjectDataSourcesCommand(ProjectId, [10]), CancellationToken.None);
+        var conflicting = () => Link(serialization, ProjectAdminScope()).HandleAsync(new LinkProjectDataSourcesCommand(ProjectId, [10]), CancellationToken.None);
 
         await linkedConcurrently.Should().ThrowAsync<BeaconConflictException>();
         await conflicting.Should().ThrowAsync<BeaconConflictException>();
@@ -509,7 +509,7 @@ public class ProjectMembershipHandlersTests
             new RecordingSecurityAudit(),
             logs.For<SetProjectMemberHandler>());
 
-        var result = await handler.Handle(new SetProjectMemberCommand(ProjectId, MemberId, ProjectRole.ProjectAdmin), CancellationToken.None);
+        var result = await handler.HandleAsync(new SetProjectMemberCommand(ProjectId, MemberId, ProjectRole.ProjectAdmin), CancellationToken.None);
 
         result.Added.Should().BeTrue();
         saved.OfType<ProjectMember>().Should().ContainSingle().Which.AddedByUserId.Should().Be(3);
@@ -537,9 +537,9 @@ public class ProjectMembershipHandlersTests
         var userAdmin = TestPermissions.Holding(BeaconPermissions.UserAdmin);
 
         var add = () => SetMember(factory, ProjectAccessScope.None, permissions: userAdmin)
-            .Handle(new SetProjectMemberCommand(ProjectId, MemberId, ProjectRole.ProjectAdmin), CancellationToken.None);
+            .HandleAsync(new SetProjectMemberCommand(ProjectId, MemberId, ProjectRole.ProjectAdmin), CancellationToken.None);
         var remove = () => Remove(factory, ProjectAccessScope.None, permissions: userAdmin)
-            .Handle(new RemoveProjectMemberCommand(ProjectId, MemberId), CancellationToken.None);
+            .HandleAsync(new RemoveProjectMemberCommand(ProjectId, MemberId), CancellationToken.None);
 
         if (allowed)
         {
@@ -559,9 +559,9 @@ public class ProjectMembershipHandlersTests
         var userAdmin = TestPermissions.Holding(BeaconPermissions.UserAdmin);
 
         var asUserAdmin = () => SetMember(factory, ProjectAccessScope.None, permissions: userAdmin)
-            .Handle(new SetProjectMemberCommand(ProjectId, MemberId, ProjectRole.Viewer), CancellationToken.None);
+            .HandleAsync(new SetProjectMemberCommand(ProjectId, MemberId, ProjectRole.Viewer), CancellationToken.None);
         var asProjectAdmin = () => SetMember(factory, ProjectAdminScope(), permissions: userAdmin)
-            .Handle(new SetProjectMemberCommand(ProjectId, MemberId, ProjectRole.Viewer), CancellationToken.None);
+            .HandleAsync(new SetProjectMemberCommand(ProjectId, MemberId, ProjectRole.Viewer), CancellationToken.None);
 
         await asUserAdmin.Should().ThrowAsync<BeaconForbiddenException>().WithMessage(ProjectMembershipRules.ProtectedMemberMessage);
         await asProjectAdmin.Should().NotThrowAsync("a ProjectAdmin manages its own project's members");
@@ -576,14 +576,14 @@ public class ProjectMembershipHandlersTests
         var userAdmin = TestPermissions.Holding(BeaconPermissions.UserAdmin);
 
         var opened = () => AccessMode(factory, ProjectAccessScope.None, userAdmin)
-            .Handle(new SetProjectAccessModeCommand(ProjectId, false), CancellationToken.None);
+            .HandleAsync(new SetProjectAccessModeCommand(ProjectId, false), CancellationToken.None);
         await opened.Should().ThrowAsync<BeaconForbiddenException>().WithMessage(SetProjectAccessModeHandler.OpenRequiresAdminMessage);
         restricted.RequiresMembership.Should().BeTrue();
 
         var restrictedByUserAdmin = await AccessMode(factory, ProjectAccessScope.None, userAdmin)
-            .Handle(new SetProjectAccessModeCommand(7, true), CancellationToken.None);
+            .HandleAsync(new SetProjectAccessModeCommand(7, true), CancellationToken.None);
         var openedByAdmin = await AccessMode(factory, ProjectAccessScope.Unrestricted, TestPermissions.Admin)
-            .Handle(new SetProjectAccessModeCommand(ProjectId, false), CancellationToken.None);
+            .HandleAsync(new SetProjectAccessModeCommand(ProjectId, false), CancellationToken.None);
 
         restrictedByUserAdmin.RequiresMembership.Should().BeTrue();
         openedByAdmin.RequiresMembership.Should().BeFalse();
@@ -598,9 +598,9 @@ public class ProjectMembershipHandlersTests
             members: [Member(MemberId, ProjectRole.Editor, "Ben")]);
         var userAdmin = TestPermissions.Holding(BeaconPermissions.UserAdmin);
 
-        var members = await Members(factory, ProjectAccessScope.None, Source(), userAdmin).Handle(new GetProjectMembersQuery { ProjectId = ProjectId }, CancellationToken.None);
-        var candidates = await Candidates(factory, ProjectAccessScope.None, Source(), new RateLimiter(), userAdmin).Handle(new SearchProjectMemberCandidatesQuery(ProjectId, "be"), CancellationToken.None);
-        var withoutPermission = () => Members(factory, ProjectAccessScope.None, Source()).Handle(new GetProjectMembersQuery { ProjectId = ProjectId }, CancellationToken.None);
+        var members = await Members(factory, ProjectAccessScope.None, Source(), userAdmin).HandleAsync(new GetProjectMembersQuery { ProjectId = ProjectId }, CancellationToken.None);
+        var candidates = await Candidates(factory, ProjectAccessScope.None, Source(), new RateLimiter(), userAdmin).HandleAsync(new SearchProjectMemberCandidatesQuery(ProjectId, "be"), CancellationToken.None);
+        var withoutPermission = () => Members(factory, ProjectAccessScope.None, Source()).HandleAsync(new GetProjectMembersQuery { ProjectId = ProjectId }, CancellationToken.None);
 
         members.Items.Should().ContainSingle().Which.UserId.Should().Be(MemberId);
         candidates.Candidates.Should().ContainSingle().Which.Should().Be(new MemberCandidate(MemberId, "Ben", true, true));
@@ -626,10 +626,10 @@ public class ProjectMembershipHandlersTests
             members: [Member(3, ProjectRole.Viewer, "Bess"), Member(MemberId, ProjectRole.Editor, "Ben"), Member(bertId, ProjectRole.Viewer, "Bert")]);
         var userAdmin = TestPermissions.Holding(BeaconPermissions.UserAdmin);
 
-        var asUserAdmin = await Members(factory, ProjectAccessScope.None, Source(), userAdmin).Handle(new GetProjectMembersQuery { ProjectId = ProjectId }, CancellationToken.None);
-        var candidatesAsUserAdmin = await Candidates(factory, ProjectAccessScope.None, Source(), new RateLimiter(), userAdmin).Handle(new SearchProjectMemberCandidatesQuery(ProjectId, "be"), CancellationToken.None);
-        var asProjectAdmin = await Members(factory, ProjectAdminScope(), Source(), userAdmin).Handle(new GetProjectMembersQuery { ProjectId = ProjectId }, CancellationToken.None);
-        var candidatesAsProjectAdmin = await Candidates(factory, ProjectAdminScope(), Source(), new RateLimiter(), userAdmin).Handle(new SearchProjectMemberCandidatesQuery(ProjectId, "be"), CancellationToken.None);
+        var asUserAdmin = await Members(factory, ProjectAccessScope.None, Source(), userAdmin).HandleAsync(new GetProjectMembersQuery { ProjectId = ProjectId }, CancellationToken.None);
+        var candidatesAsUserAdmin = await Candidates(factory, ProjectAccessScope.None, Source(), new RateLimiter(), userAdmin).HandleAsync(new SearchProjectMemberCandidatesQuery(ProjectId, "be"), CancellationToken.None);
+        var asProjectAdmin = await Members(factory, ProjectAdminScope(), Source(), userAdmin).HandleAsync(new GetProjectMembersQuery { ProjectId = ProjectId }, CancellationToken.None);
+        var candidatesAsProjectAdmin = await Candidates(factory, ProjectAdminScope(), Source(), new RateLimiter(), userAdmin).HandleAsync(new SearchProjectMemberCandidatesQuery(ProjectId, "be"), CancellationToken.None);
 
         asUserAdmin.Items.ToDictionary(x => x.UserId, x => x.CanChange).Should().Equal(new Dictionary<int, bool> { [3] = false, [MemberId] = false, [bertId] = true });
         candidatesAsUserAdmin.Candidates.ToDictionary(x => x.UserId, x => x.CanAdd).Should().Equal(new Dictionary<int, bool> { [3] = false, [MemberId] = false, [bertId] = true });
@@ -645,9 +645,9 @@ public class ProjectMembershipHandlersTests
         var userAdmin = TestPermissions.Holding(BeaconPermissions.UserAdmin);
 
         var join = () => SetMember(Recording([], users: users), ProjectAccessScope.None, permissions: userAdmin)
-            .Handle(new SetProjectMemberCommand(ProjectId, 3, ProjectRole.ProjectAdmin), CancellationToken.None);
+            .HandleAsync(new SetProjectMemberCommand(ProjectId, 3, ProjectRole.ProjectAdmin), CancellationToken.None);
         var leave = () => Remove(Recording([], users: users, offline: new SqlCapture()), ProjectAccessScope.None, permissions: userAdmin)
-            .Handle(new RemoveProjectMemberCommand(ProjectId, 3), CancellationToken.None);
+            .HandleAsync(new RemoveProjectMemberCommand(ProjectId, 3), CancellationToken.None);
 
         await join.Should().ThrowAsync<BeaconForbiddenException>().WithMessage("*own project membership*");
         await leave.Should().ThrowAsync<BeaconForbiddenException>().WithMessage("*own project membership*");
@@ -659,9 +659,9 @@ public class ProjectMembershipHandlersTests
         var userAdmin = TestPermissions.Holding(BeaconPermissions.UserAdmin);
 
         var restrict = () => AccessMode(new SqlCapture().ThenNoRows(), ProjectAccessScope.None, Source(), userAdmin)
-            .Handle(new SetProjectAccessModeCommand(ProjectId, true), CancellationToken.None);
+            .HandleAsync(new SetProjectAccessModeCommand(ProjectId, true), CancellationToken.None);
         var link = () => Link(Recording([], dataSources: [Source(10)], offline: new SqlCapture()), ProjectAccessScope.None, permissions: userAdmin)
-            .Handle(new LinkProjectDataSourcesCommand(ProjectId, [10]), CancellationToken.None);
+            .HandleAsync(new LinkProjectDataSourcesCommand(ProjectId, [10]), CancellationToken.None);
 
         await restrict.Should().ThrowAsync<BeaconNotFoundException>("past the permission check, the project is looked up (and missing here)");
         await link.Should().ThrowAsync<BeaconNotFoundException>("linking needs ManageMembers in the project, which the permission does not give");
@@ -684,9 +684,9 @@ public class ProjectMembershipHandlersTests
             notOpen: []);
 
         var result = await Link(factory, readsRestricted, permissions: TestPermissions.Holding(BeaconPermissions.DataSourceAdmin))
-            .Handle(new LinkProjectDataSourcesCommand(ProjectId, [20]), CancellationToken.None);
+            .HandleAsync(new LinkProjectDataSourcesCommand(ProjectId, [20]), CancellationToken.None);
         var withoutPermission = () => Link(factory, readsRestricted)
-            .Handle(new LinkProjectDataSourcesCommand(ProjectId, [20]), CancellationToken.None);
+            .HandleAsync(new LinkProjectDataSourcesCommand(ProjectId, [20]), CancellationToken.None);
 
         result.LinkedDataSourceIds.Should().Equal(20);
         saved.OfType<ProjectMember>().Should().BeEmpty("linking a restricted project's source grants no membership of it");
@@ -706,9 +706,9 @@ public class ProjectMembershipHandlersTests
             offline: new SqlCapture());
 
         var restrictedOnly = () => Link(factory, ProjectAdminScope(), permissions: TestPermissions.Holding(BeaconPermissions.DataSourceAdmin))
-            .Handle(new LinkProjectDataSourcesCommand(ProjectId, [20]), CancellationToken.None);
+            .HandleAsync(new LinkProjectDataSourcesCommand(ProjectId, [20]), CancellationToken.None);
         var unlinked = () => Link(factory, ProjectAdminScope(), permissions: TestPermissions.Holding(BeaconPermissions.DataSourceAdmin))
-            .Handle(new LinkProjectDataSourcesCommand(ProjectId, [30]), CancellationToken.None);
+            .HandleAsync(new LinkProjectDataSourcesCommand(ProjectId, [30]), CancellationToken.None);
 
         await restrictedOnly.Should().ThrowAsync<BeaconForbiddenException>().WithMessage(ProjectDataSourceLinks.UnreadableSourceMessage);
         await unlinked.Should().ThrowAsync<BeaconForbiddenException>().WithMessage(ProjectDataSourceLinks.UnreadableSourceMessage);
@@ -726,7 +726,7 @@ public class ProjectMembershipHandlersTests
             .ThenRow((int)ProjectMemberSource.IdentityProvider);
 
         var act = () => SetMember(capture, ProjectAdminScope(), callers: Mapped(McpMembershipManagement.Managed))
-            .Handle(new SetProjectMemberCommand(ProjectId, MemberId, ProjectRole.Editor), CancellationToken.None);
+            .HandleAsync(new SetProjectMemberCommand(ProjectId, MemberId, ProjectRole.Editor), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconConflictException>().WithMessage("*managed there*");
         capture.Commands.Should().NotContain(x => x.StartsWith("UPDATE"));
@@ -744,7 +744,7 @@ public class ProjectMembershipHandlersTests
             .ThenRow((int)ProjectMemberSource.IdentityProvider);
 
         var act = () => SetMember(capture, TestProjectAccess.Unrestricted, callers: Mapped(McpMembershipManagement.Managed))
-            .Handle(new SetProjectMemberCommand(ProjectId, MemberId, ProjectRole.Editor), CancellationToken.None);
+            .HandleAsync(new SetProjectMemberCommand(ProjectId, MemberId, ProjectRole.Editor), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconConflictException>().WithMessage("*managed there*");
         capture.Commands[4].Should().StartWith("UPDATE beacon.project_members").And.Contain("source <> 1", "the rule is part of the update itself");
@@ -761,7 +761,7 @@ public class ProjectMembershipHandlersTests
             .ThenRowsAffected(1);
 
         var result = await SetMember(capture, TestProjectAccess.Unrestricted, callers: Mapped(McpMembershipManagement.Additive))
-            .Handle(new SetProjectMemberCommand(ProjectId, MemberId, ProjectRole.Editor), CancellationToken.None);
+            .HandleAsync(new SetProjectMemberCommand(ProjectId, MemberId, ProjectRole.Editor), CancellationToken.None);
 
         result.Added.Should().BeFalse();
         capture.Commands[4].Should().StartWith("UPDATE beacon.project_members").And.Contain("source = @", "a row changed by hand becomes a manual one").And.NotContain("source <> 1");
@@ -775,7 +775,7 @@ public class ProjectMembershipHandlersTests
             .ThenRow(ProjectId, DBNull.Value)
             .ThenRow((int)ProjectMemberSource.IdentityProvider);
 
-        var act = () => Remove(capture, ProjectAdminScope(), callers: Mapped(mode)).Handle(new RemoveProjectMemberCommand(ProjectId, MemberId), CancellationToken.None);
+        var act = () => Remove(capture, ProjectAdminScope(), callers: Mapped(mode)).HandleAsync(new RemoveProjectMemberCommand(ProjectId, MemberId), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconConflictException>().WithMessage("*granted again*");
         capture.Commands.Should().NotContain(x => x.StartsWith("DELETE"));
@@ -789,7 +789,7 @@ public class ProjectMembershipHandlersTests
             .ThenRow((int)ProjectMemberSource.IdentityProvider)
             .ThenRowsAffected(1);
 
-        await Remove(capture, ProjectAdminScope(), callers: Mapped(McpMembershipManagement.Managed, mappedProject: 99)).Handle(new RemoveProjectMemberCommand(ProjectId, MemberId), CancellationToken.None);
+        await Remove(capture, ProjectAdminScope(), callers: Mapped(McpMembershipManagement.Managed, mappedProject: 99)).HandleAsync(new RemoveProjectMemberCommand(ProjectId, MemberId), CancellationToken.None);
 
         capture.Commands[2].Should().StartWith("DELETE FROM beacon.project_members").And.NotContain("source <> 1");
     }
@@ -803,7 +803,7 @@ public class ProjectMembershipHandlersTests
             .ThenRowsAffected(0)
             .ThenRow((int)ProjectMemberSource.IdentityProvider);
 
-        var act = () => Remove(capture, ProjectAdminScope(), callers: Mapped(McpMembershipManagement.Additive)).Handle(new RemoveProjectMemberCommand(ProjectId, MemberId), CancellationToken.None);
+        var act = () => Remove(capture, ProjectAdminScope(), callers: Mapped(McpMembershipManagement.Additive)).HandleAsync(new RemoveProjectMemberCommand(ProjectId, MemberId), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconConflictException>().WithMessage("*granted again*");
         capture.Commands[2].Should().StartWith("DELETE FROM beacon.project_members").And.Contain("source <> 1");
@@ -817,7 +817,7 @@ public class ProjectMembershipHandlersTests
             .ThenRow((int)ProjectMemberSource.IdentityProvider);
 
         var act = () => Remove(capture, TestProjectAccess.Unrestricted, permissions: TestPermissions.Admin, callers: Mapped(McpMembershipManagement.Managed))
-            .Handle(new RemoveProjectMemberCommand(ProjectId, MemberId), CancellationToken.None);
+            .HandleAsync(new RemoveProjectMemberCommand(ProjectId, MemberId), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconConflictException>().WithMessage("*granted again*");
         capture.Commands.Should().NotContain(x => x.StartsWith("DELETE"));
@@ -832,13 +832,13 @@ public class ProjectMembershipHandlersTests
         var audit = new RecordingSecurityAudit(Caller());
 
         var asProjectAdmin = () => Remove(capture, ProjectAdminScope(), audit: audit, callers: Mapped(McpMembershipManagement.Managed))
-            .Handle(new RemoveProjectMemberCommand(ProjectId, MemberId, Force: true), CancellationToken.None);
+            .HandleAsync(new RemoveProjectMemberCommand(ProjectId, MemberId, Force: true), CancellationToken.None);
         var userAdminCapture = new SqlCapture()
             .ThenRow(ProjectId, DBNull.Value)
             .ThenNoRows()
             .ThenRow((int)ProjectMemberSource.IdentityProvider);
         var asUserAdmin = () => Remove(userAdminCapture, ProjectAccessScope.None, permissions: TestPermissions.Holding(BeaconPermissions.UserAdmin), audit: audit, callers: Mapped(McpMembershipManagement.Managed))
-            .Handle(new RemoveProjectMemberCommand(ProjectId, MemberId, Force: true), CancellationToken.None);
+            .HandleAsync(new RemoveProjectMemberCommand(ProjectId, MemberId, Force: true), CancellationToken.None);
 
         await asProjectAdmin.Should().ThrowAsync<BeaconForbiddenException>().WithMessage(ExternalAccessHandRules.ForceMessage);
         await asUserAdmin.Should().ThrowAsync<BeaconForbiddenException>().WithMessage(ExternalAccessHandRules.ForceMessage);
@@ -857,7 +857,7 @@ public class ProjectMembershipHandlersTests
         var audit = new RecordingSecurityAudit(Caller());
 
         await Remove(capture, TestProjectAccess.Unrestricted, permissions: TestPermissions.Admin, audit: audit, callers: Mapped(mode))
-            .Handle(new RemoveProjectMemberCommand(ProjectId, MemberId, Force: true), CancellationToken.None);
+            .HandleAsync(new RemoveProjectMemberCommand(ProjectId, MemberId, Force: true), CancellationToken.None);
 
         capture.Commands[2].Should().StartWith("DELETE FROM beacon.project_members").And.NotContain("source <> 1", "the force lifts the rule in the statement too");
         audit.Single().Should().BeEquivalentTo(
@@ -876,7 +876,7 @@ public class ProjectMembershipHandlersTests
             .ThenScalar(false);
 
         var act = () => Remove(capture, TestProjectAccess.Unrestricted, permissions: TestPermissions.Admin, callers: Mapped(McpMembershipManagement.Managed))
-            .Handle(new RemoveProjectMemberCommand(ProjectId, MemberId, Force: true), CancellationToken.None);
+            .HandleAsync(new RemoveProjectMemberCommand(ProjectId, MemberId, Force: true), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconNotFoundException>("the re-check after the delete honours the force as well");
     }
@@ -899,11 +899,11 @@ public class ProjectMembershipHandlersTests
             members: [Member(MemberId, ProjectRole.Editor, "Ben"), Member(miaId, ProjectRole.Editor, "Mia", mapped), Member(noraId, ProjectRole.Viewer, "Nora", mapped)]);
 
         var asAdmin = await Members(factory, TestProjectAccess.Unrestricted, Source(), TestPermissions.Admin, Mapped(McpMembershipManagement.Managed))
-            .Handle(new GetProjectMembersQuery { ProjectId = ProjectId }, CancellationToken.None);
+            .HandleAsync(new GetProjectMembersQuery { ProjectId = ProjectId }, CancellationToken.None);
         var asProjectAdmin = await Members(factory, ProjectAdminScope(), Source(), callers: Mapped(McpMembershipManagement.Managed))
-            .Handle(new GetProjectMembersQuery { ProjectId = ProjectId }, CancellationToken.None);
+            .HandleAsync(new GetProjectMembersQuery { ProjectId = ProjectId }, CancellationToken.None);
         var noLongerMapped = await Members(factory, TestProjectAccess.Unrestricted, Source(), TestPermissions.Admin, Mapped(McpMembershipManagement.Managed, mappedProject: 99))
-            .Handle(new GetProjectMembersQuery { ProjectId = ProjectId }, CancellationToken.None);
+            .HandleAsync(new GetProjectMembersQuery { ProjectId = ProjectId }, CancellationToken.None);
 
         asAdmin.Items.ToDictionary(x => x.UserId, x => (x.CanRemove, x.CanForceRemove)).Should().Equal(new Dictionary<int, (bool, bool)>
         {

@@ -39,9 +39,9 @@ dotnet add package Moberg.Beacon.UI
 dotnet add package Moberg.Beacon.AI
 dotnet add package Moberg.Beacon.MCP
 dotnet add package Moberg.Beacon.Connector.PostgreSql
-dotnet add package Moberg.Warp.Core --version 8.5.1
-dotnet add package Moberg.Warp.Worker --version 8.5.1
-dotnet add package Moberg.Warp.Provider.PostgreSql --version 8.5.1
+dotnet add package Moberg.Warp.Core --version 11.0.0
+dotnet add package Moberg.Warp.Worker --version 11.0.0
+dotnet add package Moberg.Warp.Provider.PostgreSql --version 11.0.0
 dotnet add package EFCore.NamingConventions
 dotnet add package Microsoft.EntityFrameworkCore.Design
 ```
@@ -109,9 +109,10 @@ public static class BeaconWarp
     }
 }
 
-// Warp registers this behaviour for every job. It is what marks the job's scope as system work.
+// Warp registers this behaviour. It is what marks a job's scope as system work. Keep the IJob constraint: Beacon's
+// in-memory requests run through the same pipeline and are never system work.
 public sealed class SystemWorkBehavior<TRequest, TResponse>(ISystemWorkScope systemWork) : IPipelineBehavior<TRequest, TResponse>
-    where TRequest : IRequest<TResponse>
+    where TRequest : IJob, IRequest<TResponse>
 {
     public Task<TResponse> HandleAsync(TRequest request, RequestHandlerDelegate<TRequest, TResponse> next, CancellationToken cancellationToken)
     {

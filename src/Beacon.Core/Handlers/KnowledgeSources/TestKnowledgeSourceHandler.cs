@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -28,7 +28,7 @@ internal sealed class TestKnowledgeSourceHandler(
     ILogger<TestKnowledgeSourceHandler> logger)
     : IRequestHandler<TestKnowledgeSourceCommand, TestKnowledgeSourceResult>
 {
-    public async Task<TestKnowledgeSourceResult> Handle(TestKnowledgeSourceCommand request, CancellationToken cancellationToken)
+    public async Task<TestKnowledgeSourceResult> HandleAsync(TestKnowledgeSourceCommand request, CancellationToken cancellationToken)
     {
         KnowledgeSourceInput.RequireEnabled(options.Value);
         await KnowledgeSourceInput.RequireDataSourceAdminAsync(actorAccessor, permissionAccessor, request.KnowledgeSourceId, logger, cancellationToken);

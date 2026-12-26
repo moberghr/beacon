@@ -1,14 +1,14 @@
 using Beacon.Core.Authorization;
 using Beacon.Core.BackgroundTasks;
 using Beacon.Core.Data.Enums;
-using MediatR;
+using Warp.Core.Handlers;
 
 namespace Beacon.Core.Handlers.DataSources;
 
 internal sealed class GetDataSourceMetadataRefreshHandler(IBackgroundTaskService backgroundTasks)
     : IRequestHandler<GetDataSourceMetadataRefreshQuery, BackgroundTaskStatus?>
 {
-    public Task<BackgroundTaskStatus?> Handle(GetDataSourceMetadataRefreshQuery request, CancellationToken cancellationToken)
+    public Task<BackgroundTaskStatus?> HandleAsync(GetDataSourceMetadataRefreshQuery request, CancellationToken cancellationToken)
         => backgroundTasks.GetStatusAsync(BackgroundTaskKind.MetadataRefresh, request.DataSourceId, request.TaskId, cancellationToken);
 }
 

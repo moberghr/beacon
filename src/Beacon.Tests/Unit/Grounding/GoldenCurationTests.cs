@@ -49,7 +49,7 @@ public class GoldenCurationTests
         store.Signals.Add(signal);
         store.OnSave = () => store.Saved.OfType<McpEvalCase>().Single().Id = 40;
 
-        var result = await PromoteHandler(store).Handle(new PromoteSignalToGoldenCommand(1, Hash(sql), "checked by hand"), CancellationToken.None);
+        var result = await PromoteHandler(store).HandleAsync(new PromoteSignalToGoldenCommand(1, Hash(sql), "checked by hand"), CancellationToken.None);
 
         result.Should().BeEquivalentTo(new { EvalCaseId = 40, AlreadyPromoted = false });
         var golden = store.Saved.OfType<McpEvalCase>().Should().ContainSingle().Subject;
@@ -71,7 +71,7 @@ public class GoldenCurationTests
         var store = new Store();
         store.Signals.Add(Signal(1, McpUserVerdict.Correct, generatedSql: "SELECT id FROM orders"));
 
-        var result = await PromoteHandler(store).Handle(new PromoteSignalToGoldenCommand(1, Hash("SELECT id FROM orders").ToUpperInvariant()), CancellationToken.None);
+        var result = await PromoteHandler(store).HandleAsync(new PromoteSignalToGoldenCommand(1, Hash("SELECT id FROM orders").ToUpperInvariant()), CancellationToken.None);
 
         result.AlreadyPromoted.Should().BeFalse();
         store.Saved.OfType<McpEvalCase>().Should().ContainSingle();
@@ -88,7 +88,7 @@ public class GoldenCurationTests
         signal.UserCorrectedSql = "SELECT status FROM orders";
         store.Signals.Add(signal);
 
-        await PromoteHandler(store).Handle(new PromoteSignalToGoldenCommand(1, Hash("SELECT status FROM orders")), CancellationToken.None);
+        await PromoteHandler(store).HandleAsync(new PromoteSignalToGoldenCommand(1, Hash("SELECT status FROM orders")), CancellationToken.None);
 
         store.Saved.OfType<McpEvalCase>().Should().ContainSingle().Which.GoldSql.Should().Be("SELECT status FROM orders");
     }
@@ -107,11 +107,11 @@ public class GoldenCurationTests
         rated.CorrectedSql = "SELECT id, total FROM orders";
         rated.UserCorrectedSql = "SELECT status FROM orders";
         store.Signals.Add(rated);
-        var candidates = await new GetGoldenCandidatesHandler(store.Factory).Handle(new GetGoldenCandidatesQuery { ProjectId = ProjectId }, CancellationToken.None);
+        var candidates = await new GetGoldenCandidatesHandler(store.Factory).HandleAsync(new GetGoldenCandidatesQuery { ProjectId = ProjectId }, CancellationToken.None);
 
         foreach (var candidate in candidates.Items)
         {
-            await PromoteHandler(store).Handle(new PromoteSignalToGoldenCommand(candidate.SignalId, candidate.SqlHash), CancellationToken.None);
+            await PromoteHandler(store).HandleAsync(new PromoteSignalToGoldenCommand(candidate.SignalId, candidate.SqlHash), CancellationToken.None);
         }
 
         candidates.Items.ToDictionary(x => x.SignalId, x => x.Sql).Should().BeEquivalentTo(new Dictionary<int, string>
@@ -130,7 +130,7 @@ public class GoldenCurationTests
     {
         var store = new Store();
 
-        var act = () => PromoteHandler(store).Handle(new PromoteSignalToGoldenCommand(99, Hash("SELECT id FROM orders")), CancellationToken.None);
+        var act = () => PromoteHandler(store).HandleAsync(new PromoteSignalToGoldenCommand(99, Hash("SELECT id FROM orders")), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("Query signal 99 not found.");
         store.Saved.Should().BeEmpty();
@@ -143,7 +143,7 @@ public class GoldenCurationTests
         store.Signals.Add(Signal(1, McpUserVerdict.Correct, generatedSql: null));
         var check = TestGroundingSqlChecks.PassThrough();
 
-        var act = () => PromoteHandler(store, check.Object).Handle(new PromoteSignalToGoldenCommand(1, Hash("")), CancellationToken.None);
+        var act = () => PromoteHandler(store, check.Object).HandleAsync(new PromoteSignalToGoldenCommand(1, Hash("")), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("Query signal 1 has no SQL to promote.");
         check.VerifyNoOtherCalls();
@@ -161,7 +161,7 @@ public class GoldenCurationTests
         store.Signals.Add(signal);
         var check = TestGroundingSqlChecks.PassThrough();
 
-        var act = () => PromoteHandler(store, check.Object).Handle(new PromoteSignalToGoldenCommand(1, Hash("SELECT id FROM orders")), CancellationToken.None);
+        var act = () => PromoteHandler(store, check.Object).HandleAsync(new PromoteSignalToGoldenCommand(1, Hash("SELECT id FROM orders")), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage(message);
         check.VerifyNoOtherCalls();
@@ -180,7 +180,7 @@ public class GoldenCurationTests
         store.Signals.Add(signal);
         var check = TestGroundingSqlChecks.PassThrough();
 
-        var act = () => PromoteHandler(store, check.Object).Handle(new PromoteSignalToGoldenCommand(1, Hash("SELECT id FROM orders")), CancellationToken.None);
+        var act = () => PromoteHandler(store, check.Object).HandleAsync(new PromoteSignalToGoldenCommand(1, Hash("SELECT id FROM orders")), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage($"Data source {DataSourceId} is not linked to project {OtherProjectId}.");
         check.VerifyNoOtherCalls();
@@ -195,7 +195,7 @@ public class GoldenCurationTests
     {
         var store = new Store();
         store.Signals.Add(Signal(1, McpUserVerdict.Correct, generatedSql: "SELECT id FROM orders"));
-        await PromoteHandler(store).Handle(new PromoteSignalToGoldenCommand(1, Hash("SELECT id FROM orders"), "checked against the finance report"), CancellationToken.None);
+        await PromoteHandler(store).HandleAsync(new PromoteSignalToGoldenCommand(1, Hash("SELECT id FROM orders"), "checked against the finance report"), CancellationToken.None);
         var golden = store.Saved.OfType<McpEvalCase>().Should().ContainSingle().Subject;
         using var context = NpgsqlTestContext.Create();
         context.Add(golden);
@@ -224,7 +224,7 @@ public class GoldenCurationTests
 
         var eval = new Mock<IMcpEvalService>(MockBehavior.Strict);
 
-        var act = () => PromoteHandler(store, eval: eval.Object).Handle(new PromoteSignalToGoldenCommand(1, Hash(sql)), CancellationToken.None);
+        var act = () => PromoteHandler(store, eval: eval.Object).HandleAsync(new PromoteSignalToGoldenCommand(1, Hash(sql)), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("Query signal 1 cannot become a golden case: *");
         eval.VerifyNoOtherCalls();
@@ -242,7 +242,7 @@ public class GoldenCurationTests
         store.Signals.Add(signal);
         var check = TestGroundingSqlChecks.PassThrough();
 
-        var act = () => PromoteHandler(store, check.Object).Handle(new PromoteSignalToGoldenCommand(1, Hash("SELECT id FROM orders")), CancellationToken.None);
+        var act = () => PromoteHandler(store, check.Object).HandleAsync(new PromoteSignalToGoldenCommand(1, Hash("SELECT id FROM orders")), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconConflictException>().WithMessage(PromoteSignalToGoldenHandler.ChangedSinceReviewedMessage);
         check.VerifyNoOtherCalls();
@@ -257,7 +257,7 @@ public class GoldenCurationTests
         var store = new Store();
         store.Signals.Add(Signal(1, verdict, generatedSql: "SELECT id FROM orders"));
 
-        var act = () => PromoteHandler(store).Handle(new PromoteSignalToGoldenCommand(1, Hash("SELECT id FROM orders")), CancellationToken.None);
+        var act = () => PromoteHandler(store).HandleAsync(new PromoteSignalToGoldenCommand(1, Hash("SELECT id FROM orders")), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconConflictException>().WithMessage(PromoteSignalToGoldenHandler.ChangedSinceReviewedMessage);
         store.Saved.Should().BeEmpty();
@@ -273,7 +273,7 @@ public class GoldenCurationTests
         signal.Tool = tool;
         store.Signals.Add(signal);
 
-        var act = () => PromoteHandler(store).Handle(new PromoteSignalToGoldenCommand(1, Hash("SELECT id FROM orders")), CancellationToken.None);
+        var act = () => PromoteHandler(store).HandleAsync(new PromoteSignalToGoldenCommand(1, Hash("SELECT id FROM orders")), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("Query signal 1 is not an answer to a question*");
         store.Saved.Should().BeEmpty();
@@ -289,7 +289,7 @@ public class GoldenCurationTests
         signal.Question = question;
         store.Signals.Add(signal);
 
-        var act = () => PromoteHandler(store).Handle(new PromoteSignalToGoldenCommand(1, Hash("SELECT id FROM orders")), CancellationToken.None);
+        var act = () => PromoteHandler(store).HandleAsync(new PromoteSignalToGoldenCommand(1, Hash("SELECT id FROM orders")), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*question holds characters that do not show on screen*");
         store.Saved.Should().BeEmpty();
@@ -308,7 +308,7 @@ public class GoldenCurationTests
             new RecordingSecurityAudit(),
             NullLogger<PromoteSignalToGoldenHandler>.Instance);
 
-        var act = () => handler.Handle(new PromoteSignalToGoldenCommand(1, Hash("SELECT id FROM orders")), CancellationToken.None);
+        var act = () => handler.HandleAsync(new PromoteSignalToGoldenCommand(1, Hash("SELECT id FROM orders")), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>().WithMessage(PromoteSignalToGoldenHandler.UnidentifiedCuratorMessage);
         store.ContextsCreated.Should().Be(0);
@@ -324,7 +324,7 @@ public class GoldenCurationTests
         store.Signals.Add(Signal(1, McpUserVerdict.Correct, generatedSql: "SELECT id, total FROM orders"));
         store.OnSave = () => store.Saved.OfType<McpEvalCase>().Single().Id = 40;
 
-        await PromoteHandler(store, audit: audit).Handle(new PromoteSignalToGoldenCommand(1, Hash("SELECT id, total FROM orders"), "checked"), CancellationToken.None);
+        await PromoteHandler(store, audit: audit).HandleAsync(new PromoteSignalToGoldenCommand(1, Hash("SELECT id, total FROM orders"), "checked"), CancellationToken.None);
 
         var promoted = audit.Single("total FROM orders", "checked");
         promoted.Should().BeEquivalentTo(
@@ -345,7 +345,7 @@ public class GoldenCurationTests
         var store = new Store();
         store.Cases.Add(Case(5, promotedBy: 4));
 
-        await EditHandler(store, audit).Handle(new UpdateGoldenCaseCommand { Id = 5, GoldSql = "SELECT status FROM orders", IsActive = false }, CancellationToken.None);
+        await EditHandler(store, audit).HandleAsync(new UpdateGoldenCaseCommand { Id = 5, GoldSql = "SELECT status FROM orders", IsActive = false }, CancellationToken.None);
 
         var edited = audit.Single("status FROM orders", "How many orders");
         edited.Should().BeEquivalentTo(
@@ -368,12 +368,12 @@ public class GoldenCurationTests
         var store = new Store(pattern);
 
         var stale = () => StatusHandler(store, TestGroundingSqlChecks.Real(), audit)
-            .Handle(new UpdatePatternStatusCommand { PatternId = pattern.Id, NewStatus = McpPatternStatus.Approved, ReviewedContentHash = new string('0', 64) }, CancellationToken.None);
+            .HandleAsync(new UpdatePatternStatusCommand { PatternId = pattern.Id, NewStatus = McpPatternStatus.Approved, ReviewedContentHash = new string('0', 64) }, CancellationToken.None);
         await stale.Should().ThrowAsync<BeaconConflictException>();
         audit.Events.Should().BeEmpty();
 
         await StatusHandler(store, TestGroundingSqlChecks.Real(), audit)
-            .Handle(new UpdatePatternStatusCommand { PatternId = pattern.Id, NewStatus = McpPatternStatus.Approved, ReviewedContentHash = HashOf(pattern) }, CancellationToken.None);
+            .HandleAsync(new UpdatePatternStatusCommand { PatternId = pattern.Id, NewStatus = McpPatternStatus.Approved, ReviewedContentHash = HashOf(pattern) }, CancellationToken.None);
 
         var decided = audit.Single("FROM orders", "Common query pattern");
         decided.Should().BeEquivalentTo(
@@ -390,7 +390,7 @@ public class GoldenCurationTests
         var golden = Case(5, promotedBy: 4);
         store.Cases.Add(golden);
 
-        await EditHandler(store).Handle(
+        await EditHandler(store).HandleAsync(
             new UpdateGoldenCaseCommand { Id = 5, GoldSql = "SELECT status FROM orders -- the better answer", Notes = "edited" },
             CancellationToken.None);
 
@@ -409,7 +409,7 @@ public class GoldenCurationTests
         var golden = Case(5, promotedBy: 4);
         store.Cases.Add(golden);
 
-        var act = () => EditHandler(store).Handle(
+        var act = () => EditHandler(store).HandleAsync(
             new UpdateGoldenCaseCommand { Id = 5, Question = "a new question", GoldSql = "UPDATE orders SET status = 'x'" },
             CancellationToken.None);
 
@@ -428,7 +428,7 @@ public class GoldenCurationTests
         var golden = Case(5, promotedBy: 4);
         store.Cases.Add(golden);
 
-        var act = () => EditHandler(store).Handle(
+        var act = () => EditHandler(store).HandleAsync(
             new UpdateGoldenCaseCommand { Id = 5, Question = "How many \u202Eorders?", Notes = "edited" },
             CancellationToken.None);
 
@@ -446,7 +446,7 @@ public class GoldenCurationTests
         store.Cases.Add(golden);
         var handler = new UpdateGoldenCaseHandler(store.Factory, TestGroundingSqlChecks.Real(), NoBeaconUser(), new RecordingSecurityAudit(), NullLogger<UpdateGoldenCaseHandler>.Instance);
 
-        var act = () => handler.Handle(new UpdateGoldenCaseCommand { Id = 5, IsActive = false }, CancellationToken.None);
+        var act = () => handler.HandleAsync(new UpdateGoldenCaseCommand { Id = 5, IsActive = false }, CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>().WithMessage(UpdateGoldenCaseHandler.UnidentifiedEditorMessage);
         golden.IsActive.Should().BeTrue();
@@ -462,7 +462,7 @@ public class GoldenCurationTests
         var check = TestGroundingSqlChecks.Refusing();
 
         await new UpdateGoldenCaseHandler(store.Factory, check.Object, TestProjectAccess.Actors(beaconUserId: AdminUserId), new RecordingSecurityAudit(), NullLogger<UpdateGoldenCaseHandler>.Instance)
-            .Handle(new UpdateGoldenCaseCommand { Id = 5, IsActive = false }, CancellationToken.None);
+            .HandleAsync(new UpdateGoldenCaseCommand { Id = 5, IsActive = false }, CancellationToken.None);
 
         golden.IsActive.Should().BeFalse();
         golden.ModifiedByUserId.Should().Be(AdminUserId);
@@ -480,7 +480,7 @@ public class GoldenCurationTests
         store.Users.Add(new BeaconUser { Id = 4, ExternalId = "ext-4", UserName = "ada", DisplayName = "Ada Lovelace" });
         store.Users.Add(new BeaconUser { Id = AdminUserId, ExternalId = "ext-11", UserName = "admin" });
 
-        var items = await new GetGoldenCasesHandler(store.Factory).Handle(new GetGoldenCasesQuery { ProjectId = ProjectId }, CancellationToken.None);
+        var items = await new GetGoldenCasesHandler(store.Factory).HandleAsync(new GetGoldenCasesQuery { ProjectId = ProjectId }, CancellationToken.None);
 
         items.Should().BeEquivalentTo(
             new[]
@@ -506,7 +506,7 @@ public class GoldenCurationTests
         golden.Question = question;
         store.Cases.Add(golden);
 
-        var items = await new GetGoldenCasesHandler(store.Factory).Handle(new GetGoldenCasesQuery { ProjectId = ProjectId }, CancellationToken.None);
+        var items = await new GetGoldenCasesHandler(store.Factory).HandleAsync(new GetGoldenCasesQuery { ProjectId = ProjectId }, CancellationToken.None);
 
         items.Should().ContainSingle().Which.Should().BeEquivalentTo(new { GoldSqlWithheld = sqlWithheld, QuestionWithheld = questionWithheld }, x => x.ExcludingMissingMembers());
     }
@@ -549,8 +549,8 @@ public class GoldenCurationTests
         store.Users.Add(new BeaconUser { Id = 6, ExternalId = "ext-6", UserName = "ben" });
         var handler = new GetGoldenCandidatesHandler(store.Factory);
 
-        var inProject = await handler.Handle(new GetGoldenCandidatesQuery { ProjectId = ProjectId }, CancellationToken.None);
-        var all = await handler.Handle(new GetGoldenCandidatesQuery(), CancellationToken.None);
+        var inProject = await handler.HandleAsync(new GetGoldenCandidatesQuery { ProjectId = ProjectId }, CancellationToken.None);
+        var all = await handler.HandleAsync(new GetGoldenCandidatesQuery(), CancellationToken.None);
 
         inProject.Items.Should().ContainSingle().Which.Should().BeEquivalentTo(new GoldenCandidateItem
         {
@@ -591,7 +591,7 @@ public class GoldenCurationTests
         var store = new Store(pattern);
 
         var page = await new GetLearnedPatternsHandler(store.Factory, TestProjectAccess.Evaluator(TestProjectAccess.Unrestricted))
-            .Handle(new GetLearnedPatternsQuery(), CancellationToken.None);
+            .HandleAsync(new GetLearnedPatternsQuery(), CancellationToken.None);
 
         page.Items.Should().ContainSingle().Which.Should().BeEquivalentTo(
             new { ExampleSqlWithheld = sqlWithheld, ExampleQuestionWithheld = questionWithheld, ContentHash = HashOf(pattern) },
@@ -605,7 +605,7 @@ public class GoldenCurationTests
         var store = new Store(pattern);
 
         await StatusHandler(store, TestGroundingSqlChecks.Real())
-            .Handle(new UpdatePatternStatusCommand { PatternId = pattern.Id, NewStatus = McpPatternStatus.Approved, ReviewedContentHash = HashOf(pattern) }, CancellationToken.None);
+            .HandleAsync(new UpdatePatternStatusCommand { PatternId = pattern.Id, NewStatus = McpPatternStatus.Approved, ReviewedContentHash = HashOf(pattern) }, CancellationToken.None);
 
         pattern.Status.Should().Be(McpPatternStatus.Approved);
         pattern.ExampleSql.Should().Be("SELECT id FROM orders");
@@ -620,7 +620,7 @@ public class GoldenCurationTests
         var store = new Store(pattern);
 
         var act = () => StatusHandler(store, TestGroundingSqlChecks.Real())
-            .Handle(new UpdatePatternStatusCommand { PatternId = pattern.Id, NewStatus = McpPatternStatus.Approved, ReviewedContentHash = HashOf(pattern) }, CancellationToken.None);
+            .HandleAsync(new UpdatePatternStatusCommand { PatternId = pattern.Id, NewStatus = McpPatternStatus.Approved, ReviewedContentHash = HashOf(pattern) }, CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage($"Pattern {pattern.Id} was not approved: *");
         pattern.Status.Should().Be(McpPatternStatus.NeedsEvidence);
@@ -639,7 +639,7 @@ public class GoldenCurationTests
         var reads = 0;
 
         await StatusHandler(store, TestGroundingSqlChecks.Real(onRead: () => reads++))
-            .Handle(new UpdatePatternStatusCommand { PatternId = pattern.Id, NewStatus = McpPatternStatus.Approved, ReviewedContentHash = HashOf(pattern) }, CancellationToken.None);
+            .HandleAsync(new UpdatePatternStatusCommand { PatternId = pattern.Id, NewStatus = McpPatternStatus.Approved, ReviewedContentHash = HashOf(pattern) }, CancellationToken.None);
 
         pattern.Should().BeEquivalentTo(
             new { Status = McpPatternStatus.Approved, ExampleSql = exampleSql, ReviewedByUserId = (int?)AdminUserId },
@@ -657,7 +657,7 @@ public class GoldenCurationTests
         var check = TestGroundingSqlChecks.Refusing();
 
         await StatusHandler(store, check.Object)
-            .Handle(new UpdatePatternStatusCommand { PatternId = pattern.Id, NewStatus = status, ReviewedContentHash = HashOf(pattern) }, CancellationToken.None);
+            .HandleAsync(new UpdatePatternStatusCommand { PatternId = pattern.Id, NewStatus = status, ReviewedContentHash = HashOf(pattern) }, CancellationToken.None);
 
         pattern.Status.Should().Be(status);
         pattern.ReviewedByUserId.Should().Be(AdminUserId);
@@ -676,7 +676,7 @@ public class GoldenCurationTests
         var check = TestGroundingSqlChecks.PassThrough();
 
         var act = () => StatusHandler(store, check.Object)
-            .Handle(new UpdatePatternStatusCommand { PatternId = pattern.Id, NewStatus = status, ReviewedContentHash = reviewed }, CancellationToken.None);
+            .HandleAsync(new UpdatePatternStatusCommand { PatternId = pattern.Id, NewStatus = status, ReviewedContentHash = reviewed }, CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconConflictException>().WithMessage(UpdatePatternStatusHandler.ChangedSinceReviewedMessage);
         pattern.Status.Should().Be(McpPatternStatus.NeedsEvidence);
@@ -704,7 +704,7 @@ public class GoldenCurationTests
             .ReturnsAsync((int _, string sql, CancellationToken _) => GroundingSqlCheckResult.Allowed(sql));
 
         var act = () => StatusHandler(store, check.Object)
-            .Handle(new UpdatePatternStatusCommand { PatternId = pattern.Id, NewStatus = McpPatternStatus.Approved, ReviewedContentHash = reviewed }, CancellationToken.None);
+            .HandleAsync(new UpdatePatternStatusCommand { PatternId = pattern.Id, NewStatus = McpPatternStatus.Approved, ReviewedContentHash = reviewed }, CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconConflictException>().WithMessage(UpdatePatternStatusHandler.ChangedSinceReviewedMessage);
         pattern.Should().BeEquivalentTo(
@@ -724,7 +724,7 @@ public class GoldenCurationTests
         var store = new Store(pattern);
 
         await StatusHandler(store, TestGroundingSqlChecks.Real())
-            .Handle(new UpdatePatternStatusCommand { PatternId = pattern.Id, NewStatus = McpPatternStatus.Approved, ReviewedContentHash = reviewed }, CancellationToken.None);
+            .HandleAsync(new UpdatePatternStatusCommand { PatternId = pattern.Id, NewStatus = McpPatternStatus.Approved, ReviewedContentHash = reviewed }, CancellationToken.None);
 
         pattern.Should().BeEquivalentTo(
             new { Status = McpPatternStatus.Approved, ExampleSql = "SELECT id FROM orders" },
@@ -741,7 +741,7 @@ public class GoldenCurationTests
         var store = new Store(pattern);
 
         var act = () => StatusHandler(store, TestGroundingSqlChecks.PassThrough().Object)
-            .Handle(new UpdatePatternStatusCommand { PatternId = pattern.Id, NewStatus = McpPatternStatus.Rejected, ReviewedContentHash = HashOf(pattern) }, CancellationToken.None);
+            .HandleAsync(new UpdatePatternStatusCommand { PatternId = pattern.Id, NewStatus = McpPatternStatus.Rejected, ReviewedContentHash = HashOf(pattern) }, CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconConflictException>();
         pattern.Status.Should().Be(McpPatternStatus.NeedsEvidence);
@@ -761,7 +761,7 @@ public class GoldenCurationTests
             .ReturnsAsync((int _, string sql, CancellationToken _) => GroundingSqlCheckResult.Allowed(sql));
 
         var act = () => StatusHandler(store, check.Object)
-            .Handle(new UpdatePatternStatusCommand { PatternId = pattern.Id, NewStatus = McpPatternStatus.Approved, ReviewedContentHash = HashOf(pattern) }, CancellationToken.None);
+            .HandleAsync(new UpdatePatternStatusCommand { PatternId = pattern.Id, NewStatus = McpPatternStatus.Approved, ReviewedContentHash = HashOf(pattern) }, CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconConflictException>().WithMessage(UpdatePatternStatusHandler.ChangedSinceReviewedMessage);
         pattern.Status.Should().Be(McpPatternStatus.NeedsEvidence);
@@ -775,7 +775,7 @@ public class GoldenCurationTests
         var store = new Store(pattern);
         var handler = new UpdatePatternStatusHandler(store.Factory, TestGroundingSqlChecks.PassThrough().Object, NoBeaconUser(), new RecordingSecurityAudit(), NullLogger<UpdatePatternStatusHandler>.Instance);
 
-        var act = () => handler.Handle(
+        var act = () => handler.HandleAsync(
             new UpdatePatternStatusCommand { PatternId = pattern.Id, NewStatus = McpPatternStatus.Rejected, ReviewedContentHash = HashOf(pattern) },
             CancellationToken.None);
 
@@ -794,7 +794,7 @@ public class GoldenCurationTests
         var check = TestGroundingSqlChecks.PassThrough();
 
         var act = () => StatusHandler(store, check.Object)
-            .Handle(new UpdatePatternStatusCommand { PatternId = pattern.Id, NewStatus = status, ReviewedContentHash = HashOf(pattern) }, CancellationToken.None);
+            .HandleAsync(new UpdatePatternStatusCommand { PatternId = pattern.Id, NewStatus = status, ReviewedContentHash = HashOf(pattern) }, CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("A pattern can only be approved, rejected or set back to pending.");
         pattern.Status.Should().Be(McpPatternStatus.NeedsEvidence);
@@ -813,7 +813,7 @@ public class GoldenCurationTests
         store.Cases.Add(PromotedCase(7, isActive: true));
         store.Cases.Add(PromotedCase(5, isActive: false));
 
-        var result = await PromoteHandler(store).Handle(new PromoteSignalToGoldenCommand(1, Hash("SELECT id FROM orders")), CancellationToken.None);
+        var result = await PromoteHandler(store).HandleAsync(new PromoteSignalToGoldenCommand(1, Hash("SELECT id FROM orders")), CancellationToken.None);
 
         result.Should().BeEquivalentTo(new { EvalCaseId = 5, AlreadyPromoted = true });
         store.Saved.Should().BeEmpty();
@@ -832,7 +832,7 @@ public class GoldenCurationTests
         var check = TestGroundingSqlChecks.PassThrough();
         var eval = new Mock<IMcpEvalService>(MockBehavior.Strict);
 
-        var result = await PromoteHandler(store, check.Object, eval: eval.Object).Handle(new PromoteSignalToGoldenCommand(1, "stale"), CancellationToken.None);
+        var result = await PromoteHandler(store, check.Object, eval: eval.Object).HandleAsync(new PromoteSignalToGoldenCommand(1, "stale"), CancellationToken.None);
 
         result.Should().BeEquivalentTo(new { EvalCaseId = 12, AlreadyPromoted = true });
         check.VerifyNoOtherCalls();
@@ -855,7 +855,7 @@ public class GoldenCurationTests
             store.Cases.Add(PromotedCase(9, isActive: true));
         });
 
-        var result = await PromoteHandler(store, check).Handle(new PromoteSignalToGoldenCommand(1, Hash("SELECT id FROM orders")), CancellationToken.None);
+        var result = await PromoteHandler(store, check).HandleAsync(new PromoteSignalToGoldenCommand(1, Hash("SELECT id FROM orders")), CancellationToken.None);
 
         result.Should().BeEquivalentTo(new { EvalCaseId = 9, AlreadyPromoted = true });
         store.Saved.Should().BeEmpty("the losing promotion creates no case");
@@ -878,7 +878,7 @@ public class GoldenCurationTests
             signal.CandidateSqlHash = Hash("SELECT status FROM orders");
         });
 
-        var act = () => PromoteHandler(store, check).Handle(new PromoteSignalToGoldenCommand(1, Hash("SELECT id FROM orders")), CancellationToken.None);
+        var act = () => PromoteHandler(store, check).HandleAsync(new PromoteSignalToGoldenCommand(1, Hash("SELECT id FROM orders")), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconConflictException>().WithMessage(PromoteSignalToGoldenHandler.ChangedSinceReviewedMessage);
         store.Saved.Should().BeEmpty();
@@ -894,7 +894,7 @@ public class GoldenCurationTests
         store.Signals.Add(signal);
         store.OnSave = () => store.Saved.OfType<McpEvalCase>().Single().Id = 40;
 
-        await PromoteHandler(store).Handle(new PromoteSignalToGoldenCommand(1, Hash("SELECT id FROM orders")), CancellationToken.None);
+        await PromoteHandler(store).HandleAsync(new PromoteSignalToGoldenCommand(1, Hash("SELECT id FROM orders")), CancellationToken.None);
 
         signal.CandidateSqlHash.Should().Be(Hash("SELECT id FROM orders"));
         signal.PromotedEvalCaseId.Should().Be(40);
@@ -909,7 +909,7 @@ public class GoldenCurationTests
         signal.CandidateSqlHash = Hash("SELECT id FROM Orders");
         store.Signals.Add(signal);
 
-        var act = () => PromoteHandler(store).Handle(new PromoteSignalToGoldenCommand(1, Hash("SELECT id FROM orders")), CancellationToken.None);
+        var act = () => PromoteHandler(store).HandleAsync(new PromoteSignalToGoldenCommand(1, Hash("SELECT id FROM orders")), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconConflictException>();
         store.Saved.Should().BeEmpty();
@@ -925,7 +925,7 @@ public class GoldenCurationTests
         store.Signals.Add(signal);
         var check = WinnerCommitsDuringTheCheck(() => signal.UserCorrectedSql = "SELECT status FROM orders");
 
-        var act = () => PromoteHandler(store, check).Handle(new PromoteSignalToGoldenCommand(1, Hash("SELECT id FROM orders")), CancellationToken.None);
+        var act = () => PromoteHandler(store, check).HandleAsync(new PromoteSignalToGoldenCommand(1, Hash("SELECT id FROM orders")), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconConflictException>().WithMessage(PromoteSignalToGoldenHandler.ChangedSinceReviewedMessage);
         store.Saved.Should().BeEmpty();
@@ -939,7 +939,7 @@ public class GoldenCurationTests
         store.Signals.Add(Signal(1, McpUserVerdict.Correct, generatedSql: "SELECT id FROM orders"));
         store.OnSave = () => throw new DbUpdateException("refused", new PostgresException("foreign key", "ERROR", "ERROR", "23503"));
 
-        var act = () => PromoteHandler(store).Handle(new PromoteSignalToGoldenCommand(1, Hash("SELECT id FROM orders")), CancellationToken.None);
+        var act = () => PromoteHandler(store).HandleAsync(new PromoteSignalToGoldenCommand(1, Hash("SELECT id FROM orders")), CancellationToken.None);
 
         await act.Should().ThrowAsync<DbUpdateException>();
         store.Capture.Commits.Should().Be(0, "the claim and the case commit together, or not at all");
@@ -966,7 +966,7 @@ public class GoldenCurationTests
             })
             .ReturnsAsync(new GoldSqlReplay(true, GoldFingerprint));
 
-        await PromoteHandler(store, eval: eval.Object).Handle(new PromoteSignalToGoldenCommand(1, Hash(sql)), CancellationToken.None);
+        await PromoteHandler(store, eval: eval.Object).HandleAsync(new PromoteSignalToGoldenCommand(1, Hash(sql)), CancellationToken.None);
 
         eval.Verify(x => x.ReplayGoldSqlAsync(DataSourceId, ProjectId, "SELECT id, total FROM orders", It.IsAny<CancellationToken>()), Times.Once);
         eval.VerifyNoOtherCalls();
@@ -989,7 +989,7 @@ public class GoldenCurationTests
             .Setup(x => x.ReplayGoldSqlAsync(It.IsAny<int>(), It.IsAny<int?>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(GoldSqlReplay.DidNotRun);
 
-        var act = () => PromoteHandler(store, eval: eval.Object).Handle(new PromoteSignalToGoldenCommand(1, Hash("SELECT id FROM orders")), CancellationToken.None);
+        var act = () => PromoteHandler(store, eval: eval.Object).HandleAsync(new PromoteSignalToGoldenCommand(1, Hash("SELECT id FROM orders")), CancellationToken.None);
 
         var refusal = await act.Should().ThrowAsync<BeaconConflictException>();
         refusal.Which.Message.Should().Be(PromoteSignalToGoldenHandler.GoldSqlDoesNotRunMessage);
@@ -1019,7 +1019,7 @@ public class GoldenCurationTests
                 return Task.FromResult(new GoldSqlReplay(true, GoldFingerprint));
             });
 
-        var act = () => PromoteHandler(store, eval: eval.Object).Handle(new PromoteSignalToGoldenCommand(1, Hash("SELECT id FROM orders")), cancellation.Token);
+        var act = () => PromoteHandler(store, eval: eval.Object).HandleAsync(new PromoteSignalToGoldenCommand(1, Hash("SELECT id FROM orders")), cancellation.Token);
 
         await act.Should().ThrowAsync<OperationCanceledException>();
         store.Saved.Should().BeEmpty();
@@ -1041,7 +1041,7 @@ public class GoldenCurationTests
                 TestProjectAccess.Actors(beaconUserId: AdminUserId)),
             dataSourceId: DataSourceId);
 
-        var act = () => PromoteHandler(store, eval: replay.Service).Handle(new PromoteSignalToGoldenCommand(1, Hash("SELECT id, total FROM orders")), CancellationToken.None);
+        var act = () => PromoteHandler(store, eval: replay.Service).HandleAsync(new PromoteSignalToGoldenCommand(1, Hash("SELECT id, total FROM orders")), CancellationToken.None);
 
         var refusal = await act.Should().ThrowAsync<BeaconConflictException>();
         refusal.Which.Message.Should().Be(PromoteSignalToGoldenHandler.GoldSqlDoesNotRunMessage);
@@ -1059,7 +1059,7 @@ public class GoldenCurationTests
         var signal = Signal(1, McpUserVerdict.Correct, generatedSql: "SELECT id FROM orders");
         store.Signals.Add(signal);
 
-        var act = () => PromoteHandler(store, eval: new AiDisabledMcpEvalService()).Handle(new PromoteSignalToGoldenCommand(1, Hash("SELECT id FROM orders")), CancellationToken.None);
+        var act = () => PromoteHandler(store, eval: new AiDisabledMcpEvalService()).HandleAsync(new PromoteSignalToGoldenCommand(1, Hash("SELECT id FROM orders")), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage(AiDisabled.Message);
         store.Saved.Should().BeEmpty();

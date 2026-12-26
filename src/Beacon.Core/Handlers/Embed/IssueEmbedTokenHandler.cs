@@ -3,7 +3,7 @@ using Beacon.Core.Data;
 using Beacon.Core.SavedQueries;
 using Beacon.Core.SecurityAudit;
 using Beacon.Core.Services.Embed;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -32,7 +32,7 @@ internal sealed class IssueEmbedTokenHandler(
 {
     public const string EmbedPathPrefix = "/beacon/embed/";
 
-    public async Task<IssueEmbedTokenResult> Handle(IssueEmbedTokenCommand request, CancellationToken cancellationToken)
+    public async Task<IssueEmbedTokenResult> HandleAsync(IssueEmbedTokenCommand request, CancellationToken cancellationToken)
     {
         var options = embedOptions.Value;
         var caller = await actorAccessor.GetCurrentAsync(cancellationToken);

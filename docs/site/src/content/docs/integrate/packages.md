@@ -9,7 +9,7 @@ Beacon is published to nuget.org as `Moberg.Beacon.*` packages. Package IDs carr
 
 | Package | Contains | Needed when |
 |---|---|---|
-| `Moberg.Beacon.Core` | Domain, MediatR handlers, EF model, project access, SQL execution gate, notifications, scheduling contracts | Always (every other package depends on it) |
+| `Moberg.Beacon.Core` | Domain, request handlers, EF model, project access, SQL execution gate, notifications, scheduling contracts | Always (every other package depends on it) |
 | `Moberg.Beacon.Core.PostgreSql` | Beacon's metadata database on PostgreSQL: `UsePostgreSql(...)`, migrations, pgvector support | Beacon's own data lives in PostgreSQL |
 | `Moberg.Beacon.Core.SqlServer` | Beacon's metadata database on SQL Server: `UseSqlServer(...)`, migrations | Beacon's own data lives in SQL Server |
 | `Moberg.Beacon.Api` | REST endpoints under `/beacon/api`, the SignalR hub, cookie/OIDC/JWT/API-key authentication, login and first-run setup endpoints, antiforgery, Data Protection helpers | You serve the UI or the REST API (in practice always) |
@@ -60,6 +60,8 @@ dotnet add package Moberg.Beacon.Connector.SqlServer
 ```
 
 Add your job runner too. For the reference implementation, use the `Moberg.Warp.*` packages (see [Background jobs](/integrate/background-jobs/)).
+
+`Moberg.Beacon.Core` brings one Warp package of its own, `Moberg.Warp.Mediator`: the in-memory mediator Beacon's requests run on, without jobs or a database. If your host uses Warp, keep every `Moberg.Warp.*` package on one version, 11.0 or later.
 
 ## Dependency direction
 

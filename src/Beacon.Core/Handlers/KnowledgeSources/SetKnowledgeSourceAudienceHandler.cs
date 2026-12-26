@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -24,7 +24,7 @@ internal sealed class SetKnowledgeSourceAudienceHandler(
     internal const string ExpectedAudienceMessage = "Send the audience the source has now as expectedAudience.";
     internal const string AudienceChangedMessage = "Someone else changed the audience of this source in the meantime. Check it, and change it again if you still want to.";
 
-    public async Task<SetKnowledgeSourceAudienceResult> Handle(SetKnowledgeSourceAudienceCommand request, CancellationToken cancellationToken)
+    public async Task<SetKnowledgeSourceAudienceResult> HandleAsync(SetKnowledgeSourceAudienceCommand request, CancellationToken cancellationToken)
     {
         KnowledgeSourceInput.RequireAnyEnabled(options.Value);
         await KnowledgeSourceInput.RequireDataSourceAdminAsync(actorAccessor, permissionAccessor, request.KnowledgeSourceId, logger, cancellationToken);

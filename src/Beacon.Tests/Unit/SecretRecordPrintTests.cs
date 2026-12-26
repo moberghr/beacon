@@ -7,7 +7,7 @@ using NUnit.Framework;
 namespace Beacon.Tests.Unit;
 
 /// <summary>
-/// A record's compiler-generated <c>ToString()</c> prints every property, so a host's request logging (a MediatR
+/// A record's compiler-generated <c>ToString()</c> prints every property, so a host's request logging (a mediator
 /// behaviour that logs the request, a structured logger that destructures it) would print the secrets a record carries.
 /// Every shipped record (class or struct) with a secret-bearing property (a string, a byte array, a list of key-value
 /// pairs or a query string) prints it redacted.

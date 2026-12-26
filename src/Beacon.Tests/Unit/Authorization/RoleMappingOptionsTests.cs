@@ -241,7 +241,7 @@ public class RoleMappingOptionsTests
                 new BeaconRoleData { Id = 9, Name = BeaconPermissions.Auditor, Level = RoleService.RoleLevels.Editor, IsSystemRole = false }
             ]);
 
-        var result = await new GetRolesHandler(roleService.Object, Options.Create(new RoleMappingOptions())).Handle(new GetRolesQuery(), CancellationToken.None);
+        var result = await new GetRolesHandler(roleService.Object, Options.Create(new RoleMappingOptions())).HandleAsync(new GetRolesQuery(), CancellationToken.None);
 
         result.Entries.Select(x => (x.Id, x.Permission)).Should().Equal((1, null), (4, BeaconPermissions.Approver), (9, null));
     }

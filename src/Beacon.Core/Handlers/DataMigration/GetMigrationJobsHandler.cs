@@ -3,7 +3,7 @@ using Beacon.Core.Data;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Helpers;
 using Beacon.Core.Models.Approvals;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Authorization;
 using Beacon.Core.Authorization.ProjectAccess;
@@ -17,7 +17,7 @@ internal sealed class GetMigrationJobsHandler(
     MigrationJobApprovalState approvalState)
     : IRequestHandler<GetMigrationJobsQuery, PagedList<MigrationJobListItem>>
 {
-    public async Task<PagedList<MigrationJobListItem>> Handle(
+    public async Task<PagedList<MigrationJobListItem>> HandleAsync(
         GetMigrationJobsQuery request,
         CancellationToken cancellationToken)
     {

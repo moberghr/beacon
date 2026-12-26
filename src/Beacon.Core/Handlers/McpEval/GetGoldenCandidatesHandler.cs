@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Authorization;
 using Beacon.Core.Data;
@@ -22,7 +22,7 @@ internal sealed class GetGoldenCandidatesHandler(IDbContextFactory<BeaconContext
 {
     private const string AskTool = "ask";
 
-    public async Task<PagedList<GoldenCandidateItem>> Handle(GetGoldenCandidatesQuery request, CancellationToken cancellationToken)
+    public async Task<PagedList<GoldenCandidateItem>> HandleAsync(GetGoldenCandidatesQuery request, CancellationToken cancellationToken)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 

@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Authorization;
 using Beacon.Core.ChangeApprovals;
@@ -26,7 +26,7 @@ internal sealed class CreateDataContractHandler(
     ISecurityAuditRecorder securityAudit,
     ISubscriptionScheduleCheck? scheduleCheck = null) : IRequestHandler<CreateDataContractCommand, CreateDataContractResult>
 {
-    public async Task<CreateDataContractResult> Handle(CreateDataContractCommand request, CancellationToken cancellationToken)
+    public async Task<CreateDataContractResult> HandleAsync(CreateDataContractCommand request, CancellationToken cancellationToken)
     {
         // A five-field cron expression that fires no more often than the deployment's minimum interval, as a subscription's.
         (scheduleCheck ?? SubscriptionScheduleCheck.Default).EnsureAllowed(request.CronExpression);

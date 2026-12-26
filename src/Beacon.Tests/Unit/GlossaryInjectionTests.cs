@@ -267,7 +267,7 @@ public class GlossaryInjectionTests
 
         var handler = new CreateGlossaryTermHandler(factory.Object, new RecordingSecurityAudit(), NullLogger<CreateGlossaryTermHandler>.Instance);
 
-        await handler.Handle(new CreateGlossaryTermCommand
+        await handler.HandleAsync(new CreateGlossaryTermCommand
         {
             ProjectId = ProjectId,
             DataSourceId = DataSourceId,
@@ -298,7 +298,7 @@ public class GlossaryInjectionTests
             .ReturnsAsync(context);
         var handler = new CreateGlossaryTermHandler(factory.Object, new RecordingSecurityAudit(), NullLogger<CreateGlossaryTermHandler>.Instance);
 
-        var act = () => handler.Handle(new CreateGlossaryTermCommand
+        var act = () => handler.HandleAsync(new CreateGlossaryTermCommand
         {
             ProjectId = ProjectId,
             DataSourceId = DataSourceId,
@@ -316,7 +316,7 @@ public class GlossaryInjectionTests
         var factory = new Mock<IDbContextFactory<BeaconContext>>(MockBehavior.Strict);
         var handler = new CreateGlossaryTermHandler(factory.Object, new RecordingSecurityAudit(), NullLogger<CreateGlossaryTermHandler>.Instance);
 
-        var act = async () => await handler.Handle(new CreateGlossaryTermCommand
+        var act = async () => await handler.HandleAsync(new CreateGlossaryTermCommand
         {
             ProjectId = ProjectId,
             Term = "   ",
@@ -338,7 +338,7 @@ public class GlossaryInjectionTests
 
         var handler = new UpdateGlossaryTermHandler(factory.Object, new RecordingSecurityAudit(), NullLogger<UpdateGlossaryTermHandler>.Instance);
 
-        var act = async () => await handler.Handle(new UpdateGlossaryTermCommand { Id = 404, Term = "x" },
+        var act = async () => await handler.HandleAsync(new UpdateGlossaryTermCommand { Id = 404, Term = "x" },
             CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*404 not found*");
@@ -355,13 +355,13 @@ public class GlossaryInjectionTests
             .ReturnsAsync(new GlossaryHandlerContext(set.Object));
         var term = NewTerm(1, "revenue", "Total sales amount recognized", isActive: true);
 
-        await new CreateGlossaryTermHandler(created.Object, audit, NullLogger<CreateGlossaryTermHandler>.Instance).Handle(
+        await new CreateGlossaryTermHandler(created.Object, audit, NullLogger<CreateGlossaryTermHandler>.Instance).HandleAsync(
             new CreateGlossaryTermCommand { ProjectId = ProjectId, DataSourceId = DataSourceId, Term = "net revenue", Definition = "Sales minus refunds" },
             CancellationToken.None);
-        await new UpdateGlossaryTermHandler(BuildGlossaryHandlerFactory(term), audit, NullLogger<UpdateGlossaryTermHandler>.Instance).Handle(
+        await new UpdateGlossaryTermHandler(BuildGlossaryHandlerFactory(term), audit, NullLogger<UpdateGlossaryTermHandler>.Instance).HandleAsync(
             new UpdateGlossaryTermCommand { Id = 1, Definition = "Sales recognized this period", IsActive = false },
             CancellationToken.None);
-        await new DeleteGlossaryTermHandler(BuildGlossaryHandlerFactory(term), audit).Handle(new DeleteGlossaryTermCommand(1), CancellationToken.None);
+        await new DeleteGlossaryTermHandler(BuildGlossaryHandlerFactory(term), audit).HandleAsync(new DeleteGlossaryTermCommand(1), CancellationToken.None);
 
         audit.Events.Select(x => x.Action).Should().Equal(
             SecurityAuditActions.GlossaryTermCreated,
@@ -390,7 +390,7 @@ public class GlossaryInjectionTests
         var term = NewTerm(1, "revenue", "Total sales amount recognized", isActive: true);
         var handler = new DeleteGlossaryTermHandler(BuildGlossaryHandlerFactory(term), new RecordingSecurityAudit());
 
-        await handler.Handle(new DeleteGlossaryTermCommand(1), CancellationToken.None);
+        await handler.HandleAsync(new DeleteGlossaryTermCommand(1), CancellationToken.None);
 
         // Soft delete: the flag flips to false but the row itself is retained (governed history).
         term.IsActive.Should().BeFalse();
@@ -401,7 +401,7 @@ public class GlossaryInjectionTests
     {
         var handler = new DeleteGlossaryTermHandler(BuildGlossaryHandlerFactory(), new RecordingSecurityAudit());
 
-        var act = async () => await handler.Handle(new DeleteGlossaryTermCommand(404), CancellationToken.None);
+        var act = async () => await handler.HandleAsync(new DeleteGlossaryTermCommand(404), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*404 not found*");
     }
@@ -413,11 +413,11 @@ public class GlossaryInjectionTests
             NewTerm(1, "revenue", "def", isActive: true),
             NewTerm(2, "legacy", "def", isActive: false)));
 
-        var activeOnly = await handler.Handle(
+        var activeOnly = await handler.HandleAsync(
             new GetGlossaryTermsQuery { ProjectId = ProjectId }, CancellationToken.None);
         activeOnly.Select(x => x.Id).Should().Equal(1);
 
-        var all = await handler.Handle(
+        var all = await handler.HandleAsync(
             new GetGlossaryTermsQuery { ProjectId = ProjectId, IncludeInactive = true }, CancellationToken.None);
         all.Select(x => x.Id).Should().BeEquivalentTo(new[] { 1, 2 });
     }
@@ -429,7 +429,7 @@ public class GlossaryInjectionTests
             NewTermWithDataSource(1, "revenue", dataSourceId: DataSourceId),
             NewTermWithDataSource(2, "other", dataSourceId: 999)));
 
-        var scoped = await handler.Handle(
+        var scoped = await handler.HandleAsync(
             new GetGlossaryTermsQuery { ProjectId = ProjectId, DataSourceId = DataSourceId }, CancellationToken.None);
 
         scoped.Select(x => x.Id).Should().Equal(1);
@@ -441,7 +441,7 @@ public class GlossaryInjectionTests
         var term = NewTerm(1, "revenue", "Old definition", isActive: true, metric: "SUM(amount)");
         var handler = new UpdateGlossaryTermHandler(BuildGlossaryHandlerFactory(term), new RecordingSecurityAudit(), NullLogger<UpdateGlossaryTermHandler>.Instance);
 
-        await handler.Handle(new UpdateGlossaryTermCommand { Id = 1, Definition = "New definition" }, CancellationToken.None);
+        await handler.HandleAsync(new UpdateGlossaryTermCommand { Id = 1, Definition = "New definition" }, CancellationToken.None);
 
         term.Definition.Should().Be("New definition", "the supplied field is applied");
         term.Term.Should().Be("revenue", "unsupplied fields are left unchanged");
@@ -454,7 +454,7 @@ public class GlossaryInjectionTests
         var term = NewTerm(1, "revenue", "def", isActive: true);
         var handler = new UpdateGlossaryTermHandler(BuildGlossaryHandlerFactory(term), new RecordingSecurityAudit(), NullLogger<UpdateGlossaryTermHandler>.Instance);
 
-        var act = async () => await handler.Handle(new UpdateGlossaryTermCommand { Id = 1, Term = "   " }, CancellationToken.None);
+        var act = async () => await handler.HandleAsync(new UpdateGlossaryTermCommand { Id = 1, Term = "   " }, CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*term text cannot be blank*");
         term.Term.Should().Be("revenue", "the guard must not blank the stored term");
@@ -466,7 +466,7 @@ public class GlossaryInjectionTests
         var term = NewTerm(1, "revenue", "def", isActive: true);
         var handler = new UpdateGlossaryTermHandler(BuildGlossaryHandlerFactory(term), new RecordingSecurityAudit(), NullLogger<UpdateGlossaryTermHandler>.Instance);
 
-        var act = async () => await handler.Handle(new UpdateGlossaryTermCommand { Id = 1, Definition = " " }, CancellationToken.None);
+        var act = async () => await handler.HandleAsync(new UpdateGlossaryTermCommand { Id = 1, Definition = " " }, CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*definition cannot be blank*");
     }
@@ -480,7 +480,7 @@ public class GlossaryInjectionTests
         var (indexing, savesWhenIndexed) = IndexingAfter(context);
 
         await new CreateGlossaryTermHandler(FactoryOf(context), new RecordingSecurityAudit(), NullLogger<CreateGlossaryTermHandler>.Instance, indexing.Object)
-            .Handle(new CreateGlossaryTermCommand { ProjectId = ProjectId, Term = "revenue", Definition = "Total sales amount recognized" }, CancellationToken.None);
+            .HandleAsync(new CreateGlossaryTermCommand { ProjectId = ProjectId, Term = "revenue", Definition = "Total sales amount recognized" }, CancellationToken.None);
 
         indexing.Verify(x => x.ReindexProjectAsync(ProjectId, It.IsAny<CancellationToken>()), Times.Once);
         indexing.VerifyNoOtherCalls();
@@ -495,7 +495,7 @@ public class GlossaryInjectionTests
         var (indexing, savesWhenIndexed) = IndexingAfter(context);
 
         await new UpdateGlossaryTermHandler(FactoryOf(context), new RecordingSecurityAudit(), NullLogger<UpdateGlossaryTermHandler>.Instance, indexing.Object)
-            .Handle(new UpdateGlossaryTermCommand { Id = 1, Definition = "New definition" }, CancellationToken.None);
+            .HandleAsync(new UpdateGlossaryTermCommand { Id = 1, Definition = "New definition" }, CancellationToken.None);
 
         indexing.Verify(x => x.ReindexProjectAsync(ProjectId, It.IsAny<CancellationToken>()), Times.Once);
         indexing.VerifyNoOtherCalls();
@@ -521,7 +521,7 @@ public class GlossaryInjectionTests
             .ThrowsAsync(new InvalidOperationException("embedder said: Total sales amount recognized"));
 
         var result = await new CreateGlossaryTermHandler(FactoryOf(context), new RecordingSecurityAudit(), logs.For<CreateGlossaryTermHandler>(), indexing.Object)
-            .Handle(new CreateGlossaryTermCommand { ProjectId = ProjectId, Term = "revenue", Definition = "Total sales amount recognized" }, CancellationToken.None);
+            .HandleAsync(new CreateGlossaryTermCommand { ProjectId = ProjectId, Term = "revenue", Definition = "Total sales amount recognized" }, CancellationToken.None);
 
         result.Should().Be(new CreateGlossaryTermResult(added!.Id));
         saves.Should().Be(1);
@@ -547,7 +547,7 @@ public class GlossaryInjectionTests
             .ThrowsAsync(new TimeoutException("New definition"));
 
         var act = () => new UpdateGlossaryTermHandler(FactoryOf(context), new RecordingSecurityAudit(), logs.For<UpdateGlossaryTermHandler>(), indexing.Object)
-            .Handle(new UpdateGlossaryTermCommand { Id = 1, Definition = "New definition" }, CancellationToken.None);
+            .HandleAsync(new UpdateGlossaryTermCommand { Id = 1, Definition = "New definition" }, CancellationToken.None);
 
         await act.Should().NotThrowAsync();
         term.Definition.Should().Be("New definition");
@@ -566,7 +566,7 @@ public class GlossaryInjectionTests
         context.Saving += () => saves++;
 
         await new UpdateGlossaryTermHandler(FactoryOf(context), new RecordingSecurityAudit(), NullLogger<UpdateGlossaryTermHandler>.Instance)
-            .Handle(new UpdateGlossaryTermCommand { Id = 1, Definition = "New definition" }, CancellationToken.None);
+            .HandleAsync(new UpdateGlossaryTermCommand { Id = 1, Definition = "New definition" }, CancellationToken.None);
 
         term.Definition.Should().Be("New definition");
         saves.Should().Be(1);

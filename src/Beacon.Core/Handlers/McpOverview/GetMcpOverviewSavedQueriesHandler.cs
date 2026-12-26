@@ -5,7 +5,7 @@ using Beacon.Core.Data.Entities;
 using Beacon.Core.Helpers;
 using Beacon.Core.SavedQueries;
 using Beacon.Core.Services;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 
 namespace Beacon.Core.Handlers.McpOverview;
@@ -24,7 +24,7 @@ internal sealed class GetMcpOverviewSavedQueriesHandler(
     BeaconConfiguration configuration)
     : IRequestHandler<GetMcpOverviewSavedQueriesQuery, PagedList<McpOverviewSavedQuery>>
 {
-    public async Task<PagedList<McpOverviewSavedQuery>> Handle(GetMcpOverviewSavedQueriesQuery request, CancellationToken cancellationToken)
+    public async Task<PagedList<McpOverviewSavedQuery>> HandleAsync(GetMcpOverviewSavedQueriesQuery request, CancellationToken cancellationToken)
     {
         var readable = (await projectAccess.GetScopeAsync(cancellationToken)).For(ProjectAction.Read);
 

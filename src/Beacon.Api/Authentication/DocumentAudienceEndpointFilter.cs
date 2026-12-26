@@ -47,7 +47,7 @@ internal sealed class DocumentAudienceEndpointFilter : IEndpointFilter
 }
 
 /// <summary>
-/// Marks an endpoint that returns imported documents, filtered by the caller's audience, and nothing else. Its MediatR
+/// Marks an endpoint that returns imported documents, filtered by the caller's audience, and nothing else. Its mediator
 /// request carries <see cref="IServesImportedDocuments"/>.
 /// </summary>
 internal sealed class ServesImportedDocumentsMetadata

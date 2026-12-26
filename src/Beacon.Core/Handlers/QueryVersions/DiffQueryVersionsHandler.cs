@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Beacon.Core.Models.Queries;
 using Beacon.Core.Services;
 using Beacon.Core.Authorization;
@@ -8,7 +8,7 @@ namespace Beacon.Core.Handlers.QueryVersions;
 internal sealed class DiffQueryVersionsHandler(IQueryVersionService versionService)
     : IRequestHandler<DiffQueryVersionsQuery, QueryVersionDiff>
 {
-    public async Task<QueryVersionDiff> Handle(DiffQueryVersionsQuery request, CancellationToken cancellationToken)
+    public async Task<QueryVersionDiff> HandleAsync(DiffQueryVersionsQuery request, CancellationToken cancellationToken)
     {
         return await versionService.DiffVersionsAsync(request.VersionIdA, request.VersionIdB, cancellationToken);
     }

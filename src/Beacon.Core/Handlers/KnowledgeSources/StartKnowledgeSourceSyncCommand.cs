@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -24,7 +24,7 @@ internal sealed class StartKnowledgeSourceSyncHandler(
 {
     internal const string AlreadyRunningMessage = "A sync of this knowledge source is already running; try again when it has finished.";
 
-    public async Task<BackgroundTaskTicket> Handle(StartKnowledgeSourceSyncCommand request, CancellationToken cancellationToken)
+    public async Task<BackgroundTaskTicket> HandleAsync(StartKnowledgeSourceSyncCommand request, CancellationToken cancellationToken)
     {
         KnowledgeSourceInput.RequireAnyEnabled(options.Value);
         await KnowledgeSourceInput.RequireDataSourceAdminAsync(actorAccessor, permissionAccessor, request.KnowledgeSourceId, logger, cancellationToken);

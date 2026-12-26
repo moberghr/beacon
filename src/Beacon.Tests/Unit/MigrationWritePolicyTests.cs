@@ -90,12 +90,12 @@ public class MigrationWritePolicyTests
         var policy = services.GetRequiredService<MigrationWritePolicy>();
         var evaluator = services.GetRequiredService<IProjectAccessEvaluator>();
 
-        var list = () => new GetMigrationJobsHandler(_world.Factory(), evaluator, policy, TestChangeApprovals.MigrationJobs()).Handle(new GetMigrationJobsQuery(), CancellationToken.None);
-        var show = () => new GetMigrationJobHandler(_world.Factory(), evaluator, policy, TestChangeApprovals.MigrationJobs()).Handle(new GetMigrationJobQuery(1), CancellationToken.None);
+        var list = () => new GetMigrationJobsHandler(_world.Factory(), evaluator, policy, TestChangeApprovals.MigrationJobs()).HandleAsync(new GetMigrationJobsQuery(), CancellationToken.None);
+        var show = () => new GetMigrationJobHandler(_world.Factory(), evaluator, policy, TestChangeApprovals.MigrationJobs()).HandleAsync(new GetMigrationJobQuery(1), CancellationToken.None);
         var runs = () => new GetMigrationExecutionsHandler(_migrations.Object, evaluator, services.GetRequiredService<MigrationJobAccess>(), policy)
-            .Handle(new GetMigrationExecutionsQuery(), CancellationToken.None);
+            .HandleAsync(new GetMigrationExecutionsQuery(), CancellationToken.None);
         var removal = () => new DeleteMigrationJobHandler(_migrations.Object, services.GetRequiredService<MigrationJobAccess>(), policy)
-            .Handle(new DeleteMigrationJobCommand(1), CancellationToken.None);
+            .HandleAsync(new DeleteMigrationJobCommand(1), CancellationToken.None);
 
         await list.Should().ThrowAsync<BeaconConflictException>().WithMessage(MigrationWriteTargets.DisabledMessage);
         await show.Should().ThrowAsync<BeaconConflictException>().WithMessage(MigrationWriteTargets.DisabledMessage);
@@ -115,8 +115,8 @@ public class MigrationWritePolicyTests
         var policy = services.GetRequiredService<MigrationWritePolicy>();
         var evaluator = services.GetRequiredService<IProjectAccessEvaluator>();
 
-        var list = await new GetMigrationJobsHandler(_world.Factory(), evaluator, policy, TestChangeApprovals.MigrationJobs()).Handle(new GetMigrationJobsQuery(), CancellationToken.None);
-        var shown = await new GetMigrationJobHandler(_world.Factory(), evaluator, policy, TestChangeApprovals.MigrationJobs()).Handle(new GetMigrationJobQuery(1), CancellationToken.None);
+        var list = await new GetMigrationJobsHandler(_world.Factory(), evaluator, policy, TestChangeApprovals.MigrationJobs()).HandleAsync(new GetMigrationJobsQuery(), CancellationToken.None);
+        var shown = await new GetMigrationJobHandler(_world.Factory(), evaluator, policy, TestChangeApprovals.MigrationJobs()).HandleAsync(new GetMigrationJobQuery(1), CancellationToken.None);
 
         list.Items.Select(x => x.Id).Should().Equal(1);
         shown!.DestinationDataSourceId.Should().Be(WriteTarget);
@@ -226,7 +226,7 @@ public class MigrationWritePolicyTests
             scope.ServiceProvider.GetRequiredService<MigrationJobAccess>(),
             scope.ServiceProvider.GetRequiredService<MigrationWritePolicy>());
 
-        return await handler.Handle(
+        return await handler.HandleAsync(
             new CreateMigrationJobCommand("copy", "copy rows", source, queryText, destination, "target", mode, TimeoutMinutes: timeoutMinutes),
             CancellationToken.None);
     }
@@ -240,7 +240,7 @@ public class MigrationWritePolicyTests
             scope.ServiceProvider.GetRequiredService<MigrationJobAccess>(),
             scope.ServiceProvider.GetRequiredService<MigrationWritePolicy>());
 
-        return await handler.Handle(new RunMigrationJobCommand(jobId), CancellationToken.None);
+        return await handler.HandleAsync(new RunMigrationJobCommand(jobId), CancellationToken.None);
     }
 
     // An Admin: project access does not check it, so only the write policy decides.

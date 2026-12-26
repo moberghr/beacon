@@ -1,6 +1,6 @@
 using Beacon.Core.Models.Metadata;
 using Beacon.Core.Services;
-using MediatR;
+using Warp.Core.Handlers;
 using Beacon.Core.Authorization;
 
 namespace Beacon.Core.Handlers.DataSources;
@@ -10,7 +10,7 @@ internal sealed class GetDataSourceMetadataHandler(
     MetadataSampleView sampleView)
     : IRequestHandler<GetDataSourceMetadataQuery, DatabaseMetadataSnapshot>
 {
-    public async Task<DatabaseMetadataSnapshot> Handle(GetDataSourceMetadataQuery request, CancellationToken cancellationToken)
+    public async Task<DatabaseMetadataSnapshot> HandleAsync(GetDataSourceMetadataQuery request, CancellationToken cancellationToken)
     {
         if (request.DataSourceId <= 0)
         {

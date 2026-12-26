@@ -2,7 +2,7 @@ using System.Net;
 using System.Security.Claims;
 using System.Text.Json;
 using FluentAssertions;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -122,7 +122,7 @@ public class NotificationResultAccessTests
 
         foreach (var id in RunIds)
         {
-            var result = await DetailHandler(interactive).Handle(new GetNotificationDetailQuery(id), CancellationToken.None);
+            var result = await DetailHandler(interactive).HandleAsync(new GetNotificationDetailQuery(id), CancellationToken.None);
 
             result.Entry.Should().NotBeNull($"run {id} is readable by a caller without a project restriction");
             result.Entry!.Results.Should().Be(StoredRows);
@@ -136,11 +136,11 @@ public class NotificationResultAccessTests
 
         foreach (var id in RunIds)
         {
-            var result = await new GetNotificationDetailHandler(Factory(), access).Handle(new GetNotificationDetailQuery(id), CancellationToken.None);
+            var result = await new GetNotificationDetailHandler(Factory(), access).HandleAsync(new GetNotificationDetailQuery(id), CancellationToken.None);
             result.Entry.Should().BeNull($"run {id} is not readable");
         }
 
-        var page = await new GetNotificationsHandler(Factory(), access).Handle(new GetNotificationsQuery { PageSize = 50 }, CancellationToken.None);
+        var page = await new GetNotificationsHandler(Factory(), access).HandleAsync(new GetNotificationsQuery { PageSize = 50 }, CancellationToken.None);
         page.Items.Should().BeEmpty();
     }
 
@@ -169,8 +169,8 @@ public class NotificationResultAccessTests
         var caller = Principal(("auth_method", "mcp_caller"), ("scope", "Read"), ("allowed_projects", allowedProjects));
         var access = TestProjectAccess.ForPrincipal(caller);
 
-        var detail = await new GetNotificationDetailHandler(Factory(), access).Handle(new GetNotificationDetailQuery(runId), CancellationToken.None);
-        var page = await new GetNotificationsHandler(Factory(), access).Handle(new GetNotificationsQuery { PageSize = 50 }, CancellationToken.None);
+        var detail = await new GetNotificationDetailHandler(Factory(), access).HandleAsync(new GetNotificationDetailQuery(runId), CancellationToken.None);
+        var page = await new GetNotificationsHandler(Factory(), access).HandleAsync(new GetNotificationsQuery { PageSize = 50 }, CancellationToken.None);
 
         if (readable)
         {
@@ -333,11 +333,11 @@ public class NotificationResultAccessTests
         var mediator = new Mock<IMediator>();
         mediator
             .Setup(x => x.Send(It.IsAny<GetNotificationDetailQuery>(), It.IsAny<CancellationToken>()))
-            .Returns((GetNotificationDetailQuery q, CancellationToken ct) => new GetNotificationDetailHandler(Factory(), access).Handle(q, ct));
+            .Returns((GetNotificationDetailQuery q, CancellationToken ct) => new GetNotificationDetailHandler(Factory(), access).HandleAsync(q, ct));
         mediator
             .Setup(x => x.Send(It.IsAny<GetNotificationsQuery>(), It.IsAny<CancellationToken>()))
-            .Returns((GetNotificationsQuery q, CancellationToken ct) => new GetNotificationsHandler(Factory(), access).Handle(q, ct));
-        // The project route is decided by the project authorization behaviour, as the MediatR pipeline runs it.
+            .Returns((GetNotificationsQuery q, CancellationToken ct) => new GetNotificationsHandler(Factory(), access).HandleAsync(q, ct));
+        // The project route is decided by the project authorization behaviour, as the mediator pipeline runs it.
         var authorizer = new ProjectRequestAuthorizer(
             access,
             new ProjectResolver(),

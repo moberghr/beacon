@@ -3,14 +3,14 @@ using Beacon.Core.BackgroundTasks;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Models;
 using Beacon.Core.SecurityAudit;
-using MediatR;
+using Warp.Core.Handlers;
 
 namespace Beacon.Core.Handlers.Projects;
 
 internal sealed class StartProjectDocumentationGenerationHandler(IBackgroundTaskService backgroundTasks)
     : IRequestHandler<StartProjectDocumentationGenerationCommand, BackgroundTaskTicket>
 {
-    public async Task<BackgroundTaskTicket> Handle(StartProjectDocumentationGenerationCommand request, CancellationToken cancellationToken)
+    public async Task<BackgroundTaskTicket> HandleAsync(StartProjectDocumentationGenerationCommand request, CancellationToken cancellationToken)
     {
         if (request.ProjectId <= 0)
         {

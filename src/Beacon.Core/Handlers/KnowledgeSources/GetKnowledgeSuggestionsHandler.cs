@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Beacon.Core.Authorization;
@@ -16,7 +16,7 @@ internal sealed class GetKnowledgeSuggestionsHandler(IDbContextFactory<BeaconCon
     // The most reported first, then the most recent.
     internal const string DefaultSort = "-reportCount,-lastReportedTime";
 
-    public async Task<PagedList<KnowledgeSuggestionItem>> Handle(GetKnowledgeSuggestionsQuery request, CancellationToken cancellationToken)
+    public async Task<PagedList<KnowledgeSuggestionItem>> HandleAsync(GetKnowledgeSuggestionsQuery request, CancellationToken cancellationToken)
     {
         WaitingSuggestions.RequireEnabled(options.Value);
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
