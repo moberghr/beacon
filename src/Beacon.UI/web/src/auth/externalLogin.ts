@@ -1,10 +1,12 @@
 /**
- * Server-advertised (`/auth/me`) when the host owns sign-in: Beacon's own login page and Sign out
- * are never shown, and a signed-out user is sent to the host's login page instead.
+ * Server-advertised (`/auth/me`) when the host owns sign-in: Beacon's own login page is never
+ * shown, and a signed-out user is sent to the host's login page instead. Sign out is offered only with a `logoutUrl`.
  */
 export interface ExternalLogin {
   loginUrl: string;
   returnUrlParameter: string;
+  /** The host's sign-out page; without it Beacon cannot end the session, so no Sign out is shown. */
+  logoutUrl?: string | null;
 }
 
 /**
@@ -29,4 +31,9 @@ export function redirectToExternalLogin(
   returnTo: string,
 ): void {
   window.location.assign(externalLoginHref(externalLogin, returnTo));
+}
+
+/** Full-page navigation to the host's sign-out page, which ends the host's session. */
+export function redirectToExternalLogout(logoutUrl: string): void {
+  window.location.assign(logoutUrl);
 }

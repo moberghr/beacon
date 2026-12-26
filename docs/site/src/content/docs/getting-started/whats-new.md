@@ -379,6 +379,13 @@ them. The migration `AddDocumentIndexingQueue` adds one nullable column to the p
       the job, `reindexFailed` is `false` for a document whose embedding the job has not done yet.
 - [ ] **Code that calls `IImportedDocumentWriter`:** `ImportedDocumentWriteResult.IndexingPending` is new.
 
+### Sign out when your app owns sign-in
+
+`ExternalLoginOptions.LogoutUrl` names your app's sign-out page: the UI then shows **Sign out** and opens it. Unset by
+default, and then no **Sign out** is shown, as before. **Sign out everywhere** is no longer offered to someone signed in
+with your app's session, for themselves or for other users: it never ended such a session.
+→ [Ending your app's session](/integrate/authentication/#ending-your-apps-session)
+
 ### Document retrieval states an audience
 
 Imported documents now have an audience: `Project` (the default), `SignedIn` or `Public`. A knowledge source has one for
