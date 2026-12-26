@@ -83,12 +83,17 @@ collation folds the letters A to Z only.
 The answer:
 
 ```json
-{ "documentId": 812, "outcome": "added", "reindexFailed": false }
+{ "documentId": 812, "outcome": "added", "reindexFailed": false, "indexingPending": true }
 ```
 
 `outcome` is `added`, `updated` or `unchanged`. Pushing the same document again changes nothing, so a client may push
-everything on each run. `reindexFailed: true` means the document is saved and found by keyword; its embeddings follow
-with the recurring index run.
+everything on each run.
+
+`indexingPending: true` means the document is saved and found by keyword, and its embeddings follow in a background job
+(where the host runs one, as the sample does; elsewhere the request embeds the document before it answers). With
+`reindexFailed: true` embedding failed in the request, and the recurring index run does it. A person who can read the
+project sees which documents are still pending in the project's list of imported documents (`indexing` in
+`GET /beacon/api/projects/{id}/imported-documents`: `0` keyword only, `1` pending, `2` indexed).
 
 One request writes one document. There is no bulk route, and Beacon does not delete documents a client stops pushing.
 

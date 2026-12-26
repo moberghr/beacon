@@ -163,9 +163,10 @@ Each document is stored as a `ProjectImportedDocument`, keyed by project, source
   stored: the first is imported and the other is skipped with a warning that names its path.
 - **Chunked for search**: new and changed documents are split into sentence-window chunks (the same chunker and
   `DocChunkWindowSentences` / `DocChunkOverlapSentences` settings as generated documentation). Keyword search
-  works on them immediately. When the local embedder and semantic retrieval are enabled, the sync then embeds the
-  new chunks through the doc-chunk re-index, and the recurring `mcp-docchunk-reindex` job keeps them current. An
-  embedding failure is logged and does not fail startup.
+  works on them immediately. When the local embedder and semantic retrieval are enabled, the new
+  chunks are then embedded, by a background job where the host's scheduler
+  [runs one](/integrate/background-jobs/#the-contract), else before the sync ends, and the recurring
+  `mcp-docchunk-reindex` job keeps them current. An embedding failure is logged and does not fail startup.
 - **Chunk limit**: a new or changed document that would make more than 20,000 chunks, or whose chunks would hold more
   than 32 MiB of characters together, is skipped: it is counted with the skipped files, Beacon logs a warning with the
   count, and the other documents are imported. A version of it that is already stored stays as it is. Under the default

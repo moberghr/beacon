@@ -4,10 +4,11 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Authorization;
 using Beacon.Core.Models;
+using Beacon.Core.Services;
 
 namespace Beacon.Core.Handlers.Projects;
 
-internal sealed class GetImportedDocumentHandler(IDbContextFactory<BeaconContext> contextFactory, IDocumentAudienceResolver audiences)
+internal sealed class GetImportedDocumentHandler(IDbContextFactory<BeaconContext> contextFactory, IDocumentAudienceResolver audiences, IDocChunkIndexingService? docChunkIndexing = null)
     : IRequestHandler<GetImportedDocumentQuery, GetImportedDocumentResult>
 {
     public async Task<GetImportedDocumentResult> Handle(GetImportedDocumentQuery request, CancellationToken cancellationToken)
@@ -25,11 +26,18 @@ internal sealed class GetImportedDocumentHandler(IDbContextFactory<BeaconContext
             throw new BeaconNotFoundException($"Imported document {request.DocumentId} not found.");
         }
 
-        return new GetImportedDocumentResult(document);
+        if (document == null)
+        {
+            return new GetImportedDocumentResult(null);
+        }
+
+        var states = await ImportedDocumentIndexing.StatesAsync(context, docChunkIndexing, request.ProjectId, document.Id, cancellationToken);
+
+        return new GetImportedDocumentResult(document with { Indexing = states.Of(document.Id) });
     }
 }
 
-/// <summary>One host-imported document of a project, with its content. Null when it is not in that project.</summary>
+/// <summary>One host-imported document of a project, with its content and indexing state. Null when it is not in that project.</summary>
 public record GetImportedDocumentQuery(int ProjectId, int DocumentId) : IRequest<GetImportedDocumentResult>, IProjectAuthorizedRequest, IServesImportedDocuments
 {
     IEnumerable<ProjectCheck> IProjectAuthorizedRequest.ProjectChecks =>

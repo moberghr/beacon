@@ -10,6 +10,7 @@ using Beacon.Core.HostDocs;
 using Beacon.Core.KnowledgeSources;
 using Beacon.Core.Models;
 using Beacon.Core.SecurityAudit;
+using Beacon.Core.Services;
 
 namespace Beacon.Core.Handlers.KnowledgeSources;
 
@@ -19,7 +20,8 @@ internal sealed class PushDocumentHandler(
     IBeaconActorAccessor actorAccessor,
     IOptions<KnowledgeSourceOptions> options,
     ISecurityAuditRecorder securityAudit,
-    ILogger<PushDocumentHandler> logger)
+    ILogger<PushDocumentHandler> logger,
+    IDocChunkIndexingService? docChunkIndexing = null)
     : IRequestHandler<PushDocumentCommand, PushDocumentResult>
 {
     internal const string PathTakenMessage = "Another document of this source has a path the database does not tell apart from this one.";
@@ -77,7 +79,13 @@ internal sealed class PushDocumentHandler(
             ? PushDocumentOutcomes.Added
             : written.Updated > 0 ? PushDocumentOutcomes.Updated : PushDocumentOutcomes.Unchanged;
 
-        return new PushDocumentResult(written.DocumentIds.Single(), outcome, written.ReindexFailed);
+        // An unchanged document may still wait for the job of the write before it.
+        var documentId = written.DocumentIds.Single();
+        var pending = outcome == PushDocumentOutcomes.Unchanged
+            ? await ImportedDocumentIndexing.IsPendingAsync(contextFactory, docChunkIndexing, request.ProjectId, documentId, cancellationToken)
+            : written.IndexingPending;
+
+        return new PushDocumentResult(documentId, outcome, written.ReindexFailed, pending);
     }
 
     private async Task<int> SourceIdAsync(PushDocumentCommand request, BeaconActor actor, CancellationToken cancellationToken)
@@ -125,7 +133,7 @@ public static class PushDocumentOutcomes
 
 /// <summary>
 /// The document's id and what happened to it: <c>added</c>, <c>updated</c> or <c>unchanged</c>. With
-/// <paramref name="ReindexFailed"/> the document is saved and found by keyword, and its embeddings follow with the
-/// recurring re-index.
+/// <paramref name="IndexingPending"/> the document is saved and found by keyword, and its embeddings follow in a background
+/// job, or, with <paramref name="ReindexFailed"/>, with the recurring re-index.
 /// </summary>
-public record PushDocumentResult(int DocumentId, string Outcome, bool ReindexFailed);
+public record PushDocumentResult(int DocumentId, string Outcome, bool ReindexFailed, bool IndexingPending);

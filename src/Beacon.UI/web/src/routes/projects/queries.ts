@@ -5,7 +5,7 @@ import { ApiError, describeError, fetchJson, unwrap } from '@/lib/api';
 import { beaconFetch } from '@/lib/csrf';
 import { useBackgroundTaskStatus } from '@/lib/useBackgroundTask';
 import type { BackgroundTaskStatus, BackgroundTaskTicket } from '@/api/generated/beacon-api';
-import { BackgroundTaskState, type DocumentAudience, KnowledgeSourceType, KnowledgeSuggestionKind, ProjectMemberSource, ProjectMembershipManagement, ProjectRole, type WebsiteReadMode } from '@/lib/enums';
+import { BackgroundTaskState, type DocumentAudience, type DocumentIndexingState, KnowledgeSourceType, KnowledgeSuggestionKind, ProjectMemberSource, ProjectMembershipManagement, ProjectRole, type WebsiteReadMode } from '@/lib/enums';
 import { fetchPagedList } from '@/lib/paging';
 import { usePagedList } from '@/lib/usePagedList';
 import { createSimpleMutation } from '@/lib/mutations';
@@ -205,6 +205,8 @@ export interface ImportedDocumentSummaryEntry {
   sourceUrl?: string | null;
   sourceVersion?: string | null;
   sourceModifiedTime?: string | null;
+  /** Whether search finds the document by meaning yet. */
+  indexing?: DocumentIndexingState | null;
 }
 
 export interface ImportedDocumentContentEntry extends ImportedDocumentSummaryEntry {

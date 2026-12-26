@@ -31,7 +31,7 @@ public interface IBeaconScheduler
 
     // The members below have default bodies that throw NotImplementedException.
     // Implement them to enable the feature that calls them.
-    // EnqueueMetadataRefresh and EnqueueBackgroundTask are the exceptions: their defaults return null instead of throwing.
+    // EnqueueMetadataRefresh, EnqueueBackgroundTask and EnqueueDocumentIndexing are the exceptions: their defaults return null instead of throwing.
     Task AddOrUpdateDataQualityJob(int contractId, string contractName, string cron);   // data contracts
     Task RemoveDataQualityJob(int contractId, string contractName);
     Task<string> EnqueueProjectDocumentation(int projectId, int userId, string? notifyUserId); // AI documentation
@@ -39,6 +39,8 @@ public interface IBeaconScheduler
     Task<string> EnqueueMcpEval(int runId);                                              // MCP evaluation runs
     Task<string?> EnqueueMetadataRefresh(int dataSourceId);                              // metadata re-scan after a connection target change
     Task<string?> EnqueueBackgroundTask(int taskId, string? notifyUserId);               // a task a user started and follows (metadata refresh, migration run, repository scan)
+    bool IndexesDocumentsInBackground { get; }                                           // true: Beacon calls EnqueueDocumentIndexing (default false)
+    Task<string?> EnqueueDocumentIndexing(int projectId);                                // embedding of a project's written documents
 }
 ```
 
@@ -52,6 +54,21 @@ access, does). Return the job id (the UI follows
 `JobStatusChanged` for it, sent to `notifyUserId`: the id the SignalR hub addresses the caller by, a signed-in
 session's external id, or `null` for an API key or an MCP caller), or `null` (the default): Beacon then runs the task in
 the request that started it, as before.
+
+`EnqueueDocumentIndexing` is optional and goes with `IndexesDocumentsInBackground`. While that is `false` (the default), a
+write of imported documents (a push, a question-and-answer pair, an upload, a sync, `IImportedDocumentWriter`) embeds them
+before it answers. Return `true` and Beacon answers once the documents are stored, and hands their embedding to this method:
+
+- Your job calls `IImportedDocumentIndexer.RunAsync(projectId, ct)` (`Beacon.Core.HostDocs`), which embeds everything
+  pending in the project. Beacon hands over one job per project at a time: writes while a job waits add no other.
+- **Two runs of one project must not overlap, and the later one must wait, never be dropped.** It may cover documents the
+  running one has already passed. Give the job a lock per project that queues.
+- Return the job id. When you return `null` or throw, the write embeds in its request.
+- The recurring `mcp-docchunk-reindex` job stays the safety net: it embeds what a failed or lost job left, so keep it.
+
+Until its embeddings are there a document is found by keyword only. `GET /beacon/api/projects/{id}/imported-documents` and
+`…/imported-documents/{documentId}` say so per document in `indexing`: `0` keyword only (no embedder, or semantic retrieval
+off for the project), `1` pending, `2` indexed.
 
 `EnqueueMetadataRefresh` is optional. Beacon calls it after a data source's connection is pointed at another target, to re-scan its metadata in the background. Return the job id, or `null` (the default) when your host runs no such job; Beacon then logs that the old schema stays until a manual refresh.
 
@@ -73,6 +90,7 @@ Each job opens a **new DI scope**, marks it as system work, and calls one Beacon
 | AI actor think cycle | `AiActorService.ExecuteThinkCycleBackgroundAsync(actorId, subscriptionId)` (Beacon.AI) | `EnqueueAiActorThinkCycle` |
 | MCP evaluation run | `IJobService.RunMcpEval(runId, ct)` | `EnqueueMcpEval` |
 | Background task (metadata refresh, AI actor think-now, migration run, repository scan, documentation generation) | `IBackgroundTaskService.ExecuteAsync(taskId, ct)` | `EnqueueBackgroundTask` |
+| Embedding of written documents | `IImportedDocumentIndexer.RunAsync(projectId, ct)` | `EnqueueDocumentIndexing` |
 
 ### Recurring maintenance jobs
 
@@ -87,7 +105,7 @@ Register these yourself at startup (the reference host's schedule):
 | `security-audit-retention` | `45 3 * * *` | `ISecurityAuditRetentionService.PurgeExpiredAsync` | Purge security audit events older than `Beacon:Audit:RetentionDays` (no-op when unset: events are kept forever). |
 | `security-audit-verify` | `15 * * * *` | `ISecurityAuditVerificationService.VerifyNewEventsAsync` | Check events, then MCP audit, execution log and settings history rows, written since the last run against their integrity hashes; failures are logged at Error. |
 | `mcp-embedding-reindex` | `0 */12 * * *` | `IJobService.ReindexEmbeddings` | Re-embed metadata and examples for semantic retrieval. Content that did not change since the last run (same text, model and version) is skipped, so a run costs what changed. |
-| `mcp-docchunk-reindex` | `0 */12 * * *` | `IJobService.ReindexDocChunks` | Re-chunk and re-embed project documentation. |
+| `mcp-docchunk-reindex` | `0 */12 * * *` | `IJobService.ReindexDocChunks` | Re-chunk and re-embed project documentation, and embed what a document write left without embeddings. |
 
 One-off operator jobs:
 
@@ -150,6 +168,8 @@ Create its initial migration once in your project: `dotnet ef migrations add War
 ```csharp
 using Microsoft.EntityFrameworkCore;
 using Warp.Core;
+using Warp.Core.Concurrency;
+using Warp.Core.Timeout;
 using Warp.Provider.PostgreSql;
 using Warp.Worker;
 
@@ -167,6 +187,8 @@ public static class BeaconWarpSetup
             x.UsePostgreSql();
             x.PollingInterval = TimeSpan.FromSeconds(1);
             x.WorkerCount = Math.Min(Environment.ProcessorCount * 2, 20);   // protects the connection pool
+            x.AddConcurrency();                                             // enforces [Mutex]
+            x.AddTimeout();                                                 // enforces [Timeout]
             // No x.AddRetry(): failed Beacon jobs are investigated, not retried blindly.
         });
 
@@ -212,10 +234,13 @@ public sealed class SystemWorkBehavior<TRequest, TResponse>(ISystemWorkScope sys
 **4. One job + handler per Beacon entry point:**
 
 ```csharp
+using Beacon.Core.HostDocs;
 using Beacon.Core.SecurityAudit;
 using Beacon.Core.Services.Retention;
 using Beacon.Core.Worker;
+using Warp.Core.Concurrency;
 using Warp.Core.Handlers;
+using Warp.Core.Timeout;
 
 public sealed class ExecuteSubscriptionQueryJob : IJob { public int SubscriptionId { get; init; } }
 public sealed class ExecuteSubscriptionQueryJobHandler(IJobService jobs) : IJobHandler<ExecuteSubscriptionQueryJob>
@@ -264,6 +289,20 @@ public sealed class ReindexDocChunksJobHandler(IJobService jobs) : IJobHandler<R
 {
     public Task HandleAsync(ReindexDocChunksJob message, CancellationToken cancellationToken)
         => jobs.ReindexDocChunks(cancellationToken);
+}
+
+// Wait, not Mutex's default: a run that finds the project's previous one still going is queued again, never dropped.
+[Timeout(3600)]
+[Mutex(IndexImportedDocumentsJob.Name, Mode = ConcurrencyMode.Wait)]
+public sealed class IndexImportedDocumentsJob : IJob
+{
+    public const string Name = "imported-document-indexing";
+    public int ProjectId { get; init; }
+}
+public sealed class IndexImportedDocumentsJobHandler(IImportedDocumentIndexer indexer) : IJobHandler<IndexImportedDocumentsJob>
+{
+    public Task HandleAsync(IndexImportedDocumentsJob message, CancellationToken cancellationToken)
+        => indexer.RunAsync(message.ProjectId, cancellationToken);
 }
 
 public sealed class PurgeExpiredMcpAuditLogsJob : IJob;
@@ -328,7 +367,9 @@ The reference host's versions are in `src/Beacon.SampleProject/Warp/Jobs/`.
 using Beacon.Core.Worker;
 using Microsoft.EntityFrameworkCore;
 using Warp.Core;
+using Warp.Core.Concurrency;
 using Warp.Core.Data.Entities;
+using Warp.Core.Helper;
 
 public sealed class BeaconScheduler(
     IPublisher publisher,
@@ -364,6 +405,18 @@ public sealed class BeaconScheduler(
     public async Task<string> EnqueueAiActorThinkCycle(int actorId, int subscriptionId)
     {
         var id = await publisher.Enqueue(new AiActorThinkCycleJob { ActorId = actorId, SubscriptionId = subscriptionId });
+        await publisher.SaveChangesAsync();
+        return id.ToString();
+    }
+
+    public bool IndexesDocumentsInBackground => true;
+
+    public async Task<string?> EnqueueDocumentIndexing(int projectId)
+    {
+        // One lock per project, in place of the job's own.
+        var id = await publisher.Enqueue(
+            new IndexImportedDocumentsJob { ProjectId = projectId },
+            new JobParameters().WithMutex($"{IndexImportedDocumentsJob.Name}-{projectId}", ConcurrencyMode.Wait));
         await publisher.SaveChangesAsync();
         return id.ToString();
     }

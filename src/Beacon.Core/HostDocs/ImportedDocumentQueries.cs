@@ -23,7 +23,11 @@ public sealed record ImportedDocumentSummary(
     int? KnowledgeSourceId = null,
     string? SourceUrl = null,
     string? SourceVersion = null,
-    DateTime? SourceModifiedTime = null);
+    DateTime? SourceModifiedTime = null)
+{
+    /// <summary>Whether search finds the document by meaning yet; null where the read did not ask.</summary>
+    public DocumentIndexingState? Indexing { get; init; }
+}
 
 /// <summary>An imported document with its content; the knowledge source columns as in <see cref="ImportedDocumentSummary"/>.</summary>
 public sealed record ImportedDocumentContent(
@@ -37,7 +41,11 @@ public sealed record ImportedDocumentContent(
     int? KnowledgeSourceId = null,
     string? SourceUrl = null,
     string? SourceVersion = null,
-    DateTime? SourceModifiedTime = null);
+    DateTime? SourceModifiedTime = null)
+{
+    /// <summary>Whether search finds the document by meaning yet; null where the read did not ask.</summary>
+    public DocumentIndexingState? Indexing { get; init; }
+}
 
 /// <summary>
 /// The one rule for which imported documents (and their chunks) are handed to a caller: a host document always, a knowledge

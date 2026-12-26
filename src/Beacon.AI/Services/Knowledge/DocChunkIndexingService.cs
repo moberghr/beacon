@@ -42,14 +42,17 @@ internal sealed class DocChunkIndexingService(
 
     // Kept identical to EmbeddingIndexingService so all vectors in the shared store share a model/version
     // and a model swap re-indexes everything consistently.
-    private const string EmbeddingModelName = "bge-small-en-v1.5";
-    private const int CurrentEmbeddingVersion = 1;
+    private const string EmbeddingModelName = CurrentEmbedding.Model;
+    private const int CurrentEmbeddingVersion = CurrentEmbedding.Version;
 
     // Contextual blurbs are one or two sentences (~80 tokens); a small ceiling keeps the per-chunk cost low.
     private const int BlurbMaxTokens = 128;
 
     // Vectors saved in one transaction: a knowledge source's row is held for one batch at a time.
     private const int VectorSaveBatchSize = 500;
+
+    // Chunks one step of a pending pass reads, embeds and saves: what a stopped run loses, and how long it holds the lock.
+    internal const int PendingBatchSize = 200;
 
     // Per-project lock for every indexing run; one semaphore per project ever indexed by this process.
     private static readonly ConcurrentDictionary<int, SemaphoreSlim> ProjectLocks = new();
@@ -185,6 +188,96 @@ internal sealed class DocChunkIndexingService(
         }
 
         await RunLockedAsync(projectId, () => IndexImportedDocChunksAsync(projectId, documentIds, ct), ct);
+    }
+
+    public async Task<bool> IndexesProjectAsync(int projectId, CancellationToken ct)
+    {
+        if (!embeddingService.IsAvailable)
+        {
+            return false;
+        }
+
+        var settings = await settingsProvider.GetEffectiveSettingsAsync(projectId, ct);
+
+        return settings.EnableSemanticRetrieval;
+    }
+
+    public async Task IndexPendingImportedDocumentsAsync(int projectId, CancellationToken ct)
+    {
+        if (!await IndexesProjectAsync(projectId, ct))
+        {
+            return;
+        }
+
+        // The lock is held for one portion at a time, so a glossary edit does not wait for a bulk load. A portion starts
+        // after the last chunk of the one before it, so a chunk that got no vector is not read again in this run. A
+        // portion of which nothing could be embedded ends the run: the embedder is down, not a chunk bad.
+        var portion = new PendingPortion(0, 0, 0);
+        var failed = 0;
+        do
+        {
+            var afterChunkId = portion.LastChunkId;
+            await RunLockedAsync(projectId, async () => portion = await IndexPendingPortionAsync(projectId, afterChunkId, ct), ct);
+            failed += portion.Failed;
+        }
+        while (portion.Read == PendingBatchSize && portion.Failed < portion.Read);
+
+        if (failed > 0)
+        {
+            throw new InvalidOperationException($"{failed} imported-document chunk(s) of project {projectId} could not be embedded.");
+        }
+    }
+
+    private async Task<PendingPortion> IndexPendingPortionAsync(int projectId, int afterChunkId, CancellationToken ct)
+    {
+        await using var context = await contextFactory.CreateDbContextAsync(ct);
+        var pending = await BuildPendingChunksQuery(context, projectId, afterChunkId)
+            .ToListAsync(ct);
+        if (pending.Count == 0)
+        {
+            return new PendingPortion(0, afterChunkId, 0);
+        }
+
+        var embedded = new List<(ImportedChunkSource Chunk, float[] Vector)>();
+        await EmbedOrSplitAsync(projectId, pending, EmbeddingTextsOf(projectId, pending), embedded, ct);
+        await SaveVectorsAsync(projectId, embedded, pending.Count, ct);
+
+        return new PendingPortion(pending.Count, pending[^1].Id, pending.Count - embedded.Count);
+    }
+
+    // A chunk the embedder fails on must not keep the others from their vectors, in this run and every later one: a list
+    // that fails is embedded in halves, down to the chunk.
+    private async Task EmbedOrSplitAsync(
+        int projectId,
+        List<ImportedChunkSource> chunks,
+        List<string> texts,
+        List<(ImportedChunkSource Chunk, float[] Vector)> embedded,
+        CancellationToken ct)
+    {
+        try
+        {
+            var vectors = await embeddingService.EmbedBatchAsync(texts, ct);
+            embedded.AddRange(chunks.Select((x, i) => (x, vectors[i])));
+
+            return;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            if (chunks.Count == 1)
+            {
+                logger.LogWarning("Chunk {ChunkId} of project {ProjectId} could not be embedded ({Failure}).", chunks[0].Id, projectId, FailureCodes.Describe(ex));
+
+                return;
+            }
+        }
+
+        var half = chunks.Count / 2;
+        await EmbedOrSplitAsync(projectId, chunks[..half], texts[..half], embedded, ct);
+        await EmbedOrSplitAsync(projectId, chunks[half..], texts[half..], embedded, ct);
     }
 
     private Task IndexProjectAsync(int projectId, McpSettingsData settings, CancellationToken ct)
@@ -727,6 +820,13 @@ internal sealed class DocChunkIndexingService(
             return;
         }
 
+        // Embedded before any row is locked: a delete waits for a save below, never for the model.
+        var vectors = await embeddingService.EmbedBatchAsync(EmbeddingTextsOf(projectId, pending), ct);
+        await SaveVectorsAsync(projectId, pending.Select((x, i) => (x, vectors[i])).ToList(), pending.Count, ct);
+    }
+
+    private List<string> EmbeddingTextsOf(int projectId, List<ImportedChunkSource> pending)
+    {
         var unreadablePlaces = 0;
         var texts = new List<string>(pending.Count);
         foreach (var chunk in pending)
@@ -747,16 +847,18 @@ internal sealed class DocChunkIndexingService(
                 projectId, unreadablePlaces);
         }
 
-        // Embedded before any row is locked: a delete waits for a save below, never for the model.
-        var vectors = await embeddingService.EmbedBatchAsync(texts, ct);
+        return texts;
+    }
 
+    private async Task SaveVectorsAsync(int projectId, List<(ImportedChunkSource Chunk, float[] Vector)> embedded, int pending, CancellationToken ct)
+    {
         var saved = 0;
-        var bySource = pending
-            .Select((x, i) =>
+        var bySource = embedded
+            .Select(x =>
                 new
                 {
-                    x.KnowledgeSourceId,
-                    Vector = new ImportedChunkVector(x.Id, vectors[i])
+                    x.Chunk.KnowledgeSourceId,
+                    Vector = new ImportedChunkVector(x.Chunk.Id, x.Vector)
                 })
             .GroupBy(x => x.KnowledgeSourceId, x => x.Vector);
         foreach (var source in bySource)
@@ -768,21 +870,18 @@ internal sealed class DocChunkIndexingService(
         }
 
         logger.LogInformation(
-            "Imported-document chunk embedding for project {ProjectId}: {Saved} of {Pending} pending vector(s) saved, {Total} chunk(s) read.",
-            projectId, saved, pending.Count, chunks.Count);
+            "Imported-document chunk embedding for project {ProjectId}: {Saved} of {Pending} pending vector(s) saved.",
+            projectId, saved, pending);
     }
 
     // Saves vectors only for chunks that still exist. A knowledge source's row is taken first, in the save's own
     // transaction, as every write, delete and removal of its documents takes it (KnowledgeSourceRemoval): a delete that
     // committed before leaves no chunk to save a vector for, and one that comes later waits and then finds the vector. A
     // host document has no such row; what a race leaves there is removed by the project-wide pass (RemoveOrphanedVectorsAsync).
+    // The transaction also keeps a row and its pgvector column together: a row without its vector would count as current.
     private async Task<int> SaveImportedVectorsAsync(int projectId, int? knowledgeSourceId, IReadOnlyList<ImportedChunkVector> vectors, CancellationToken ct)
     {
         await using var context = await contextFactory.CreateDbContextAsync(ct);
-        if (knowledgeSourceId == null)
-        {
-            return await SaveVectorsOfLiveChunksAsync(context, projectId, vectors, ct);
-        }
 
         var saved = 0;
         var strategy = context.Database.CreateExecutionStrategy();
@@ -791,7 +890,7 @@ internal sealed class DocChunkIndexingService(
             context.ChangeTracker.Clear();
             saved = 0;
             await using var transaction = await context.Database.BeginTransactionAsync(ct);
-            if (await KnowledgeSourceRemoval.TakeLiveAsync(context, [knowledgeSourceId.Value], projectId, ct) == 0)
+            if (knowledgeSourceId != null && await KnowledgeSourceRemoval.TakeLiveAsync(context, [knowledgeSourceId.Value], projectId, ct) == 0)
             {
                 return;
             }
@@ -882,6 +981,22 @@ internal sealed class DocChunkIndexingService(
             chunks = chunks.Where(x => documentIds.Contains(x.ImportedDocumentId!.Value));
         }
 
+        return SourcesOf(chunks);
+    }
+
+    // Internal for translation tests. The next portion of the project's imported chunks without a current vector.
+    internal static IQueryable<ImportedChunkSource> BuildPendingChunksQuery(BeaconContext context, int projectId, int afterChunkId)
+    {
+        var chunks = ImportedDocumentIndexing.PendingChunksQuery(context, projectId)
+            .Where(x => x.Id > afterChunkId)
+            .OrderBy(x => x.Id)
+            .Take(PendingBatchSize);
+
+        return SourcesOf(chunks);
+    }
+
+    private static IQueryable<ImportedChunkSource> SourcesOf(IQueryable<McpDocChunk> chunks)
+    {
         return chunks
             .OrderBy(x => x.Id)
             .Select(x =>
@@ -1013,6 +1128,9 @@ internal sealed class DocChunkIndexingService(
     // Distinguishes a blurb that THREW (Failed=true — provider error, raw chunk embedded) from one that
     // legitimately returned blank (Failed=false, Blurb=null), so an all-failed project is surfaced as Error.
     private readonly record struct BlurbResult(string? Blurb, bool Failed);
+
+    // One step of a pending pass: how many chunks it read, the last one's id, and how many of them got no vector.
+    private readonly record struct PendingPortion(int Read, int LastChunkId, int Failed);
 
     private sealed record ImportedChunkVector(int ChunkId, float[] Vector);
 }

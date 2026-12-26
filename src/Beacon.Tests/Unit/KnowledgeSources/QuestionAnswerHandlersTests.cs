@@ -61,7 +61,7 @@ public class QuestionAnswerHandlersTests
         source.Name.Should().Be(QuestionAnswerSource.Name);
         source.CreatedByUserId.Should().Be("ext-curator");
         var document = _store.Documents.Should().ContainSingle().Subject;
-        saved.Should().Be(new QuestionAnswerSaved(document.Id, false));
+        saved.Should().Be(new QuestionAnswerSaved(document.Id, false, false));
         document.SourceKey.Should().Be($"qa:{source.Id}");
         document.KnowledgeSourceId.Should().Be(source.Id, "a document with a source is served to agents as external text");
         document.Title.Should().Be(Question);

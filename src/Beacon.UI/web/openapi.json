@@ -15168,6 +15168,19 @@
           "Public"
         ]
       },
+      "DocumentIndexingState": {
+        "enum": [
+          0,
+          1,
+          2
+        ],
+        "type": "integer",
+        "x-enumNames": [
+          "KeywordOnly",
+          "Pending",
+          "Indexed"
+        ]
+      },
       "DocumentUploadForm": {
         "required": [
           "file"
@@ -17930,6 +17943,16 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "indexing": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DocumentIndexingState"
+              }
+            ]
           }
         }
       },
@@ -17991,6 +18014,16 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "indexing": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DocumentIndexingState"
+              }
+            ]
           }
         }
       },
@@ -22950,7 +22983,8 @@
         "required": [
           "documentId",
           "outcome",
-          "reindexFailed"
+          "reindexFailed",
+          "indexingPending"
         ],
         "type": "object",
         "properties": {
@@ -22966,6 +23000,9 @@
             "type": "string"
           },
           "reindexFailed": {
+            "type": "boolean"
+          },
+          "indexingPending": {
             "type": "boolean"
           }
         }
@@ -24361,7 +24398,8 @@
       "QuestionAnswerSaved": {
         "required": [
           "documentId",
-          "reindexFailed"
+          "reindexFailed",
+          "indexingPending"
         ],
         "type": "object",
         "properties": {
@@ -24374,6 +24412,9 @@
             "format": "int32"
           },
           "reindexFailed": {
+            "type": "boolean"
+          },
+          "indexingPending": {
             "type": "boolean"
           }
         }

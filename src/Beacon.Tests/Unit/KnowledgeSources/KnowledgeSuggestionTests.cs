@@ -309,7 +309,7 @@ public class KnowledgeSuggestionTests
 
         Waiting.Should().BeEmpty();
         var document = _store.Documents.Should().ContainSingle().Subject;
-        saved.Should().Be(new QuestionAnswerSaved(document.Id, false));
+        saved.Should().Be(new QuestionAnswerSaved(document.Id, false, false));
         document.Title.Should().Be("Edited sentinel?");
         document.Content.Should().Be("Edited sentinel?\n\nEdited answer.");
         _audit.Events.Select(x => x.Action).Should().Equal(

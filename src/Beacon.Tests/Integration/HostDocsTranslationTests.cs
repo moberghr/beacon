@@ -28,6 +28,26 @@ public class HostDocsTranslationTests : QueryTranslationTestBase
         sql.Should().NotContain(".content", "the listing does not load document bodies");
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public void PendingDocumentIds_Translates(bool sqlServer)
+    {
+        using BeaconContext context = sqlServer ? SqlServerTestContext.Create() : NpgsqlTestContext.Create();
+
+        var sql = ImportedDocumentIndexing.PendingDocumentIdsQuery(context, 1, 5).ToQueryString();
+
+        sql.Should().Contain("SELECT DISTINCT").And.Contain("NOT EXISTS").And.MatchRegex(@"(project_id|\[ProjectId\]) = @projectId");
+        sql.Should().NotContainAny("embedding_bytes", "EmbeddingBytes", "chunk_text", "ChunkText");
+    }
+
+    [Test]
+    public void PendingChunksPortion_Translates()
+    {
+        var sql = DocChunkIndexingService.BuildPendingChunksQuery(Context, 1, 40).ToQueryString();
+
+        sql.Should().Contain("NOT EXISTS").And.Contain("LIMIT").And.Contain("ORDER BY").And.Contain("project_id = @projectId");
+    }
+
     [Test]
     public void ImportedDocumentById_Translates()
     {

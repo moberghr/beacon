@@ -3395,6 +3395,9 @@ namespace Beacon.Core.SqlServer.Data.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
 
+                    b.Property<DateTime?>("DocumentIndexingQueuedTime")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("HostManagedKey")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
