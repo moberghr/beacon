@@ -4809,6 +4809,7 @@ export interface components {
         ExternalLoginResponse: {
             loginUrl: string;
             returnUrlParameter: string;
+            logoutUrl?: null | string;
         };
         /** @enum {integer} */
         FileType: FileType;

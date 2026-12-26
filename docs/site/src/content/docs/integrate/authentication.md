@@ -225,12 +225,14 @@ When Beacon runs inside your product and your users already sign in to it:
 1. Leave `EnableUserManagement()` and `EnableLoginForm` off.
 2. Register your authentication scheme as usual, and [name it to Beacon](#name-your-sign-in-scheme); keep `AddBeaconCookieAuthentication("/beacon")` only if you also want the Beacon cookie.
 3. Make your principal carry `ClaimTypes.NameIdentifier` and a role claim of `Admin`, `Editor` or `Viewer` (your claims transformation can map your roles).
-4. Tell the UI where to send signed-out users:
+4. Tell the UI where to send signed-out users, and where your app signs people out:
 
 ```csharp
 builder.Services.AddBeaconApiServices(x =>
-    x.ExternalLogin = new ExternalLoginOptions { LoginUrl = "/account/login" });
+    x.ExternalLogin = new ExternalLoginOptions { LoginUrl = "/account/login", LogoutUrl = "/account/logout" });
 ```
+
+`LogoutUrl` is optional: a path that starts with a single `/`, or an absolute `http`/`https` URL; anything else fails startup. With it the UI shows **Sign out** and opens that page with a full-page `GET`. Without it the UI shows no **Sign out**.
 
 Without Beacon's user store:
 
@@ -274,13 +276,24 @@ Name only schemes that sign a person in with a browser session, never a scheme t
 reach Beacon as people, without a key's scope or an MCP caller mapping.
 
 - Your session keeps its own lifetime and cookie flags. Beacon does not apply its absolute lifetime or "sign out
-  everywhere" to it, and Beacon's sign-out does not end it.
+  everywhere" to it, and Beacon's sign-out does not end it. See
+  [Ending your app's session](#ending-your-apps-session).
 - With Beacon's user management on, the session acts as the stored user whose external id is its
   `ClaimTypes.NameIdentifier`, an Admin included. Your scheme must issue ids you trust for that. A disabled user is
   still refused.
 - If your cookie is `SameSite=None`, set `Beacon:Security:OriginGuard` to `Enforce`, so another site cannot open the
   realtime hub with it.
 :::
+
+### Ending your app's session
+
+Your session is yours to end; Beacon cannot do it:
+
+- **Sign out** only opens your `LogoutUrl`. That page clears your session, and the `Beacon.Auth` cookie too if your app issues one. If signing out needs a `POST`, point `LogoutUrl` at a page that asks for it.
+- **Sign out everywhere** is not shown to someone signed in with your session, neither for themselves nor for other users in user management: your session carries no Beacon security stamp, so a new stamp ends nothing. To end a person's sessions on every device, do it in your app.
+- **Cutting off access** does not need the session to end. With Beacon's user management on, a user you disable in Beacon is refused at their next request, whoever issued the session. Without it, access follows the claims your app puts on the principal.
+
+`POST /beacon/api/users/{id}/sign-out-everywhere` still answers a UserAdmin: it ends the user's `Beacon.Auth` sessions and refuses their bearer tokens issued before it, and leaves your app's sessions as they are.
 
 ## Choosing a combination
 

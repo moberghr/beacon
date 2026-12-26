@@ -124,6 +124,8 @@ Each user has a security stamp. Changing it ends every session that carries the 
 
 A change of the display name alone does not renew it. The sessions end within one revalidation interval at most.
 
+Only sessions Beacon issued carry the stamp. A session of the host's own sign-in does not, so the UI offers no sign out everywhere there; ending it is the host's job. See [Ending your app's session](/integrate/authentication/#ending-your-apps-session).
+
 A person ends their own other sessions with:
 
 ```http

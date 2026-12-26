@@ -6,7 +6,13 @@ import { mswServer } from '../../../vitest.setup';
 import { Sidebar } from './Sidebar';
 import { renderWithProviders } from '@/test/render';
 import { stubViewportWidth } from '@/test/viewport';
+import { redirectToExternalLogout } from '@/auth/externalLogin';
 import { functionalOnly, permissionsForRoles, permissionsHandler } from '@/test/permissions';
+
+vi.mock('@/auth/externalLogin', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/auth/externalLogin')>()),
+  redirectToExternalLogout: vi.fn(),
+}));
 
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
@@ -319,6 +325,39 @@ describe('Sidebar', () => {
     expect(screen.getByRole('menuitem', { name: 'Settings' })).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'Sign out' })).not.toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'Sign out everywhere' })).not.toBeInTheDocument();
+  });
+
+  it.each([false, true])('sends Sign out to the page the host names, without Beacon\'s own sign-out (gateway mode: %s)', async gatewayMode => {
+    vi.mocked(redirectToExternalLogout).mockClear();
+    const beaconLogout = vi.fn();
+    mswServer.use(
+      http.get('*/beacon/api/auth/me', () =>
+        HttpResponse.json({
+          userId: 'u1',
+          displayName: 'Tester',
+          email: null,
+          isAuthenticated: true,
+          roles: ['Admin'],
+          realtimeEnabled: false,
+          externalLogin: { loginUrl: '/account/login', returnUrlParameter: 'returnUrl', logoutUrl: '/account/logout' },
+          signOutEverywhereEnabled: false,
+        }),
+      ),
+      permissionsHandler({ isAdmin: true, gatewayMode }),
+      http.post('*/beacon/api/auth/logout', () => {
+        beaconLogout();
+        return HttpResponse.json({ success: true });
+      }),
+    );
+
+    renderWithProviders(<Sidebar />);
+    await screen.findByText('MCP Settings');
+    fireEvent.click(screen.getByText('Tester'));
+    expect(screen.queryByRole('menuitem', { name: 'Sign out everywhere' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Sign out' }));
+
+    expect(redirectToExternalLogout).toHaveBeenCalledExactlyOnceWith('/account/logout');
+    expect(beaconLogout).not.toHaveBeenCalled();
   });
 
   it('badges AI Actors with the plans waiting for the user, and shows no badge while none waits', async () => {

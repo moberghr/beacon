@@ -205,9 +205,14 @@ builder.Services.AddBeaconApiServices(x => x.Realtime = false);
 builder.Services.AddBeaconApiServices(x =>
     x.ConfigureSignalR = signalR => signalR.AddStackExchangeRedis(redisConnectionString));
 
-// Your app owns sign-in: the UI sends signed-out users to your login page.
+// Your app owns sign-in: the UI sends signed-out users to your login page, and Sign out to your logout page.
 builder.Services.AddBeaconApiServices(x =>
-    x.ExternalLogin = new ExternalLoginOptions { LoginUrl = "/account/login", ReturnUrlParameter = "returnUrl" });
+    x.ExternalLogin = new ExternalLoginOptions
+    {
+        LoginUrl = "/account/login",
+        ReturnUrlParameter = "returnUrl",
+        LogoutUrl = "/account/logout"
+    });
 ```
 
 The hub addresses a signed-in session by its `NameIdentifier`, the user's `Users.ExternalId` (the `UserId` of `IBeaconActorAccessor`'s actor). Publish your own events with `IHubContext<BeaconHub>.Clients.User(actor.UserId)`. API keys and MCP callers get no hub user id. Register your own `IUserIdProvider` before `AddBeaconApiServices()` to replace Beacon's.

@@ -519,15 +519,18 @@ function EditUserForm({ open, user, onClose }: { open: boolean; user: UserEntry;
         size="md"
         footer={
           <>
-            <Button
-              type="button"
-              className="mr-auto"
-              onClick={onSignOutEverywhere}
-              disabled={isSubmitting || signOut.isPending || blocked != null}
-              title="Ends every session of this user in every browser; they sign in again. Their API keys keep working."
-            >
-              {signOut.isPending ? 'Signing out…' : 'Sign out everywhere'}
-            </Button>
+            {/* Only where sessions are Beacon's: it cannot end a session of the host's own sign-in. */}
+            {me?.signOutEverywhereEnabled && (
+              <Button
+                type="button"
+                className="mr-auto"
+                onClick={onSignOutEverywhere}
+                disabled={isSubmitting || signOut.isPending || blocked != null}
+                title="Ends every session of this user in every browser; they sign in again. Their API keys keep working."
+              >
+                {signOut.isPending ? 'Signing out…' : 'Sign out everywhere'}
+              </Button>
+            )}
             <Button type="button" onClick={onClose} disabled={isSubmitting}>Cancel</Button>
             <Button type="submit" form="edit-user-form" variant="primary" disabled={isSubmitting || blocked != null}>
               {isSubmitting ? 'Saving…' : 'Save changes'}
