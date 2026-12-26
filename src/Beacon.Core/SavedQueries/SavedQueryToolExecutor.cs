@@ -45,7 +45,7 @@ public sealed record SavedQueryToolExecution(
 /// the caller may still run stored SQL in the project, and the project still links every data source they read;
 /// otherwise the call fails without running anything.
 /// </summary>
-public interface ISavedQueryToolExecutor
+internal interface ISavedQueryToolExecutor
 {
     Task<SavedQueryToolExecution> ExecuteAsync(
         SavedQueryToolDefinition tool,

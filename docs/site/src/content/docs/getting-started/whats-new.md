@@ -455,6 +455,15 @@ and website syncs, next to their `source_synced` event. Source keys that start w
 - [ ] **A job that writes documents:** call `IRunAsScope.RunAs` or `ISystemWorkScope.MarkAsSystemWork` before the write, so
       the event names who acted. `RunAs` after the write in the same scope throws.
 
+### The saved-query executor is internal
+
+**This is a breaking change for a host that used `ISavedQueryToolExecutor`.** The interface was public only because
+Beacon's packages share it. It trusts its caller to pass an approved definition and writes no MCP audit row, so host code
+could run a saved query without either. Saved query tools and embedding work as before.
+
+- [ ] **Code that injects, calls or replaces `ISavedQueryToolExecutor`:** it no longer compiles. Run saved queries as
+      [saved query tools](/mcp/saved-query-tools/) over MCP, or through [embedding](/integrate/embedding/).
+
 ## Release notes
 
 The full list of changes is on the [5.0.0.0 release](https://github.com/moberghr/beacon/releases/tag/5.0.0.0).
