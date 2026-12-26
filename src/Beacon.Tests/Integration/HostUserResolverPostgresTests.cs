@@ -12,6 +12,7 @@ using Beacon.Core.Authentication;
 using Beacon.Core.Authorization;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Entities;
+using Beacon.Core.Models;
 using Beacon.Core.PostgreSql;
 using Beacon.Core.SecurityAudit;
 using Beacon.Core.Services;
@@ -155,6 +156,32 @@ public class HostUserResolverPostgresTests
 
         await using var after = await _contexts.CreateDbContextAsync();
         (await after.Users.IgnoreQueryFilters().CountAsync()).Should().Be(1);
+    }
+
+    [Test]
+    public async Task AnMcpUserOfAnIdentityProvider_AndTheHostsUser_AreNeverMerged_WhicheverComesFirst()
+    {
+        const string issuer = "https://id.example.test/realms/main";
+        await using var scope = _provider!.CreateAsyncScope();
+        var users = scope.ServiceProvider.GetRequiredService<IUserManagementService>();
+        _directory.Answer = Person("Editor");
+
+        await users.GetOrCreateExternalUserAsync("ext-ada", issuer, "ada.mcp", null, null, "Viewer");
+        (await ResolveAsync()).Refusal.Should().Be(HostUserRefusals.OtherIdentityProvider);
+        (await UserAsync()).UserRoles.Should().ContainSingle().Which.Role.Name.Should().Be("Viewer");
+
+        await using (var context = await _contexts.CreateDbContextAsync())
+        {
+            await context.UserRoles.ExecuteDeleteAsync();
+            await context.Users.ExecuteDeleteAsync();
+        }
+
+        (await ResolveAsync()).RoleNames.Should().Equal("Editor");
+        var sameId = () => users.GetOrCreateExternalUserAsync("ext-ada", issuer, "ada.mcp", null, null, "Viewer");
+        var sameUserName = () => users.GetOrCreateExternalUserAsync("subject-1", issuer, "ada", null, null, "Viewer");
+        await sameId.Should().ThrowAsync<BeaconException>();
+        await sameUserName.Should().ThrowAsync<BeaconException>();
+        (await UserAsync()).UserRoles.Should().ContainSingle().Which.Role.Name.Should().Be("Editor");
     }
 
     private static BeaconHostUser Person(params string[] roles) => new("ext-ada", "ada", "ada@example.test", null, roles);

@@ -19,7 +19,7 @@ namespace Beacon.Core.Authentication;
 /// Brings the stored user behind a host session to what the host user resolver says: created, its profile, its role rows
 /// (<see cref="HostUserRolePlan"/>) and its enabled state. It writes only role rows it marks
 /// <see cref="RoleGrantSource.Host"/>, enables only a user it disabled itself (<see cref="BeaconUser.HostDisabledTime"/>),
-/// and leaves internal users, archived users and a super admin's enabled state alone. Each change is one serializable
+/// and leaves internal users, archived users, users an identity provider's token created and a super admin's enabled state alone. Each change is one serializable
 /// transaction that takes the user's row first, with its security events by the system actor (ids, counts and codes only)
 /// and a new security stamp wherever a change by an administrator sets one; a call that changes nothing only reads.
 /// </summary>
@@ -127,11 +127,22 @@ internal sealed class HostUserSynchronizer(
             cancellationToken);
     }
 
-    // The resolver says nothing about an internal user, who signs in with a password of Beacon's, and a super admin is never
-    // disabled from outside: both are only refused.
+    // The resolver says nothing about an internal user, who signs in with a password of Beacon's, or about an identity
+    // provider's user, and a super admin is never disabled from outside: all are only refused.
     private static bool MayDisable(BeaconUser user)
     {
-        return user.IsEnabled && user.ArchivedTime == null && !user.IsInternalUser && !user.IsSuperAdmin;
+        return user.IsEnabled && user.ArchivedTime == null && !user.IsInternalUser && !user.IsSuperAdmin && !BelongsToTokenIssuer(user);
+    }
+
+    // A user Beacon provisioned from a token: an MCP caller's (entra:{tenant}, or the OpenID Connect issuer) or a single
+    // sign-on user's (the issuer). An equal id does not prove the same person, and the user may hold roles that provider's
+    // mappings gave: the host's are never added to them. A name a host chose itself is no issuer, and is taken over.
+    private static bool BelongsToTokenIssuer(BeaconUser user)
+    {
+        return user.IdentityProvider is { } provider
+            && (provider.StartsWith("entra:", StringComparison.OrdinalIgnoreCase)
+                || provider.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+                || provider.StartsWith("http://", StringComparison.OrdinalIgnoreCase));
     }
 
     // Another replica wrote the same user, or an administrator did: again from the plain read, on new contexts. The other
@@ -444,6 +455,7 @@ internal sealed class HostUserSynchronizer(
     {
         var refusal = user.ArchivedTime != null ? HostUserRefusals.Archived
             : user.IsInternalUser ? HostUserRefusals.InternalUser
+            : BelongsToTokenIssuer(user) ? HostUserRefusals.OtherIdentityProvider
             : !user.IsEnabled && user.HostDisabledTime == null ? HostUserRefusals.DisabledInBeacon
             : null;
         var held = user.UserRoles

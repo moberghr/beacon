@@ -225,6 +225,36 @@ public class HostUserSynchronizerTests
         internalUser.SaveCount.Should().Be(0);
     }
 
+    [TestCase("https://id.example.test/realms/main")]
+    [TestCase("entra:11111111-1111-1111-1111-111111111111")]
+    public async Task AUserATokenCreated_IsRefused_AndNeitherChangedNorDisabled(string identityProvider)
+    {
+        var world = new World();
+        world.AddAda(RoleGrantSource.IdentityProvider, ViewerRole).IdentityProvider = identityProvider;
+
+        var session = await world.SyncAsync(Person("ext-ada", "ada", "Editor"));
+        var refused = await world.DisableAsync("ext-ada");
+
+        session.Should().BeEquivalentTo(new HostUserSession(HostUserRefusals.OtherIdentityProvider, Ada, []));
+        refused.IsAllowed.Should().BeFalse();
+        world.Users[0].IsEnabled.Should().BeTrue();
+        world.UserRoles.Should().ContainSingle().Which.RoleId.Should().Be(ViewerRole);
+        world.SaveCount.Should().Be(0);
+    }
+
+    [TestCase(null)]
+    [TestCase("host")]
+    [TestCase("my-application")]
+    public async Task AUserTheHostOrAnAdministratorCreated_IsTakenOver(string? identityProvider)
+    {
+        var world = new World();
+        world.AddAda(RoleGrantSource.Manual, ViewerRole).IdentityProvider = identityProvider;
+
+        var session = await world.SyncAsync(Person("ext-ada", "ada", "Editor"));
+
+        session.RoleNames.Should().BeEquivalentTo("Viewer", "Editor");
+    }
+
     [Test]
     public async Task ASuperAdminTheHostRefuses_IsRefused_ButNotDisabled()
     {

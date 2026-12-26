@@ -10,6 +10,9 @@ public static class McpCallerRefusalCodes
     /// <summary>The token's tenant (<c>tid</c>) is missing or not in <c>Beacon:Mcp:Callers:AllowedTenants</c>.</summary>
     public const string TenantNotAllowed = "tenant_not_allowed";
 
+    /// <summary>The token's issuer is not the authority of <c>Beacon:Mcp:Callers:Oidc</c>.</summary>
+    public const string IssuerNotAllowed = "issuer_not_allowed";
+
     /// <summary>The token's audience is not one of the bearer audiences Beacon validates.</summary>
     public const string AudienceNotAllowed = "audience_not_allowed";
 
@@ -19,7 +22,16 @@ public static class McpCallerRefusalCodes
     /// <summary>Not a delegated or app-only access token (an ID token, or one that cannot be classified).</summary>
     public const string NotAccessToken = "not_access_token";
 
-    /// <summary>An app-only token whose client or object id is not in <c>Beacon:Mcp:Callers:Systems</c>.</summary>
+    /// <summary>The token lacks one of the scopes in <c>Beacon:Mcp:Callers:Oidc:RequiredScopes</c>.</summary>
+    public const string ScopeMissing = "scope_missing";
+
+    /// <summary>The token was issued to a client that is not in <c>Beacon:Mcp:Callers:Oidc:AllowedClientIds</c>.</summary>
+    public const string ClientNotAllowed = "client_not_allowed";
+
+    /// <summary>
+    /// An app-only token whose client or object id is not in <c>Beacon:Mcp:Callers:Systems</c>, or any client's own token
+    /// from the provider in <c>Beacon:Mcp:Callers:Oidc</c>.
+    /// </summary>
     public const string SystemNotConfigured = "system_not_configured";
 
     /// <summary>A user token while <c>Beacon:Mcp:Callers:Users:Enabled</c> is off.</summary>

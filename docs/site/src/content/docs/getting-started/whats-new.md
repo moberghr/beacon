@@ -533,6 +533,8 @@ from host code. Nothing changes without a resolver.
 
 - **Apply the new migration.** `AddUserHostDisabledTime` adds one nullable column to `users`, on PostgreSQL and on SQL
   Server.
+- **Users you created earlier are taken over**, unless you stored them with an identity provider that is an `http(s)` address
+  or starts with `entra:`. Those are refused.
 - **Roles you gave earlier stay.** The resolver takes away only roles it gave itself; remove others on the Users page.
 
 → [Keep users in step from host code](/security/user-management/#keep-users-in-step-from-host-code)

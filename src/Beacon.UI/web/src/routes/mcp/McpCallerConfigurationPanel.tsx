@@ -40,10 +40,39 @@ export function McpCallerConfigurationPanel() {
         <Row label="Audiences">
           <Values values={data.audiences} empty="None configured" />
         </Row>
-        <Row label="Allowed tenants">
-          <Values values={data.allowedTenants} empty="None: every token is refused" />
-        </Row>
+        {!data.oidc && (
+          <Row label="Allowed tenants">
+            <Values values={data.allowedTenants} empty="None: every token is refused" />
+          </Row>
+        )}
       </Section>
+
+      {data.oidc && (
+        <Section title="OpenID Connect provider">
+          <Row label="Authority">
+            <Values values={[data.oidc.authority]} empty="" />
+          </Row>
+          <Row label="Required scopes">
+            <Values values={data.oidc.requiredScopes} empty="None: every token is refused" />
+          </Row>
+          <Row label="Allowed clients">
+            {data.oidc.allowAnyClient ? (
+              'Any client of the provider'
+            ) : (
+              <Values values={data.oidc.allowedClientIds} empty="None: every token is refused" />
+            )}
+          </Row>
+          <Row label="Claim that identifies the person">
+            <Values values={[data.oidc.subjectClaim]} empty="" />
+          </Row>
+          <Row label="Claim that lists roles">
+            <Values values={data.oidc.rolesClaim ? [data.oidc.rolesClaim] : []} empty="None: no role is read" />
+          </Row>
+          <Row label="Claim that lists groups">
+            <Values values={data.oidc.groupsClaim ? [data.oidc.groupsClaim] : []} empty="None: no group is read" />
+          </Row>
+        </Section>
+      )}
 
       <Section title="Users">
         <Row label="User tokens">
@@ -55,7 +84,7 @@ export function McpCallerConfigurationPanel() {
         <Row label="Required groups">
           <Values values={data.users.requiredGroups} empty="None" />
         </Row>
-        <Row label="Any user of the allowed tenants">
+        <Row label={data.oidc ? 'Any user of the provider' : 'Any user of the allowed tenants'}>
           <OnOff on={data.users.allowAnyTenantUser} />
         </Row>
         <Row label="Scope">{data.users.scope}</Row>
@@ -131,7 +160,7 @@ function StateBanner({ data }: { data: McpCallerConfiguration }) {
     );
   }
 
-  if (data.allowedTenants.length === 0) {
+  if (!data.oidc && data.allowedTenants.length === 0) {
     return (
       <Banner
         tone="warn"

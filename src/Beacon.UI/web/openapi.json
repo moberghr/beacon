@@ -16651,6 +16651,16 @@
               "type": "string"
             }
           },
+          "oidc": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/McpOidcCallerConfiguration"
+              }
+            ]
+          },
           "users": {
             "$ref": "#/components/schemas/McpUserCallerConfiguration"
           },
@@ -19316,6 +19326,44 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "McpOidcCallerConfiguration": {
+        "type": "object",
+        "properties": {
+          "authority": {
+            "type": "string"
+          },
+          "requiredScopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "allowedClientIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "allowAnyClient": {
+            "type": "boolean"
+          },
+          "subjectClaim": {
+            "type": "string"
+          },
+          "rolesClaim": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "groupsClaim": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

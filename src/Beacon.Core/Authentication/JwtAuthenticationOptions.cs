@@ -39,6 +39,12 @@ public class JwtAuthenticationOptions
     public string? AccessTokenClaim { get; set; }
 
     /// <summary>
+    /// Accept bearer tokens on <c>/beacon/mcp</c> only: on every other Beacon route a bearer token is refused, whoever it
+    /// names. Default: false. Set by the OpenID Connect option for MCP callers and the MCP gateway.
+    /// </summary>
+    public bool RestrictToMcp { get; set; }
+
+    /// <summary>
     /// JWT token validation options.
     /// </summary>
     public JwtValidationOptions Validation { get; set; } = new();
@@ -68,12 +74,17 @@ public class JwtAuthenticationOptions
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(Validation.SigningKey) && string.IsNullOrWhiteSpace(Validation.JwksEndpoint))
+        if (string.IsNullOrWhiteSpace(Validation.SigningKey)
+            && string.IsNullOrWhiteSpace(Validation.JwksEndpoint)
+            && string.IsNullOrWhiteSpace(Validation.Authority))
         {
             throw new InvalidOperationException(
                 "JWT authentication requires Validation.SigningKey or Validation.JwksEndpoint to be configured " +
-                "when EnableBearerAuthentication or ExternalLoginEndpoint is set.");
+                "when EnableBearerAuthentication or ExternalLoginEndpoint is set (or Validation.Authority, whose discovery " +
+                "document names the JWKS endpoint).");
         }
+
+        ValidateAuthority();
 
         if (!Validation.ValidateIssuer || Validation.EffectiveIssuers().Count == 0)
         {
@@ -128,7 +139,7 @@ public class JwtAuthenticationOptions
         RequireHttps(nameof(ExternalLoginEndpoint), ExternalLoginEndpoint);
         RequireHttps($"{nameof(Validation)}.{nameof(JwtValidationOptions.JwksEndpoint)}", Validation.JwksEndpoint);
 
-        if (AccessTokenClaim != null && IdTokenClaimNames.Contains(AccessTokenClaim.Trim()))
+        if (AccessTokenClaim != null && IsIdTokenClaim(AccessTokenClaim))
         {
             throw new InvalidOperationException(
                 $"JWT AccessTokenClaim '{AccessTokenClaim.Trim()}' does not tell an access token from an ID token: name a " +
@@ -150,6 +161,34 @@ public class JwtAuthenticationOptions
             .Where(x => IsLoopbackHttp(x.Url))
             .Select(x => x.Name)
             .ToList();
+    }
+
+    /// <summary>Whether an ID token can carry the claim, so that it does not mark an access token.</summary>
+    internal static bool IsIdTokenClaim(string claim) => IdTokenClaimNames.Contains(claim.Trim());
+
+    private void ValidateAuthority()
+    {
+        if (string.IsNullOrWhiteSpace(Validation.Authority))
+        {
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(Validation.SigningKey))
+        {
+            throw new InvalidOperationException(
+                "JWT Validation.Authority cannot be combined with Validation.SigningKey: an OpenID Connect provider's tokens are " +
+                "validated with its published keys, never a shared secret.");
+        }
+
+        if (!Uri.TryCreate(Validation.Authority, UriKind.Absolute, out var authority) || authority.Scheme != Uri.UriSchemeHttps)
+        {
+            throw new InvalidOperationException("JWT Validation.Authority must be an absolute https URL.");
+        }
+
+        if (!Validation.EffectiveIssuers().Contains(Validation.Authority, StringComparer.Ordinal))
+        {
+            throw new InvalidOperationException("JWT Validation.Authority must be one of the accepted issuers, spelled the same.");
+        }
     }
 
     private static void RequireHttps(string name, string? url)
@@ -234,6 +273,14 @@ public class JwtValidationOptions
     /// Used for OIDC integration. Either SigningKey or JwksEndpoint must be provided.
     /// </summary>
     public string? JwksEndpoint { get; set; }
+
+    /// <summary>
+    /// An OpenID Connect issuer, an https URL, whose discovery document (<c>/.well-known/openid-configuration</c>) names the
+    /// signing keys; <see cref="JwksEndpoint"/> wins when both are set. It must be one of the accepted issuers. The document
+    /// must name this issuer and an https <c>jwks_uri</c>, and is read again with the keys, under the same
+    /// <see cref="JwksRefreshInterval"/> and <see cref="JwksMaximumStaleness"/>; the same algorithms are accepted.
+    /// </summary>
+    public string? Authority { get; set; }
 
     /// <summary>The largest <see cref="ClockSkew"/> <see cref="JwtAuthenticationOptions.Validate"/> accepts.</summary>
     public static readonly TimeSpan MaxClockSkew = TimeSpan.FromMinutes(5);

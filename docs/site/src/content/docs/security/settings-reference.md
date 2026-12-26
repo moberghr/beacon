@@ -192,11 +192,22 @@ The keys marked "unset (no ceiling)" are ceilings only when set. Under the regul
 
 ### MCP callers
 
-These keys map Entra tokens to Beacon callers. They require bearer JWT authentication with issuer and audience validation (see [Settings set in code](#settings-set-in-code)).
+These keys map tokens of Microsoft Entra ID, or of another OpenID Connect provider (`Oidc`), to Beacon callers. They require bearer JWT authentication with issuer and audience validation (see [Settings set in code](#settings-set-in-code)).
 
 | Key | Type | Default | Allowed | Effect | Regulated profile |
 |---|---|---|---|---|---|
-| `Beacon:Mcp:Callers:AllowedTenants` | list of string | empty | Tenant ids; required and non-empty when callers are configured | Tenants whose tokens may be mapped to a caller. | not judged |
+| `Beacon:Mcp:Callers:AllowedTenants` | list of string | empty | Tenant ids; required and non-empty when callers are configured, unless `Oidc` is set | Tenants whose tokens may be mapped to a caller. | not judged |
+| `Beacon:Mcp:Callers:Oidc:Authority` | string | unset | https issuer URL, not Microsoft Entra ID | The OpenID Connect provider whose users are the callers, in place of `AllowedTenants` and `Systems`; needs `AddMcpOidcCallers()` and `Beacon:PublicBaseUrl`. | not judged |
+| `Beacon:Mcp:Callers:Oidc:Audience` | string | unset | Required with `Oidc` | The audience tokens must name. | not judged |
+| `Beacon:Mcp:Callers:Oidc:RequiredScopes` | list of string | empty | At least one with `Oidc` | Scopes a token must carry, all of them. | not judged |
+| `Beacon:Mcp:Callers:Oidc:AllowedClientIds` | list of string | empty | Required with `Oidc` unless `AllowAnyClient` | Clients whose tokens are accepted. | not judged |
+| `Beacon:Mcp:Callers:Oidc:AllowAnyClient` | bool | `false` | `true` only without `AllowedClientIds` | Accepts tokens issued to any client of the provider. | not judged |
+| `Beacon:Mcp:Callers:Oidc:AccessTokenClaim` | string | unset | Not an ID-token claim | Claim that marks an access token without `typ: at+jwt`. | not judged |
+| `Beacon:Mcp:Callers:Oidc:JwksEndpoint` | string | unset | https URL | Signing keys, for a provider without a discovery document. | not judged |
+| `Beacon:Mcp:Callers:Oidc:SubjectClaim` | string | `sub` | A stable id; no e-mail or name claim | Claim that identifies the person. | not judged |
+| `Beacon:Mcp:Callers:Oidc:ClientIdClaim` | string | unset | Claim name | Claim that names the client; unset reads `client_id` and `azp`. | not judged |
+| `Beacon:Mcp:Callers:Oidc:RolesClaim` | string | unset | Claim name | Claim that lists roles; unset reads none. | not judged |
+| `Beacon:Mcp:Callers:Oidc:GroupsClaim` | string | unset | Claim name | Claim that lists groups; unset reads none. | not judged |
 | `Beacon:Mcp:Callers:Users:Enabled` | bool | `false` | `true`, `false` | Turns on user mode: delegated Entra user tokens. | not judged |
 | `Beacon:Mcp:Callers:Users:RequiredRoles` | list of string | empty | Role values | App roles a user must hold. | not judged |
 | `Beacon:Mcp:Callers:Users:RequiredGroups` | list of string | empty | Group ids | Groups a user must belong to. | not judged |
@@ -217,7 +228,7 @@ These keys map Entra tokens to Beacon callers. They require bearer JWT authentic
 | `Beacon:Mcp:ProtectedResource:ResourceName` | string | unset | Any | Display name in the discovery document. | not judged |
 | `Beacon:Mcp:ProtectedResource:ResourceDocumentation` | string | unset | URL | Documentation link in the discovery document. | not judged |
 
-Details: [Deployment locks](/security/deployment-locks/) for the locks and ceilings, and [Entra callers](/mcp/entra-callers/) for the callers.
+Details: [Deployment locks](/security/deployment-locks/) for the locks and ceilings, [Entra callers](/mcp/entra-callers/) and [OpenID Connect callers](/mcp/oidc-callers/) for the callers.
 
 ## Deployment locks for optional surfaces
 

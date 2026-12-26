@@ -27,6 +27,7 @@ internal static class HostUserRefusals
     public const string DisabledInBeacon = "disabled_in_beacon";
     public const string Archived = "archived";
     public const string InternalUser = "internal_user";
+    public const string OtherIdentityProvider = "other_identity_provider";
 }
 
 /// <summary>

@@ -456,6 +456,16 @@ export interface McpCallerConfiguration {
   issuers: string[];
   audiences: string[];
   allowedTenants: string[];
+  /** The OpenID Connect provider whose users are the callers instead of Entra's; null for Entra. */
+  oidc: {
+    authority: string;
+    requiredScopes: string[];
+    allowedClientIds: string[];
+    allowAnyClient: boolean;
+    subjectClaim: string;
+    rolesClaim: string | null;
+    groupsClaim: string | null;
+  } | null;
   users: {
     enabled: boolean;
     requiredRoles: string[];
@@ -494,6 +504,17 @@ export function useMcpCallerConfiguration() {
         issuers: result.issuers ?? [],
         audiences: result.audiences ?? [],
         allowedTenants: result.allowedTenants ?? [],
+        oidc: result.oidc
+          ? {
+              authority: result.oidc.authority ?? '',
+              requiredScopes: result.oidc.requiredScopes ?? [],
+              allowedClientIds: result.oidc.allowedClientIds ?? [],
+              allowAnyClient: result.oidc.allowAnyClient ?? false,
+              subjectClaim: result.oidc.subjectClaim ?? '',
+              rolesClaim: result.oidc.rolesClaim ?? null,
+              groupsClaim: result.oidc.groupsClaim ?? null,
+            }
+          : null,
         users: {
           enabled: users.enabled ?? false,
           requiredRoles: users.requiredRoles ?? [],

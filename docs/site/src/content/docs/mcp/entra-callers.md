@@ -13,6 +13,8 @@ Besides [API keys](/security/api-keys/), the [MCP server](/mcp/server/) at `/bea
 
 The token only proves **who** is calling. **What** the caller may do (which projects, and which scope) comes from Beacon configuration. A token cannot grant itself projects or a scope: any `allowed_projects`, `scope`, `auth_method`, `api_key_id` or `caller_*` claim inside the token is discarded.
 
+Your people sign in with another OpenID Connect provider? See [OpenID Connect callers](/mcp/oidc-callers/).
+
 ## How a call is resolved
 
 1. The bearer token is validated (signature against the JWKS endpoint, issuer, audience and lifetime). The JWKS is

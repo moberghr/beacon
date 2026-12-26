@@ -29,7 +29,8 @@ guide, not memory:
 6. **Mark the tools** with the `beacon-tool` skill, one endpoint at a time.
 7. **Test it** with `Moberg.Beacon.Testing` (`McpTestTokens`, `McpTestUsers`, `McpTestClient`): pin which endpoints are
    tools, that each refuses somebody else's data, and that agent calls are self-service. Build and run the whole suite.
-8. **Entra:** the `beacon-entra` skill prints the registration steps for the person to run.
+8. **Entra:** the `beacon-entra` skill prints the registration steps for the person to run. For another OpenID Connect
+   provider use `x.Oidc(...)` in place of `x.Entra(...)` and follow https://moberghr.github.io/beacon/mcp/oidc-callers.md.
 9. **After deploying:** `dotnet tool install -g Moberg.Beacon.Doctor` then `beacon-doctor mcp https://<host>/beacon/mcp`
    (add `--token` with a real access token to check the handshake). Fix every FAIL before connecting Claude.
 

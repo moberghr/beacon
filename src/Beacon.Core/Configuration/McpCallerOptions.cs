@@ -1,5 +1,6 @@
 using Beacon.Core.Worker.Hosting;
 using System.Security.Claims;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 using Beacon.Core.Authentication;
 using Beacon.Core.Authorization.ExternalAccess;
@@ -16,6 +17,11 @@ namespace Beacon.Core.Configuration;
 /// When callers are active (<see cref="IsActive"/>) the host refuses to start unless <see cref="AllowedTenants"/> is set
 /// and bearer JWT validation checks both issuer and audience (<see cref="McpCallerOptionsValidator"/>).
 /// </para>
+/// <para>
+/// With <see cref="Oidc"/> set, the callers are people of that OpenID Connect provider instead of Entra's: no
+/// <see cref="AllowedTenants"/> and no <see cref="Systems"/>, and the keys of the <see cref="Users"/> maps are values of the
+/// claims <see cref="McpOidcOptions.RolesClaim"/> and <see cref="McpOidcOptions.GroupsClaim"/> name.
+/// </para>
 /// </summary>
 public sealed class McpCallerOptions
 {
@@ -27,7 +33,13 @@ public sealed class McpCallerOptions
     /// </summary>
     public List<string> AllowedTenants { get; set; } = [];
 
-    /// <summary>User mode: a delegated (on-behalf-of) Entra user token.</summary>
+    /// <summary>
+    /// The OpenID Connect provider whose users are the callers, instead of Microsoft Entra ID. Null (default) expects Entra
+    /// tokens.
+    /// </summary>
+    public McpOidcOptions? Oidc { get; set; }
+
+    /// <summary>User mode: a delegated (on-behalf-of) Entra user token, or a person's token of <see cref="Oidc"/>.</summary>
     public McpUserCallerOptions Users { get; set; } = new();
 
     /// <summary>System mode: an app-only token (matched by <c>ClientId</c>) or a service user (matched by <c>ObjectId</c>).</summary>
@@ -192,6 +204,7 @@ internal static class McpHostClaimTypes
 internal sealed class McpCallerOptionsValidator(
     JwtAuthenticationOptions? jwtOptions = null,
     IOptions<RoleMappingOptions>? roleMapping = null,
+    IConfiguration? configuration = null,
     BeaconWorkerMarker? worker = null) : IValidateOptions<McpCallerOptions>
 {
     public ValidateOptionsResult Validate(string? name, McpCallerOptions options)
@@ -368,7 +381,11 @@ internal sealed class McpCallerOptionsValidator(
     {
         var section = McpCallerOptions.SectionName;
 
-        if (options.AllowedTenants.Count == 0 || options.AllowedTenants.Any(string.IsNullOrWhiteSpace))
+        if (options.Oidc != null)
+        {
+            ValidateOidc(options, options.Oidc, failures);
+        }
+        else if (options.AllowedTenants.Count == 0 || options.AllowedTenants.Any(string.IsNullOrWhiteSpace))
         {
             failures.Add($"{section}:AllowedTenants must list the Entra tenant id(s) whose tokens are accepted when MCP callers are configured.");
         }
@@ -386,7 +403,7 @@ internal sealed class McpCallerOptionsValidator(
 
         if (jwtOptions == null || !jwtOptions.EnableBearerAuthentication)
         {
-            failures.Add($"{section} is configured but bearer JWT authentication is not enabled (AddBeaconJwtAuthentication with EnableBearerAuthentication = true).");
+            failures.Add($"{section} is configured but bearer JWT authentication is not enabled (AddBeaconJwtAuthentication with EnableBearerAuthentication = true, or AddMcpOidcCallers for {McpOidcOptions.SectionName}).");
             return;
         }
 
@@ -399,6 +416,58 @@ internal sealed class McpCallerOptionsValidator(
         if (!validation.ValidateAudience || validation.EffectiveAudiences().Count == 0)
         {
             failures.Add($"{section} requires bearer JWT audience validation: set Validation.ValidAudience (or ValidAudiences) to Beacon's app registration and keep ValidateAudience on.");
+        }
+    }
+
+    // The other provider takes Entra's place: the two never mix, and the tokens must be validated with exactly what the
+    // section names.
+    private void ValidateOidc(McpCallerOptions options, McpOidcOptions oidc, List<string> failures)
+    {
+        const string section = McpOidcOptions.SectionName;
+        const string usersSection = $"{McpCallerOptions.SectionName}:Users";
+        failures.AddRange(oidc.Failures(section));
+
+        if (options.AllowedTenants.Count > 0 || options.Systems.Count > 0)
+        {
+            failures.Add($"{section} cannot be combined with AllowedTenants or Systems, which are Entra's: use one identity provider, and API keys for systems.");
+        }
+
+        if (worker == null && configuration != null && McpOidcOptions.PublicBaseUrlFailure(configuration) is { } publicBaseUrl)
+        {
+            failures.Add(publicBaseUrl);
+        }
+
+        var users = options.Users;
+        if (users.RequiredRoles.Count > 0 && oidc.RolesClaim == null)
+        {
+            failures.Add($"{usersSection}:RequiredRoles needs {section}:RolesClaim: no role is read from a token without it.");
+        }
+
+        if (users.RequiredGroups.Count > 0 && oidc.GroupsClaim == null)
+        {
+            failures.Add($"{usersSection}:RequiredGroups needs {section}:GroupsClaim: no group is read from a token without it.");
+        }
+
+        var usesKeys = users.GroupProjects.Count > 0
+            || users.HostClaimMappings.Count > 0
+            || users.AccessMappings.Count > 0
+            || users.ManageMembership != McpMembershipManagement.Off;
+        if (usesKeys && oidc.RolesClaim == null && oidc.GroupsClaim == null)
+        {
+            failures.Add($"{usersSection} maps roles or groups, but neither {section}:RolesClaim nor {section}:GroupsClaim is set: no role or group is read from a token without them.");
+        }
+
+        if (worker != null || jwtOptions == null)
+        {
+            return;
+        }
+
+        var validation = jwtOptions.Validation;
+        if (!string.IsNullOrEmpty(validation.SigningKey)
+            || !validation.EffectiveIssuers().SequenceEqual([oidc.Authority], StringComparer.Ordinal)
+            || !validation.EffectiveAudiences().SequenceEqual([oidc.Audience], StringComparer.Ordinal))
+        {
+            failures.Add($"{section} does not match the bearer JWT validation in force, which must use the provider's published keys (no SigningKey) and accept exactly its Authority as issuer and its Audience. Call AddMcpOidcCallers() and set up no other bearer JWT authentication (Beacon:Authentication:Oidc:McpJwksEndpoint included).");
         }
     }
 }
