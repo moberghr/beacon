@@ -28,7 +28,7 @@ public sealed class BeaconCookieAuthMiddleware(RequestDelegate next)
             return;
         }
 
-        await BeaconAuthenticationMiddleware.AuthenticateCookieAsync(context);
+        await BeaconAuthenticationMiddleware.AuthenticateSessionAsync(context);
 
         await next(context);
     }

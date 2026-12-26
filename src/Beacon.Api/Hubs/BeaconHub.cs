@@ -6,6 +6,8 @@ namespace Beacon.Api.Hubs;
 /// <summary>
 /// Real-time push channel for the React shell. Server publishes to authenticated users
 /// via <see cref="IHubContext{BeaconHub}"/>; clients receive events scoped to their user id.
+/// Admits a session of the <c>Cookies</c> scheme; <c>MapBeaconApi</c> also admits the host's schemes in
+/// <c>Authentication.HostSchemes</c>, when it names some.
 /// </summary>
 [Authorize(AuthenticationSchemes = Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationDefaults.AuthenticationScheme)]
 public sealed class BeaconHub : Hub

@@ -34,11 +34,17 @@ public static class BeaconAuthenticationDefaults
     public const string OidcScheme = "Beacon.Oidc";
 
     /// <summary>
+    /// The signed-in session of a Beacon request (the <c>Beacon.Auth</c> cookie, else a scheme in
+    /// <c>Authentication.HostSchemes</c>), registered only while the host names such schemes; the realtime hub uses it.
+    /// </summary>
+    public const string SessionScheme = "Beacon.Session";
+
+    /// <summary>
     /// The schemes Beacon registers that never count as the host's when ASP.NET Core picks a default scheme. The cookie and
     /// <see cref="OidcScheme"/> are left out on purpose: they count as the host's, as they did before the SSO scheme had its
     /// own name, so turning single sign-on on does not change which scheme a host ends up with as its default.
     /// </summary>
-    public static IReadOnlyList<string> RegisteredSchemes { get; } = [AuthenticationScheme, ApiKeyScheme, BearerScheme];
+    public static IReadOnlyList<string> RegisteredSchemes { get; } = [AuthenticationScheme, ApiKeyScheme, BearerScheme, SessionScheme];
 
     /// <summary>The scheme the request's credential belongs to.</summary>
     internal static string SelectScheme(HttpContext context)

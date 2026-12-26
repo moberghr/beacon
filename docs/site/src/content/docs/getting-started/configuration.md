@@ -125,6 +125,7 @@ Set in the `AddBeaconServices` lambda. None of these are read from configuration
 | `Authorization.Enabled` | `false` | Enforces global roles on `/beacon/api` (see [Authorization](/security/authorization/)) |
 | `AddAuthorizationProvider<T>()` | `DefaultAuthorizationProvider` (allows all); `DatabaseAuthorizationProvider` with user management | The global-permission provider |
 | `Authentication.EnableLoginForm` | `false` | The login form and the login redirect |
+| `Authentication.HostSchemes` | empty | Authentication schemes of your application whose signed-in user Beacon accepts on its own routes; an entry that is not a registered scheme of yours fails startup (see [Name your sign-in scheme](/integrate/authentication/#name-your-sign-in-scheme)) |
 | `AddAuthenticationProvider<T>()` | none | How a login-form password is checked (`DatabaseAuthenticationProvider`, `JwtExternalApiAuthenticationProvider`, `HybridAuthenticationProvider` or your own) |
 | `Authentication.LoginRedirectPath` | `/beacon/home` | Where a sign-in lands (a full browser path) |
 | `Authentication.LoginPath` | `/login` | The login page, under the base path |

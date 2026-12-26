@@ -120,6 +120,9 @@ public static class AuthServiceExtensions
         // The API-key and bearer schemes and the "Beacon" policy scheme that picks between them and the cookie.
         AddBeaconAuthenticationSchemes(services);
 
+        // The host's own sign-in schemes, when it names them (Authentication.HostSchemes).
+        services.AddBeaconHostSchemes();
+
         // Data Protection, which protects the session cookie, is the host's: Beacon sets no application name and no key
         // storage here (AddBeaconDataProtection is Beacon's default, for a host that asks for it). Outside Development the
         // host fails to start when it persists the key ring without key encryption, keys stored without encryption are
@@ -347,7 +350,8 @@ public static class AuthServiceExtensions
     /// <summary>
     /// Beacon's authentication in the order it needs (§1.9): the host's <c>UseAuthentication</c>, then one Beacon step —
     /// a presented API key or bearer JWT (when enabled), which decides whatever the host's schemes read, else the
-    /// <c>Beacon.Auth</c> cookie (<see cref="BeaconAuthenticationDefaults"/>), recorded as the request's authentication
+    /// <c>Beacon.Auth</c> cookie (<see cref="BeaconAuthenticationDefaults"/>), else the host's schemes in
+    /// <c>Authentication.HostSchemes</c>, recorded as the request's authentication
     /// result — then the embed routes' own credentials (when embedding is on), so nothing before it leaves a caller on an
     /// embed path, followed by the Host and Origin check (<c>Beacon:Security</c>). Before them come the security response
     /// headers, unless the host added them earlier with <c>UseBeaconSecurityHeaders</c>, and the request limits. Call it in
@@ -418,28 +422,30 @@ public static class AuthServiceExtensions
 
     // Beacon's schemes never take "the only scheme is the default" from the host: when the host has one scheme of its own
     // and names no default, that scheme stays its default, as it was before Beacon's schemes were added.
+    internal static void KeepHostDefaultScheme(Microsoft.AspNetCore.Authentication.AuthenticationOptions options)
+    {
+        if (options.DefaultScheme != null
+            || (AppContext.TryGetSwitch(SuppressAutoDefaultSchemeSwitch, out var suppressed) && suppressed))
+        {
+            return;
+        }
+
+        var hostSchemes = options.Schemes
+            .Where(x => !BeaconAuthenticationDefaults.RegisteredSchemes.Contains(x.Name))
+            .ToList();
+        if (hostSchemes.Count == 1)
+        {
+            options.DefaultScheme = hostSchemes[0].Name;
+        }
+    }
+
     private static void AddBeaconAuthenticationSchemes(IServiceCollection services)
     {
         services.AddAuthentication()
             .AddScheme<AuthenticationSchemeOptions, ApiKeyAuthenticationHandler>(BeaconAuthenticationDefaults.ApiKeyScheme, null)
             .AddScheme<AuthenticationSchemeOptions, BeaconJwtAuthenticationHandler>(BeaconAuthenticationDefaults.BearerScheme, null)
             .AddPolicyScheme(BeaconAuthenticationDefaults.AuthenticationScheme, null, x => x.ForwardDefaultSelector = BeaconAuthenticationDefaults.SelectScheme);
-        services.PostConfigure<Microsoft.AspNetCore.Authentication.AuthenticationOptions>(options =>
-        {
-            if (options.DefaultScheme != null
-                || (AppContext.TryGetSwitch(SuppressAutoDefaultSchemeSwitch, out var suppressed) && suppressed))
-            {
-                return;
-            }
-
-            var hostSchemes = options.Schemes
-                .Where(x => !BeaconAuthenticationDefaults.RegisteredSchemes.Contains(x.Name))
-                .ToList();
-            if (hostSchemes.Count == 1)
-            {
-                options.DefaultScheme = hostSchemes[0].Name;
-            }
-        });
+        services.PostConfigure<Microsoft.AspNetCore.Authentication.AuthenticationOptions>(KeepHostDefaultScheme);
     }
 
     private static JwtExternalApiAuthenticationProvider CreateJwtProvider(IServiceProvider services)
