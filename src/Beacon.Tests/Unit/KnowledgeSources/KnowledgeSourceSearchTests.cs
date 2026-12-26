@@ -64,6 +64,7 @@ public class KnowledgeSourceSearchTests
         hit.Type.Should().Be("imported_doc");
         hit.DocIdentity.Should().Be("importeddoc:11");
         hit.DocumentPath.Should().Be("123456");
+        hit.SourceKey.Should().Be(_store.Documents.Single(x => x.Id == 11).SourceKey);
         hit.DocumentTitle.Should().Be("Payments runbook");
         hit.KnowledgeSourceId.Should().Be(KnowledgeSourceId);
         hit.SourceUrl.Should().Be(PageUrl);
@@ -122,6 +123,7 @@ public class KnowledgeSourceSearchTests
         var hit = results.Should().ContainSingle().Subject.Should().BeOfType<ImportedDocumentSearchResult>().Subject;
         hit.DocIdentity.Should().Be("importeddoc:11", "the other project's identical vector is never a candidate");
         hit.DocumentPath.Should().Be("123456");
+        hit.SourceKey.Should().Be(_store.Documents.Single(x => x.Id == 11).SourceKey);
         hit.DocumentTitle.Should().Be("Payments runbook");
         hit.KnowledgeSourceId.Should().Be(KnowledgeSourceId);
         hit.SourceUrl.Should().Be(PageUrl);

@@ -18,7 +18,7 @@ internal sealed class ProjectSearchTool(
 {
     [ServesImportedDocuments]
     [McpServerTool(Name = "search", Title = "Search Catalog", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false)]
-    [Description("Search tables, columns, and documentation across all data sources in the project by keyword and, when embeddings are enabled, semantic similarity. Host-imported documents appear as IMPORTED_DOC with their path (fetch one with get_documentation document=<path>). Returns matching items with descriptions, ordered by relevance. Page through large result sets with max_results and offset.")]
+    [Description("Search tables, columns, and documentation across all data sources in the project by keyword and, when embeddings are enabled, semantic similarity. Host-imported documents appear as IMPORTED_DOC with their name (fetch one with get_documentation document=<name>). Returns matching items with descriptions, ordered by relevance. Page through large result sets with max_results and offset.")]
     public async Task<CallToolResult> ExecuteAsync(
         [Description("Search keyword (e.g., 'customer', 'order_date', 'revenue')")]
         string query,
@@ -130,16 +130,20 @@ internal sealed class ProjectSearchTool(
         return ToolHelper.Success(text);
     }
 
-    // An imported document: identified by its path; fetch it with get_documentation(document: path). A host document's
-    // line is as it always was. A knowledge source's document is text from the external system, so its title and snippet
+    // An imported document: identified by its name (source key and path), which get_documentation(document: name) reads; a
+    // result without a source key (a host's own search) shows its path. A knowledge source's document is text from the external system, so its title and snippet
     // are rendered on one line each (no line break, hidden character or block marker), and its page link — only an https
     // one — follows on a line of its own with the page's version.
     internal static string ImportedDocumentLine(SearchResult result)
     {
         var source = result as ImportedDocumentSearchResult;
+        var name = source?.SourceKey == null || result.DocumentPath == null
+            ? result.DocumentPath
+            : ImportedDocumentName.Of(source.SourceKey, result.DocumentPath);
+        var shownName = MarkdownCode.Span(PromptData.OneLine(name));
         if (source?.KnowledgeSourceId == null)
         {
-            var hostLine = $"- **[IMPORTED_DOC]** `{result.DocumentPath}` ({result.DocumentTitle})";
+            var hostLine = $"- **[IMPORTED_DOC]** {shownName} ({result.DocumentTitle})";
             if (!string.IsNullOrEmpty(result.Description))
             {
                 hostLine += $" -- {result.Description}";
@@ -148,7 +152,7 @@ internal sealed class ProjectSearchTool(
             return hostLine + "\n";
         }
 
-        var line = $"- **[IMPORTED_DOC]** {MarkdownCode.Span(PromptData.OneLine(result.DocumentPath))} ({PromptData.OneLine(result.DocumentTitle)})";
+        var line = $"- **[IMPORTED_DOC]** {shownName} ({PromptData.OneLine(result.DocumentTitle)})";
         if (!string.IsNullOrEmpty(result.Description))
         {
             line += $" -- {PromptData.OneLine(result.Description)}";

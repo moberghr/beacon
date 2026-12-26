@@ -298,7 +298,7 @@ Retrieve AI-generated documentation at three levels of detail.
 | `table_name` | string | No | Get detailed docs for a specific table or API endpoint |
 | `schema_name` | string | No | Schema name or API tag (optional qualifier for table_name) |
 | `response_format` | string | No | (any response is also cut at the project's `MaxResultBytes` with a truncation note) `concise` (summary sections) or `detailed` (everything). Project level defaults to `concise`; data-source, table and document level default to `detailed` |
-| `document` | string | No | Path (or exact title) of a [host-imported document](/mcp/host-docs/); returns it in full |
+| `document` | string | No | [Name](/mcp/host-docs/#document-names) of an imported document, as the listing and `search` show it; returns it in full. Its path or exact title works too while no other document shares it, otherwise the answer is an error that lists the names |
 | `audience` | string | No | Whom the answer is for: `project`, `signed_in` or `public`. The last two return only [imported documents](/mcp/host-docs/) that audience may read. Omit it for the most the credential allows; a wider audience than that is refused |
 
 For `signed_in` and `public` only the document listing and `document` are available; a data source, schema or table is refused.
@@ -313,7 +313,7 @@ Table documentation, code references and lineage come from the resolved project 
 
 The quality rules on table level are those of the table's enabled data contracts, each as its contract's latest evaluation found it: a disabled rule, a Custom SQL rule waiting for approval and a rule added since are not listed. Each result is shown as a status Beacon writes itself, never the result's stored text: the rule's outcome in words (`3 duplicate values found`, `Data is stale`, `The rule did not complete`) with, for a failed built-in rule, the number its actual value starts with. A Custom SQL rule shows only `Custom check passed` or `Custom check failed`: its `message` and `actual_value` are whatever its query returned, and never reach the model.
 
-When the host ships documents with [`ExposeDocs`](/mcp/host-docs/), the project-level response ends with an *Imported documents* listing (title + path) and `document: "<path>"` returns one of them.
+When the host ships documents with [`ExposeDocs`](/mcp/host-docs/), the project-level response ends with an *Imported documents* listing (title + [name](/mcp/host-docs/#document-names)) and `document: "<name>"` returns one of them.
 
 ### `search`
 
@@ -327,7 +327,7 @@ Search tables, columns, and documentation across all data sources in the project
 | `offset` | integer | No | `0` | Result offset for paging, max `200`. Use it with `max_results` to page through large result sets |
 | `audience` | string | No | None | Whom the answer is for: `project`, `signed_in` or `public`. The last two return only [imported documents](/mcp/host-docs/) that audience may read. Omit it for the most the credential allows; a wider audience than that is refused |
 
-Each result line includes the item type (`[TABLE]`, `[COLUMN]`, `[DOC]`, or `[IMPORTED_DOC]` with the document path for [host-imported documents](/mcp/host-docs/)), the data source and schema-qualified table (plus the column name for column hits), and the description, ordered by relevance. When more matches exist beyond the current page, the response ends with an explicit note giving the `offset` to request next.
+Each result line includes the item type (`[TABLE]`, `[COLUMN]`, `[DOC]`, or `[IMPORTED_DOC]` with the [document name](/mcp/host-docs/#document-names) for [imported documents](/mcp/host-docs/)), the data source and schema-qualified table (plus the column name for column hits), and the description, ordered by relevance. When more matches exist beyond the current page, the response ends with an explicit note giving the `offset` to request next.
 
 ### `feedback`
 

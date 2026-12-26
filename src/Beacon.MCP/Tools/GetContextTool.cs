@@ -301,7 +301,7 @@ internal sealed class GetContextTool(
         }
 
         var text = "## Imported documents\n\n";
-        text += "Read one with `get_documentation` and `document: \"<path>\"`; `search` matches their text.\n\n";
+        text += "Read one with `get_documentation` and `document: \"<name>\"`; `search` matches their text.\n\n";
         foreach (var document in documents)
         {
             text += ProjectGetDocumentationTool.ImportedDocumentListingLine(document);
