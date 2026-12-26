@@ -25,6 +25,7 @@ public class LlmToolQueueTests
     private const string Key = TestCredentials.ProviderSecretKey;
     private const string Usage = """{"input_tokens":3,"output_tokens":4}""";
     private const string OpenAiCall = """[{"index":0,"id":"toolu_1","type":"function","function":{"name":"describe","arguments":"{\"name\":\"loans\"}"}}]""";
+    private const string ResponsesCall = """{"type":"function_call","id":"fc_1","call_id":"toolu_1","name":"describe","arguments":"{\"name\":\"loans\"}","status":"completed"}""";
     private const string ClaudeCall = """{"type":"tool_use","id":"toolu_1","name":"describe","input":{"name":"loans"}}""";
 
     private static readonly string[] ClaudeEvents =
@@ -39,7 +40,7 @@ public class LlmToolQueueTests
 
     [Test]
     public async Task ACallAndItsResult_GoThroughTheQueue(
-        [Values("openai", "azure", "claude", "bedrock-claude", "bedrock-converse")] string family,
+        [Values("openai", "openai-responses", "azure", "azure-responses", "claude", "bedrock-claude", "bedrock-converse")] string family,
         [Values] bool stream)
     {
         var sent = new List<string>();
@@ -114,7 +115,9 @@ public class LlmToolQueueTests
     {
         return family switch
         {
-            "openai" => new OpenAiProvider(OpenAiClient(sent), Key, supported ? "gpt-4o" : "gpt-6.2-sol"),
+            "openai" => new OpenAiProvider(OpenAiClient(sent), Key, supported ? "gpt-4o" : "o1-mini"),
+            "openai-responses" => new OpenAiProvider(ResponsesClient(sent), Key, "gpt-6.2-sol"),
+            "azure-responses" => new AzureOpenAiProvider(ResponsesClient(sent), "https://unit.openai.azure.com", Key, "prod-gpt-6.2-sol"),
             "azure" => new AzureOpenAiProvider(OpenAiClient(sent), "https://unit.openai.azure.com", Key, supported ? "prod-chat" : "o1-mini"),
             "claude" => new ClaudeProvider(ClaudeClient(sent), Key, supported ? "claude-sonnet-5-5" : "claude-2.1"),
             "bedrock-claude" => new BedrockProvider(Bedrock(sent), supported ? "eu.anthropic.claude-sonnet-5-5" : "anthropic.claude-v2:1"),
@@ -133,6 +136,17 @@ public class LlmToolQueueTests
                 """{"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}""",
                 """{"choices":[],"usage":{"prompt_tokens":3,"completion_tokens":4}}""",
                 "[DONE]"
+            ]);
+    }
+
+    private static HttpClient ResponsesClient(List<string> sent)
+    {
+        return Client(
+            sent,
+            $$$"""{"status":"completed","output":[{{{ResponsesCall}}}],"usage":{{{Usage}}}}""",
+            [
+                $$$"""{"type":"response.output_item.done","output_index":0,"item":{{{ResponsesCall}}}}""",
+                $$$"""{"type":"response.completed","response":{"status":"completed","usage":{{{Usage}}}}}"""
             ]);
     }
 
