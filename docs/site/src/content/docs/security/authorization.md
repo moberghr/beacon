@@ -273,7 +273,7 @@ The complete route list is on [Routes & endpoints](/reference/routes/).
 
 ### Holding a permission
 
-- **Through a Beacon role.** Each permission is granted by one level-0 system role, named after it by default; `Beacon:Authorization:Roles:{Permission}` maps it to another name (see [Configuration](/getting-started/configuration/#functional-permissions-role-names-identity-provider-app-roles-separation-of-duties)). Beacon creates the roles when roles are listed for assignment (`GET /beacon/api/users/roles`), at first-run setup and at SSO provisioning. A role someone created earlier under one of these names is left alone and grants nothing (seeding logs its id). Assign roles on the **Users** page or with `PUT /beacon/api/users/{id}/roles` (`{ "roleIds": [...] }`).
+- **Through a Beacon role.** Each permission is granted by one level-0 system role, named after it by default; `Beacon:Authorization:Roles:{Permission}` maps it to another name (see [Configuration](/getting-started/configuration/#functional-permissions-role-names-identity-provider-app-roles-separation-of-duties)). Beacon creates the missing roles [when it migrates](/integrate/database/#system-roles), and again when roles are listed for assignment (`GET /beacon/api/users/roles`), at first-run setup and at SSO provisioning. A role someone created earlier under one of these names is left alone and grants nothing (seeding logs its id). Assign roles on the **Users** page or with `PUT /beacon/api/users/{id}/roles` (`{ "roleIds": [...] }`).
 - **Through an identity-provider app role** (opt-in, `Beacon:Authorization:IdpRoles`). At single sign-on, app roles listed in `IdpRoles:Map` add their permission to the session's claims, issued by Beacon's sign-in. Nothing is stored; the permission counts for `IdpRoles:ClaimLifetimeMinutes` (default 60) after that sign-in, does not show on the Users page, and never reaches an API key. Only the six permissions can be mapped, never Admin, Editor or Viewer.
 - **On a host without Beacon user management**, the session's `Admin` role claim grants every permission. Other role claims named like a permission's role grant it only with `Beacon:Authorization:Roles:HonourHostRoleClaims: true` (default `false`).
 - **Default roles are never privileged.** `Beacon:Authentication:Oidc:DefaultRoleName` and `Beacon:Mcp:Callers:Users:DefaultRoleName` may not name the Admin role or a functional role; startup fails otherwise (for the MCP setting, while user callers are enabled with `AutoProvision`).
@@ -400,7 +400,7 @@ Projects became the authorization boundary on the REST API, the UI, the MCP play
 
 Existing Admins are unchanged: they hold every permission, and the new roles are optional.
 
-- The six roles are created as level-0 system roles when roles are next listed or seeded; a role of yours with one of those names grants nothing until renamed (or map the permission to another name).
+- The six roles are created as level-0 system roles at the next migration (`UseBeacon` or a standalone migrator), or when roles are next listed; a role of yours with one of those names grants nothing until renamed (or map the permission to another name).
 - The listed routes carry `BeaconApi.{Permission}` policies and re-check the permission live; a demoted Admin's session is refused on them.
 - On a host without Beacon user management, role claims named like a permission no longer grant it unless `Roles:HonourHostRoleClaims` is `true`.
 - `DefaultRoleName` (OIDC and MCP callers) may no longer name the Admin role or a functional role.
