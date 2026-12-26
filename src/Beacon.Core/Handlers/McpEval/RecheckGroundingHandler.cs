@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Beacon.Core.Authorization;
@@ -33,7 +33,7 @@ internal sealed class RecheckGroundingHandler(
         "The question holds characters that do not show on screen (such as bidirectional overrides, zero-width characters, tag "
         + "characters or variation selectors); a prompt leaves it out.";
 
-    public async Task<RecheckGroundingResult> Handle(RecheckGroundingQuery request, CancellationToken cancellationToken)
+    public async Task<RecheckGroundingResult> HandleAsync(RecheckGroundingQuery request, CancellationToken cancellationToken)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 

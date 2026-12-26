@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Beacon.AI.Services.Documentation;
 using Beacon.Core.Handlers.Projects;
 
@@ -7,7 +7,7 @@ namespace Beacon.AI.Handlers.Projects;
 internal sealed class ExportProjectDocumentationHandler(
     IProjectDocumentationService documentationService) : IRequestHandler<ExportProjectDocumentationCommand, ExportProjectDocumentationResult>
 {
-    public async Task<ExportProjectDocumentationResult> Handle(
+    public async Task<ExportProjectDocumentationResult> HandleAsync(
         ExportProjectDocumentationCommand request,
         CancellationToken cancellationToken)
     {

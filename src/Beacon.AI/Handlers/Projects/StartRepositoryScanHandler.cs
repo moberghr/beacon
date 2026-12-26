@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Beacon.Core.Authorization;
@@ -18,7 +18,7 @@ internal sealed class StartRepositoryScanHandler(
 {
     internal const string AlreadyRunningMessage = "A scan of this project's repositories is already queued or running.";
 
-    public async Task<BackgroundTaskTicket> Handle(StartRepositoryScanCommand request, CancellationToken cancellationToken)
+    public async Task<BackgroundTaskTicket> HandleAsync(StartRepositoryScanCommand request, CancellationToken cancellationToken)
     {
         List<int> repoIds;
         await using (var context = await contextFactory.CreateDbContextAsync(cancellationToken))

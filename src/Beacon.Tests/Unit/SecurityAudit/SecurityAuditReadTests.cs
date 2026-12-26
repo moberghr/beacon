@@ -35,7 +35,7 @@ public class SecurityAuditReadTests
         var capture = (sqlServer ? SqlCapture.OnSqlServer() : new SqlCapture()).AnsweringCountsWithOne();
         var audit = new RecordingSecurityAudit(Auditor());
 
-        await Handler(capture.Factory(), audit, new LogRecorder()).Handle(
+        await Handler(capture.Factory(), audit, new LogRecorder()).HandleAsync(
             new GetSecurityAuditEventsQuery
             {
                 From = From,
@@ -67,7 +67,7 @@ public class SecurityAuditReadTests
         var capture = new SqlCapture().AnsweringCountsWithOne();
 
         await Handler(capture.Factory(), new RecordingSecurityAudit(Auditor()), new LogRecorder())
-            .Handle(new GetSecurityAuditEventsQuery { From = From, To = To }, CancellationToken.None);
+            .HandleAsync(new GetSecurityAuditEventsQuery { From = From, To = To }, CancellationToken.None);
 
         var page = capture.Commands[1];
         page.Should().Contain("s.created_time >= @").And.Contain("s.created_time <= @").And.Contain("ORDER BY s.created_time DESC");
@@ -100,7 +100,7 @@ public class SecurityAuditReadTests
             .ReturnsAsync(() => new RecordingBeaconContext(new Dictionary<Type, object> { [typeof(SecurityAuditEvent)] = RecordingBeaconContext.MemorySet(rows, saved) }, saved));
 
         var page = await Handler(factory.Object, new RecordingSecurityAudit(Auditor()), new LogRecorder())
-            .Handle(new GetSecurityAuditEventsQuery { From = From, To = To }, CancellationToken.None);
+            .HandleAsync(new GetSecurityAuditEventsQuery { From = From, To = To }, CancellationToken.None);
 
         page.TotalCount.Should().Be(2, "the event before the window is not read");
         page.Items.Select(x => x.Id).Should().Equal(2, 1);
@@ -123,7 +123,7 @@ public class SecurityAuditReadTests
         var audit = new RecordingSecurityAudit(Auditor());
         var logs = new LogRecorder();
 
-        await Handler(capture.Factory(), audit, logs).Handle(
+        await Handler(capture.Factory(), audit, logs).HandleAsync(
             new GetSecurityAuditEventsQuery { From = From, To = To, Category = "identity'; select 1 --", ResourceId = "ext-secret-id", ActorUserId = 3 },
             CancellationToken.None);
 
@@ -145,7 +145,7 @@ public class SecurityAuditReadTests
         var audit = new RecordingSecurityAudit(Auditor());
 
         var act = () => Handler(capture.Factory(), audit, new LogRecorder())
-            .Handle(new GetSecurityAuditEventsQuery { From = From, To = From.AddDays(days) }, CancellationToken.None);
+            .HandleAsync(new GetSecurityAuditEventsQuery { From = From, To = From.AddDays(days) }, CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>();
         capture.Commands.Should().BeEmpty();
@@ -156,7 +156,7 @@ public class SecurityAuditReadTests
     public async Task AReadWithoutAWindow_IsRefused()
     {
         var act = () => Handler(new SqlCapture().Factory(), new RecordingSecurityAudit(), new LogRecorder())
-            .Handle(new GetSecurityAuditEventsQuery { To = To }, CancellationToken.None);
+            .HandleAsync(new GetSecurityAuditEventsQuery { To = To }, CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*required*");
     }
@@ -179,7 +179,7 @@ public class SecurityAuditReadTests
         var audit = new RecordingSecurityAudit(Auditor());
 
         var result = await VerifyHandler(factory.Object, audit)
-            .Handle(new VerifySecurityAuditCommand(From, To), CancellationToken.None);
+            .HandleAsync(new VerifySecurityAuditCommand(From, To), CancellationToken.None);
 
         result.Should().BeEquivalentTo(new VerifySecurityAuditResult(4, 1, 2, 1, [2, 3, 4]) { Outcome = SecurityAuditOutcomes.Failure });
         var verified = audit.Single();
@@ -200,7 +200,7 @@ public class SecurityAuditReadTests
         var audit = new RecordingSecurityAudit(Auditor());
 
         var result = await VerifyHandler([intact, changed, alsoIntact, forged], audit)
-            .Handle(new VerifySecurityAuditCommand(From, To, [3, 2, 3]), CancellationToken.None);
+            .HandleAsync(new VerifySecurityAuditCommand(From, To, [3, 2, 3]), CancellationToken.None);
 
         result.Should().BeEquivalentTo(
             new VerifySecurityAuditResult(2, 1, 1, 0, [2])
@@ -220,7 +220,7 @@ public class SecurityAuditReadTests
         var ids = Enumerable.Range(1, VerifySecurityAuditHandler.MaxEventIds + 1).ToList();
 
         var act = () => VerifyHandler(capture.Factory(), audit)
-            .Handle(new VerifySecurityAuditCommand(From, To, ids), CancellationToken.None);
+            .HandleAsync(new VerifySecurityAuditCommand(From, To, ids), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>();
         capture.Commands.Should().BeEmpty();
@@ -234,7 +234,7 @@ public class SecurityAuditReadTests
         var capture = (sqlServer ? SqlCapture.OnSqlServer() : new SqlCapture()).AnsweringCountsWithOne();
 
         await VerifyHandler(capture.Factory(), new RecordingSecurityAudit(Auditor()))
-            .Handle(new VerifySecurityAuditCommand(From, To, [5, 6]), CancellationToken.None);
+            .HandleAsync(new VerifySecurityAuditCommand(From, To, [5, 6]), CancellationToken.None);
 
         capture.Commands.Should().ContainSingle().Which.Should().Contain(fragment);
     }

@@ -7,7 +7,7 @@ using Beacon.Core.Handlers.Embed;
 using Beacon.Core.Models;
 using Beacon.Core.Services.Embed;
 using FluentAssertions;
-using MediatR;
+using Warp.Core.Handlers;
 using Moq;
 using NUnit.Framework;
 

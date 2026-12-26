@@ -21,7 +21,7 @@ public class GetDescriptionItemsTranslationTests
         var capture = (sqlServer ? SqlCapture.OnSqlServer() : new SqlCapture()).AnsweringCountsWithOne();
 
         var page = await new GetDescriptionItemsHandler(capture.Factory())
-            .Handle(new GetDescriptionItemsQuery { DataSourceId = 7, Page = 2, PageSize = 10 }, CancellationToken.None);
+            .HandleAsync(new GetDescriptionItemsQuery { DataSourceId = 7, Page = 2, PageSize = 10 }, CancellationToken.None);
 
         capture.Commands.Should().HaveCount(2, "the count, then the page");
         capture.Commands.Should().OnlyContain(x => x.Contains(bySource));
@@ -37,7 +37,7 @@ public class GetDescriptionItemsTranslationTests
         var capture = new SqlCapture().AnsweringCountsWithOne();
 
         await new GetDescriptionItemsHandler(capture.Factory())
-            .Handle(new GetDescriptionItemsQuery { DataSourceId = 7, Sort = "-staleSince" }, CancellationToken.None);
+            .HandleAsync(new GetDescriptionItemsQuery { DataSourceId = 7, Sort = "-staleSince" }, CancellationToken.None);
 
         capture.Commands[1].Should().Contain("ORDER BY m.stale_since DESC, m.id");
     }
@@ -56,7 +56,7 @@ public class GetDescriptionItemsTranslationTests
         var capture = new SqlCapture();
 
         var act = () => new GetDescriptionItemsHandler(capture.Factory())
-            .Handle(new GetDescriptionItemsQuery { DataSourceId = 0 }, CancellationToken.None);
+            .HandleAsync(new GetDescriptionItemsQuery { DataSourceId = 0 }, CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>();
         capture.Commands.Should().BeEmpty();

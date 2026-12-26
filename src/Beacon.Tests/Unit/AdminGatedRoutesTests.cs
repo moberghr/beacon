@@ -1,6 +1,6 @@
 using System.Security.Claims;
 using FluentAssertions;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -397,7 +397,7 @@ public class AdminGatedRoutesTests
         var capture = new SqlCapture().ThenScalar(0);
         var handler = new GetHomeTrendsHandler(capture.Factory(), TestProjectAccess.Evaluator(TestProjectAccess.Unrestricted));
 
-        var act = () => handler.Handle(new GetHomeTrendsQuery(requested), CancellationToken.None);
+        var act = () => handler.HandleAsync(new GetHomeTrendsQuery(requested), CancellationToken.None);
 
         await act.Should().ThrowAsync<SqlCapturedException>();
         capture.Commands[1].Should().Contain("created_time <= @");
@@ -412,7 +412,7 @@ public class AdminGatedRoutesTests
         var logs = new LogRecorder();
         var handler = CreateProjectHandler(saved, Principal(RoleService.RoleNames.Editor), logs);
 
-        var act = () => handler.Handle(new CreateProjectCommand("p", null, [], ["https://github.com/acme/repo"], "ghp_secret"), CancellationToken.None);
+        var act = () => handler.HandleAsync(new CreateProjectCommand("p", null, [], ["https://github.com/acme/repo"], "ghp_secret"), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>();
         saved.Should().BeEmpty();
@@ -427,7 +427,7 @@ public class AdminGatedRoutesTests
         var saved = new List<object>();
 
         await CreateProjectHandler(saved, Principal(BeaconPermissions.SecurityAdmin))
-            .Handle(new CreateProjectCommand("p", null, [], ["https://github.com/acme/repo"], "ghp_secret"), CancellationToken.None);
+            .HandleAsync(new CreateProjectCommand("p", null, [], ["https://github.com/acme/repo"], "ghp_secret"), CancellationToken.None);
 
         saved.OfType<Project>().Should().ContainSingle().Which.Repositories.Should().OnlyContain(x => x.EncryptedAccessToken == "enc");
     }
@@ -439,9 +439,9 @@ public class AdminGatedRoutesTests
         var adminSaved = new List<object>();
 
         await CreateProjectHandler(editorSaved, Principal(RoleService.RoleNames.Editor))
-            .Handle(new CreateProjectCommand("p", null, [], ["https://github.com/acme/repo"]), CancellationToken.None);
+            .HandleAsync(new CreateProjectCommand("p", null, [], ["https://github.com/acme/repo"]), CancellationToken.None);
         await CreateProjectHandler(adminSaved, Principal(RoleService.RoleNames.Admin))
-            .Handle(new CreateProjectCommand("p", null, [], ["https://github.com/acme/repo"], "ghp_secret"), CancellationToken.None);
+            .HandleAsync(new CreateProjectCommand("p", null, [], ["https://github.com/acme/repo"], "ghp_secret"), CancellationToken.None);
 
         editorSaved.OfType<Project>().Should().ContainSingle().Which.Repositories.Should().OnlyContain(x => x.EncryptedAccessToken == null);
         adminSaved.OfType<Project>().Should().ContainSingle().Which.Repositories.Should().OnlyContain(x => x.EncryptedAccessToken == "enc");

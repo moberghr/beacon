@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -27,7 +27,7 @@ internal sealed class SearchProjectMemberCandidatesHandler(
     public const int MaxCandidates = 20;
     public const int MaxSearchesPerMinute = 30;
 
-    public async Task<SearchProjectMemberCandidatesResult> Handle(
+    public async Task<SearchProjectMemberCandidatesResult> HandleAsync(
         SearchProjectMemberCandidatesQuery request,
         CancellationToken cancellationToken)
     {

@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Beacon.Core.Configuration;
@@ -19,7 +19,7 @@ internal sealed class GetApiKeysHandler(
     IBeaconRequestPrincipal requestPrincipal)
     : IRequestHandler<GetApiKeysQuery, PagedList<ApiKeyEntry>>
 {
-    public async Task<PagedList<ApiKeyEntry>> Handle(
+    public async Task<PagedList<ApiKeyEntry>> HandleAsync(
         GetApiKeysQuery request,
         CancellationToken cancellationToken)
     {

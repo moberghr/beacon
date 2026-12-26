@@ -27,7 +27,7 @@ public class RevokeEmbedGrantHandlerTests
         var capture = new SqlCapture().ThenRow(4, DBNull.Value).ThenRowsAffected(1);
         var audit = new RecordingSecurityAudit(RecordingSecurityAudit.User(3, "ext-ada"));
 
-        var result = await Handler(capture, audit).Handle(new RevokeEmbedGrantCommand(9), CancellationToken.None);
+        var result = await Handler(capture, audit).HandleAsync(new RevokeEmbedGrantCommand(9), CancellationToken.None);
 
         result.Should().Be(new RevokeEmbedGrantResult(9, Now.UtcDateTime, Revoked: true));
         capture.Commands.Should().HaveCount(2);
@@ -50,7 +50,7 @@ public class RevokeEmbedGrantHandlerTests
         var capture = new SqlCapture().ThenRow(4, revokedTime);
         var audit = new RecordingSecurityAudit();
 
-        var result = await Handler(capture, audit).Handle(new RevokeEmbedGrantCommand(9), CancellationToken.None);
+        var result = await Handler(capture, audit).HandleAsync(new RevokeEmbedGrantCommand(9), CancellationToken.None);
 
         result.Should().Be(new RevokeEmbedGrantResult(9, revokedTime, Revoked: false));
         capture.Commands.Should().ContainSingle("nothing is written");
@@ -64,7 +64,7 @@ public class RevokeEmbedGrantHandlerTests
         var capture = new SqlCapture().ThenRow(4, DBNull.Value).ThenRowsAffected(0).ThenRow(otherTime);
         var audit = new RecordingSecurityAudit();
 
-        var result = await Handler(capture, audit).Handle(new RevokeEmbedGrantCommand(9), CancellationToken.None);
+        var result = await Handler(capture, audit).HandleAsync(new RevokeEmbedGrantCommand(9), CancellationToken.None);
 
         result.Should().Be(new RevokeEmbedGrantResult(9, otherTime, Revoked: false));
         audit.Events.Should().BeEmpty();
@@ -76,7 +76,7 @@ public class RevokeEmbedGrantHandlerTests
         var capture = new SqlCapture().ThenRow(4, DBNull.Value);
         var audit = new RecordingSecurityAudit();
 
-        var act = () => Handler(capture, audit, TestProjectAccess.ReadableIn(7)).Handle(new RevokeEmbedGrantCommand(9), CancellationToken.None);
+        var act = () => Handler(capture, audit, TestProjectAccess.ReadableIn(7)).HandleAsync(new RevokeEmbedGrantCommand(9), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconNotFoundException>();
         capture.Commands.Should().ContainSingle("only the read of the grant ran");
@@ -86,7 +86,7 @@ public class RevokeEmbedGrantHandlerTests
     [Test]
     public async Task AnUnknownGrant_IsRefused()
     {
-        var act = () => Handler(new SqlCapture().ThenNoRows(), new RecordingSecurityAudit()).Handle(new RevokeEmbedGrantCommand(9), CancellationToken.None);
+        var act = () => Handler(new SqlCapture().ThenNoRows(), new RecordingSecurityAudit()).HandleAsync(new RevokeEmbedGrantCommand(9), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*not found*");
     }

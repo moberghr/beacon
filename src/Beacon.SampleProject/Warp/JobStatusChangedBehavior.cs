@@ -13,6 +13,7 @@ namespace Beacon.SampleProject.Warp;
 /// The behavior wraps handler execution, so it covers the <c>Processing → Succeeded/Failed</c>
 /// transitions a background job goes through while running (the enqueue itself already returned
 /// the job id to the caller). Faults in delivery are logged, never allowed to fail the job.
+/// The <see cref="IJob"/> constraint keeps it off in-memory requests: one that a job sends would report the job's state again.
 /// </summary>
 public sealed class JobStatusChangedBehavior<TRequest, TResponse>(
     IJobContext jobContext,
@@ -20,7 +21,7 @@ public sealed class JobStatusChangedBehavior<TRequest, TResponse>(
     TimeProvider timeProvider,
     ILogger<JobStatusChangedBehavior<TRequest, TResponse>> logger)
     : IPipelineBehavior<TRequest, TResponse>
-    where TRequest : IRequest<TResponse>
+    where TRequest : IJob, IRequest<TResponse>
 {
     public async Task<TResponse> HandleAsync(
         TRequest request,

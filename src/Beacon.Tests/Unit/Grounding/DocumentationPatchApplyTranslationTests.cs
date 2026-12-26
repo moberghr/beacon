@@ -204,7 +204,7 @@ public class DocumentationPatchApplyTranslationTests
     private static Task Apply(SqlCapture capture, ISecurityAuditRecorder audit)
     {
         return new ApplyDocumentationPatchHandler(capture.Factory(), audit)
-            .Handle(new ApplyDocumentationPatchCommand { PatchId = 31, AppliedByUserId = 42 }, CancellationToken.None);
+            .HandleAsync(new ApplyDocumentationPatchCommand { PatchId = 31, AppliedByUserId = 42 }, CancellationToken.None);
     }
 
     // The patch row as EF reads it by id: id, then the other columns by name.

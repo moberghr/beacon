@@ -56,7 +56,7 @@ public class DataSourceEditRouteTests
         var source = StoredSource();
         var service = Service([source], storedConnection: "Host=old.internal;Database=sales;Password=old-pass;SSL Mode=VerifyFull");
 
-        await new UpdateDataSourceHandler(service).Handle(
+        await new UpdateDataSourceHandler(service).HandleAsync(
             new UpdateDataSourceCommand(12, "warehouse", DatabaseEngineType.MySQL, "Server=db;Database=sales;Uid=reader;Password=new-pass;SslMode=VerifyFull", false, 5, 6, true, ["audit"], ["sales"], ConfirmTargetChange: true),
             CancellationToken.None);
 
@@ -82,7 +82,7 @@ public class DataSourceEditRouteTests
         var source = StoredSource();
         var service = Service([source], storedConnection: "Host=old.internal;Database=sales;Password=old-pass;SSL Mode=VerifyFull");
 
-        await new UpdateDataSourceHandler(service).Handle(
+        await new UpdateDataSourceHandler(service).HandleAsync(
             new UpdateDataSourceCommand(12, "warehouse", DatabaseEngineType.PostgreSQL, null, null, null, null, null, null, null),
             CancellationToken.None);
 
@@ -108,7 +108,7 @@ public class DataSourceEditRouteTests
         var stored = source.EncryptedConnectionData;
         var service = Service([source], storedConnection: "Host=old.internal;Database=sales;Password=old-pass;SSL Mode=VerifyFull");
 
-        var act = () => new UpdateDataSourceHandler(service).Handle(
+        var act = () => new UpdateDataSourceHandler(service).HandleAsync(
             new UpdateDataSourceCommand(12, "warehouse", DatabaseEngineType.PostgreSQL, "Host=new.internal;Database=sales;Password=new-pass;SSL Mode=VerifyFull", null, null, null, null, null, null),
             CancellationToken.None);
 
@@ -123,7 +123,7 @@ public class DataSourceEditRouteTests
         var factory = new Mock<IDbContextFactory<BeaconContext>>(MockBehavior.Strict);
         var service = Service([StoredSource()], factory: factory.Object);
 
-        var act = () => new UpdateDataSourceHandler(service).Handle(
+        var act = () => new UpdateDataSourceHandler(service).HandleAsync(
             new UpdateDataSourceCommand(12, name, DatabaseEngineType.PostgreSQL, null, null, null, null, null, null, null),
             CancellationToken.None);
 
@@ -141,7 +141,7 @@ public class DataSourceEditRouteTests
         var actors = new Mock<IBeaconActorAccessor>();
         actors.Setup(x => x.GetCurrentAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new BeaconActor("ext-ada", false) { BeaconUserId = 7 });
 
-        await new SetDataSourceEnabledHandler(service, actors.Object).Handle(new SetDataSourceEnabledCommand(12, enabled), CancellationToken.None);
+        await new SetDataSourceEnabledHandler(service, actors.Object).HandleAsync(new SetDataSourceEnabledCommand(12, enabled), CancellationToken.None);
 
         source.DisabledTime.HasValue.Should().Be(!enabled);
         source.DisabledByUserId.Should().Be(enabled ? null : 7);

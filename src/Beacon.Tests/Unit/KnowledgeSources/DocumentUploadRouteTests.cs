@@ -16,7 +16,7 @@ using Beacon.Core.Models;
 using Beacon.Tests.Common;
 using Beacon.Tests.Unit.HostDocs;
 using FluentAssertions;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;

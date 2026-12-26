@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.DTOs;
-using MediatR;
+using Warp.Core.Handlers;
 using Beacon.Core.Authorization;
 
 namespace Beacon.Core.Handlers.Tasks;
@@ -10,7 +10,7 @@ namespace Beacon.Core.Handlers.Tasks;
 internal sealed class GetTaskCommentsHandler(IDbContextFactory<BeaconContext> contextFactory)
     : IRequestHandler<GetTaskCommentsQuery, TaskCommentsResult>
 {
-    public async Task<TaskCommentsResult> Handle(GetTaskCommentsQuery request, CancellationToken cancellationToken)
+    public async Task<TaskCommentsResult> HandleAsync(GetTaskCommentsQuery request, CancellationToken cancellationToken)
     {
         var comments = await Read(request.TaskId, cancellationToken);
 

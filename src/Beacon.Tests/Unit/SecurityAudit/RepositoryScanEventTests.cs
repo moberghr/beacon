@@ -38,7 +38,7 @@ public class RepositoryScanEventTests
         var audit = new RecordingSecurityAudit(new BeaconActor("ext-ada", false) { Kind = BeaconPrincipalKind.User, BeaconUserId = 3, IsActiveUser = true });
 
         await new ScanAllRepositoriesHandler(factory.Object, Mock.Of<IGitHubScannerService>(), TestProjectAccess.Actors(), audit, NullLogger<ScanAllRepositoriesHandler>.Instance)
-            .Handle(new ScanAllRepositoriesCommand(4), CancellationToken.None);
+            .HandleAsync(new ScanAllRepositoriesCommand(4), CancellationToken.None);
 
         audit.Single("example.test", "finance").Should().BeEquivalentTo(
             new { Action = SecurityAuditActions.RepositoryScanRequested, ActorUserId = (int?)3, ProjectId = (int?)4, ResourceId = "4", DetailsJson = "{\"repositoryIds\":[9,12]}" },

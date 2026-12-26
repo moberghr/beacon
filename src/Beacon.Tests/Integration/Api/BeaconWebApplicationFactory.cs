@@ -16,7 +16,6 @@ using Microsoft.Extensions.Hosting;
 using Npgsql;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Infrastructure.Internal;
 using NUnit.Framework;
-using Warp.Worker;
 
 namespace Beacon.Tests.Integration.Api;
 
@@ -97,7 +96,7 @@ public sealed class BeaconWebApplicationFactory : WebApplicationFactory<Program>
         // Testing is not Development: Data Protection needs an application name and a key ring encrypted at rest.
         builder.UseSetting(BeaconDataProtectionExtensions.ApplicationNameKey, "beacon-integration-tests");
         builder.ConfigureTestServices(TestDataProtection.UseEncryptedInMemoryKeyRing);
-        builder.ConfigureTestServices(StopOnceHostedService.Wrap<WarpServerRegistration<WarpDbContext>>);
+        builder.ConfigureTestServices(x => StopOnceHostedService.Wrap(x, "WarpServerRegistration"));
     }
 
     protected override IHost CreateHost(IHostBuilder builder)

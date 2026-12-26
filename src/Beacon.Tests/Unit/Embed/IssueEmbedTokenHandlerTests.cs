@@ -25,7 +25,7 @@ public class IssueEmbedTokenHandlerTests
         var (grant, _) = kit.Grant();
         var audit = new RecordingSecurityAudit(kit.Actor(grant, EmbedCredential.GrantSecret));
 
-        var result = await Handler(kit, grant, audit: audit).Handle(new IssueEmbedTokenCommand(Locked("7"), null), CancellationToken.None);
+        var result = await Handler(kit, grant, audit: audit).HandleAsync(new IssueEmbedTokenCommand(Locked("7"), null), CancellationToken.None);
 
         var check = await kit.Codec.ValidateAsync(result.Token);
         check.Payload!.GrantPublicId.Should().Be(grant.PublicId);
@@ -47,7 +47,7 @@ public class IssueEmbedTokenHandlerTests
         var kit = new EmbedTestKit();
         var (grant, _) = kit.Grant();
 
-        var result = await Handler(kit, grant).Handle(new IssueEmbedTokenCommand(Locked("7"), asked), CancellationToken.None);
+        var result = await Handler(kit, grant).HandleAsync(new IssueEmbedTokenCommand(Locked("7"), asked), CancellationToken.None);
 
         result.ExpiresAt.Should().Be(EmbedTestKit.Now.AddSeconds(expected));
     }
@@ -59,7 +59,7 @@ public class IssueEmbedTokenHandlerTests
         var (grant, _) = kit.Grant(expiresInDays: 1);
         kit.Clock.Advance(TimeSpan.FromDays(1) - TimeSpan.FromSeconds(40));
 
-        var result = await Handler(kit, grant).Handle(new IssueEmbedTokenCommand(Locked("7"), null), CancellationToken.None);
+        var result = await Handler(kit, grant).HandleAsync(new IssueEmbedTokenCommand(Locked("7"), null), CancellationToken.None);
 
         result.ExpiresAt.Should().Be(grant.ExpiresTime);
     }
@@ -71,7 +71,7 @@ public class IssueEmbedTokenHandlerTests
         var kit = new EmbedTestKit();
         var (grant, _) = kit.Grant();
 
-        var act = () => Handler(kit, grant).Handle(new IssueEmbedTokenCommand(Locked("7"), asked), CancellationToken.None);
+        var act = () => Handler(kit, grant).HandleAsync(new IssueEmbedTokenCommand(Locked("7"), asked), CancellationToken.None);
 
         await act.Should().ThrowAsync<EmbedRequestInvalidException>();
     }
@@ -86,7 +86,7 @@ public class IssueEmbedTokenHandlerTests
         var (grant, _) = kit.Grant();
         var locked = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(lockedJson)!;
 
-        var act = () => Handler(kit, grant).Handle(new IssueEmbedTokenCommand(locked, null), CancellationToken.None);
+        var act = () => Handler(kit, grant).HandleAsync(new IssueEmbedTokenCommand(locked, null), CancellationToken.None);
 
         await act.Should().ThrowAsync<EmbedRequestInvalidException>().WithMessage(expected);
         grant.LastTokenIssuedTime.Should().BeNull();
@@ -99,10 +99,10 @@ public class IssueEmbedTokenHandlerTests
         var (grant, _) = kit.Grant();
         var admin = new BeaconActor(EmbedTestKit.CreatorExternalId, true) { Kind = BeaconPrincipalKind.User, BeaconUserId = EmbedTestKit.CreatorId, IsActiveUser = true };
 
-        var asUser = () => Handler(kit, grant, admin).Handle(new IssueEmbedTokenCommand(Locked("7"), null), CancellationToken.None);
-        var asToken = () => Handler(kit, grant, kit.Actor(grant, EmbedCredential.Token)).Handle(new IssueEmbedTokenCommand(Locked("7"), null), CancellationToken.None);
+        var asUser = () => Handler(kit, grant, admin).HandleAsync(new IssueEmbedTokenCommand(Locked("7"), null), CancellationToken.None);
+        var asToken = () => Handler(kit, grant, kit.Actor(grant, EmbedCredential.Token)).HandleAsync(new IssueEmbedTokenCommand(Locked("7"), null), CancellationToken.None);
         var withoutCreator = () => Handler(kit, grant, kit.Actor(grant, EmbedCredential.GrantSecret) with { BeaconUserId = null })
-            .Handle(new IssueEmbedTokenCommand(Locked("7"), null), CancellationToken.None);
+            .HandleAsync(new IssueEmbedTokenCommand(Locked("7"), null), CancellationToken.None);
 
         await asUser.Should().ThrowAsync<EmbedUnavailableException>();
         await asToken.Should().ThrowAsync<EmbedUnavailableException>();
@@ -117,11 +117,11 @@ public class IssueEmbedTokenHandlerTests
         var (revoked, _) = kit.Grant(revoked: EmbedTestKit.Now.UtcDateTime);
         var (superseded, _) = kit.Grant();
 
-        var revokedAct = () => Handler(kit, revoked).Handle(new IssueEmbedTokenCommand(Locked("7"), null), CancellationToken.None);
+        var revokedAct = () => Handler(kit, revoked).HandleAsync(new IssueEmbedTokenCommand(Locked("7"), null), CancellationToken.None);
         (await revokedAct.Should().ThrowAsync<EmbedUnavailableException>()).Which.Reason.Should().Be(EmbedRefusalCodes.Revoked);
 
         kit.Supersede();
-        var supersededAct = () => Handler(kit, superseded).Handle(new IssueEmbedTokenCommand(Locked("7"), null), CancellationToken.None);
+        var supersededAct = () => Handler(kit, superseded).HandleAsync(new IssueEmbedTokenCommand(Locked("7"), null), CancellationToken.None);
         (await supersededAct.Should().ThrowAsync<EmbedUnavailableException>()).Which.Reason.Should().Be(EmbedRefusalCodes.Superseded);
     }
 

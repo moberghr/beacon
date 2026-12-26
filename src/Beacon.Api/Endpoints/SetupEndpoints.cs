@@ -9,7 +9,7 @@ using Beacon.Core.Helpers;
 using Beacon.Core.Models.UserManagement;
 using Beacon.Core.Services;
 using Beacon.Core.Services.Security;
-using MediatR;
+using Warp.Core.Handlers;
 
 namespace Beacon.Api.Endpoints;
 

@@ -10,7 +10,7 @@ using Beacon.Core.Models;
 using Beacon.Core.Worker;
 using Beacon.Tests.Common;
 using FluentAssertions;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -268,9 +268,9 @@ public class ProjectAuthorizationBehaviorTests
         var behaviour = new ProjectAuthorizationBehavior<GetProjectDetailQuery, GetProjectDetailResult>(provider);
         var reached = false;
 
-        var act = () => behaviour.Handle(
+        var act = () => behaviour.HandleAsync(
             new GetProjectDetailQuery(OtherProject),
-            _ =>
+            (_, _) =>
             {
                 reached = true;
 
@@ -295,7 +295,7 @@ public class ProjectAuthorizationBehaviorTests
             .Returns(TestAudiences.Request(null));
         var behaviour = new ProjectAuthorizationBehavior<PlainRequest, int>(provider.Object);
 
-        var result = await behaviour.Handle(new PlainRequest(), _ => Task.FromResult(42), CancellationToken.None);
+        var result = await behaviour.HandleAsync(new PlainRequest(), (_, _) => Task.FromResult(42), CancellationToken.None);
 
         result.Should().Be(42);
         provider.Verify(x => x.GetService(typeof(IDocumentAudienceResolver)), Times.Once);

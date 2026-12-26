@@ -15,7 +15,7 @@ namespace Beacon.Tests.Integration.Api;
 /// Handler-level rather than over HTTP: the two handlers whose behaviour is not a straight EF read take
 /// only service dependencies, so they are testable without a database (§4.7 forbids
 /// <c>UseInMemoryDatabase</c>). HTTP exposure itself is guaranteed by
-/// <see cref="OpenApiContractTests.EveryMediatRHandlerIsExposedViaHttp"/>, and the EF-backed handlers'
+/// <see cref="OpenApiContractTests.EveryHandlerIsExposedViaHttp"/>, and the EF-backed handlers'
 /// query shapes are covered by <c>SchemaRelationshipTranslationTests</c>.
 /// </remarks>
 [TestFixture]
@@ -40,7 +40,7 @@ public class SchemaRelationshipEndpointTests
             .ReturnsAsync(report);
 
         var handler = new GetSchemaHealthHandler(graphService.Object);
-        var result = await handler.Handle(new GetSchemaHealthQuery(7), CancellationToken.None);
+        var result = await handler.HandleAsync(new GetSchemaHealthQuery(7), CancellationToken.None);
 
         result.TableCount.Should().Be(12);
         result.RelationshipCount.Should().Be(9);
@@ -57,7 +57,7 @@ public class SchemaRelationshipEndpointTests
     {
         var handler = new GetSchemaHealthHandler(Mock.Of<ISchemaGraphService>());
 
-        var act = async () => await handler.Handle(new GetSchemaHealthQuery(0), CancellationToken.None);
+        var act = async () => await handler.HandleAsync(new GetSchemaHealthQuery(0), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>()
             .WithMessage("*must be positive*");
@@ -79,7 +79,7 @@ public class SchemaRelationshipEndpointTests
             .ReturnsAsync(proposals);
 
         var handler = new PreviewSchemaRelationshipDiscoveryHandler(syncService.Object);
-        var result = await handler.Handle(new PreviewSchemaRelationshipDiscoveryQuery(3), CancellationToken.None);
+        var result = await handler.HandleAsync(new PreviewSchemaRelationshipDiscoveryQuery(3), CancellationToken.None);
 
         result.Proposals.Should().ContainSingle();
         result.Proposals[0].SourceColumn.Should().Be("customer_id");
@@ -95,7 +95,7 @@ public class SchemaRelationshipEndpointTests
     {
         var handler = new PreviewSchemaRelationshipDiscoveryHandler(Mock.Of<ISchemaRelationshipSyncService>());
 
-        var act = async () => await handler.Handle(
+        var act = async () => await handler.HandleAsync(
             new PreviewSchemaRelationshipDiscoveryQuery(-1), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>();
@@ -109,7 +109,7 @@ public class SchemaRelationshipEndpointTests
             Mock.Of<Core.Authorization.IProjectAccessEvaluator>(),
             Mock.Of<Core.Authorization.IBeaconPermissionAccessor>());
 
-        var act = async () => await handler.Handle(new GetSchemaRelationshipsQuery { DataSourceId = 0 }, CancellationToken.None);
+        var act = async () => await handler.HandleAsync(new GetSchemaRelationshipsQuery { DataSourceId = 0 }, CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>()
             .WithMessage("*must be positive*");

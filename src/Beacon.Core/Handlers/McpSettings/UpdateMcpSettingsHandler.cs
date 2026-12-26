@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -20,9 +20,9 @@ internal sealed class UpdateMcpSettingsHandler(
     IBeaconActorAccessor actorAccessor,
     ISecurityAuditRecorder securityAudit,
     ILogger<UpdateMcpSettingsHandler> logger)
-    : IRequestHandler<UpdateMcpSettingsCommand>
+    : IRequestHandler<UpdateMcpSettingsCommand, Unit>
 {
-    public async Task Handle(UpdateMcpSettingsCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(UpdateMcpSettingsCommand request, CancellationToken cancellationToken)
     {
         var data = request.Data;
 
@@ -109,6 +109,8 @@ internal sealed class UpdateMcpSettingsHandler(
             cancellationToken);
         settingsProvider.InvalidateCache();
         McpSettingsChangeAudit.Log(logger, changes, actor.LogId, null);
+
+        return Unit.Value;
     }
 }
 
@@ -119,4 +121,4 @@ internal sealed class UpdateMcpSettingsHandler(
 /// (<see cref="McpSettingsChangeAudit"/>).
 /// </summary>
 [ProjectScopeExempt("security configuration, gated by the SecurityAdmin permission", Policy = BeaconPermissions.SecurityAdminPolicy)]
-public record UpdateMcpSettingsCommand(McpSettingsData Data) : IRequest;
+public record UpdateMcpSettingsCommand(McpSettingsData Data) : IRequest<Unit>;

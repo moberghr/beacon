@@ -34,7 +34,7 @@ public class ProjectAccessDtoAndEventTests
         var scope = TestProjectAccess.Scope(new Dictionary<int, ProjectRole> { [ProjectId] = ProjectRole.ProjectAdmin }, includesOpen: true, notOpen: []);
         var capture = Detail().ThenRows([4], [6]);
 
-        var detail = (await Handler(capture, scope).Handle(new GetProjectDetailQuery(ProjectId), CancellationToken.None)).Project!;
+        var detail = (await Handler(capture, scope).HandleAsync(new GetProjectDetailQuery(ProjectId), CancellationToken.None)).Project!;
 
         detail.RequiresMembership.Should().BeTrue();
         detail.MyRole.Should().Be(ProjectRole.ProjectAdmin);
@@ -50,7 +50,7 @@ public class ProjectAccessDtoAndEventTests
         var scope = TestProjectAccess.Scope(new Dictionary<int, ProjectRole> { [ProjectId] = ProjectRole.Editor }, includesOpen: true, notOpen: []);
         var capture = Detail();
 
-        var detail = (await Handler(capture, scope).Handle(new GetProjectDetailQuery(ProjectId), CancellationToken.None)).Project!;
+        var detail = (await Handler(capture, scope).HandleAsync(new GetProjectDetailQuery(ProjectId), CancellationToken.None)).Project!;
 
         detail.MyRole.Should().Be(ProjectRole.Editor);
         detail.CanManageMembers.Should().BeFalse();
@@ -64,7 +64,7 @@ public class ProjectAccessDtoAndEventTests
         var capture = Detail().ThenNoRows().ThenNoRows();
 
         var detail = (await Handler(capture, TestProjectAccess.Unrestricted, Mock.Of<IProjectMembershipSource>(x => x.IsAvailable == true))
-            .Handle(new GetProjectDetailQuery(ProjectId), CancellationToken.None)).Project!;
+            .HandleAsync(new GetProjectDetailQuery(ProjectId), CancellationToken.None)).Project!;
 
         detail.CanManageMembers.Should().BeFalse();
         detail.MembershipManagement.Should().Be(ProjectMembershipManagement.Host);
@@ -77,7 +77,7 @@ public class ProjectAccessDtoAndEventTests
         var withoutUserManagement = new DatabaseProjectMembershipSource(new BeaconConfiguration(), capture.Factory());
 
         var detail = (await Handler(capture, TestProjectAccess.Unrestricted, withoutUserManagement)
-            .Handle(new GetProjectDetailQuery(ProjectId), CancellationToken.None)).Project!;
+            .HandleAsync(new GetProjectDetailQuery(ProjectId), CancellationToken.None)).Project!;
 
         detail.CanManageMembers.Should().BeFalse();
         detail.MembershipManagement.Should().Be(ProjectMembershipManagement.Unavailable);
@@ -112,7 +112,7 @@ public class ProjectAccessDtoAndEventTests
         var audit = new RecordingSecurityAudit(new BeaconActor("ext-ada", false) { Kind = BeaconPrincipalKind.User, BeaconUserId = 3, IsActiveUser = true });
         var handler = new UpdateRepositoryTokenHandler(factory.Object, encryption.Object, TestProjectAccess.Actors(), audit, logs.For<UpdateRepositoryTokenHandler>());
 
-        await handler.Handle(new UpdateRepositoryTokenCommand(9, "ghp_secret_value"), CancellationToken.None);
+        await handler.HandleAsync(new UpdateRepositoryTokenCommand(9, "ghp_secret_value"), CancellationToken.None);
 
         logs.Entries.Should().ContainSingle(x => x.Message.StartsWith("Repository access token set", StringComparison.Ordinal))
             .Which.Message.Should().Contain("repository 9").And.Contain($"project {ProjectId}");

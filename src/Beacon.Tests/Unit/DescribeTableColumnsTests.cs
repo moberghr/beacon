@@ -439,7 +439,7 @@ public class DescribeTableColumnsTests
     {
         var capture = (sqlServer ? SqlCapture.OnSqlServer() : new SqlCapture()).ThenScalar(false);
 
-        var act = () => Handler(capture.Factory()).Handle(Command(), CancellationToken.None);
+        var act = () => Handler(capture.Factory()).HandleAsync(Command(), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconNotFoundException>();
         capture.Commands.Should().ContainSingle();
@@ -455,7 +455,7 @@ public class DescribeTableColumnsTests
             .ThenScalar(true)
             .ThenNoRows();
 
-        var act = () => Handler(capture.Factory()).Handle(Command(), CancellationToken.None);
+        var act = () => Handler(capture.Factory()).HandleAsync(Command(), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage(DescribeTableColumnsHandler.TableNotFoundMessage);
         capture.Commands.Should().HaveCount(2);
@@ -473,7 +473,7 @@ public class DescribeTableColumnsTests
             .ThenNoRows();
         var provider = new ScriptedProvider();
 
-        var result = await Handler(capture.Factory(), provider).Handle(Command(), CancellationToken.None);
+        var result = await Handler(capture.Factory(), provider).HandleAsync(Command(), CancellationToken.None);
 
         result.Should().Be(new DescribeTableColumnsResult(0, 0));
         provider.Requests.Should().BeEmpty();
@@ -682,7 +682,7 @@ public class DescribeTableColumnsTests
                 Audit,
                 Logger);
 
-            return handler.Handle(Command(tableName), CancellationToken.None);
+            return handler.HandleAsync(Command(tableName), CancellationToken.None);
         }
     }
 

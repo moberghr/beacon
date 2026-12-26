@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Enums;
@@ -10,7 +10,7 @@ namespace Beacon.Core.Handlers.McpLearning;
 internal sealed class GetLearningStatsHandler(IDbContextFactory<BeaconContext> contextFactory, IProjectAccessEvaluator projectAccess)
     : IRequestHandler<GetLearningStatsQuery, LearningStatsResult>
 {
-    public async Task<LearningStatsResult> Handle(GetLearningStatsQuery request, CancellationToken cancellationToken)
+    public async Task<LearningStatsResult> HandleAsync(GetLearningStatsQuery request, CancellationToken cancellationToken)
     {
         var now = DateTime.UtcNow;
         var last7Days = now.AddDays(-7);

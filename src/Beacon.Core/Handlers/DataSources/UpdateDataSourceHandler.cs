@@ -2,14 +2,14 @@ using Beacon.Core.Authorization;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Models.DataSources;
 using Beacon.Core.Services;
-using MediatR;
+using Warp.Core.Handlers;
 
 namespace Beacon.Core.Handlers.DataSources;
 
 internal sealed class UpdateDataSourceHandler(DataSourceService dataSourceService)
-    : IRequestHandler<UpdateDataSourceCommand>
+    : IRequestHandler<UpdateDataSourceCommand, Unit>
 {
-    public async Task Handle(UpdateDataSourceCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(UpdateDataSourceCommand request, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(request.Name))
         {
@@ -32,6 +32,8 @@ internal sealed class UpdateDataSourceHandler(DataSourceService dataSourceServic
         };
 
         await dataSourceService.UpdateDataSource(data, cancellationToken);
+
+        return Unit.Value;
     }
 }
 
@@ -58,7 +60,7 @@ public record UpdateDataSourceCommand(
     bool? MetadataLoadTableNamesOnly,
     List<string>? MetadataExcludeSchemas,
     List<string>? MetadataIncludeSchemas,
-    bool ConfirmTargetChange = false) : IRequest
+    bool ConfirmTargetChange = false) : IRequest<Unit>
 {
     // The compiler-generated ToString prints every member; the secrets are printed redacted.
     protected virtual bool PrintMembers(System.Text.StringBuilder builder)

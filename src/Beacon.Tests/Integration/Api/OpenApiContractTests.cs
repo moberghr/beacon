@@ -3,7 +3,7 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using FluentAssertions;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using NUnit.Framework;
@@ -11,7 +11,7 @@ using NUnit.Framework;
 namespace Beacon.Tests.Integration.Api;
 
 /// <summary>
-/// Tripwire that fails CI if a MediatR handler is added without a matching HTTP endpoint
+/// Tripwire that fails CI if a request handler is added without a matching HTTP endpoint
 /// under <c>/beacon/api/*</c>. Phase 3 page migration will introduce new handlers; the
 /// owner of those changes is responsible for wrapping each one (see ProjectsEndpoints.cs
 /// for the pattern).
@@ -68,9 +68,9 @@ public class OpenApiContractTests
     }
 
     [Test]
-    public async Task EveryMediatRHandlerIsExposedViaHttp()
+    public async Task EveryHandlerIsExposedViaHttp()
     {
-        // 1. Find every IRequest<TResult> / IRequest in Beacon.Core and Beacon.AI handler assemblies.
+        // 1. Find every IRequest<TResult> in Beacon.Core and Beacon.AI handler assemblies.
         // The Core request type is public (handlers are internal). Beacon.AI is grabbed via
         // its assembly attribute through an exposed AI service interface.
         var handlerAssemblies = new[]
@@ -82,7 +82,7 @@ public class OpenApiContractTests
         var requestTypes = handlerAssemblies
             .SelectMany(a => a.GetTypes())
             .Where(t => t is { IsAbstract: false, IsInterface: false })
-            .Where(IsMediatRRequest)
+            .Where(IsRequest)
             .Where(t => !AllowedExclusions.Contains(t.FullName ?? t.Name))
             .ToList();
 
@@ -121,15 +121,14 @@ public class OpenApiContractTests
         }
 
         missing.Should().BeEmpty(
-            "every MediatR request must have a corresponding HTTP endpoint under /beacon/api/. " +
+            "every request must have a corresponding HTTP endpoint under /beacon/api/. " +
             "Wrap new handlers in Beacon.SampleProject/Endpoints/{Area}Endpoints.cs.");
     }
 
-    private static bool IsMediatRRequest(Type t)
+    private static bool IsRequest(Type t)
     {
         return t.GetInterfaces().Any(i =>
-            i == typeof(IRequest) ||
-            (i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IRequest<>)));
+            i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IRequest<>));
     }
 
     private static string StripSuffix(string name)

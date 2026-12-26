@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Beacon.Core.Data;
@@ -61,7 +61,7 @@ internal sealed class PromoteSignalToGoldenHandler(
     // The tool of a signal that answers a natural-language question; a query or dry_run signal's "question" is SQL.
     private const string AskTool = "ask";
 
-    public async Task<PromoteSignalToGoldenResult> Handle(PromoteSignalToGoldenCommand request, CancellationToken cancellationToken)
+    public async Task<PromoteSignalToGoldenResult> HandleAsync(PromoteSignalToGoldenCommand request, CancellationToken cancellationToken)
     {
         if (request.Notes?.Length > InputLimits.GoldenNotesMaxLength)
         {

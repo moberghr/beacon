@@ -1,6 +1,6 @@
 using Beacon.Core.Data;
 using Beacon.Core.Data.Enums;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Authorization;
 using Beacon.Core.Authorization.ProjectAccess;
@@ -15,7 +15,7 @@ internal sealed class GetHomeMigrationSummaryHandler(
     IBeaconPermissionAccessor permissionAccessor)
     : IRequestHandler<GetHomeMigrationSummaryQuery, GetHomeMigrationSummaryResult>
 {
-    public async Task<GetHomeMigrationSummaryResult> Handle(GetHomeMigrationSummaryQuery request, CancellationToken cancellationToken)
+    public async Task<GetHomeMigrationSummaryResult> HandleAsync(GetHomeMigrationSummaryQuery request, CancellationToken cancellationToken)
     {
         // Data migration is an Admin's or a MigrationOperator's (its routes are gated by that permission): anyone else sees
         // zeros.
@@ -73,7 +73,7 @@ public record GetHomeMigrationSummaryResult(
 internal sealed class GetHomeTaskSummaryHandler(IDbContextFactory<BeaconContext> contextFactory, IProjectAccessEvaluator projectAccess)
     : IRequestHandler<GetHomeTaskSummaryQuery, GetHomeTaskSummaryResult>
 {
-    public async Task<GetHomeTaskSummaryResult> Handle(GetHomeTaskSummaryQuery request, CancellationToken cancellationToken)
+    public async Task<GetHomeTaskSummaryResult> HandleAsync(GetHomeTaskSummaryQuery request, CancellationToken cancellationToken)
     {
         var readable = (await projectAccess.GetScopeAsync(cancellationToken)).For(ProjectAction.Read);
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);

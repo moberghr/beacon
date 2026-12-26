@@ -1,6 +1,6 @@
 using Beacon.Core.Data;
 using Beacon.Core.Helpers;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using System.Linq.Expressions;
 using Beacon.Core.Authorization;
@@ -23,7 +23,7 @@ internal sealed class GetDataSourcesHandler(
     BeaconConfiguration configuration)
     : IRequestHandler<GetDataSourcesQuery, PagedList<DataSourceEntry>>
 {
-    public async Task<PagedList<DataSourceEntry>> Handle(GetDataSourcesQuery request, CancellationToken cancellationToken)
+    public async Task<PagedList<DataSourceEntry>> HandleAsync(GetDataSourcesQuery request, CancellationToken cancellationToken)
     {
         var scope = await projectAccess.GetScopeAsync(cancellationToken);
         var readable = scope.For(ProjectAction.Read);

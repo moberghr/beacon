@@ -108,7 +108,7 @@ public class RecipientDestinationAccessTests
             Microsoft.Extensions.Logging.Abstractions.NullLogger<UpdateRecipientHandler>.Instance);
         var recipient = _recipients.First(x => x.Id == recipientId);
 
-        return handler.Handle(
+        return handler.HandleAsync(
             new UpdateRecipientCommand(recipientId, name ?? recipient.Name, null, destination, (int)NotificationType.Email, null, null),
             CancellationToken.None);
     }

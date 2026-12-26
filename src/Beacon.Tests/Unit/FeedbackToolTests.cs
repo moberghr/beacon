@@ -1,6 +1,6 @@
 using System.Reflection;
 using FluentAssertions;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -317,7 +317,7 @@ public class FeedbackToolTests
             NullLogger<RecordQueryFeedbackHandler>.Instance);
         var mediator = new Mock<IMediator>();
         mediator.Setup(x => x.Send(It.IsAny<RecordQueryFeedbackCommand>(), It.IsAny<CancellationToken>()))
-            .Returns<RecordQueryFeedbackCommand, CancellationToken>((command, ct) => handler.Handle(command, ct));
+            .Returns<RecordQueryFeedbackCommand, CancellationToken>((command, ct) => handler.HandleAsync(command, ct));
         var (tool, audit) = BuildTool(mediator);
 
         var result = await TestToolCalls.InvokeAsync(tool, x => x.ExecuteAsync(SignalId, "correct", "DELETE FROM orders", null, cancellationToken: CancellationToken.None));

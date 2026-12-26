@@ -1,7 +1,7 @@
 using Beacon.Core.Authorization;
 using Beacon.Core.Handlers.Mcp.RunMcpTool;
 using Beacon.Core.Services;
-using MediatR;
+using Warp.Core.Handlers;
 
 namespace Beacon.Core.Handlers.McpOverview;
 
@@ -14,7 +14,7 @@ internal sealed class GetMcpOverviewHandler(
     IMcpPlaygroundService? playgroundService = null)
     : IRequestHandler<GetMcpOverviewQuery, McpOverviewResult>
 {
-    public Task<McpOverviewResult> Handle(GetMcpOverviewQuery request, CancellationToken cancellationToken)
+    public Task<McpOverviewResult> HandleAsync(GetMcpOverviewQuery request, CancellationToken cancellationToken)
     {
         if (playgroundService == null)
         {

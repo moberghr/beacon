@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Beacon.Core.Authorization;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Models;
@@ -17,7 +17,7 @@ internal sealed class CreateApiKeyHandler(
     IBeaconRequestPrincipal requestPrincipal)
     : IRequestHandler<CreateApiKeyCommand, CreateApiKeyResult>
 {
-    public async Task<CreateApiKeyResult> Handle(
+    public async Task<CreateApiKeyResult> HandleAsync(
         CreateApiKeyCommand request,
         CancellationToken cancellationToken)
     {

@@ -1,6 +1,6 @@
 using Beacon.Core.Authorization;
 using Beacon.Core.Data;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Beacon.Core.SecurityAudit;
@@ -12,9 +12,9 @@ internal sealed class ResolveTaskHandler(
     IBeaconActorAccessor actorAccessor,
     ISecurityAuditRecorder securityAudit,
     ILogger<ResolveTaskHandler> logger)
-    : IRequestHandler<ResolveTaskCommand>
+    : IRequestHandler<ResolveTaskCommand, Unit>
 {
-    public async Task Handle(ResolveTaskCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(ResolveTaskCommand request, CancellationToken cancellationToken)
     {
         var actor = await actorAccessor.GetCurrentAsync(cancellationToken);
 
@@ -73,6 +73,8 @@ internal sealed class ResolveTaskHandler(
         {
             throw new InvalidOperationException($"Task {request.Id} is already resolved or was reassigned meanwhile.");
         }
+
+        return Unit.Value;
     }
 }
 
@@ -80,7 +82,7 @@ internal sealed class ResolveTaskHandler(
 /// Resolves an open task. Allowed for the task's assignee (anyone else claims it first), and for an Admin while nobody is
 /// assigned; the resolver is recorded as the signed-in caller. Resolving a task that is already resolved fails.
 /// </summary>
-public record ResolveTaskCommand(int Id, string? ResolutionNotes) : IRequest, IProjectAuthorizedRequest
+public record ResolveTaskCommand(int Id, string? ResolutionNotes) : IRequest<Unit>, IProjectAuthorizedRequest
 {
     IEnumerable<ProjectCheck> IProjectAuthorizedRequest.ProjectChecks =>
     [

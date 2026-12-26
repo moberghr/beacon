@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Beacon.Core.Authorization;
@@ -19,7 +19,7 @@ internal sealed class CreateQuestionAnswerHandler(
     ISecurityAuditRecorder securityAudit)
     : IRequestHandler<CreateQuestionAnswerCommand, QuestionAnswerSaved>
 {
-    public async Task<QuestionAnswerSaved> Handle(CreateQuestionAnswerCommand request, CancellationToken cancellationToken)
+    public async Task<QuestionAnswerSaved> HandleAsync(CreateQuestionAnswerCommand request, CancellationToken cancellationToken)
     {
         KnowledgeSourceInput.RequireEnabled(options.Value, KnowledgeSourceType.QuestionAnswers);
         var text = QuestionAnswerInput.Text(request.Question, request.Answer, request.Link, options.Value.QuestionAnswers);

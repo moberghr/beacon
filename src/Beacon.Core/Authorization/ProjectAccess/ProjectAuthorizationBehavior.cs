@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.Extensions.DependencyInjection;
 using Beacon.Core.HostDocs;
 
@@ -14,11 +14,11 @@ namespace Beacon.Core.Authorization.ProjectAccess;
 /// </summary>
 internal sealed class ProjectAuthorizationBehavior<TRequest, TResponse>(IServiceProvider services)
     : IPipelineBehavior<TRequest, TResponse>
-    where TRequest : notnull
+    where TRequest : IRequest<TResponse>
 {
-    public async Task<TResponse> Handle(
+    public async Task<TResponse> HandleAsync(
         TRequest request,
-        RequestHandlerDelegate<TResponse> next,
+        RequestHandlerDelegate<TRequest, TResponse> next,
         CancellationToken cancellationToken)
     {
         var audience = services.GetRequiredService<IDocumentAudienceResolver>();
@@ -38,6 +38,6 @@ internal sealed class ProjectAuthorizationBehavior<TRequest, TResponse>(IService
                 .DemandAsync(authorized.ProjectChecks, cancellationToken);
         }
 
-        return await next();
+        return await next(request, cancellationToken);
     }
 }

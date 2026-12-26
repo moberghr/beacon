@@ -23,7 +23,7 @@ public class PlatformListPagingTests
         var capture = Capture(sqlServer).AnsweringCountsWithOne();
 
         var page = await new ListGlossaryTermsHandler(capture.Factory())
-            .Handle(new ListGlossaryTermsQuery { ProjectId = 4, Page = 2, PageSize = 10 }, CancellationToken.None);
+            .HandleAsync(new ListGlossaryTermsQuery { ProjectId = 4, Page = 2, PageSize = 10 }, CancellationToken.None);
 
         capture.Commands.Should().HaveCount(2, "the count, then the page");
         capture.Commands.Should().OnlyContain(x => x.Contains(project));
@@ -38,7 +38,7 @@ public class PlatformListPagingTests
         var capture = Capture(false).AnsweringCountsWithOne();
 
         await new ListGlossaryTermsHandler(capture.Factory())
-            .Handle(new ListGlossaryTermsQuery { ProjectId = 4, IncludeInactive = true, Search = "rev" }, CancellationToken.None);
+            .HandleAsync(new ListGlossaryTermsQuery { ProjectId = 4, IncludeInactive = true, Search = "rev" }, CancellationToken.None);
 
         capture.Commands[0].Should().Contain("m.term LIKE @").And.NotContain("m.is_active");
     }
@@ -50,7 +50,7 @@ public class PlatformListPagingTests
         var capture = Capture(sqlServer).AnsweringCountsWithOne();
 
         await new ListGoldenCasesHandler(capture.Factory())
-            .Handle(new ListGoldenCasesQuery { ProjectId = 4 }, CancellationToken.None);
+            .HandleAsync(new ListGoldenCasesQuery { ProjectId = 4 }, CancellationToken.None);
 
         capture.Commands.Should().HaveCount(2, "the count, then the page; an empty page reads no data source dialects");
         capture.Commands[1].Should().Contain(order).And.Contain(paging);
@@ -63,7 +63,7 @@ public class PlatformListPagingTests
         var capture = Capture(sqlServer).AnsweringCountsWithOne();
 
         await new ListEvalResultsHandler(capture.Factory())
-            .Handle(new ListEvalResultsQuery { RunId = 7, Sort = "-executionTimeMs" }, CancellationToken.None);
+            .HandleAsync(new ListEvalResultsQuery { RunId = 7, Sort = "-executionTimeMs" }, CancellationToken.None);
 
         capture.Commands.Should().HaveCount(2);
         capture.Commands.Should().OnlyContain(x => x.Contains(run));
@@ -76,7 +76,7 @@ public class PlatformListPagingTests
         var capture = Capture(false).AnsweringCountsWithOne();
 
         await new ListEvalResultsHandler(capture.Factory())
-            .Handle(new ListEvalResultsQuery { RunId = 7, PageSize = 100_000 }, CancellationToken.None);
+            .HandleAsync(new ListEvalResultsQuery { RunId = 7, PageSize = 100_000 }, CancellationToken.None);
 
         capture.CommandParameters[1].Values.Should().Contain(ListRequest.MaxPageSize);
     }
@@ -87,9 +87,9 @@ public class PlatformListPagingTests
     {
         var capture = Capture(sqlServer).ThenNoRows().ThenNoRows().ThenNoRows();
 
-        await new GetGlossaryTermsHandler(capture.Factory()).Handle(new GetGlossaryTermsQuery { ProjectId = 4 }, CancellationToken.None);
-        await new GetEvalResultsHandler(capture.Factory()).Handle(new GetEvalResultsQuery(7), CancellationToken.None);
-        await new GetGoldenCasesHandler(capture.Factory()).Handle(new GetGoldenCasesQuery { ProjectId = 4 }, CancellationToken.None);
+        await new GetGlossaryTermsHandler(capture.Factory()).HandleAsync(new GetGlossaryTermsQuery { ProjectId = 4 }, CancellationToken.None);
+        await new GetEvalResultsHandler(capture.Factory()).HandleAsync(new GetEvalResultsQuery(7), CancellationToken.None);
+        await new GetGoldenCasesHandler(capture.Factory()).HandleAsync(new GetGoldenCasesQuery { ProjectId = 4 }, CancellationToken.None);
 
         capture.Commands.Should().HaveCount(3).And.OnlyContain(x => x.Contains(limit));
         capture.CommandParameters.Should().OnlyContain(x => x.Values.Contains(ListRequest.LegacyUnpagedCap + 1));

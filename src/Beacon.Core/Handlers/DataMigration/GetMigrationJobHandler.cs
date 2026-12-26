@@ -1,6 +1,6 @@
 using Beacon.Core.ChangeApprovals;
 using Beacon.Core.Data;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Authorization;
 using Beacon.Core.Authorization.ProjectAccess;
@@ -14,7 +14,7 @@ internal sealed class GetMigrationJobHandler(
     MigrationJobApprovalState approvalState)
     : IRequestHandler<GetMigrationJobQuery, MigrationJobListItem?>
 {
-    public async Task<MigrationJobListItem?> Handle(GetMigrationJobQuery request, CancellationToken cancellationToken)
+    public async Task<MigrationJobListItem?> HandleAsync(GetMigrationJobQuery request, CancellationToken cancellationToken)
     {
         writePolicy.DemandEnabled();
 

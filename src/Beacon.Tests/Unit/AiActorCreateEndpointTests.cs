@@ -5,7 +5,7 @@ using Beacon.Api.Endpoints;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Handlers.AiActors;
 using FluentAssertions;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;

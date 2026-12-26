@@ -578,6 +578,11 @@ namespace Beacon.SampleProject.Warp.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("expire_at");
 
+                    b.Property<string>("Fingerprint")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("fingerprint");
+
                     b.Property<string>("Level")
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)")
@@ -652,14 +657,20 @@ namespace Beacon.SampleProject.Warp.Migrations
                     b.HasIndex("ExpireAt")
                         .HasDatabaseName("ix_client_event_log_expire_at");
 
-                    b.HasIndex("Application", "Timestamp")
-                        .HasDatabaseName("ix_client_event_log_application_timestamp");
-
                     b.HasIndex("SessionId", "Timestamp")
                         .HasDatabaseName("ix_client_event_log_session_id_timestamp");
 
                     b.HasIndex("Type", "Timestamp")
                         .HasDatabaseName("ix_client_event_log_type_timestamp");
+
+                    b.HasIndex("Application", "Fingerprint", "Timestamp")
+                        .HasDatabaseName("ix_client_event_log_application_fingerprint_timestamp");
+
+                    b.HasIndex("Application", "Timestamp", "Type")
+                        .HasDatabaseName("ix_client_event_log_application_timestamp_type")
+                        .HasAnnotation("SqlServer:Include", new[] { "SessionId", "Release", "Fingerprint" });
+
+                    NpgsqlIndexBuilderExtensions.IncludeProperties(b.HasIndex("Application", "Timestamp", "Type"), new[] { "SessionId", "Release", "Fingerprint" });
 
                     b.ToTable("client_event_log", "warp");
                 });
@@ -1017,6 +1028,42 @@ namespace Beacon.SampleProject.Warp.Migrations
                     b.ToTable("error_group", "warp");
                 });
 
+            modelBuilder.Entity("Warp.Core.Data.Entities.ErrorGroupRelease", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Application")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("application");
+
+                    b.Property<Guid>("ErrorGroupId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("error_group_id");
+
+                    b.Property<DateTime>("FirstSeenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("first_seen_at");
+
+                    b.Property<string>("Release")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("release");
+
+                    b.HasKey("Id")
+                        .HasName("pk_error_group_release");
+
+                    b.HasIndex("ErrorGroupId")
+                        .HasDatabaseName("ix_error_group_release_error_group_id");
+
+                    b.ToTable("error_group_release", "warp");
+                });
+
             modelBuilder.Entity("Warp.Core.Data.Entities.ErrorOccurrence", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1045,6 +1092,10 @@ namespace Beacon.SampleProject.Warp.Migrations
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)")
                         .HasColumnName("exception_type");
+
+                    b.Property<Guid?>("JobId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("job_id");
 
                     b.Property<int>("Kind")
                         .HasColumnType("integer")
@@ -1591,6 +1642,57 @@ namespace Beacon.SampleProject.Warp.Migrations
                     b.ToTable("rate_limit_override", "warp");
                 });
 
+            modelBuilder.Entity("Warp.Core.Data.Entities.ReceivedMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("JobId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("job_id");
+
+                    b.Property<string>("MessageId")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("message_id");
+
+                    b.Property<string>("QueueId")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("queue_id");
+
+                    b.Property<DateTime>("ReceivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("received_at");
+
+                    b.Property<DateTime?>("SentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sent_at");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)")
+                        .HasColumnName("source");
+
+                    b.Property<string>("TypeName")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("type_name");
+
+                    b.HasKey("Id")
+                        .HasName("pk_received_message");
+
+                    b.HasIndex("ReceivedAt")
+                        .HasDatabaseName("ix_received_message_received_at");
+
+                    b.HasIndex("QueueId", "ReceivedAt", "Id")
+                        .HasDatabaseName("ix_received_message_queue_id_received_at_id");
+
+                    b.ToTable("received_message", "warp");
+                });
+
             modelBuilder.Entity("Warp.Core.Data.Entities.RecurringJob", b =>
                 {
                     b.Property<int>("Id")
@@ -1612,9 +1714,17 @@ namespace Beacon.SampleProject.Warp.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("disabled_at");
 
+                    b.Property<DateTime?>("EndAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("end_at");
+
                     b.Property<DateTime?>("LastExecution")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_execution");
+
+                    b.Property<int?>("MaxRuns")
+                        .HasColumnType("integer")
+                        .HasColumnName("max_runs");
 
                     b.Property<string>("Message")
                         .HasColumnType("text")
@@ -1632,6 +1742,15 @@ namespace Beacon.SampleProject.Warp.Migrations
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("queue");
+
+                    b.Property<int>("RunCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("run_count");
+
+                    b.Property<string>("TimeZoneId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("time_zone_id");
 
                     b.Property<string>("Type")
                         .HasColumnType("text")
@@ -1768,6 +1887,52 @@ namespace Beacon.SampleProject.Warp.Migrations
                         .HasDatabaseName("ix_saga_state_type_correlation_key");
 
                     b.ToTable("saga_state", "warp");
+                });
+
+            modelBuilder.Entity("Warp.Core.Data.Entities.SentMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int?>("DurationMs")
+                        .HasColumnType("integer")
+                        .HasColumnName("duration_ms");
+
+                    b.Property<Guid>("JobId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("job_id");
+
+                    b.Property<string>("MessageId")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("message_id");
+
+                    b.Property<string>("QueueId")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("queue_id");
+
+                    b.Property<DateTime>("SentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sent_at");
+
+                    b.Property<string>("TypeName")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("type_name");
+
+                    b.HasKey("Id")
+                        .HasName("pk_sent_message");
+
+                    b.HasIndex("SentAt")
+                        .HasDatabaseName("ix_sent_message_sent_at");
+
+                    b.HasIndex("QueueId", "SentAt", "Id")
+                        .HasDatabaseName("ix_sent_message_queue_id_sent_at_id");
+
+                    b.ToTable("sent_message", "warp");
                 });
 
             modelBuilder.Entity("Warp.Core.Data.Entities.Server", b =>
@@ -2466,7 +2631,8 @@ namespace Beacon.SampleProject.Warp.Migrations
 
                     b.HasIndex("ParentJobId", "CurrentState")
                         .HasDatabaseName("ix_job_parent_job_id_current_state")
-                        .HasFilter("\"parent_job_id\" IS NOT NULL");
+                        .HasFilter("\"parent_job_id\" IS NOT NULL")
+                        .HasAnnotation("SqlServer:Include", new[] { "Kind" });
 
                     b.HasIndex("Kind", "CurrentState", "CreateTime")
                         .HasDatabaseName("ix_job_kind_current_state_create_time");
@@ -2533,6 +2699,16 @@ namespace Beacon.SampleProject.Warp.Migrations
                         .HasConstraintName("fk_background_service_log_background_service_instance_server_i");
 
                     b.Navigation("Server");
+                });
+
+            modelBuilder.Entity("Warp.Core.Data.Entities.ErrorGroupRelease", b =>
+                {
+                    b.HasOne("Warp.Core.Data.Entities.ErrorGroup", null)
+                        .WithMany()
+                        .HasForeignKey("ErrorGroupId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_error_group_release_error_group_error_group_id");
                 });
 
             modelBuilder.Entity("Warp.Core.Data.Entities.RecurringJobLog", b =>

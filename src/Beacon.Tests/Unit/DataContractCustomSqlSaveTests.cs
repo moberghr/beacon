@@ -70,7 +70,7 @@ public class DataContractCustomSqlSaveTests
         var editor = Interactive(RoleService.RoleNames.Editor);
         var handler = new CreateDataContractHandler(factory.Object, _scheduler.Object, UserContext(editor), TestSqlGate.Create(), TestConfiguredDatabases.None, TestProjectAccess.ActorAccessor(TestRequestPrincipal.For(editor), factory.Object), new BeaconConfiguration(), TestChangeApprovals.CustomSql(), new RecordingSecurityAudit());
 
-        var act = () => handler.Handle(CreateCommand(CustomSqlRule(ReadOnlySql)), CancellationToken.None);
+        var act = () => handler.HandleAsync(CreateCommand(CustomSqlRule(ReadOnlySql)), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>();
         factory.Verify(x => x.CreateDbContextAsync(It.IsAny<CancellationToken>()), Times.Never);
@@ -82,7 +82,7 @@ public class DataContractCustomSqlSaveTests
     {
         var handler = CreateHandler(OrdinarySource(), ApiKey("Execute"));
 
-        var act = () => handler.Handle(CreateCommand(CustomSqlRule(ReadOnlySql)), CancellationToken.None);
+        var act = () => handler.HandleAsync(CreateCommand(CustomSqlRule(ReadOnlySql)), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>("an API key carries no role, so it is never an Admin");
         AssertNothingWritten();
@@ -93,7 +93,7 @@ public class DataContractCustomSqlSaveTests
     {
         var handler = CreateHandler(OrdinarySource(), Interactive(RoleService.RoleNames.Editor));
 
-        var act = () => handler.Handle(CreateCommand(CustomSqlRule(ReadOnlySql, isEnabled: false)), CancellationToken.None);
+        var act = () => handler.HandleAsync(CreateCommand(CustomSqlRule(ReadOnlySql, isEnabled: false)), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>("a disabled rule can be switched on later");
         AssertNothingWritten();
@@ -108,7 +108,7 @@ public class DataContractCustomSqlSaveTests
     {
         var handler = CreateHandler(OrdinarySource(), Admin());
 
-        var act = () => handler.Handle(CreateCommand(CustomSqlRule(sql)), CancellationToken.None);
+        var act = () => handler.HandleAsync(CreateCommand(CustomSqlRule(sql)), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage($"Custom SQL rule 'custom': Rule SQL was rejected: {reason}");
         AssertNothingWritten();
@@ -119,7 +119,7 @@ public class DataContractCustomSqlSaveTests
     {
         var handler = CreateHandler(OrdinarySource(), Admin());
 
-        var act = () => handler.Handle(CreateCommand(CustomSqlRule(WriteBatch, isEnabled: false)), CancellationToken.None);
+        var act = () => handler.HandleAsync(CreateCommand(CustomSqlRule(WriteBatch, isEnabled: false)), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*Rule SQL was rejected: Write operations are not allowed*");
         AssertNothingWritten();
@@ -133,7 +133,7 @@ public class DataContractCustomSqlSaveTests
     {
         var handler = CreateHandler(OrdinarySource(engine), Admin());
 
-        var act = () => handler.Handle(CreateCommand(CustomSqlRule(sql)), CancellationToken.None);
+        var act = () => handler.HandleAsync(CreateCommand(CustomSqlRule(sql)), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage($"Custom SQL rule 'custom': {DataQualityRuleGuard.OwnRowLimitMessage}");
         AssertNothingWritten();
@@ -144,7 +144,7 @@ public class DataContractCustomSqlSaveTests
     {
         var handler = CreateHandler(HostSource(), Admin());
 
-        var act = () => handler.Handle(CreateCommand(CustomSqlRule("SELECT 1 AS passed FROM \"Customer\"")), CancellationToken.None);
+        var act = () => handler.HandleAsync(CreateCommand(CustomSqlRule("SELECT 1 AS passed FROM \"Customer\"")), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage(DataQualityRuleGuard.HostManagedCustomSqlMessage);
         AssertNothingWritten();
@@ -155,7 +155,7 @@ public class DataContractCustomSqlSaveTests
     {
         var handler = CreateHandler(dataSource: null, Admin());
 
-        var act = () => handler.Handle(CreateCommand(CustomSqlRule(ReadOnlySql)), CancellationToken.None);
+        var act = () => handler.HandleAsync(CreateCommand(CustomSqlRule(ReadOnlySql)), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("The contract's data source was not found.");
         AssertNothingWritten();
@@ -166,7 +166,7 @@ public class DataContractCustomSqlSaveTests
     {
         var handler = CreateHandler(OrdinarySource(type: DataSourceType.Api), Admin());
 
-        var act = () => handler.Handle(CreateCommand(CustomSqlRule(ReadOnlySql)), CancellationToken.None);
+        var act = () => handler.HandleAsync(CreateCommand(CustomSqlRule(ReadOnlySql)), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("Custom SQL rules need a database data source.");
         AssertNothingWritten();
@@ -192,7 +192,7 @@ public class DataContractCustomSqlSaveTests
             IsEnabled = true
         };
 
-        var act = () => handler.Handle(CreateCommand(rule), CancellationToken.None);
+        var act = () => handler.HandleAsync(CreateCommand(rule), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("Custom SQL rule 'custom' needs a \"sql\" string in its configuration.");
         AssertNothingWritten();
@@ -203,7 +203,7 @@ public class DataContractCustomSqlSaveTests
     {
         var handler = CreateHandler(OrdinarySource(), Admin());
 
-        await handler.Handle(CreateCommand(CustomSqlRule(ReadOnlySql)), CancellationToken.None);
+        await handler.HandleAsync(CreateCommand(CustomSqlRule(ReadOnlySql)), CancellationToken.None);
 
         _store.Added.OfType<DataContract>().Should().ContainSingle()
             .Which.Rules.Should().ContainSingle(x => x.RuleType == DataContractRuleType.CustomSql);
@@ -217,7 +217,7 @@ public class DataContractCustomSqlSaveTests
     {
         var handler = CreateHandler(OrdinarySource(), Admin(), TestConfiguredDatabases.Of("sales"));
 
-        var act = () => handler.Handle(CreateCommand(CustomSqlRule(sql)), CancellationToken.None);
+        var act = () => handler.HandleAsync(CreateCommand(CustomSqlRule(sql)), CancellationToken.None);
 
         if (saved)
         {
@@ -235,7 +235,7 @@ public class DataContractCustomSqlSaveTests
     {
         var handler = CreateHandler(OrdinarySource(), Interactive(RoleService.RoleNames.Editor));
 
-        await handler.Handle(CreateCommand(VolumeRule()), CancellationToken.None);
+        await handler.HandleAsync(CreateCommand(VolumeRule()), CancellationToken.None);
 
         _store.Added.OfType<DataContract>().Should().ContainSingle();
         _store.Saves.Should().Be(1);
@@ -248,7 +248,7 @@ public class DataContractCustomSqlSaveTests
     {
         var handler = UpdateHandler(Interactive(RoleService.RoleNames.Editor), OrdinarySource(), ExistingCustomSqlRule());
 
-        var act = () => handler.Handle(UpdateCommand(VolumeRule()), CancellationToken.None);
+        var act = () => handler.HandleAsync(UpdateCommand(VolumeRule()), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>("removing or rewriting an Admin's custom SQL is an Admin's change too");
         AssertNothingWritten();
@@ -259,7 +259,7 @@ public class DataContractCustomSqlSaveTests
     {
         var handler = UpdateHandler(Interactive(RoleService.RoleNames.Editor), OrdinarySource());
 
-        var act = () => handler.Handle(UpdateCommand(CustomSqlRule(ReadOnlySql)), CancellationToken.None);
+        var act = () => handler.HandleAsync(UpdateCommand(CustomSqlRule(ReadOnlySql)), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>();
         AssertNothingWritten();
@@ -283,7 +283,7 @@ public class DataContractCustomSqlSaveTests
             new RecordingSecurityAudit(), TimeProvider.System,
             NullLogger<UpdateDataContractHandler>.Instance);
 
-        var act = () => handler.Handle(UpdateCommand(VolumeRule()), CancellationToken.None);
+        var act = () => handler.HandleAsync(UpdateCommand(VolumeRule()), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>();
         _store.Saves.Should().Be(0);
@@ -297,7 +297,7 @@ public class DataContractCustomSqlSaveTests
     {
         var handler = UpdateHandler(Admin(), OrdinarySource());
 
-        var act = () => handler.Handle(UpdateCommand(CustomSqlRule(WriteBatch)), CancellationToken.None);
+        var act = () => handler.HandleAsync(UpdateCommand(CustomSqlRule(WriteBatch)), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*Rule SQL was rejected: Write operations are not allowed*");
         AssertNothingWritten();
@@ -308,7 +308,7 @@ public class DataContractCustomSqlSaveTests
     {
         var handler = UpdateHandler(Admin(), HostSource());
 
-        var act = () => handler.Handle(UpdateCommand(CustomSqlRule(ReadOnlySql)), CancellationToken.None);
+        var act = () => handler.HandleAsync(UpdateCommand(CustomSqlRule(ReadOnlySql)), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage(DataQualityRuleGuard.HostManagedCustomSqlMessage);
         AssertNothingWritten();
@@ -319,7 +319,7 @@ public class DataContractCustomSqlSaveTests
     {
         var handler = UpdateHandler(Admin(), dataSource: null);
 
-        var act = () => handler.Handle(UpdateCommand(CustomSqlRule(ReadOnlySql)), CancellationToken.None);
+        var act = () => handler.HandleAsync(UpdateCommand(CustomSqlRule(ReadOnlySql)), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("The contract's data source was not found.");
         AssertNothingWritten();
@@ -341,7 +341,7 @@ public class DataContractCustomSqlSaveTests
             new RecordingSecurityAudit(), TimeProvider.System,
             NullLogger<UpdateDataContractHandler>.Instance);
 
-        await handler.Handle(UpdateCommand(CustomSqlRule("SELECT 1 AS passed")), CancellationToken.None);
+        await handler.HandleAsync(UpdateCommand(CustomSqlRule("SELECT 1 AS passed")), CancellationToken.None);
 
         contract.Rules.Should().ContainSingle()
             .Which.Configuration.Should().Be(JsonSerializer.Serialize(new { sql = "SELECT 1 AS passed" }));
@@ -368,7 +368,7 @@ public class DataContractCustomSqlSaveTests
             new RecordingSecurityAudit(), TimeProvider.System,
             NullLogger<UpdateDataContractHandler>.Instance);
 
-        await handler.Handle(UpdateCommand(VolumeRule()), CancellationToken.None);
+        await handler.HandleAsync(UpdateCommand(VolumeRule()), CancellationToken.None);
 
         contract.Rules.Should().ContainSingle().Which.RuleType.Should().Be(DataContractRuleType.Volume);
         _store.Saves.Should().Be(1);
@@ -384,7 +384,7 @@ public class DataContractCustomSqlSaveTests
     {
         var handler = CreateHandler(OrdinarySource(), Interactive(RoleService.RoleNames.Editor));
 
-        var act = () => handler.Handle(CreateCommand(ReferentialRule(referenceSchema, referenceTable, "id")), CancellationToken.None);
+        var act = () => handler.HandleAsync(CreateCommand(ReferentialRule(referenceSchema, referenceTable, "id")), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>()
             .WithMessage($"Rule 'referential': Table {referenceSchema}.{referenceTable} is not in the data source's metadata*");
@@ -396,7 +396,7 @@ public class DataContractCustomSqlSaveTests
     {
         var handler = CreateHandler(OrdinarySource(), Interactive(RoleService.RoleNames.Editor));
 
-        var act = () => handler.Handle(CreateCommand(VolumeRule()) with { SchemaName = "finance", TableName = "ledger" }, CancellationToken.None);
+        var act = () => handler.HandleAsync(CreateCommand(VolumeRule()) with { SchemaName = "finance", TableName = "ledger" }, CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("Table finance.ledger is not in the data source's metadata*");
         AssertNothingWritten();
@@ -414,7 +414,7 @@ public class DataContractCustomSqlSaveTests
             IsEnabled = true
         };
 
-        var act = () => handler.Handle(CreateCommand(rule), CancellationToken.None);
+        var act = () => handler.HandleAsync(CreateCommand(rule), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("Rule 'nulls': Column salary is not a column of sales.orders*");
         AssertNothingWritten();
@@ -425,7 +425,7 @@ public class DataContractCustomSqlSaveTests
     {
         var handler = CreateHandler(OrdinarySource(), Interactive(RoleService.RoleNames.Editor));
 
-        await handler.Handle(CreateCommand(ReferentialRule("sales", "customers", "id")), CancellationToken.None);
+        await handler.HandleAsync(CreateCommand(ReferentialRule("sales", "customers", "id")), CancellationToken.None);
 
         _store.Added.OfType<DataContract>().Should().ContainSingle();
     }
@@ -444,7 +444,7 @@ public class DataContractCustomSqlSaveTests
             IsEnabled = true
         };
 
-        await handler.Handle(CreateCommand(referential) with { SchemaName = "Sales", TableName = "ORDERS" }, CancellationToken.None);
+        await handler.HandleAsync(CreateCommand(referential) with { SchemaName = "Sales", TableName = "ORDERS" }, CancellationToken.None);
 
         var contract = _store.Added.OfType<DataContract>().Should().ContainSingle().Subject;
         contract.SchemaName.Should().Be("sales");
@@ -489,7 +489,7 @@ public class DataContractCustomSqlSaveTests
         var handler = CreateHandler(OrdinarySource(), Interactive(RoleService.RoleNames.Editor));
         var rule = ReferentialRule("sales", "customers", "id");
 
-        await handler.Handle(CreateCommand(rule), CancellationToken.None);
+        await handler.HandleAsync(CreateCommand(rule), CancellationToken.None);
 
         _store.Added.OfType<DataContract>().Should().ContainSingle().Which.Rules.Should().ContainSingle().Which.Configuration.Should().Be(rule.Configuration);
     }
@@ -499,7 +499,7 @@ public class DataContractCustomSqlSaveTests
     {
         var handler = CreateHandler(OrdinarySource(), Interactive(RoleService.RoleNames.Editor));
 
-        var act = () => handler.Handle(CreateCommand(ReferentialRule("sales", "customers", "salary")), CancellationToken.None);
+        var act = () => handler.HandleAsync(CreateCommand(ReferentialRule("sales", "customers", "salary")), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("Rule 'referential': Column salary is not a column of sales.customers*");
         AssertNothingWritten();
@@ -520,7 +520,7 @@ public class DataContractCustomSqlSaveTests
             new RecordingSecurityAudit(), TimeProvider.System,
             NullLogger<UpdateDataContractHandler>.Instance);
 
-        await handler.Handle(UpdateCommand(ReferentialRule("Sales", "CUSTOMERS", "Id")) with { SchemaName = "SALES", TableName = "Orders" }, CancellationToken.None);
+        await handler.HandleAsync(UpdateCommand(ReferentialRule("Sales", "CUSTOMERS", "Id")) with { SchemaName = "SALES", TableName = "Orders" }, CancellationToken.None);
 
         contract.SchemaName.Should().Be("sales");
         contract.TableName.Should().Be("orders");
@@ -545,7 +545,7 @@ public class DataContractCustomSqlSaveTests
             new RecordingSecurityAudit(), TimeProvider.System,
             NullLogger<UpdateDataContractHandler>.Instance);
 
-        var act = () => handler.Handle(UpdateCommand(ReferentialRule("finance", "ledger", "id")), CancellationToken.None);
+        var act = () => handler.HandleAsync(UpdateCommand(ReferentialRule("finance", "ledger", "id")), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*Table finance.ledger is not in the data source's metadata*");
         contract.Rules.Should().ContainSingle().Which.RuleType.Should().Be(DataContractRuleType.Volume);
@@ -560,7 +560,7 @@ public class DataContractCustomSqlSaveTests
         var contract = Contract(ExistingCustomSqlRule());
         var handler = DeleteHandler(Interactive(RoleService.RoleNames.Editor), contract);
 
-        var act = () => handler.Handle(new DeleteDataContractCommand(ContractId), CancellationToken.None);
+        var act = () => handler.HandleAsync(new DeleteDataContractCommand(ContractId), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>();
         contract.ArchivedTime.Should().BeNull();
@@ -574,7 +574,7 @@ public class DataContractCustomSqlSaveTests
         var contract = Contract(ExistingCustomSqlRule());
         var handler = DeleteHandler(Admin(), contract);
 
-        await handler.Handle(new DeleteDataContractCommand(ContractId), CancellationToken.None);
+        await handler.HandleAsync(new DeleteDataContractCommand(ContractId), CancellationToken.None);
 
         contract.ArchivedTime.Should().NotBeNull();
         _store.Saves.Should().Be(1);
@@ -587,7 +587,7 @@ public class DataContractCustomSqlSaveTests
         var contract = Contract(ExistingRule(DataContractRuleType.Volume, "{\"minRows\":1}"));
         var handler = DeleteHandler(Interactive(RoleService.RoleNames.Editor), contract);
 
-        await handler.Handle(new DeleteDataContractCommand(ContractId), CancellationToken.None);
+        await handler.HandleAsync(new DeleteDataContractCommand(ContractId), CancellationToken.None);
 
         contract.ArchivedTime.Should().NotBeNull();
     }
@@ -604,7 +604,7 @@ public class DataContractCustomSqlSaveTests
         var command = JsonSerializer.Deserialize<CreateDataContractCommand>(body, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
         var handler = CreateHandler(OrdinarySource(), Interactive(RoleService.RoleNames.Editor));
 
-        await handler.Handle(command with { Rules = [VolumeRule()] }, CancellationToken.None);
+        await handler.HandleAsync(command with { Rules = [VolumeRule()] }, CancellationToken.None);
 
         _store.Added.OfType<DataContract>().Should().ContainSingle().Which.OwnerUserId.Should().Be("1");
     }
@@ -629,7 +629,7 @@ public class DataContractCustomSqlSaveTests
             NullLogger<UpdateDataContractHandler>.Instance);
 
         // Disabling it and pointing it at another data source.
-        var act = () => handler.Handle(UpdateCommand(VolumeRule()) with { DataSourceId = 99, IsEnabled = false }, CancellationToken.None);
+        var act = () => handler.HandleAsync(UpdateCommand(VolumeRule()) with { DataSourceId = 99, IsEnabled = false }, CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>().WithMessage("*owner or an Admin*");
         contract.IsEnabled.Should().BeTrue();
@@ -653,7 +653,7 @@ public class DataContractCustomSqlSaveTests
             new RecordingSecurityAudit(), TimeProvider.System,
             NullLogger<UpdateDataContractHandler>.Instance);
 
-        await handler.Handle(UpdateCommand(VolumeRule()) with { Name = "renamed" }, CancellationToken.None);
+        await handler.HandleAsync(UpdateCommand(VolumeRule()) with { Name = "renamed" }, CancellationToken.None);
 
         contract.Name.Should().Be("renamed");
         contract.OwnerUserId.Should().Be("someone-else", "an update never changes the owner");
@@ -668,7 +668,7 @@ public class DataContractCustomSqlSaveTests
         contract.OwnerUserId = owner;
         var handler = DeleteHandler(Interactive(RoleService.RoleNames.Editor), contract);
 
-        var act = () => handler.Handle(new DeleteDataContractCommand(ContractId), CancellationToken.None);
+        var act = () => handler.HandleAsync(new DeleteDataContractCommand(ContractId), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>().WithMessage("*owner or an Admin*");
         contract.ArchivedTime.Should().BeNull();
@@ -682,7 +682,7 @@ public class DataContractCustomSqlSaveTests
         contract.OwnerUserId = "someone-else";
         var handler = DeleteHandler(Admin(), contract);
 
-        await handler.Handle(new DeleteDataContractCommand(ContractId), CancellationToken.None);
+        await handler.HandleAsync(new DeleteDataContractCommand(ContractId), CancellationToken.None);
 
         contract.ArchivedTime.Should().NotBeNull();
     }
@@ -692,7 +692,7 @@ public class DataContractCustomSqlSaveTests
     {
         var handler = CreateHandler(OrdinarySource(), WithoutId(RoleService.RoleNames.Editor));
 
-        var act = () => handler.Handle(CreateCommand(VolumeRule()), CancellationToken.None);
+        var act = () => handler.HandleAsync(CreateCommand(VolumeRule()), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>().WithMessage(ScheduledWorkOwner.OwnerRequiredMessage);
         AssertNothingWritten();
@@ -704,12 +704,12 @@ public class DataContractCustomSqlSaveTests
         // Each handler is built just before it runs: the request's user lives in the ambient HttpContext.
         var editor = Interactive(RoleService.RoleNames.Editor);
         Func<Task> update = () => new UpdateDataContractHandler(ContextFactory(OrdinarySource()), _scheduler.Object, UserContext(editor), TestSqlGate.Create(), TestConfiguredDatabases.None, Actor(editor), TestChangeApprovals.CustomSql(), new RecordingSecurityAudit(), TimeProvider.System, NullLogger<UpdateDataContractHandler>.Instance)
-            .Handle(UpdateCommand(VolumeRule()), CancellationToken.None);
+            .HandleAsync(UpdateCommand(VolumeRule()), CancellationToken.None);
         Func<Task> delete = () => new DeleteDataContractHandler(ContextFactory(OrdinarySource()), _scheduler.Object, UserContext(editor), Actor(editor), new RecordingSecurityAudit(), TimeProvider.System, NullLogger<DeleteDataContractHandler>.Instance)
-            .Handle(new DeleteDataContractCommand(ContractId), CancellationToken.None);
-        Func<Task> evaluate = () => EvaluateHandler(editor, contract: null).Handle(new EvaluateDataContractCommand(ContractId), CancellationToken.None);
+            .HandleAsync(new DeleteDataContractCommand(ContractId), CancellationToken.None);
+        Func<Task> evaluate = () => EvaluateHandler(editor, contract: null).HandleAsync(new EvaluateDataContractCommand(ContractId), CancellationToken.None);
         Func<Task> adminDelete = () => new DeleteDataContractHandler(ContextFactory(OrdinarySource()), _scheduler.Object, UserContext(Admin()), Actor(Admin()), new RecordingSecurityAudit(), TimeProvider.System, NullLogger<DeleteDataContractHandler>.Instance)
-            .Handle(new DeleteDataContractCommand(ContractId), CancellationToken.None);
+            .HandleAsync(new DeleteDataContractCommand(ContractId), CancellationToken.None);
 
         await update.Should().ThrowAsync<BeaconForbiddenException>().WithMessage("*owner or an Admin*");
         await delete.Should().ThrowAsync<BeaconForbiddenException>().WithMessage("*owner or an Admin*");
@@ -726,9 +726,9 @@ public class DataContractCustomSqlSaveTests
         contract.OwnerUserId = null;
         var caller = WithoutId(RoleService.RoleNames.Editor);
         Func<Task> update = () => new UpdateDataContractHandler(ContextFactory(OrdinarySource(), contract, contract.Rules), _scheduler.Object, UserContext(caller), TestSqlGate.Create(), TestConfiguredDatabases.None, Actor(caller), TestChangeApprovals.CustomSql(), new RecordingSecurityAudit(), TimeProvider.System, NullLogger<UpdateDataContractHandler>.Instance)
-            .Handle(UpdateCommand(VolumeRule()), CancellationToken.None);
-        Func<Task> delete = () => DeleteHandler(caller, contract).Handle(new DeleteDataContractCommand(ContractId), CancellationToken.None);
-        Func<Task> evaluate = () => EvaluateHandler(caller, contract).Handle(new EvaluateDataContractCommand(ContractId), CancellationToken.None);
+            .HandleAsync(UpdateCommand(VolumeRule()), CancellationToken.None);
+        Func<Task> delete = () => DeleteHandler(caller, contract).HandleAsync(new DeleteDataContractCommand(ContractId), CancellationToken.None);
+        Func<Task> evaluate = () => EvaluateHandler(caller, contract).HandleAsync(new EvaluateDataContractCommand(ContractId), CancellationToken.None);
 
         await update.Should().ThrowAsync<BeaconForbiddenException>();
         await delete.Should().ThrowAsync<BeaconForbiddenException>();
@@ -748,7 +748,7 @@ public class DataContractCustomSqlSaveTests
         contract.OwnerUserId = owner;
         var handler = EvaluateHandler(Interactive(role), contract);
 
-        var act = () => handler.Handle(new EvaluateDataContractCommand(ContractId), CancellationToken.None);
+        var act = () => handler.HandleAsync(new EvaluateDataContractCommand(ContractId), CancellationToken.None);
 
         if (allowed)
         {
@@ -768,7 +768,7 @@ public class DataContractCustomSqlSaveTests
         var contract = Contract();
         contract.OwnerUserId = null;
 
-        await SetOwnerHandler(Admin(), ContextFactory(OrdinarySource(), contract, users: Users())).Handle(new SetDataContractOwnerCommand(ContractId, 3), CancellationToken.None);
+        await SetOwnerHandler(Admin(), ContextFactory(OrdinarySource(), contract, users: Users())).HandleAsync(new SetDataContractOwnerCommand(ContractId, 3), CancellationToken.None);
 
         contract.OwnerUserId.Should().Be("ext-maria");
         _store.Saves.Should().Be(0, "the owner is written by one conditional update, not by tracked changes");
@@ -780,7 +780,7 @@ public class DataContractCustomSqlSaveTests
         var contract = Contract();
 
         var act = () => SetOwnerHandler(Interactive(RoleService.RoleNames.Editor), ContextFactory(OrdinarySource(), contract, users: Users()))
-            .Handle(new SetDataContractOwnerCommand(ContractId, 3), CancellationToken.None);
+            .HandleAsync(new SetDataContractOwnerCommand(ContractId, 3), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>();
         contract.OwnerUserId.Should().Be("1");
@@ -793,7 +793,7 @@ public class DataContractCustomSqlSaveTests
         var contract = Contract();
 
         var act = () => SetOwnerHandler(Admin(), ContextFactory(OrdinarySource(), contract, users: Users()))
-            .Handle(new SetDataContractOwnerCommand(ContractId, userId), CancellationToken.None);
+            .HandleAsync(new SetDataContractOwnerCommand(ContractId, userId), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*existing, enabled user*");
         contract.OwnerUserId.Should().Be("1");
@@ -803,7 +803,7 @@ public class DataContractCustomSqlSaveTests
     public async Task SetOwner_OfAMissingContract_IsReportedAsMissing()
     {
         var act = () => SetOwnerHandler(Admin(), ContextFactory(OrdinarySource(), users: Users()))
-            .Handle(new SetDataContractOwnerCommand(ContractId, 3), CancellationToken.None);
+            .HandleAsync(new SetDataContractOwnerCommand(ContractId, 3), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconException>().WithMessage($"Data contract {ContractId} not found");
     }

@@ -3,7 +3,7 @@ using Beacon.Core.Models.Anomaly;
 using Beacon.Core.Models.Recipients;
 using Beacon.Core.Models.Subscriptions;
 using Beacon.Core.Services;
-using MediatR;
+using Warp.Core.Handlers;
 using Beacon.Core.Authorization;
 
 namespace Beacon.Core.Handlers.Subscriptions;
@@ -11,7 +11,7 @@ namespace Beacon.Core.Handlers.Subscriptions;
 internal sealed class CreateSubscriptionHandler(ISubscriptionService subscriptionService)
     : IRequestHandler<CreateSubscriptionCommand, CreateSubscriptionResult>
 {
-    public async Task<CreateSubscriptionResult> Handle(CreateSubscriptionCommand request, CancellationToken cancellationToken)
+    public async Task<CreateSubscriptionResult> HandleAsync(CreateSubscriptionCommand request, CancellationToken cancellationToken)
     {
         // A body without the list binds it as null: refused as the service refuses it, not a null reference (500).
         if (request.RecipientIds == null)

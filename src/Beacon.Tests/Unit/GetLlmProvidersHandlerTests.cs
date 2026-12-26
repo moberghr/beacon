@@ -30,7 +30,7 @@ public class GetLlmProvidersHandlerTests
             [new BedrockRegistration(), .. BuiltInLlmProviderRegistrations.Create()]);
 
         var result = await new GetLlmProvidersHandler(new LlmProviderCatalog(factory))
-            .Handle(new GetLlmProvidersQuery(), CancellationToken.None);
+            .HandleAsync(new GetLlmProvidersQuery(), CancellationToken.None);
 
         result.AiEnabled.Should().BeTrue();
         result.Providers.Should().Equal(
@@ -46,7 +46,7 @@ public class GetLlmProvidersHandlerTests
         var factory = new LlmProviderFactory(() => new LlmConfiguration(), BuiltInLlmProviderRegistrations.Create());
 
         var result = await new GetLlmProvidersHandler(new LlmProviderCatalog(factory))
-            .Handle(new GetLlmProvidersQuery(), CancellationToken.None);
+            .HandleAsync(new GetLlmProvidersQuery(), CancellationToken.None);
 
         result.Providers.Select(x => x.Provider).Should().Equal(AiProvider.OpenAI, AiProvider.Claude, AiProvider.AzureOpenAI);
     }
@@ -57,7 +57,7 @@ public class GetLlmProvidersHandlerTests
         using var provider = CoreServices(useAi: false).BuildServiceProvider();
 
         var result = await new GetLlmProvidersHandler(provider.GetRequiredService<ILlmProviderCatalog>())
-            .Handle(new GetLlmProvidersQuery(), CancellationToken.None);
+            .HandleAsync(new GetLlmProvidersQuery(), CancellationToken.None);
 
         result.AiEnabled.Should().BeFalse();
         result.Providers.Should().BeEmpty();

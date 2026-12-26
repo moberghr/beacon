@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.Extensions.Logging;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Data;
@@ -14,7 +14,7 @@ internal sealed class GetQueryFoldersHandler(IDbContextFactory<BeaconContext> co
     ILogger<GetQueryFoldersHandler>? logger = null)
     : IRequestHandler<GetQueryFoldersQuery, GetQueryFoldersResult>
 {
-    public async Task<GetQueryFoldersResult> Handle(GetQueryFoldersQuery request, CancellationToken cancellationToken)
+    public async Task<GetQueryFoldersResult> HandleAsync(GetQueryFoldersQuery request, CancellationToken cancellationToken)
     {
         var readable = (await projectAccess.GetScopeAsync(cancellationToken)).For(ProjectAction.Read);
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);

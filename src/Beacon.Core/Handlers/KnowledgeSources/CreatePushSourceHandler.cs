@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -24,7 +24,7 @@ internal sealed class CreatePushSourceHandler(
 {
     private const string TakenMessage = "Another knowledge source of this project already has this name or key.";
 
-    public async Task<CreatePushSourceResult> Handle(CreatePushSourceCommand request, CancellationToken cancellationToken)
+    public async Task<CreatePushSourceResult> HandleAsync(CreatePushSourceCommand request, CancellationToken cancellationToken)
     {
         KnowledgeSourceInput.RequireEnabled(options.Value, KnowledgeSourceType.Push);
         var actor = await KnowledgeSourceInput.RequireDataSourceAdminAsync(actorAccessor, permissionAccessor, null, logger, cancellationToken);

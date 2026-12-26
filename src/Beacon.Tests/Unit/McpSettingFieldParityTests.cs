@@ -181,7 +181,7 @@ public class McpSettingFieldParityTests
         var data = new McpSettingsData();
         Write(data, field, Distinct(field, 0));
 
-        await CreateGlobalHandler(NoLocks(), provider).Handle(new UpdateMcpSettingsCommand(data), CancellationToken.None);
+        await CreateGlobalHandler(NoLocks(), provider).HandleAsync(new UpdateMcpSettingsCommand(data), CancellationToken.None);
         var after = await provider.GetSettingsAsync();
 
         Read(before, field).Should().BeEquivalentTo(Read(new McpSettingsData(), field));
@@ -197,7 +197,7 @@ public class McpSettingFieldParityTests
         var data = new McpProjectSettingsData();
         Write(data, field, Distinct(field, 1));
 
-        await CreateProjectHandler(NoLocks(), provider).Handle(new UpdateMcpProjectSettingsCommand(ProjectId, data), CancellationToken.None);
+        await CreateProjectHandler(NoLocks(), provider).HandleAsync(new UpdateMcpProjectSettingsCommand(ProjectId, data), CancellationToken.None);
         var after = await provider.GetEffectiveSettingsAsync(ProjectId);
 
         Read(before, field).Should().BeEquivalentTo(Read(new McpSettingsData(), field));
@@ -219,8 +219,8 @@ public class McpSettingFieldParityTests
         var contradicting = new McpSettingsData { MaxRowLimit = 5 };
         Write(contradicting, field, false);
 
-        var refused = () => handler.Handle(new UpdateMcpSettingsCommand(contradicting), CancellationToken.None);
-        await handler.Handle(new UpdateMcpSettingsCommand(new McpSettingsData { MaxRowLimit = 5 }), CancellationToken.None);
+        var refused = () => handler.HandleAsync(new UpdateMcpSettingsCommand(contradicting), CancellationToken.None);
+        await handler.HandleAsync(new UpdateMcpSettingsCommand(new McpSettingsData { MaxRowLimit = 5 }), CancellationToken.None);
         var settings = await provider.GetSettingsAsync();
 
         (await refused.Should().ThrowAsync<SettingLockedException>()).Which.FieldName.Should().Be(field);
@@ -238,7 +238,7 @@ public class McpSettingFieldParityTests
         var options = new McpDeploymentOptions { ForceReadOnly = true, ForcePiiDetection = true, Ceilings = new McpCeilingOptions { MaxRowLimit = 2000 } };
         var handler = new GetMcpSettingsHandler(CreateProvider(options));
 
-        var result = await handler.Handle(new GetMcpSettingsQuery(), CancellationToken.None);
+        var result = await handler.HandleAsync(new GetMcpSettingsQuery(), CancellationToken.None);
         var json = JsonSerializer.SerializeToElement<object>(result, new JsonSerializerOptions(JsonSerializerDefaults.Web));
 
         var resolved = """

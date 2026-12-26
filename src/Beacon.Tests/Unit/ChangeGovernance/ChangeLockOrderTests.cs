@@ -50,7 +50,7 @@ public class ChangeLockOrderTests
             .ThenRow(77, Ada, "older-hash")
             .ThenRowsAffected(1);
 
-        var act = () => RecipientHandler(capture, TestChangeApprovals.On()).Handle(
+        var act = () => RecipientHandler(capture, TestChangeApprovals.On()).HandleAsync(
             new UpdateRecipientCommand(RecipientId, "ops hook", null, Moved, (int)NotificationType.Webhook, null, null),
             CancellationToken.None);
 
@@ -87,7 +87,7 @@ public class ChangeLockOrderTests
             .ThenRow(77, Ada, "older-hash")
             .ThenRowsAffected(1);
 
-        var act = () => ContractHandler(capture, TestChangeApprovals.On()).Handle(ContractUpdate(), CancellationToken.None);
+        var act = () => ContractHandler(capture, TestChangeApprovals.On()).HandleAsync(ContractUpdate(), CancellationToken.None);
 
         await StopsAtTheCapture(act);
         var timeline = capture.Timeline.ToList();
@@ -107,7 +107,7 @@ public class ChangeLockOrderTests
     {
         var capture = Capture(sqlServer).ThenNoRows();
 
-        var act = () => RecipientHandler(capture, new BeaconConfiguration()).Handle(
+        var act = () => RecipientHandler(capture, new BeaconConfiguration()).HandleAsync(
             new UpdateRecipientCommand(RecipientId, "ops hook", null, Moved, (int)NotificationType.Webhook, null, null),
             CancellationToken.None);
 
@@ -142,7 +142,7 @@ public class ChangeLockOrderTests
     {
         var capture = ContractChecks(Capture(sqlServer)).ThenRowsAffected(1).ThenNoRows();
 
-        var act = () => ContractHandler(capture, new BeaconConfiguration()).Handle(ContractUpdate(), CancellationToken.None);
+        var act = () => ContractHandler(capture, new BeaconConfiguration()).HandleAsync(ContractUpdate(), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconException>().WithMessage($"Data contract {ContractId} not found");
         var timeline = capture.Timeline;
