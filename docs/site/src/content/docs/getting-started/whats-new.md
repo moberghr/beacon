@@ -379,6 +379,15 @@ them. The migration `AddDocumentIndexingQueue` adds one nullable column to the p
       the job, `reindexFailed` is `false` for a document whose embedding the job has not done yet.
 - [ ] **Code that calls `IImportedDocumentWriter`:** `ImportedDocumentWriteResult.IndexingPending` is new.
 
+### Name your own sign-in scheme
+
+`options.Authentication.HostSchemes` names the authentication schemes of your application whose signed-in user Beacon
+accepts on its own routes and on the realtime hub. Until now Beacon looked for a scheme named `Cookies` only. Empty by
+default, and nothing changes until you set it. → [Name your sign-in scheme](/integrate/authentication/#name-your-sign-in-scheme)
+
+- [ ] **You named your cookie scheme `Cookies` for Beacon, or turned realtime off:** you can give the scheme its own name
+      and list it in `HostSchemes`.
+
 ### Sign out when your app owns sign-in
 
 `ExternalLoginOptions.LogoutUrl` names your app's sign-out page: the UI then shows **Sign out** and opens it. Unset by
@@ -490,6 +499,20 @@ could run a saved query without either. Saved query tools and embedding work as 
 
 - [ ] **Code that injects, calls or replaces `ISavedQueryToolExecutor`:** it no longer compiles. Run saved queries as
       [saved query tools](/mcp/saved-query-tools/) over MCP, or through [embedding](/integrate/embedding/).
+
+### Migration adds the system roles
+
+`UseBeacon` and the standalone migrators now add the system roles that are missing (Admin, Editor, Viewer and the
+functional roles) right after the migrations, so they exist before the first request on every host.
+→ [System roles](/integrate/database/#system-roles)
+
+- [ ] **Code that calls `IRoleService.SeedSystemRolesAsync()` before it creates users:** no longer needed on a host that
+      migrates this way. It keeps working. A schema applied from a SQL script or with `dotnet ef` still needs it.
+- [ ] **A standalone migrator on a host that renames functional roles** (`Beacon:Authorization:Roles`): pass
+      `BeaconPostgreSqlMigrator.MigrateAsync` or `BeaconSqlServerMigrator.MigrateAsync` your `RoleMappingOptions`. Without
+      it they also add the default names, as roles that grant nothing.
+- [ ] **An invalid `Beacon:Authorization` mapping:** `UseBeacon` now throws before it touches the database. Before, it
+      migrated and the host failed at startup.
 
 ## Release notes
 

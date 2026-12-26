@@ -59,7 +59,7 @@ While no super admin has ever existed in the database (an archived super admin c
 
 1. Open Beacon. You are redirected to **setup**.
 2. Enter the **setup token**: the value of `Beacon:UserManagement:SetupToken`, or, when none is configured, the token Beacon prints once to the **process console** (standard error) at startup. The generated token is never written to the log; a log Warning only says that it was printed.
-3. Create the super admin (user name, e-mail address, password). The system roles and the functional roles are seeded.
+3. Create the super admin (user name, e-mail address, password). The system roles and the functional roles are added if [migration](/integrate/database/#system-roles) has not added them already.
 4. Sign in with the new account.
 
 A configured `SetupToken` must be at least 32 characters, or the host does not start. Each replica generates its own token, so a deployment with several replicas must configure one. The token is compared in constant time; creation is atomic (a request that loses a race gets `409` and can retry). A wrong or missing token answers `403`.
@@ -79,6 +79,8 @@ options.EnableUserManagement(x =>
 ```
 
 It is set in code only, never from configuration: a configuration value that turned it on would let the first caller of a fresh installation be provisioned without setup.
+
+The system roles exist once Beacon is [migrated](/integrate/database/#system-roles) with `UseBeacon` or a standalone migrator, so the host can read their ids (`IRoleService.GetRolesAsync()`) and create users with roles without seeding them first.
 
 ## Managing users
 

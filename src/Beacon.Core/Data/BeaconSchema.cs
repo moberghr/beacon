@@ -2,6 +2,10 @@ using System;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Beacon.Core.Configuration;
+using Beacon.Core.Services;
 
 namespace Beacon.Core.Data;
 
@@ -28,8 +32,8 @@ public static class BeaconSchema
 
     /// <summary>
     /// Creates the schema when <paramref name="createSchema"/> is set and applies Beacon's pending migrations through
-    /// <paramref name="context"/> — what <c>UseBeacon</c> does, for a context a migration process built without composing
-    /// Beacon (<c>BeaconPostgreSqlMigrator</c>, <c>BeaconSqlServerMigrator</c>). Idempotent.
+    /// <paramref name="context"/>. Idempotent. The schema only: <c>UseBeacon</c>, <c>BeaconPostgreSqlMigrator</c> and
+    /// <c>BeaconSqlServerMigrator</c> also add the system roles afterwards.
     /// </summary>
     public static async Task MigrateAsync(DbContext context, bool createSchema, CancellationToken cancellationToken = default)
     {
@@ -45,6 +49,31 @@ public static class BeaconSchema
         }
 
         await context.Database.MigrateAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// What <c>UseBeacon</c> does, for a migration process that does not compose Beacon: applies the schema, then adds the
+    /// system roles that are missing, under the role names of <paramref name="roleMapping"/>. An invalid mapping throws
+    /// before the database is touched, as it fails a host at startup.
+    /// </summary>
+    internal static async Task MigrateAndSeedAsync(
+        Func<BeaconContext> createContext,
+        RoleMappingOptions roleMapping,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(roleMapping);
+        var validation = new RoleMappingOptionsValidator().Validate(Options.DefaultName, roleMapping);
+        if (validation.Failed)
+        {
+            throw new OptionsValidationException(Options.DefaultName, typeof(RoleMappingOptions), validation.Failures);
+        }
+
+        await using (var context = createContext())
+        {
+            await MigrateAsync(context, createSchema: true, cancellationToken);
+        }
+
+        await SystemRoleSeeder.SeedAsync(_ => Task.FromResult(createContext()), roleMapping, NullLogger.Instance, cancellationToken);
     }
 
     internal static string CreateSchemaStatement(string? providerName, string schema)
