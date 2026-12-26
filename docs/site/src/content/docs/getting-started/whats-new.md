@@ -379,6 +379,35 @@ them. The migration `AddDocumentIndexingQueue` adds one nullable column to the p
       the job, `reindexFailed` is `false` for a document whose embedding the job has not done yet.
 - [ ] **Code that calls `IImportedDocumentWriter`:** `ImportedDocumentWriteResult.IndexingPending` is new.
 
+### Beacon's requests run on Warp's mediator, not MediatR
+
+Beacon's packages no longer reference MediatR. Their in-memory requests run on the mediator of
+[Moberg Warp](https://moberghr.github.io/warp/), the small package `Moberg.Warp.Mediator`: no database and no job runner.
+The REST API, the MCP tools and the database do not change. If your host sends none of Beacon's requests itself and uses
+neither MediatR nor Warp, there is nothing to do.
+
+- [ ] **Code that sends Beacon's requests through `IMediator`:** replace `using MediatR;` with `using Warp.Core.Handlers;`.
+      `Send(request, cancellationToken)` stays; `Send(object)` does not exist. A request without a result is now
+      `IRequest<Unit>`, with `Unit` from `Warp.Core.Handlers`.
+- [ ] **A host that uses MediatR for its own code:** add the `MediatR` package reference to your project; Beacon no longer
+      brings it. The two run side by side, but `IMediator` names a type in each, so a file that needs both spells one out.
+- [ ] **MediatR behaviours that also ran around Beacon's requests** (logging, metrics): write them as Warp's
+      `IPipelineBehavior<TRequest, TResponse>`, whose method is `HandleAsync` and whose `next` takes the request and the token.
+- [ ] **A host on Warp:** move every `Moberg.Warp.*` package to 11.0 or later first, and apply Warp's schema migrations
+      ([Warp's release notes](https://moberghr.github.io/warp/docs/releases)). Earlier versions declare the mediator's types
+      themselves, so the same names would exist twice.
+- [ ] **Your own `SystemWorkBehavior`, and any other Warp behaviour meant for jobs:** constrain it,
+      `where TRequest : IJob, IRequest<TResponse>`. Warp runs one pipeline for jobs and requests, so an unconstrained one now
+      runs around Beacon's requests too, and one your code sends with no signed-in caller would count as system work, with
+      access to every project. → [Background jobs](/integrate/background-jobs/#reference-implementation-moberg-warp)
+- [ ] **Your own Warp requests and jobs** now also pass Beacon's project authorization check. It acts on a request that
+      implements `IProjectAuthorizedRequest`, and on a caller who may be served imported documents only, who is refused.
+- [ ] **`ScopePerSend` in Warp's mediator options:** turn it off in the process that serves Beacon. The start fails while it
+      is on, because Beacon's handlers belong to the request's scope.
+- [ ] **Tests that start several hosts in one process**, one with `AddBeaconAI` and one without: the mediator registers the
+      handlers of every assembly whose code has run, so `ValidateOnBuild` (on by default in Development) can fail in the
+      host without AI. Turn it off there, or run the two in separate processes.
+
 ### Document retrieval states an audience
 
 Imported documents now have an audience: `Project` (the default), `SignedIn` or `Public`. A knowledge source has one for

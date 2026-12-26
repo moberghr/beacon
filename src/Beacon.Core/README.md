@@ -1,6 +1,6 @@
 # Moberg.Beacon.Core
 
-The core of Beacon: the domain model, the MediatR handlers, the services and the EF Core model for Beacon's own
+The core of Beacon: the domain model, the request handlers, the services and the EF Core model for Beacon's own
 metadata database. Every other Beacon package depends on it.
 
 Core does not choose a database. Add one provider package to store Beacon's data:
