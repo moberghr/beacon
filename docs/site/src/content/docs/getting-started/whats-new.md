@@ -349,6 +349,36 @@ When you upgrade:
       `BeaconAuthenticationDefaults.OidcScheme` instead.
 - [ ] A sign-in started before the upgrade and finished after it fails once; the user signs in again.
 
+### Websites as a knowledge source
+
+A project can import the public pages of one website, from its sitemap or from a start address, next to Confluence pages.
+Beacon follows the site's `robots.txt`, signs in nowhere and runs no JavaScript. Off by default, with a lock of its own
+(`Beacon:KnowledgeSources:Website:Enabled`) and the host list knowledge sources share. See
+[Website knowledge sources](/mcp/website/). The migration `AddWebsiteKnowledgeSources` adds one nullable column, in both
+providers.
+
+### Writes to imported documents no longer read their whole source
+
+A pushed document, an upload, a question-and-answer pair or a delete now reads only the documents it names and lets the
+database count what the source holds, so archived documents no longer slow later writes. The migration
+`AddDocumentCanonicalPath` adds one nullable column and two indexes to the imported documents, in both providers, and fills
+the column for paths of plain ASCII characters. Rows with other characters in their path are filled by the next writes to their source, at
+most 500 per write; nothing to do for you.
+
+### Written documents are embedded in the background
+
+A write of imported documents can now answer once the documents are stored: a background job, one per project at a time,
+embeds them, so loading many documents no longer runs one embedding pass after another. Until then a document is found by
+keyword. The list of imported documents says which are pending (`indexing`), and the project's **Documentation** tab marks
+them. The migration `AddDocumentIndexingQueue` adds one nullable column to the projects, in both providers.
+
+- [ ] **Your own `IBeaconScheduler`:** nothing to change; writes embed in their request, as before. To move it to a job,
+      return `true` from `IndexesDocumentsInBackground` and implement `EnqueueDocumentIndexing`.
+      → [Background jobs](/integrate/background-jobs/#the-contract)
+- [ ] **Clients of the push and question-and-answer routes:** the answer has a new field, `indexingPending`. On a host with
+      the job, `reindexFailed` is `false` for a document whose embedding the job has not done yet.
+- [ ] **Code that calls `IImportedDocumentWriter`:** `ImportedDocumentWriteResult.IndexingPending` is new.
+
 ### Document retrieval states an audience
 
 Imported documents now have an audience: `Project` (the default), `SignedIn` or `Public`. A knowledge source has one for
@@ -383,6 +413,38 @@ When you upgrade:
 - [ ] **A custom `IImportedDocumentWriter`:** store `ImportedDocumentInput.HostAudience` on
       `ProjectImportedDocument.HostAudience`, also for a document whose content did not change. A writer that does not
       leaves a document's audience as it was.
+
+### Imported documents are shown by a name that is unique in the project
+
+Two sources of one project can hold the same path, and `get_documentation` used to return the oldest of them. The MCP
+tools now show an imported document by its [name](/mcp/host-docs/#document-names), the source key, `#` and the path
+(`push:13#readme.md`), and `get_documentation` reads a document by it.
+
+- [ ] **MCP clients and prompts that parse tool output:** `search`, `get_context` (also `format: "agents_md"`) and the
+      listing of `get_documentation` show `docs:dir:docs#readme.md` where they showed `readme.md`. Pass the shown text as
+      `document`, unchanged. The answer's `Imported document` line still shows the path and the source key apart.
+- [ ] **Stored paths and titles** (an `AGENTS.md` generated before, a saved prompt) keep working while one document
+      matches. A path several sources use is now an error that lists the names, as a shared title already was; its text
+      changed to `Several imported documents match …`.
+- [ ] **Your own rendering of `IKnowledgeGraphService.SearchProjectAsync`:** `ImportedDocumentSearchResult` has a new
+      `SourceKey`.
+
+### In-process document imports are audited and keep to their own keys
+
+A write through `IImportedDocumentWriter` that changes something now records one `knowledge_sources.documents_imported`
+event, ids and counts only, in the same transaction. That covers your own code, the `ExposeDocs` sync, and the Confluence
+and website syncs, next to their `source_synced` event. Source keys that start with `docs:dir:` or `docs:res:` belong to
+`ExposeDocs`. → [Importing documents](/integrate/host-services/#importing-documents)
+
+- [ ] **Code that writes under a key starting with `docs:dir:` or `docs:res:`:** the write now throws `ArgumentException`.
+      Use a key of your own. In a project with an `ExposeDocs` registration the next start archives the documents under the
+      old key; in another project they stay and are served until you register one there and start once.
+- [ ] **Code that writes into a project `ExposeDocs` uses:** the sync no longer archives documents under your own keys at
+      startup. If you relied on that to clean up, archive them yourself with an empty `CompleteSet`.
+- [ ] **A singleton that injects `IImportedDocumentWriter`:** resolve it from a scope instead. The writer now uses a scoped
+      service, and the container refuses it in a singleton where scopes are validated (in Development by default).
+- [ ] **A job that writes documents:** call `IRunAsScope.RunAs` or `ISystemWorkScope.MarkAsSystemWork` before the write, so
+      the event names who acted. `RunAs` after the write in the same scope throws.
 
 ## Release notes
 

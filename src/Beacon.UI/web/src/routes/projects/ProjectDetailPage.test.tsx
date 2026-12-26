@@ -6,7 +6,7 @@ import { toast } from 'sonner';
 import { mswServer } from '../../../vitest.setup';
 import { renderWithProviders } from '@/test/render';
 import { permissionsForRoles, permissionsHandler } from '@/test/permissions';
-import { ProjectMembershipManagement, ProjectRole } from '@/lib/enums';
+import { DocumentIndexingState, ProjectMembershipManagement, ProjectRole } from '@/lib/enums';
 import ProjectDetailPage from './ProjectDetailPage';
 
 vi.mock('sonner', () => ({
@@ -677,6 +677,30 @@ describe('ProjectDetailPage documentation', () => {
     expect(await screen.findByText('The ledger.')).toBeInTheDocument();
     expect(screen.getByText('Imported documents')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Returns policy/ })).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('marks only an imported document that waits for its embeddings', async () => {
+    mswServer.use(
+      signedIn([]),
+      http.get('*/beacon/api/projects/5', () => HttpResponse.json(project({ hasDocumentation: true }))),
+      http.get('*/beacon/api/projects/5/documentation', () => HttpResponse.json(documentation(false))),
+      http.get('*/beacon/api/projects/5/imported-documents', () =>
+        HttpResponse.json({
+          documents: [
+            { ...RETURNS_POLICY, indexing: DocumentIndexingState.Pending },
+            { ...RETURNS_POLICY, id: 4, title: 'Shipping', path: 'guides/shipping.md', indexing: DocumentIndexingState.Indexed },
+            { ...RETURNS_POLICY, id: 5, title: 'Warranty', path: 'guides/warranty.md', indexing: DocumentIndexingState.KeywordOnly },
+          ],
+        }),
+      ),
+    );
+
+    renderPage();
+    fireEvent.click(await screen.findByRole('tab', { name: /documentation/i }));
+
+    expect(await screen.findByRole('button', { name: /Returns policy.*Indexing pending/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Shipping/ })).toBeInTheDocument();
+    expect(screen.getAllByText('Indexing pending')).toHaveLength(1);
   });
 
   it('still lists the imported documents when the generated documentation fails to load', async () => {

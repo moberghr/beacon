@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Beacon.Core.Configuration;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Entities.Projects;
 using Beacon.Core.Data.Enums;
@@ -19,6 +20,8 @@ internal static class QuestionAnswerSource
     internal const string DisabledMessage = "The questions and answers of this project are disabled: enable the source to change them.";
 
     internal const string PairNotFoundMessage = "Question and answer not found.";
+
+    internal const string SourceRemovedMessage = "The questions and answers of this project were removed at the same moment: try again.";
 
     private const string BusyMessage = "Someone else is changing this project's knowledge sources: try again.";
 
@@ -55,6 +58,55 @@ internal static class QuestionAnswerSource
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Adds a pair to the project's source. <paramref name="precondition"/> runs in the write's transaction, once the source
+    /// is taken and found enabled, and <paramref name="furtherEvent"/> makes one more event from the pair's id, saved with
+    /// the pair's own: all of it commits or rolls back together. An attempt that is repeated runs both again.
+    /// </summary>
+    public static async Task<QuestionAnswerSaved> AddPairAsync(
+        IKnowledgeDocumentWriter writer,
+        ISecurityAuditRecorder securityAudit,
+        KnowledgeSourceOptions options,
+        int projectId,
+        string? createdByUserId,
+        QuestionAnswerText text,
+        Func<BeaconContext, CancellationToken, Task>? precondition,
+        Func<int, SecurityAuditEntry>? furtherEvent,
+        CancellationToken cancellationToken)
+    {
+        // The path identifies the pair in its source; agents see it, so it says nothing the question does not.
+        var path = Guid.NewGuid().ToString("N");
+        var written = await WriteAsync(
+            writer,
+            securityAudit,
+            projectId,
+            createdByUserId,
+            sourceId => QuestionAnswerInput.Set(sourceId, [QuestionAnswerInput.Document(path, sourceId, text)]) with
+            {
+                Limits = QuestionAnswerInput.Limits(options),
+                Precondition = async (context, token) =>
+                {
+                    await RequireEnabledAsync(context, sourceId, token);
+                    if (precondition != null)
+                    {
+                        await precondition(context, token);
+                    }
+                },
+                SaveAsync = (context, changes, token) => securityAudit.SaveWithEventsAsync(
+                    context,
+                    () => changes
+                        .SelectMany(x => PairEvents(sourceId, projectId, x.Document.Id, furtherEvent)),
+                    token)
+            },
+            cancellationToken);
+        if (written.KnowledgeSourceGone)
+        {
+            throw new BeaconConflictException(SourceRemovedMessage);
+        }
+
+        return new QuestionAnswerSaved(written.DocumentIds.Single(), written.ReindexFailed, written.IndexingPending);
     }
 
     /// <summary>Refuses (409) while the source is disabled. Run in the write's transaction, once the source's row is taken.</summary>
@@ -100,6 +152,17 @@ internal static class QuestionAnswerSource
         }
 
         return new StoredPair(pair.KnowledgeSourceId, pair.Path);
+    }
+
+    private static List<SecurityAuditEntry> PairEvents(int sourceId, int projectId, int documentId, Func<int, SecurityAuditEntry>? furtherEvent)
+    {
+        var created = new SecurityAuditEntry(SecurityAuditActions.QuestionAnswerCreated)
+            .On(SecurityAuditResources.KnowledgeSource, sourceId)
+            .InProject(projectId)
+            .With(new SecurityAuditDetails()
+                .Add("documentId", documentId));
+
+        return furtherEvent == null ? [created] : [created, furtherEvent(documentId)];
     }
 
     // The id of the project's source, created (and saved with its event, in the caller's transaction) when there is none.

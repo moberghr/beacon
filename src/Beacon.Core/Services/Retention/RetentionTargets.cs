@@ -3,6 +3,7 @@ using Beacon.Core.Data;
 using Beacon.Core.Data.Entities;
 using Beacon.Core.Data.Entities.Base;
 using Beacon.Core.Data.Entities.DataMigration;
+using Beacon.Core.Data.Entities.Projects;
 using Beacon.Core.Data.Enums;
 
 namespace Beacon.Core.Services.Retention;
@@ -19,6 +20,7 @@ public static class RetentionTargetNames
     public const string ExecutionLog = "execution-log";
     public const string AiActorPlans = "ai-actor-plans";
     public const string AnomalyEvents = "anomaly-events";
+    public const string KnowledgeSuggestions = "knowledge-suggestions";
 }
 
 /// <summary>
@@ -282,4 +284,18 @@ internal sealed class McpEvalRunsRetentionTarget : IRetentionTarget
         source
             .Where(x => x.CreatedTime < cutoff)
             .Where(x => x.Status != RunningStatus);
+}
+
+/// <summary>Knowledge gaps and suggested pairs still waiting for a curator, by the time the first report was made; nothing references them.</summary>
+internal sealed class KnowledgeSuggestionsRetentionTarget : IRetentionTarget
+{
+    public string Name => RetentionTargetNames.KnowledgeSuggestions;
+
+    public Task<int> DeleteExpiredAsync(BeaconContext context, DateTime cutoff, CancellationToken cancellationToken)
+    {
+        return RetentionBatches.DeleteAsync(context.ProjectKnowledgeSuggestions, x => Expired(x, cutoff), null, null, cancellationToken);
+    }
+
+    internal static IQueryable<ProjectKnowledgeSuggestion> Expired(IQueryable<ProjectKnowledgeSuggestion> source, DateTime cutoff) =>
+        source.Where(x => x.CreatedTime < cutoff);
 }

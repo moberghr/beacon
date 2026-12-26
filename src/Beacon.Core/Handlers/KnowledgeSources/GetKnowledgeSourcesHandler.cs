@@ -36,6 +36,7 @@ internal sealed class GetKnowledgeSourcesHandler(IDbContextFactory<BeaconContext
                     Type = x.Type,
                     Name = x.Name,
                     BaseUrl = x.BaseUrl,
+                    WebsiteMode = x.WebsiteMode,
                     SpaceKeys = x.SpaceKeys,
                     LabelFilter = x.LabelFilter,
                     RootPageId = x.RootPageId,
@@ -102,10 +103,13 @@ public sealed record KnowledgeSourceItem
 
     public required string Name { get; init; }
 
-    /// <summary>The Confluence site; null for a push source.</summary>
+    /// <summary>The Confluence site, or a website's start address or sitemap; null for other types.</summary>
     public string? BaseUrl { get; init; }
 
-    /// <summary>Empty for a push source.</summary>
+    /// <summary>How a website's pages are found: 1 from a start address, 2 from a sitemap; null for other types.</summary>
+    public WebsiteReadMode? WebsiteMode { get; init; }
+
+    /// <summary>Empty for other types than Confluence.</summary>
     public required List<string> SpaceKeys { get; init; }
 
     public required List<string> LabelFilter { get; init; }
@@ -186,6 +190,8 @@ internal sealed class KnowledgeSourceRow
 
     public string? BaseUrl { get; init; }
 
+    public WebsiteReadMode? WebsiteMode { get; init; }
+
     public string? SpaceKeys { get; init; }
 
     public string? LabelFilter { get; init; }
@@ -220,6 +226,7 @@ internal sealed class KnowledgeSourceRow
             Type = Type,
             Name = Name,
             BaseUrl = BaseUrl,
+            WebsiteMode = WebsiteMode,
             SpaceKeys = scope.SpaceKeys.ToList(),
             LabelFilter = scope.Labels.ToList(),
             RootPageId = scope.RootPageId,

@@ -8,7 +8,7 @@ Your host runs in the same process as Beacon, so your own endpoints and jobs can
 :::danger[Call IProjectAccessEvaluator first: a projectId is trusted, not checked]
 `IKnowledgeGraphService` and `IImportedDocumentWriter` never ask who the caller is. Whatever `projectId` you pass, they read or write that project, in any scope. This is by design: Beacon's REST API and MCP tools check access **before** they call them, and your code must do the same with `IProjectAccessEvaluator`. See [Check access first](#check-access-first).
 
-An import through `IImportedDocumentWriter` also leaves no audit event, and it can clash with the documents of `ExposeDocs`: see [Importing documents](#importing-documents) and [issue #361](https://github.com/moberghr/beacon/issues/361).
+An import through `IImportedDocumentWriter` is recorded in the security audit trail, which shows who wrote and never refuses anyone: see [Importing documents](#importing-documents).
 :::
 
 ## What you may call
@@ -240,14 +240,20 @@ var result = await writer.WriteAsync(
 
 `WriteAsync(projectId, sets, cancellationToken)` adds and updates the documents, makes them searchable and returns counts (`Added`, `Updated`, `Unchanged`, `Removed`, `ChunksWritten`).
 
-**It does not check access**, and it needs nothing from the scope: a host that passes a `projectId` writes into that project. It also records **no security audit event** ([issue #361](https://github.com/moberghr/beacon/issues/361)), so keep your own record of who changed what.
+**It does not check access**: a host that passes a `projectId` writes into that project, in any scope.
+
+**Every write that changes something is recorded** as one `knowledge_sources.documents_imported` event in the [security audit trail](/security/audit-trail/), saved in the same transaction as the documents. It holds the project's id, the counts `sets`, `added`, `updated`, `unchanged`, `removed` and `overChunkLimit`, `knowledgeSourceIds`, and `fromExposeDocs` (whether the write was the `ExposeDocs` sync). It never holds a source key, path, title or text. The event names the caller of [the scope](#who-the-scope-acts-as):
+
+- In a request it is the signed-in person. In a job, call `RunAs` or `MarkAsSystemWork` first, or the event names nobody and Beacon logs a warning.
+- The write resolves the scope's caller, so `RunAs` after it throws.
+- Resolve the writer from a scope: the audit recorder it uses is scoped, so a singleton cannot take the writer in its constructor.
 
 - **`CompleteSet` archives.** Every document under the source key that you did not list is archived; an empty complete set archives them all. `PartialSet` archives only the paths in `RemovePaths`.
-- **Use a source key of your own**, at most 300 characters, and **not in the project `ExposeDocs` uses**: its sync at startup archives every source key it does not know in that project. The writer reserves no keys, so writing under a key of `ExposeDocs` overwrites its documents. Keys that start with `confluence:`, `push:` or `qa:` belong to [knowledge sources](/mcp/confluence/).
+- **Use a source key of your own**, at most 300 characters. Keys that start with `docs:dir:` or `docs:res:` (in any case) belong to `ExposeDocs`: a write under one throws `ArgumentException`. The `ExposeDocs` sync touches only those keys, so your documents may be in the same project. Keys that start with `confluence:`, `website:`, `push:`, `qa:` or `upload:` belong to [knowledge sources](/mcp/confluence/).
 - **`HostAudience` says who a document is for**, `DocumentAudience.Project` unless you set it: `new ImportedDocumentInput(…) { HostAudience = DocumentAudience.Public }`. Set it on every write: one that leaves it out makes the document `Project` again.
 - The content becomes readable to everyone who can read the project, AI clients included, and to the readers its audience adds. Nothing is masked and the content size is not limited, so do not import secrets or personal data.
 - It saves in its own unit of work, not in your `DbContext`'s transaction. An invalid set throws `ArgumentException`. The project is not looked up first: an unknown id fails on the database's foreign key.
-- `ReindexFailed` means the documents are saved and found by keyword, and the recurring re-index will embed them.
+- `IndexingPending` means the documents are saved and found by keyword, and a background job embeds them (on a host whose scheduler [indexes in the background](/integrate/background-jobs/#the-contract)). With `ReindexFailed` too, embedding failed and the recurring re-index will do it.
 
 ## Not supported in-process
 

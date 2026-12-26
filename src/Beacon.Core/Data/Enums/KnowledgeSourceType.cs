@@ -23,5 +23,10 @@ public enum KnowledgeSourceType
     /// <summary>
     /// Markdown and Word files a DataSourceAdmin uploads in the app
     /// </summary>
-    Upload = 4
+    Upload = 4,
+
+    /// <summary>
+    /// The public pages of a website, found by its sitemap or by following links from a start address
+    /// </summary>
+    Website = 5
 }

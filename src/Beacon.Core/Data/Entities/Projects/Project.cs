@@ -20,6 +20,12 @@ public class Project : ArchivableBaseEntity
     /// </summary>
     public bool RequiresMembership { get; set; }
 
+    /// <summary>
+    /// When a background job that embeds this project's written documents was handed over, until it starts: writes
+    /// meanwhile add no second job. Null while none waits (<c>ImportedDocumentIndexing</c>).
+    /// </summary>
+    public DateTime? DocumentIndexingQueuedTime { get; set; }
+
     public List<ProjectDataSource> DataSources { get; set; } = new();
     public List<GitHubRepository> Repositories { get; set; } = new();
     public List<ProjectDocumentation> Documentations { get; set; } = new();

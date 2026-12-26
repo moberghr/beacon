@@ -802,7 +802,7 @@ public class KnowledgeSourceHandlersTests
 
         await update.Should().ThrowAsync<InvalidOperationException>().WithMessage(KnowledgeSourceInput.NotConfluenceMessage);
         await test.Should().ThrowAsync<InvalidOperationException>().WithMessage(KnowledgeSourceInput.NotConfluenceMessage);
-        await start.Should().ThrowAsync<InvalidOperationException>().WithMessage(KnowledgeSourceInput.NotConfluenceMessage);
+        await start.Should().ThrowAsync<InvalidOperationException>().WithMessage(KnowledgeSourceInput.NotSyncedMessage);
         AssertNothingSent();
         _tasks.VerifyNoOtherCalls();
         _sources.Single().BaseUrl.Should().BeNull();
@@ -902,6 +902,30 @@ public class KnowledgeSourceHandlersTests
     }
 
     [Test]
+    public async Task SuggestionRoutes_AreMappedOnlyWithTheirLock_AndNeedNoDataSourceAdmin()
+    {
+        var off = await ReadRoutesAsync(knowledgeSourcesEnabled: true, questionAnswersEnabled: true);
+        var on = await ReadRoutesAsync(knowledgeSourcesEnabled: false, questionAnswersEnabled: true, suggestionsEnabled: true);
+
+        off.Where(IsSuggestionRoute).Should().BeEmpty();
+        on.Where(IsSuggestionRoute).ToDictionary(x => x.Key, x => (x.Name, DataSourceAdmin: x.PermissionRequired))
+            .Should().BeEquivalentTo(new Dictionary<string, (string? Name, bool DataSourceAdmin)>
+            {
+                ["POST /beacon/api/projects/{projectId:int}/knowledge-gaps"] = ("ReportKnowledgeGap", false),
+                ["POST /beacon/api/projects/{projectId:int}/knowledge-suggestions/"] = ("SuggestQuestionAnswer", false),
+                ["GET /beacon/api/projects/{projectId:int}/knowledge-suggestions/"] = ("GetKnowledgeSuggestions", false),
+                ["PUT /beacon/api/projects/{projectId:int}/knowledge-suggestions/{suggestionId:int}"] = ("UpdateKnowledgeSuggestion", false),
+                ["POST /beacon/api/projects/{projectId:int}/knowledge-suggestions/{suggestionId:int}/accept"] = ("AcceptKnowledgeSuggestion", false),
+                ["DELETE /beacon/api/projects/{projectId:int}/knowledge-suggestions/{suggestionId:int}"] = ("DismissKnowledgeSuggestion", false)
+            });
+        on.Where(x => x.ViewerAccess).Where(IsSuggestionRoute).Select(x => x.Name)
+            .Should().BeEquivalentTo("ReportKnowledgeGap", "SuggestQuestionAnswer");
+
+        static bool IsSuggestionRoute(Route route) => route.Pattern.Contains("knowledge-gaps", StringComparison.Ordinal)
+            || route.Pattern.Contains("knowledge-suggestions", StringComparison.Ordinal);
+    }
+
+    [Test]
     public async Task WhileOnlyUploadsAreOn_TheSharedAndUploadRoutesAreMapped_AndTheWritesNeedDataSourceAdmin()
     {
         var routes = (await ReadRoutesAsync(knowledgeSourcesEnabled: false, uploadEnabled: true))
@@ -921,6 +945,29 @@ public class KnowledgeSourceHandlersTests
             ["GET /beacon/api/upload-sources/{id:int}/uploads/{taskId:int}"] = ("GetDocumentUpload", false),
             ["GET /beacon/api/upload-sources/{knowledgeSourceId:int}/documents"] = ("GetUploadedDocuments", false),
             ["DELETE /beacon/api/upload-sources/{id:int}/documents/{documentId:int}"] = ("DeleteUploadedDocument", true)
+        });
+    }
+
+    [Test]
+    public async Task WhileOnlyWebsitesAreOn_TheSharedSyncAndWebsiteRoutesAreMapped_AndNoConfluenceRoute()
+    {
+        var routes = (await ReadRoutesAsync(knowledgeSourcesEnabled: false, websiteEnabled: true))
+            .Where(x => x.Name?.Contains("Push", StringComparison.Ordinal) == true
+                || x.Pattern.Contains("website", StringComparison.Ordinal)
+                || x.Pattern.Contains("knowledge-sources", StringComparison.Ordinal))
+            .ToDictionary(x => x.Key, x => (x.Name, DataSourceAdmin: x.PermissionRequired));
+
+        routes.Should().BeEquivalentTo(new Dictionary<string, (string? Name, bool DataSourceAdmin)>
+        {
+            ["GET /beacon/api/projects/{projectId:int}/knowledge-sources/"] = ("GetKnowledgeSources", false),
+            ["PUT /beacon/api/knowledge-sources/{id:int}/enabled"] = ("SetKnowledgeSourceState", true),
+            ["PUT /beacon/api/knowledge-sources/{id:int}/audience"] = ("SetKnowledgeSourceAudience", true),
+            ["DELETE /beacon/api/knowledge-sources/{id:int}"] = ("RemoveKnowledgeSource", true),
+            ["POST /beacon/api/knowledge-sources/{id:int}/syncs"] = ("StartKnowledgeSourceSync", true),
+            ["GET /beacon/api/knowledge-sources/{id:int}/syncs/{taskId:int}"] = ("GetKnowledgeSourceSync", false),
+            ["POST /beacon/api/projects/{projectId:int}/website-sources"] = ("CreateWebsiteSource", true),
+            ["PUT /beacon/api/website-sources/{id:int}"] = ("UpdateWebsiteSource", true),
+            ["POST /beacon/api/website-sources/{id:int}/test"] = ("TestWebsiteSource", true)
         });
     }
 
@@ -1050,7 +1097,9 @@ public class KnowledgeSourceHandlersTests
         bool knowledgeSourcesEnabled,
         bool pushEnabled = false,
         bool questionAnswersEnabled = false,
-        bool uploadEnabled = false)
+        bool uploadEnabled = false,
+        bool suggestionsEnabled = false,
+        bool websiteEnabled = false)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
         builder.WebHost.UseTestServer();
@@ -1071,7 +1120,9 @@ public class KnowledgeSourceHandlersTests
             Enabled = knowledgeSourcesEnabled,
             Push = { Enabled = pushEnabled },
             QuestionAnswers = { Enabled = questionAnswersEnabled },
-            Upload = { Enabled = uploadEnabled }
+            Upload = { Enabled = uploadEnabled },
+            Suggestions = { Enabled = suggestionsEnabled },
+            Website = { Enabled = websiteEnabled }
         }));
         builder.Services.AddAntiforgery();
         builder.Services.AddRouting();
@@ -1093,7 +1144,8 @@ public class KnowledgeSourceHandlersTests
                             .Select(z => z.Policy)
                             .OfType<string>()
                             .ToList(),
-                        x.Metadata.GetMetadata<BeaconFunctionalPermissionMetadata>()?.IsRequired == true)))
+                        x.Metadata.GetMetadata<BeaconFunctionalPermissionMetadata>()?.IsRequired == true,
+                        x.Metadata.GetMetadata<BeaconViewerAccessMetadata>() != null)))
             .ToList();
     }
 
@@ -1357,5 +1409,5 @@ public class KnowledgeSourceHandlersTests
         }
     }
 
-    private sealed record Route(string Key, string Pattern, string? Name, IReadOnlyList<string> Policies, bool PermissionRequired);
+    private sealed record Route(string Key, string Pattern, string? Name, IReadOnlyList<string> Policies, bool PermissionRequired, bool ViewerAccess);
 }

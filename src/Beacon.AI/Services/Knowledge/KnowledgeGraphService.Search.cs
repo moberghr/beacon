@@ -342,7 +342,8 @@ internal sealed partial class KnowledgeGraphService
         // serves, or a generated documentation chunk unless the call serves documents only — in the kNN statement itself,
         // before its LIMIT, so a vector the call may not return never takes a top-k place. Other owner types pass the
         // condition unchanged. A chunk that names a section and a document is no valid chunk and is never served. A call that
-        // serves documents only has its own statement (NearestServedChunksStatement).
+        // serves documents only has its own statement (NearestServedChunksStatement). A row whose vector is not written yet
+        // has no distance: it would sort last and fill a short list, so it is left out.
         var docChunk = (int)McpEmbeddingOwnerType.DocChunk;
         var generatedServed = !audience.DocumentsOnly;
         var audiences = audience.Served
@@ -357,6 +358,7 @@ internal sealed partial class KnowledgeGraphService
                 WHERE data_source_id = ANY({dataSourceIds})
                   AND project_id = {projectId.Value}
                   AND owner_type = ANY({ownerTypes})
+                  AND embedding IS NOT NULL
                   AND (owner_type <> {docChunk} OR EXISTS (
                       SELECT 1
                       FROM mcp_doc_chunks c
@@ -378,6 +380,7 @@ internal sealed partial class KnowledgeGraphService
                 FROM mcp_embeddings
                 WHERE project_id = {projectId.Value}
                   AND owner_type = ANY({ownerTypes})
+                  AND embedding IS NOT NULL
                   AND (owner_type <> {docChunk} OR EXISTS (
                       SELECT 1
                       FROM mcp_doc_chunks c
@@ -399,6 +402,7 @@ internal sealed partial class KnowledgeGraphService
                 FROM mcp_embeddings
                 WHERE data_source_id = ANY({dataSourceIds})
                   AND owner_type = ANY({ownerTypes})
+                  AND embedding IS NOT NULL
                   AND (owner_type <> {docChunk} OR EXISTS (
                       SELECT 1
                       FROM mcp_doc_chunks c
@@ -712,6 +716,7 @@ internal sealed partial class KnowledgeGraphService
                 Relevance = (doc.Title.ToLowerInvariant().Contains(phraseLower) ? 0.55 : 0.5) * TermShare(doc.Hits, terms),
                 DocIdentity = $"importeddoc:{doc.Id}",
                 DocumentPath = doc.Path,
+                SourceKey = doc.SourceKey,
                 DocumentTitle = doc.Title,
                 KnowledgeSourceId = doc.KnowledgeSourceId,
                 SourceUrl = doc.SourceUrl,
@@ -899,6 +904,7 @@ internal sealed partial class KnowledgeGraphService
                         Relevance = 0,
                         DocIdentity = $"importeddoc:{chunk.ImportedDocumentId}",
                         DocumentPath = chunk.ImportedPath,
+                        SourceKey = chunk.ImportedSourceKey,
                         DocumentTitle = chunk.ImportedTitle,
                         KnowledgeSourceId = chunk.ImportedKnowledgeSourceId,
                         SourceUrl = chunk.ImportedSourceUrl,
@@ -940,6 +946,7 @@ internal sealed partial class KnowledgeGraphService
                     x.SourceSectionId,
                     x.ChunkText,
                     x.ImportedDocumentId,
+                    x.ImportedDocument != null ? x.ImportedDocument.SourceKey : null,
                     x.ImportedDocument != null ? x.ImportedDocument.Path : null,
                     x.ImportedDocument != null ? x.ImportedDocument.Title : null,
                     x.ImportedDocument != null ? x.ImportedDocument.KnowledgeSourceId : null,
@@ -1067,6 +1074,7 @@ internal sealed partial class KnowledgeGraphService
                 new ImportedDocSearchRow(
                     x.Document.Id,
                     x.Document.Project.Name,
+                    x.Document.SourceKey,
                     x.Document.Path,
                     x.Document.Title,
                     context.McpDocChunks
@@ -1217,6 +1225,7 @@ internal sealed record DocSectionSearchRow(int Id, string ProjectName, string Ti
 internal sealed record ImportedDocSearchRow(
     int Id,
     string ProjectName,
+    string SourceKey,
     string Path,
     string Title,
     string? MatchingChunk,
@@ -1231,6 +1240,7 @@ internal sealed record DocChunkHitRow(
     int SourceSectionId,
     string ChunkText,
     int? ImportedDocumentId,
+    string? ImportedSourceKey,
     string? ImportedPath,
     string? ImportedTitle,
     int? ImportedKnowledgeSourceId,
@@ -1260,6 +1270,9 @@ internal sealed record DocChunkSectionRow(int Id, string Title, ProjectDocSectio
 /// </summary>
 public sealed record ImportedDocumentSearchResult : SearchResult
 {
+    /// <summary>The key of the source the document came from: with the path, what makes it unique in the project.</summary>
+    public string? SourceKey { get; init; }
+
     public int? KnowledgeSourceId { get; init; }
 
     public string? SourceUrl { get; init; }

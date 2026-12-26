@@ -15,8 +15,10 @@ namespace Beacon.Api.Endpoints;
 /// The knowledge-source routes: Confluence sites a project imports pages from, mapped only while
 /// <c>Beacon:KnowledgeSources:Enabled</c> is on, push sources external systems write documents to, mapped only while
 /// <c>Beacon:KnowledgeSources:Push:Enabled</c> is, question-and-answer pairs a project's curators write, mapped only
-/// while <c>Beacon:KnowledgeSources:QuestionAnswers:Enabled</c> is, upload sources a DataSourceAdmin uploads files to, mapped
-/// only while <c>Beacon:KnowledgeSources:Upload:Enabled</c> is, and the list, disable, audience and remove routes they share. Readers of a
+/// while <c>Beacon:KnowledgeSources:QuestionAnswers:Enabled</c> is, the gaps and pairs suggested to those curators, mapped only
+/// while <c>Beacon:KnowledgeSources:Suggestions:Enabled</c> is too, upload sources a DataSourceAdmin uploads files to, mapped
+/// only while <c>Beacon:KnowledgeSources:Upload:Enabled</c> is, public websites, mapped only while
+/// <c>Beacon:KnowledgeSources:Website:Enabled</c> is, the sync routes of the types that read a site, and the list, disable, audience and remove routes they share. Readers of a
 /// project list its sources and read a sync's state; managing a source needs the DataSourceAdmin permission here and
 /// Curate in the project in the handler; documents are written only with an API key their push source names. The stored
 /// credentials are never returned.
@@ -66,6 +68,16 @@ internal static class KnowledgeSourcesEndpoints
             MapConfluence(projectSources, sources);
         }
 
+        if (options.Website.Enabled)
+        {
+            MapWebsites(group);
+        }
+
+        if (options.ReachesSites)
+        {
+            MapSyncs(sources);
+        }
+
         if (options.Push.Enabled)
         {
             MapPush(group);
@@ -74,6 +86,12 @@ internal static class KnowledgeSourcesEndpoints
         if (options.QuestionAnswers.Enabled)
         {
             MapQuestionAnswers(group);
+        }
+
+        // Startup refuses suggestions without pairs; a host that built the options itself gets no route either.
+        if (options.Suggestions.Enabled && options.QuestionAnswers.Enabled)
+        {
+            MapSuggestions(group);
         }
 
         if (options.Upload.Enabled)
@@ -123,7 +141,34 @@ internal static class KnowledgeSourcesEndpoints
                 m.Send(new TestKnowledgeSourceCommand(id, body.BaseUrl, body.SpaceKeys, body.Email, body.ApiToken), ct))
             .WithName("TestKnowledgeSource")
             .RequireBeaconPermission(BeaconPermissions.DataSourceAdminPolicy);
+    }
 
+    // Public pages only: no credentials anywhere.
+    private static void MapWebsites(RouteGroupBuilder group)
+    {
+        group.MapPost("/projects/{projectId:int}/website-sources", (int projectId, WebsiteSourceBody body, IMediator m, CancellationToken ct) =>
+                m.Send(new CreateWebsiteSourceCommand(projectId, body.Name, body.BaseUrl, body.Mode), ct))
+            .WithName("CreateWebsiteSource")
+            .WithTags("KnowledgeSources")
+            .RequireBeaconPermission(BeaconPermissions.DataSourceAdminPolicy);
+
+        var sources = group.MapGroup("/website-sources").WithTags("KnowledgeSources");
+
+        sources.MapPut("/{id:int}", (int id, WebsiteSourceBody body, IMediator m, CancellationToken ct) =>
+                m.Send(new UpdateWebsiteSourceCommand(id, body.Name, body.BaseUrl, body.Mode), ct))
+            .WithName("UpdateWebsiteSource")
+            .RequireBeaconPermission(BeaconPermissions.DataSourceAdminPolicy);
+
+        // Asks the site for its robots.txt and the address; saves nothing and answers a status code only.
+        sources.MapPost("/{id:int}/test", (int id, TestWebsiteSourceBody body, IMediator m, CancellationToken ct) =>
+                m.Send(new TestWebsiteSourceCommand(id, body.BaseUrl, body.Mode), ct))
+            .WithName("TestWebsiteSource")
+            .RequireBeaconPermission(BeaconPermissions.DataSourceAdminPolicy);
+    }
+
+    // Shared by Confluence and websites; the handler checks the lock of the source's own type.
+    private static void MapSyncs(RouteGroupBuilder sources)
+    {
         // Starts a sync as a background task: 202 with the task (its job id correlates JobStatusChanged), read below.
         sources.MapPost("/{id:int}/syncs", async (int id, IMediator m, CancellationToken ct) =>
             {
@@ -198,6 +243,53 @@ internal static class KnowledgeSourcesEndpoints
             .WithName("DeleteQuestionAnswer");
     }
 
+    // Anyone who reads the project submits (an API key or bearer token needs the Execute scope), and is never told what was
+    // submitted before; only a curator (Curate, in the handlers' project check) sees and decides what waits.
+    private static void MapSuggestions(RouteGroupBuilder group)
+    {
+        // 204, also when the gap already waits and only its count grew.
+        group.MapPost("/projects/{projectId:int}/knowledge-gaps", async (int projectId, KnowledgeGapBody body, IMediator m, CancellationToken ct) =>
+            {
+                await m.Send(new ReportKnowledgeGapCommand(projectId, body.Question), ct);
+                return TypedResults.NoContent();
+            })
+            .WithName("ReportKnowledgeGap")
+            .WithTags("KnowledgeSources")
+            .AllowViewerAccess();
+
+        var suggestions = group.MapGroup("/projects/{projectId:int}/knowledge-suggestions").WithTags("KnowledgeSources");
+
+        suggestions.MapPost("/", async (int projectId, QuestionAnswerBody body, IMediator m, CancellationToken ct) =>
+            {
+                await m.Send(new SuggestQuestionAnswerCommand(projectId, body.Question, body.Answer, body.Link), ct);
+                return TypedResults.NoContent();
+            })
+            .WithName("SuggestQuestionAnswer")
+            .AllowViewerAccess();
+
+        suggestions.MapGet("/", ([AsParameters] GetKnowledgeSuggestionsQuery query, IMediator m, CancellationToken ct) => m.Send(query, ct))
+            .WithName("GetKnowledgeSuggestions");
+
+        suggestions.MapPut("/{suggestionId:int}", async (int projectId, int suggestionId, KnowledgeSuggestionBody body, IMediator m, CancellationToken ct) =>
+            {
+                await m.Send(new UpdateKnowledgeSuggestionCommand(projectId, suggestionId, body.Question, body.Answer, body.Link), ct);
+                return TypedResults.NoContent();
+            })
+            .WithName("UpdateKnowledgeSuggestion");
+
+        // Makes a pair of the text sent, which the curator read and may have changed, and removes the suggestion.
+        suggestions.MapPost("/{suggestionId:int}/accept", (int projectId, int suggestionId, QuestionAnswerBody body, IMediator m, CancellationToken ct) =>
+                m.Send(new AcceptKnowledgeSuggestionCommand(projectId, suggestionId, body.Question, body.Answer, body.Link), ct))
+            .WithName("AcceptKnowledgeSuggestion");
+
+        suggestions.MapDelete("/{suggestionId:int}", async (int projectId, int suggestionId, IMediator m, CancellationToken ct) =>
+            {
+                await m.Send(new DismissKnowledgeSuggestionCommand(projectId, suggestionId), ct);
+                return TypedResults.NoContent();
+            })
+            .WithName("DismissKnowledgeSuggestion");
+    }
+
     // Managed and filled by a signed-in DataSourceAdmin; the documents are listed for readers of the project.
     private static void MapUploads(RouteGroupBuilder group, KnowledgeSourceUploadOptions options)
     {
@@ -265,6 +357,30 @@ internal sealed record QuestionAnswerBody(string Question, string Answer, string
     }
 }
 
+/// <summary>A question the project's knowledge did not answer.</summary>
+internal sealed record KnowledgeGapBody(string Question)
+{
+    // The compiler-generated ToString prints every member; submitted text is printed redacted.
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append($"Question = {RedactedPrint.Of(Question)}");
+
+        return true;
+    }
+}
+
+/// <summary>A waiting gap or suggestion as a curator edited it: a gap may stay without an answer.</summary>
+internal sealed record KnowledgeSuggestionBody(string Question, string? Answer = null, string? Link = null)
+{
+    // The compiler-generated ToString prints every member; submitted text is printed redacted.
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append($"Question = {RedactedPrint.Of(Question)}, Answer = {RedactedPrint.Of(Answer)}, Link = {RedactedPrint.Of(Link)}");
+
+        return true;
+    }
+}
+
 /// <summary>A new upload source: its name, unique among the project's live knowledge sources.</summary>
 internal sealed record CreateUploadSourceBody(string Name);
 
@@ -307,6 +423,33 @@ internal sealed record KnowledgeSourceBody(
     private bool PrintMembers(System.Text.StringBuilder builder)
     {
         builder.Append($"Name = {Name}, BaseUrl = {RedactedPrint.Of(BaseUrl)}, SpaceKeys = {SpaceKeys}, LabelFilter = {LabelFilter}, RootPageId = {RootPageId}, Email = {RedactedPrint.Of(Email)}, ApiToken = {RedactedPrint.Of(ApiToken)}");
+
+        return true;
+    }
+}
+
+/// <summary>
+/// A website source's settings: its name, its address (https) and how its pages are found: 1 following links from the address
+/// and staying below it, 2 from the sitemap at the address.
+/// </summary>
+internal sealed record WebsiteSourceBody(string Name, string BaseUrl, WebsiteReadMode Mode)
+{
+    // The compiler-generated ToString prints every member; the address is printed redacted (§1.11, §1.18).
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append($"Name = {Name}, BaseUrl = {RedactedPrint.Of(BaseUrl)}, Mode = {Mode}");
+
+        return true;
+    }
+}
+
+/// <summary>What to test instead of the stored values: each left out (null) tests the stored one.</summary>
+internal sealed record TestWebsiteSourceBody(string? BaseUrl = null, WebsiteReadMode? Mode = null)
+{
+    // The compiler-generated ToString prints every member; the address is printed redacted (§1.11, §1.18).
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append($"BaseUrl = {RedactedPrint.Of(BaseUrl)}, Mode = {Mode}");
 
         return true;
     }

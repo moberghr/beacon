@@ -242,6 +242,32 @@ public class KnowledgeSourcesMigrationTests
 
     [TestCase(false)]
     [TestCase(true)]
+    public void TheSuggestionMigration_AddsOneTable_ThatGoesWithItsProject(bool sqlServer)
+    {
+        using var provider = BuildProvider(sqlServer);
+        using var context = provider.GetRequiredService<IDbContextFactory<BeaconContext>>().CreateDbContext();
+        var migrations = context.GetService<IMigrationsAssembly>();
+        var initializer = context.GetService<IModelRuntimeInitializer>();
+        var differ = context.GetService<IMigrationsModelDiffer>();
+
+        var migration = MigrationNamed(context, migrations, "_AddKnowledgeSuggestions");
+        var before = Initialized(MigrationNamed(context, migrations, "_BindDocumentUploadsToTasks").TargetModel!, initializer).GetRelationalModel();
+        var target = Initialized(migration.TargetModel!, initializer).GetRelationalModel();
+
+        migration.UpOperations.Should().HaveCount(2, "no existing table changes");
+        var table = migration.UpOperations.OfType<CreateTableOperation>().Should().ContainSingle().Subject;
+        table.Name.Should().Be(Named(sqlServer, "project_knowledge_suggestions"));
+        table.ForeignKeys.Should().ContainSingle().Which.OnDelete.Should().Be(ReferentialAction.Cascade);
+        migration.UpOperations.OfType<CreateIndexOperation>().Should().ContainSingle()
+            .Which.Columns.Should().Equal(Named(sqlServer, "project_id"), Named(sqlServer, "kind"));
+
+        Names(migration.UpOperations).Should().BeEquivalentTo(Names(differ.GetDifferences(before, target)), "Up is exactly the difference from the model before");
+        Names(migration.DownOperations).Should().BeEquivalentTo(Names(differ.GetDifferences(target, before)), "Down removes exactly what Up adds");
+        context.Database.HasPendingModelChanges().Should().BeFalse("the snapshot matches the model");
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
     public void TheModel_ReadsTheSourceColumnsAsOptional(bool sqlServer)
     {
         using var provider = BuildProvider(sqlServer);
@@ -268,6 +294,58 @@ public class KnowledgeSourcesMigrationTests
         return sqlServer
             ? string.Concat(name.Split('_').Select(x => char.ToUpperInvariant(x[0]) + x[1..]))
             : name;
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void TheWebsiteMigration_AddsTheReadMode_Up_AndRemovesItDown(bool sqlServer)
+    {
+        using var provider = BuildProvider(sqlServer);
+        using var context = provider.GetRequiredService<IDbContextFactory<BeaconContext>>().CreateDbContext();
+        var migrations = context.GetService<IMigrationsAssembly>();
+        var initializer = context.GetService<IModelRuntimeInitializer>();
+        var differ = context.GetService<IMigrationsModelDiffer>();
+        var column = $"{Named(sqlServer, "project_knowledge_sources")}.{Named(sqlServer, "website_mode")}";
+
+        var migration = MigrationNamed(context, migrations, "_AddWebsiteKnowledgeSources");
+        var before = Initialized(MigrationNamed(context, migrations, "_AddKnowledgeSuggestions").TargetModel!, initializer).GetRelationalModel();
+        var target = Initialized(migration.TargetModel!, initializer).GetRelationalModel();
+
+        Names(migration.UpOperations).Should().Equal($"add {column}:True");
+        Names(migration.DownOperations).Should().Equal($"drop {column}");
+        Names(migration.UpOperations).Should().BeEquivalentTo(Names(differ.GetDifferences(before, target)));
+        Names(migration.DownOperations).Should().BeEquivalentTo(Names(differ.GetDifferences(target, before)));
+        context.Database.HasPendingModelChanges().Should().BeFalse("the snapshot matches the model");
+    }
+
+    // Existing rows: a plain ASCII path is filled by the migration, where the database folds as .NET does; the rest stay null.
+    [TestCase(false)]
+    [TestCase(true)]
+    public void TheCanonicalPathMigration_AddsTheColumnAndTwoIndexes_AndFillsAsciiPathsOnly(bool sqlServer)
+    {
+        using var provider = BuildProvider(sqlServer);
+        using var context = provider.GetRequiredService<IDbContextFactory<BeaconContext>>().CreateDbContext();
+        var migrations = context.GetService<IMigrationsAssembly>();
+        var initializer = context.GetService<IModelRuntimeInitializer>();
+        var differ = context.GetService<IMigrationsModelDiffer>();
+        var documents = Named(sqlServer, "project_imported_documents");
+
+        var migration = MigrationNamed(context, migrations, "_AddDocumentCanonicalPath");
+        var before = Initialized(MigrationNamed(context, migrations, "_AddWebsiteKnowledgeSources").TargetModel!, initializer).GetRelationalModel();
+        var target = Initialized(migration.TargetModel!, initializer).GetRelationalModel();
+
+        var column = migration.UpOperations[0].Should().BeOfType<AddColumnOperation>().Subject;
+        (column.Table, column.Name, column.IsNullable, column.MaxLength).Should().Be((documents, Named(sqlServer, "canonical_path"), true, ProjectImportedDocument.MaxPathLength));
+        var fill = migration.UpOperations[1].Should().BeOfType<SqlOperation>("the rows are filled before the index is built").Subject;
+        fill.Sql.Should().Contain("[^ -~]", "only printable ASCII").And.Contain(sqlServer ? "UPPER(Path COLLATE Latin1_General_BIN2)" : "upper(path COLLATE \"C\")", "whatever the database's collation");
+        var indexes = migration.UpOperations.Skip(2).Cast<CreateIndexOperation>().ToList();
+        indexes.Select(x => $"{string.Join(",", x.Columns)}|{x.IsUnique}|{x.Filter}").Should().BeEquivalentTo(
+            $"{Named(sqlServer, "project_id")},{Named(sqlServer, "canonical_path")}|False|",
+            $"{Named(sqlServer, "project_id")},{Named(sqlServer, "source_key")},{Named(sqlServer, "archived_time")},{Named(sqlServer, "content_bytes")}|False|{(sqlServer ? "[ArchivedTime] IS NULL" : "archived_time IS NULL")}");
+
+        Names(migration.UpOperations.Where(x => x is not SqlOperation)).Should().BeEquivalentTo(Names(differ.GetDifferences(before, target)), "Up is exactly the difference from the model before");
+        Names(migration.DownOperations).Should().BeEquivalentTo(Names(differ.GetDifferences(target, before)), "Down removes exactly what Up adds");
+        context.Database.HasPendingModelChanges().Should().BeFalse("the snapshot matches the model");
     }
 
     // What each operation touches, by kind, table and name: enough to see that two lists change the same things.

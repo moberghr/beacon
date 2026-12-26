@@ -49,6 +49,8 @@ function typeWarning(source: KnowledgeSourceEntry): string {
       return 'Every question and answer a project admin adds later is open to them at once.';
     case KnowledgeSourceType.Upload:
       return 'Every file uploaded to it later is open to them at once.';
+    case KnowledgeSourceType.Website:
+      return 'Its pages are public already, but pages the website adds later are open to them after the next sync, without a review in Beacon.';
     default:
       return 'This publishes every page in the scope of the source that its Confluence account can read and that has no page restriction, including pages in spaces only some groups may read. Pages added there later are published after the next sync. Check that all of them may be read outside the project.';
   }

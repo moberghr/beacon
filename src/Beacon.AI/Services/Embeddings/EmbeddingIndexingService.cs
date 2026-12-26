@@ -20,10 +20,10 @@ internal sealed class EmbeddingIndexingService(
 {
     // The bge-small-en-v1.5 model the local ONNX embedder wraps. Persisted alongside each vector so a
     // model swap can be detected and re-indexed.
-    private const string EmbeddingModelName = "bge-small-en-v1.5";
+    private const string EmbeddingModelName = CurrentEmbedding.Model;
 
     // Bump when the embedding text-building contract (or model) changes so a re-index replaces vectors.
-    private const int CurrentEmbeddingVersion = 1;
+    private const int CurrentEmbeddingVersion = CurrentEmbedding.Version;
 
     public async Task ReindexAsync(CancellationToken ct = default)
     {

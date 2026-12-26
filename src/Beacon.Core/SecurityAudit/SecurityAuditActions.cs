@@ -71,6 +71,7 @@ public static class SecurityAuditResources
     public const string TableClassification = "table_classification";
     public const string EmbedGrant = "embed_grant";
     public const string KnowledgeSource = "knowledge_source";
+    public const string KnowledgeSuggestion = "knowledge_suggestion";
 }
 
 /// <summary>How the actor of an event was authenticated.</summary>
@@ -172,7 +173,7 @@ public static class SecurityAuditActions
     public const string DataSourceDisabled = "data_sources.data_source_disabled";
     public const string DataSourceEnabled = "data_sources.data_source_enabled";
 
-    // Knowledge sources: external documentation sites (Confluence) whose pages a project imports
+    // Knowledge sources: external sites (Confluence, public websites) whose pages a project imports
     public const string KnowledgeSourceCreated = "knowledge_sources.source_created";
     public const string KnowledgeSourceUpdated = "knowledge_sources.source_updated";
     public const string KnowledgeSourceDisabled = "knowledge_sources.source_disabled";
@@ -184,6 +185,9 @@ public static class SecurityAuditActions
     public const string KnowledgeSourceSyncSkipped = "knowledge_sources.sync_skipped";
     public const string KnowledgeSourceRemoved = "knowledge_sources.source_removed";
 
+    // A write through the imported document writer that records no event of its own: host code, ExposeDocs, a site's sync
+    public const string DocumentsImported = "knowledge_sources.documents_imported";
+
     // Push sources: documents an external system writes with an API key the source names
     public const string PushSourceCreated = "knowledge_sources.push_source_created";
     public const string PushSourceUpdated = "knowledge_sources.push_source_updated";
@@ -194,6 +198,13 @@ public static class SecurityAuditActions
     public const string QuestionAnswerCreated = "knowledge_sources.pair_created";
     public const string QuestionAnswerUpdated = "knowledge_sources.pair_updated";
     public const string QuestionAnswerDeleted = "knowledge_sources.pair_deleted";
+
+    // Reported knowledge gaps and suggested pairs, and what a curator did with them
+    public const string KnowledgeGapReported = "knowledge_sources.gap_reported";
+    public const string KnowledgeSuggestionSubmitted = "knowledge_sources.suggestion_submitted";
+    public const string KnowledgeSuggestionUpdated = "knowledge_sources.suggestion_updated";
+    public const string KnowledgeSuggestionAccepted = "knowledge_sources.suggestion_accepted";
+    public const string KnowledgeSuggestionDismissed = "knowledge_sources.suggestion_dismissed";
 
     // Upload sources: Markdown and Word files a DataSourceAdmin uploads (a deleted one is document_archived)
     public const string DocumentUploadRequested = "knowledge_sources.upload_requested";

@@ -25,6 +25,13 @@ public class ProjectImportedDocument : ArchivableBaseEntity
     /// <summary>Forward-slash path relative to the registered directory or resource prefix.</summary>
     public required string Path { get; set; }
 
+    /// <summary>
+    /// <see cref="Path"/> folded by <c>ImportedDocumentPath.Canonical</c>, which a write seeks its documents by. Set with every
+    /// change of the path. Null for a document stored before it was recorded whose path is not plain ASCII, until a write of
+    /// its source fills it.
+    /// </summary>
+    public string? CanonicalPath { get; set; }
+
     public required string Title { get; set; }
 
     /// <summary>SHA-256 (hex) of the raw file content, frontmatter included.</summary>

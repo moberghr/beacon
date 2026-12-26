@@ -1,4 +1,5 @@
 using Beacon.AI.Services.Knowledge;
+using Beacon.Core.Data;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.HostDocs;
 using Beacon.Tests.Common;
@@ -25,6 +26,26 @@ public class HostDocsTranslationTests : QueryTranslationTestBase
         sql.Should().Contain("project_id");
         sql.Should().Contain("archived_time IS NULL", "the soft-delete filter hides archived documents");
         sql.Should().NotContain(".content", "the listing does not load document bodies");
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void PendingDocumentIds_Translates(bool sqlServer)
+    {
+        using BeaconContext context = sqlServer ? SqlServerTestContext.Create() : NpgsqlTestContext.Create();
+
+        var sql = ImportedDocumentIndexing.PendingDocumentIdsQuery(context, 1, 5).ToQueryString();
+
+        sql.Should().Contain("SELECT DISTINCT").And.Contain("NOT EXISTS").And.MatchRegex(@"(project_id|\[ProjectId\]) = @projectId");
+        sql.Should().NotContainAny("embedding_bytes", "EmbeddingBytes", "chunk_text", "ChunkText");
+    }
+
+    [Test]
+    public void PendingChunksPortion_Translates()
+    {
+        var sql = DocChunkIndexingService.BuildPendingChunksQuery(Context, 1, 40).ToQueryString();
+
+        sql.Should().Contain("NOT EXISTS").And.Contain("LIMIT").And.Contain("ORDER BY").And.Contain("project_id = @projectId");
     }
 
     [Test]
@@ -56,7 +77,21 @@ public class HostDocsTranslationTests : QueryTranslationTestBase
         sql.Should().MatchRegex(@"lower\(p\.path\) = lower\(@\w+\)").And.MatchRegex(@"lower\(p\.title\) = lower\(@\w+\)");
         sql.Should().Contain("\u00C4.md", "the caller's text reaches the database as written").And.NotContain("\u00E4.md");
         sql.Should().NotContain("IS NULL AND lower(", "neither side of the folded comparison is null");
-        sql.Should().MatchRegex(@"ORDER BY CASE\s+WHEN p\.path = @\w+ THEN 0\s+WHEN lower\(p\.path\) = lower\(@\w+\) THEN 1\s+ELSE 2", "the exact path comes first");
+        sql.Should().MatchRegex(
+            @"ORDER BY CASE\s+WHEN p\.source_key = @\w+ AND p\.path = @\w+ THEN 0\s+WHEN lower\(p\.source_key\) = lower\(@\w+\) AND lower\(p\.path\) = lower\(@\w+\) THEN 1\s+WHEN p\.path = @\w+ THEN 2\s+WHEN lower\(p\.path\) = lower\(@\w+\) THEN 3\s+ELSE 4",
+            "a name comes before a path, a path before a title, and the exact text before one that differs in case");
+    }
+
+    [Test]
+    public void ImportedDocumentByName_ComparesTheSourceKeyAndThePath_OnBothProviders_Translates([Values] bool sqlServer)
+    {
+        using var context = sqlServer ? (BeaconContext)SqlServerTestContext.Create() : NpgsqlTestContext.Create();
+
+        var sql = ImportedDocumentQueries.ByPathOrTitle(context, 1, "docs:dir:a%23b#x.md", DocumentAudienceScope.Project).ToQueryString();
+
+        sql.Should().Contain("'docs:dir:a#b'").And.Contain("'x.md'");
+        sql.Should().MatchRegex(sqlServer ? @"\[p\]\.\[SourceKey\] = @\w+ AND \[p\]\.\[Path\] = @\w+" : @"p\.source_key = @\w+ AND p\.path = @\w+");
+        sql.Should().MatchRegex(sqlServer ? @"\[p\]\.\[ProjectId\] = @\w+" : @"p\.project_id = @\w+");
     }
 
     [Test]

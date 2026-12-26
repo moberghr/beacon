@@ -32,6 +32,10 @@ export interface CurrentPermissions {
   questionAnswersEnabled?: boolean;
   /** Whether files may be uploaded as project documents (`Beacon:KnowledgeSources:Upload:Enabled`, off by default). */
   uploadSourcesEnabled?: boolean;
+  /** Whether people may report gaps and suggest answers (`Beacon:KnowledgeSources:Suggestions:Enabled`, off by default). */
+  knowledgeSuggestionsEnabled?: boolean;
+  /** Whether this deployment imports public websites (`Beacon:KnowledgeSources:Website:Enabled`, off by default). */
+  websiteSourcesEnabled?: boolean;
   /** The running build, served to signed-in callers only (it is never written into the public bundle). */
   build?: BuildInfo | null;
 }
@@ -72,6 +76,9 @@ export interface Access {
   pushSourcesEnabled: boolean;
   questionAnswersEnabled: boolean;
   uploadSourcesEnabled: boolean;
+  knowledgeSuggestionsEnabled: boolean;
+  /** Whether this deployment imports public websites. */
+  websiteSourcesEnabled: boolean;
 }
 
 export function accessOf(data: Partial<CurrentPermissions> | undefined, isLoading: boolean): Access {
@@ -100,6 +107,8 @@ export function accessOf(data: Partial<CurrentPermissions> | undefined, isLoadin
     pushSourcesEnabled: data?.pushSourcesEnabled === true,
     questionAnswersEnabled: data?.questionAnswersEnabled === true,
     uploadSourcesEnabled: data?.uploadSourcesEnabled === true,
+    knowledgeSuggestionsEnabled: data?.knowledgeSuggestionsEnabled === true,
+    websiteSourcesEnabled: data?.websiteSourcesEnabled === true,
   };
 }
 

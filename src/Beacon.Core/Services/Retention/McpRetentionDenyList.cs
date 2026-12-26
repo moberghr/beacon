@@ -31,8 +31,8 @@ public sealed record McpRetentionRule(Type Entity, string Property, RetentionKin
 
 /// <summary>
 /// The single place every string property of every <c>Mcp*</c> entity, and of every content store outside MCP
-/// (<see cref="ContentStores"/>: run history, notifications, the execution log, AI actor output, migration runs, uploaded files), is
-/// classified. The reflection test (<c>McpRetentionDenyListTests</c>) fails if a new column ships unclassified;
+/// (<see cref="ContentStores"/>: run history, notifications, the execution log, AI actor output, migration runs, uploaded files,
+/// knowledge suggestions), is classified. The reflection test (<c>McpRetentionDenyListTests</c>) fails if a new column ships unclassified;
 /// <c>ContentRetentionInterceptor</c> and the data retention job's content expiry are driven entirely by this table.
 /// </summary>
 public static class McpRetentionDenyList
@@ -198,12 +198,18 @@ public static class McpRetentionDenyList
         Rule<ProjectDocumentUpload>(
             nameof(ProjectDocumentUpload.Payload),
             RetentionKind.Content,
-            x => x.StartsWith(ProjectDocumentUpload.EncryptedPrefix, StringComparison.Ordinal))
+            x => x.StartsWith(ProjectDocumentUpload.EncryptedPrefix, StringComparison.Ordinal)),
+
+        // ProjectKnowledgeSuggestion — what someone asked or proposed, waiting for a curator: untrusted, and it may hold
+        // personal data. A row whose question is cleared is no longer listed.
+        Rule<ProjectKnowledgeSuggestion>(nameof(ProjectKnowledgeSuggestion.Question), RetentionKind.Content),
+        Rule<ProjectKnowledgeSuggestion>(nameof(ProjectKnowledgeSuggestion.Answer), RetentionKind.Content),
+        Rule<ProjectKnowledgeSuggestion>(nameof(ProjectKnowledgeSuggestion.Link), RetentionKind.Content)
     ];
 
     /// <summary>
-    /// The content stores outside MCP. They carry no project, so the content lock applies to them through the global
-    /// decision (<c>RetainQueryContent</c> off globally, or <c>Beacon:Mcp:ForceNoContentRetention</c>), and the data
+    /// The content stores outside MCP. They carry no project (but for <see cref="ProjectKnowledgeSuggestion"/>, whose
+    /// project's own lock applies), so the content lock applies to them through the global decision (<c>RetainQueryContent</c> off globally, or <c>Beacon:Mcp:ForceNoContentRetention</c>), and the data
     /// retention job clears their content after <c>Beacon:Retention:ContentDays</c>.
     /// </summary>
     public static IReadOnlyList<Type> ContentStores { get; } =
@@ -214,7 +220,8 @@ public static class McpRetentionDenyList
         typeof(AiActorExecution),
         typeof(AiActorConversation),
         typeof(MigrationExecutionHistory),
-        typeof(ProjectDocumentUpload)
+        typeof(ProjectDocumentUpload),
+        typeof(ProjectKnowledgeSuggestion)
     ];
 
     /// <summary>Content properties declared <c>required</c>: they get <c>""</c> instead of <c>null</c>.</summary>
@@ -227,7 +234,8 @@ public static class McpRetentionDenyList
         Key(typeof(ManualQueryExecutionLog), nameof(ManualQueryExecutionLog.QueryText)),
         Key(typeof(AiActorConversation), nameof(AiActorConversation.MessageContent)),
         Key(typeof(MigrationExecutionHistory), nameof(MigrationExecutionHistory.ExecutedQuery)),
-        Key(typeof(ProjectDocumentUpload), nameof(ProjectDocumentUpload.Payload))
+        Key(typeof(ProjectDocumentUpload), nameof(ProjectDocumentUpload.Payload)),
+        Key(typeof(ProjectKnowledgeSuggestion), nameof(ProjectKnowledgeSuggestion.Question))
     };
 
     private static readonly Dictionary<Type, Func<object, int?>> ProjectIdSelectors = new()
@@ -242,7 +250,8 @@ public static class McpRetentionDenyList
         [typeof(McpGlossaryTerm)] = x => ((McpGlossaryTerm)x).ProjectId,
         [typeof(McpDocChunk)] = x => ((McpDocChunk)x).ProjectId,
         [typeof(McpEmbedding)] = x => ((McpEmbedding)x).ProjectId,
-        [typeof(McpProjectSettings)] = x => ((McpProjectSettings)x).ProjectId
+        [typeof(McpProjectSettings)] = x => ((McpProjectSettings)x).ProjectId,
+        [typeof(ProjectKnowledgeSuggestion)] = x => ((ProjectKnowledgeSuggestion)x).ProjectId
     };
 
     private static readonly Dictionary<Type, McpRetentionRule[]> RulesByEntity = Rules

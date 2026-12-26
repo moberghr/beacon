@@ -23,9 +23,11 @@ export {
   DatabaseEngineType,
   DataSourceType,
   DocumentAudience,
+  DocumentIndexingState,
   FileType,
   GroundingRecheckKind,
   KnowledgeSourceType,
+  KnowledgeSuggestionKind,
   HealthStatus,
   McpDocPatchStatus,
   McpEvalFailureTag,
@@ -44,4 +46,5 @@ export {
   ProjectRole,
   QueryVersionStatus,
   TaskPriority,
+  WebsiteReadMode,
 } from '@/api/generated/beacon-api';

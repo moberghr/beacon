@@ -117,7 +117,7 @@ that ends after the removal writes nothing.
 ## Audience
 
 A source's documents are for callers who can read the project. You can open them to readers outside it, one audience per
-source, for sources of every kind (Confluence, [push](/mcp/push-api/), [uploads](/mcp/document-uploads/), [questions and answers](/mcp/questions-and-answers/)):
+source, for sources of every kind (Confluence, [websites](/mcp/website/), [push](/mcp/push-api/), [uploads](/mcp/document-uploads/), [questions and answers](/mcp/questions-and-answers/)):
 
 | Audience | Who reads the documents |
 |---|---|
@@ -274,6 +274,7 @@ callers of the project the source belongs to.
 | `knowledge_sources.source_removed` | A source is removed. Details: `knowledgeSourceId`, `projectId`, `documents` (how many pages were wiped). |
 | `knowledge_sources.connection_tested` | A connection test ran, with a status code. |
 | `knowledge_sources.sync_requested` | A sync was started by a person or by the nightly job. |
+| `knowledge_sources.documents_imported` | A sync stored, changed or archived documents. Saved with them. Details: `knowledgeSourceIds`, `added`, `updated`, `unchanged`, `removed`, `overChunkLimit`. A sync that changes nothing records none. |
 | `knowledge_sources.source_synced` | A sync ended. Details: `taskId`, `result` (`synced`, `synced_partial`, `listing_stalled` or a failure code), `added`, `updated`, `unchanged`, `removed`, `skippedRestricted`, `unverified`, `oversized`, `overChunkLimit`, `plainFallback`, `reimported`, `listingComplete`, `listingStop`, `fullPass`, `fullPassReason`, `reimportStop`, `cursorMoved`, `cursorCode`, `reindexFailed`. `reindexFailed` is true when the pages were saved but their search index could not be rebuilt in that run; the pages stay searchable by keyword, and the recurring index run adds their embeddings later. A failed sync records only `taskId` and its failure code. |
 | `knowledge_sources.sync_skipped` | A sync was skipped, with the reason. |
 
@@ -291,6 +292,7 @@ callers of the project the source belongs to.
 
 ## Related pages
 
+- [Website Knowledge Sources](/mcp/website/): the public pages of one website.
 - [Host Docs](/mcp/host-docs/): documents a host application ships with its code.
 - [Document push API](/mcp/push-api/): documents another system writes into a project.
 - [Document Uploads](/mcp/document-uploads/): Markdown and Word files uploaded in Beacon.

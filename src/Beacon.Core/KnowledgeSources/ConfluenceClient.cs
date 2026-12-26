@@ -430,6 +430,37 @@ internal sealed class ConfluenceClient(
         return new Uri($"{uri.GetLeftPart(UriPartial.Path)}?{string.Join("&", kept)}");
     }
 
+    /// <summary>
+    /// How long to wait before a request the site turned away for now (429, 503) is tried again: what its Retry-After asks
+    /// for, else a doubling back-off, plus jitter. Null when it asks for more than <see cref="MaxRetryWait"/>.
+    /// </summary>
+    internal static TimeSpan? RetryDelay(HttpResponseMessage response, int attempt, DateTimeOffset now)
+    {
+        var retryAfter = response.Headers.RetryAfter;
+        TimeSpan wait;
+        if (retryAfter?.Delta is { } delta)
+        {
+            wait = delta;
+        }
+        else if (retryAfter?.Date is { } date)
+        {
+            wait = date - now;
+        }
+        else
+        {
+            wait = TimeSpan.FromSeconds(1 << (attempt - 1));
+        }
+
+        if (wait > MaxRetryWait)
+        {
+            return null;
+        }
+
+        var floor = wait > TimeSpan.Zero ? wait : TimeSpan.Zero;
+
+        return floor + TimeSpan.FromMilliseconds(Random.Shared.Next(0, MaxJitterMilliseconds));
+    }
+
     private static Uri SearchUri(Uri site, string cql, int pageSize, string expand)
     {
         return new Uri(site, $"{SearchPath}?cql={Uri.EscapeDataString(cql)}&limit={pageSize}&expand={expand}");
@@ -750,7 +781,7 @@ internal sealed class ConfluenceClient(
             var response = await SendOnceAsync(client, uri, credentials, cancellationToken);
             if (attempt >= MaxAttempts
                 || response.StatusCode is not (HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable)
-                || RetryDelay(response, attempt) is not { } wait)
+                || RetryDelay(response, attempt, timeProvider.GetUtcNow()) is not { } wait)
             {
                 return response;
             }
@@ -822,33 +853,6 @@ internal sealed class ConfluenceClient(
         {
             throw ConfluenceRequestException.TimedOut();
         }
-    }
-
-    private TimeSpan? RetryDelay(HttpResponseMessage response, int attempt)
-    {
-        var retryAfter = response.Headers.RetryAfter;
-        TimeSpan wait;
-        if (retryAfter?.Delta is { } delta)
-        {
-            wait = delta;
-        }
-        else if (retryAfter?.Date is { } date)
-        {
-            wait = date - timeProvider.GetUtcNow();
-        }
-        else
-        {
-            wait = TimeSpan.FromSeconds(1 << (attempt - 1));
-        }
-
-        if (wait > MaxRetryWait)
-        {
-            return null;
-        }
-
-        var floor = wait > TimeSpan.Zero ? wait : TimeSpan.Zero;
-
-        return floor + TimeSpan.FromMilliseconds(Random.Shared.Next(0, MaxJitterMilliseconds));
     }
 
     private Uri SiteOf(string siteUrl)

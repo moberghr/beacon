@@ -65,7 +65,7 @@ public class PushDocumentHandlersTests
         var result = await PushAsync();
 
         var document = _store.Documents.Should().ContainSingle().Subject;
-        result.Should().Be(new PushDocumentResult(document.Id, PushDocumentOutcomes.Added, false));
+        result.Should().Be(new PushDocumentResult(document.Id, PushDocumentOutcomes.Added, false, false));
         document.ProjectId.Should().Be(ProjectId);
         document.SourceKey.Should().Be($"push:{SourceId}");
         document.KnowledgeSourceId.Should().Be(SourceId, "a document with a source is served to agents as external text");
@@ -94,9 +94,25 @@ public class PushDocumentHandlersTests
 
         var again = await PushAsync();
 
-        again.Should().Be(new PushDocumentResult(first.DocumentId, PushDocumentOutcomes.Unchanged, false));
+        again.Should().Be(new PushDocumentResult(first.DocumentId, PushDocumentOutcomes.Unchanged, false, false));
         _store.SaveCount.Should().Be(1);
         _audit.Events.Should().ContainSingle();
+    }
+
+    [Test]
+    public async Task PushingTheSameDocumentAgain_SaysItIsStillPending_UntilItsChunksHaveVectors()
+    {
+        _indexer.Setup(x => x.IndexesProjectAsync(ProjectId, It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        await PushAsync();
+
+        (await PushAsync()).IndexingPending.Should().BeTrue();
+
+        foreach (var chunk in _store.Chunks)
+        {
+            _store.Embeddings.Add(new McpEmbedding { ProjectId = ProjectId, OwnerType = McpEmbeddingOwnerType.DocChunk, OwnerId = chunk.Id, EmbeddingBytes = [1], Model = CurrentEmbedding.Model, EmbeddingVersion = CurrentEmbedding.Version });
+        }
+
+        (await PushAsync()).IndexingPending.Should().BeFalse();
     }
 
     [Test]
@@ -106,7 +122,7 @@ public class PushDocumentHandlersTests
 
         var changed = await PushAsync(path: Path.ToUpperInvariant(), content: "New text.");
 
-        changed.Should().Be(new PushDocumentResult(first.DocumentId, PushDocumentOutcomes.Updated, false));
+        changed.Should().Be(new PushDocumentResult(first.DocumentId, PushDocumentOutcomes.Updated, false, false));
         var document = _store.Documents.Should().ContainSingle().Subject;
         document.Content.Should().Be("New text.");
         document.Path.Should().Be(Path.ToUpperInvariant());
@@ -680,7 +696,8 @@ public class PushDocumentHandlersTests
             RecordingSecurityAudit.Accessor(_actor),
             Options.Create(_options),
             _audit,
-            NullLogger<PushDocumentHandler>.Instance);
+            NullLogger<PushDocumentHandler>.Instance,
+            _indexer.Object);
     }
 
     private ArchivePushedDocumentHandler ArchiveHandler(IKnowledgeDocumentWriter writer)
@@ -701,7 +718,7 @@ public class PushDocumentHandlersTests
             .Setup(x => x.GetEffectiveSettingsAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(_chunking);
 
-        return new ImportedDocumentWriter(_store.Factory().Object, settings.Object, NullLogger<ImportedDocumentWriter>.Instance, _indexer.Object);
+        return new ImportedDocumentWriter(_store.Factory().Object, settings.Object, _audit, NullLogger<ImportedDocumentWriter>.Instance, _indexer.Object);
     }
 
     private void AssertNothingWritten()

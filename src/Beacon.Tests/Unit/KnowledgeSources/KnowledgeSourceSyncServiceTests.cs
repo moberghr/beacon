@@ -11,6 +11,7 @@ using Beacon.Core.Data.Entities.Projects;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.HostDocs;
 using Beacon.Core.KnowledgeSources;
+using Beacon.Core.KnowledgeSources.Websites;
 using Beacon.Core.SecurityAudit;
 using Beacon.Core.Services;
 using Beacon.Tests.Common;
@@ -56,6 +57,7 @@ public class KnowledgeSourceSyncServiceTests
     private Mock<IEncryptionService> _encryption = null!;
     private KnowledgeSourceOptions _options = null!;
     private FakeTimeProvider _time = null!;
+    private FakeWebsiteSync _websites = null!;
     private LogRecorder _logs = null!;
     private Mock<IBackgroundTaskHeartbeat> _heartbeat = null!;
 
@@ -91,6 +93,7 @@ public class KnowledgeSourceSyncServiceTests
         _encryption.Setup(x => x.Decrypt(Encrypted)).Returns($$"""{"email":"{{Email}}","apiToken":"{{ApiToken}}"}""");
         _options = new KnowledgeSourceOptions { Enabled = true };
         _time = new FakeTimeProvider(new DateTimeOffset(Now));
+        _websites = new FakeWebsiteSync();
         _logs = new LogRecorder();
         _heartbeat = new Mock<IBackgroundTaskHeartbeat>();
         _heartbeat.Setup(x => x.BeatAsync(It.IsAny<int>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
@@ -887,6 +890,23 @@ public class KnowledgeSourceSyncServiceTests
         failed.DetailsJson.Should().Contain("\"result\":\"credentials_unreadable\"");
     }
 
+    // A website source goes to its own sync, after the same checks, and its event carries what robots.txt kept out.
+    [TestCase("ext-curator", 1)]
+    [TestCase("ext-editor", 0)]
+    public async Task Task_AWebsiteSource_IsSyncedAsOne_AfterTheSameChecks(string externalId, int synced)
+    {
+        Stored.Type = KnowledgeSourceType.Website;
+        var outcome = await ExecuteInJobAsync(externalId);
+
+        _websites.Synced.Should().Equal(Enumerable.Repeat(SourceId, synced));
+        _client.Calls.Should().BeEmpty();
+        outcome.SkippedCode.Should().Be(synced == 1 ? null : BackgroundTaskFailureCodes.Forbidden);
+        if (synced == 1)
+        {
+            _world.Audit.Single().DetailsJson.Should().Contain("\"added\":3").And.Contain("\"excludedByRobots\":2");
+        }
+    }
+
     [Test]
     public void Task_IsTheKnowledgeSourceSyncKind_GivenUpOnlyAfterItsTimeout()
     {
@@ -1123,7 +1143,7 @@ public class KnowledgeSourceSyncServiceTests
         => Executor(services.GetRequiredService<IProjectAccessEvaluator>(), services.GetRequiredService<BackgroundTaskRequesterPermissions>());
 
     private KnowledgeSourceSyncTaskExecutor Executor(IProjectAccessEvaluator projectAccess, BackgroundTaskRequesterPermissions permissions)
-        => new(Service(), projectAccess, permissions, _heartbeat.Object, _world.Factory(), _world.Audit, _time);
+        => new(Service(), _websites, projectAccess, permissions, _heartbeat.Object, _world.Factory(), _world.Audit, _time);
 
     private ServiceProvider Services(TestRequestPrincipal principal)
     {
@@ -1133,6 +1153,26 @@ public class KnowledgeSourceSyncServiceTests
         services.AddScoped<BackgroundTaskRequesterPermissions>();
 
         return services.BuildServiceProvider();
+    }
+
+    private sealed class FakeWebsiteSync : IWebsiteSyncService
+    {
+        public List<int> Synced { get; } = [];
+
+        public Task<KnowledgeSourceSyncResult> SyncAsync(int knowledgeSourceId, CancellationToken cancellationToken)
+        {
+            Synced.Add(knowledgeSourceId);
+
+            return Task.FromResult(new KnowledgeSourceSyncResult(KnowledgeSourceSyncCodes.Synced)
+            {
+                Added = 3,
+                ExcludedByRobotsPages = 2,
+                ListingComplete = true,
+                WebsiteStop = WebsiteListingStop.Complete,
+                FullPass = KnowledgeSourceFullPass.Complete,
+                CursorMoved = true
+            });
+        }
     }
 
     /// <summary>The site, as the sync reads it: the listings a test sets, the calls made in order, and what they carried.</summary>

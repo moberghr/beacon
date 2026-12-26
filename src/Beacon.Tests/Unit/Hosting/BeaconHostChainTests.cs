@@ -184,7 +184,7 @@ public class BeaconHostChainTests
             .Select(x => x.ParameterType)
             .Where(x => x.IsAssignableTo(typeof(IImportedDocumentWriter)))
             .ToList();
-        writers.Should().HaveCount(7).And.OnlyContain(x => x == typeof(IKnowledgeDocumentWriter));
+        writers.Should().HaveCount(8).And.OnlyContain(x => x == typeof(IKnowledgeDocumentWriter));
     }
 
     [Test]

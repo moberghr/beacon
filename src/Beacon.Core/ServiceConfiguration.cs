@@ -378,6 +378,7 @@ public static class ServiceConfiguration
         // The imported-document writer is shared with the knowledge source sync.
         services.TryAddTransient<HostDocs.IImportedDocumentWriter, HostDocs.ImportedDocumentWriter>();
         services.TryAddTransient<HostDocs.IKnowledgeDocumentWriter, HostDocs.ImportedDocumentWriter>();
+        services.TryAddTransient<HostDocs.IImportedDocumentIndexer, HostDocs.ImportedDocumentIndexer>();
         services.TryAddTransient(x => new HostDocs.HostDocsSynchronizer(
             x.GetRequiredService<IDbContextFactory<BeaconContext>>(),
             x.GetRequiredService<HostData.IHostProjectResolver>(),
@@ -471,7 +472,13 @@ public static class ServiceConfiguration
         services.TryAddSingleton<KnowledgeSources.IKnowledgeSourceHostPolicy, KnowledgeSources.KnowledgeSourceHostPolicy>();
         services.TryAddTransient<KnowledgeSources.IConfluenceClient, KnowledgeSources.ConfluenceClient>();
         services.TryAddTransient<KnowledgeSources.IKnowledgeSourceSyncService, KnowledgeSources.KnowledgeSourceSyncService>();
+        services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton<KnowledgeSources.Websites.WebsiteRequestPacer>();
+        services.TryAddTransient<KnowledgeSources.Websites.IWebsiteClient, KnowledgeSources.Websites.WebsiteClient>();
+        services.TryAddTransient<KnowledgeSources.Websites.IWebsiteReader, KnowledgeSources.Websites.WebsiteReader>();
+        services.TryAddTransient<KnowledgeSources.Websites.IWebsiteSyncService, KnowledgeSources.Websites.WebsiteSyncService>();
         services.TryAddTransient<KnowledgeSources.IKnowledgeSourceScheduledSync, KnowledgeSources.KnowledgeSourceScheduledSync>();
+        services.TryAddTransient<KnowledgeSources.Suggestions.IKnowledgeSuggestionService, KnowledgeSources.Suggestions.KnowledgeSuggestionService>();
 
         // Request bounds on Beacon's own routes (Beacon:RequestLimits). ValidateOnStart so a negative value fails the host at boot.
         services.AddOptions<Configuration.RequestLimitsOptions>()
@@ -679,6 +686,7 @@ public static class ServiceConfiguration
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRetentionTarget, MigrationRunsRetentionTarget>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRetentionTarget, McpEvalRunsRetentionTarget>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRetentionTarget, ExecutionLogRetentionTarget>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IRetentionTarget, KnowledgeSuggestionsRetentionTarget>());
         services.TryAddTransient<IDataRetentionService, DataRetentionService>();
 
         // Under the retention lock (also the regulated profile's default) the learning-signal window Admins edit at runtime

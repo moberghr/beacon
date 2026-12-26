@@ -32,7 +32,7 @@ namespace Beacon.Tests.Integration;
 /// A knowledge source's document deleted while its chunks are embedded leaves no vector, on a real PostgreSQL server with
 /// pgvector: the rows a transaction sees and waits for cannot be shown with doubles. Needs
 /// <see cref="PostgreSqlHostDataSourceMigrationTests.AdminConnectionStringEnvVar"/> (a database of its own is created and
-/// dropped); inconclusive without it.
+/// dropped); inconclusive without it. Also here for the same reason: writes at the same time hand over one indexing job.
 /// </summary>
 [TestFixture]
 public class ChunkVectorRaceTests
@@ -138,6 +138,45 @@ public class ChunkVectorRaceTests
         waited.Should().BeTrue("the save takes the source's row, which the delete holds");
     }
 
+    [Test]
+    public async Task WritesAtTheSameTime_HandOverOneJob_WhichIndexesThemAll()
+    {
+        var indexing = Indexing(new HookedEmbeddings());
+        var scheduler = new CountingScheduler();
+        var writer = new ImportedDocumentWriter(_contexts, SettingsProviderMock.Create(Settings()).Object, new RecordingSecurityAudit(), NullLogger<ImportedDocumentWriter>.Instance, indexing, scheduler);
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 8).Select(x => WriteHostDocumentAsync(writer, x)));
+
+        results.Should().OnlyContain(x => x.IndexingPending && !x.ReindexFailed);
+        scheduler.Enqueued.Should().Be(1);
+        (await VectorsAsync()).Should().Be(0, "no write embedded anything");
+        (await PendingAsync()).Should().HaveCount(9, "the seeded document waits too");
+
+        await new ImportedDocumentIndexer(_contexts, indexing).RunAsync(_projectId, CancellationToken.None);
+
+        (await PendingAsync()).Should().BeEmpty();
+        (await VectorsAsync("AND embedding IS NOT NULL")).Should().Be(9);
+
+        await WriteHostDocumentAsync(writer, 9);
+        scheduler.Enqueued.Should().Be(2, "the job that ran has taken the project's mark");
+        (await PendingAsync()).Should().ContainSingle();
+    }
+
+    private Task<ImportedDocumentWriteResult> WriteHostDocumentAsync(ImportedDocumentWriter writer, int number)
+    {
+        return writer.WriteAsync(
+            _projectId,
+            [new ImportedDocumentSet($"docs:{number}", [new ImportedDocumentInput("a.md", "A", $"Loan {number} is paid monthly.", null)], ImportedDocumentRemoval.PartialSet)],
+            CancellationToken.None);
+    }
+
+    private async Task<List<int>> PendingAsync()
+    {
+        await using var context = await _contexts.CreateDbContextAsync();
+
+        return await ImportedDocumentIndexing.PendingDocumentIdsQuery(context, _projectId, null).ToListAsync();
+    }
+
     // True once a backend of this database waits for a lock; false when the pass ends without ever waiting.
     private async Task<bool> WaitsForALockAsync(Task indexing)
     {
@@ -198,7 +237,7 @@ public class ChunkVectorRaceTests
 
     private ImportedDocumentWriter Writer()
     {
-        return new ImportedDocumentWriter(_contexts, SettingsProviderMock.Create(Settings()).Object, NullLogger<ImportedDocumentWriter>.Instance);
+        return new ImportedDocumentWriter(_contexts, SettingsProviderMock.Create(Settings()).Object, new RecordingSecurityAudit(), NullLogger<ImportedDocumentWriter>.Instance);
     }
 
     private DocChunkIndexingService Indexing(IBeaconEmbeddingService embeddings)
@@ -276,6 +315,21 @@ public class ChunkVectorRaceTests
 
             return await _inner.EmbedBatchAsync(texts, ct);
         }
+    }
+
+    private sealed class CountingScheduler : IBeaconScheduler
+    {
+        private int _enqueued;
+
+        public int Enqueued => _enqueued;
+
+        public bool IndexesDocumentsInBackground => true;
+
+        public Task AddOrUpdate(int subscriptionId, string subscriptionName, string cron) => Task.CompletedTask;
+
+        public Task Remove(int subscriptionId, string subscriptionName) => Task.CompletedTask;
+
+        public Task<string?> EnqueueDocumentIndexing(int projectId) => Task.FromResult<string?>($"job-{Interlocked.Increment(ref _enqueued)}");
     }
 
     private sealed class NoOpScheduler : IBeaconScheduler

@@ -7,8 +7,10 @@ using Beacon.Core.Data.Enums;
 using Beacon.Core.KnowledgeSources;
 using Beacon.Core.KnowledgeSources.Uploads;
 using Beacon.Core.Models;
+using Beacon.Core.SecurityAudit;
 using Beacon.Core.Services;
 using Beacon.Core.Services.Shared;
+using Beacon.Core.Worker;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -96,8 +98,15 @@ public sealed record ImportedDocumentSet(
     /// <summary>
     /// Saves the context in place of its own <c>SaveChangesAsync</c>, given what the write changed, so the caller's security
     /// events commit with it; generated ids are set once it has saved. Not called when nothing changed. One set per write.
+    /// A write without it records <see cref="SecurityAuditActions.DocumentsImported"/>.
     /// </summary>
     internal Func<BeaconContext, IReadOnlyList<ImportedDocumentChange>, CancellationToken, Task>? SaveAsync { get; init; }
+
+    /// <summary>
+    /// The set is the <c>ExposeDocs</c> synchronisation's own. Only such a set may use a source key
+    /// <see cref="HostDocsSource.OwnsKey"/> names; any other is refused, since the next synchronisation would undo it.
+    /// </summary>
+    internal bool FromExposeDocs { get; init; }
 }
 
 /// <summary>
@@ -150,6 +159,12 @@ public sealed record ImportedDocumentWriteResult(int Added, int Updated, int Unc
     public bool ReindexFailed { get; init; }
 
     /// <summary>
+    /// The documents the write added or rewrote are saved and keyword-searchable, and not embedded yet: a background job
+    /// follows, or, when <see cref="ReindexFailed"/> is set too, the recurring re-index.
+    /// </summary>
+    public bool IndexingPending { get; init; }
+
+    /// <summary>
     /// A knowledge source the write was for is removed (archived), gone or of another project: nothing was written, and
     /// every count is zero.
     /// </summary>
@@ -180,13 +195,14 @@ public sealed record ImportedDocumentWriteResult(int Added, int Updated, int Unc
             && Removed == other.Removed
             && ChunksWritten == other.ChunksWritten
             && ReindexFailed == other.ReindexFailed
+            && IndexingPending == other.IndexingPending
             && KnowledgeSourceGone == other.KnowledgeSourceGone
             && LeftOutForChunks == other.LeftOutForChunks;
     }
 
     public override int GetHashCode()
     {
-        return HashCode.Combine(Added, Updated, Unchanged, Removed, ChunksWritten, ReindexFailed, KnowledgeSourceGone, LeftOutForChunks);
+        return HashCode.Combine(Added, Updated, Unchanged, Removed, ChunksWritten, (ReindexFailed, IndexingPending), KnowledgeSourceGone, LeftOutForChunks);
     }
 }
 
@@ -222,8 +238,11 @@ public interface IImportedDocumentWriter
     /// <summary>
     /// Upserts every set's documents, keyed by (project, source key, path) compared ignoring case as SQL Server's unique
     /// index compares them, archives what each set's removal says, re-chunks every new or rewritten document, and
-    /// embeds the new chunks when anything changed (the glossary and generated documentation are not re-indexed). A set touches only documents of the given project
-    /// under its own source key. One unit of work: a single save for the whole call, none when nothing changed.
+    /// has the new chunks embedded when anything changed, by a background job where the host runs one, else before it
+    /// returns (the glossary and generated documentation are not re-indexed). A set touches only documents of the given
+    /// project under its own source key; one under a key of <c>ExposeDocs</c> (<c>docs:dir:</c>, <c>docs:res:</c>) is
+    /// refused. One unit of work: a single save for the whole call, with a security audit event of ids and counts, none
+    /// when nothing changed.
     /// </summary>
     Task<ImportedDocumentWriteResult> WriteAsync(int projectId, IReadOnlyList<ImportedDocumentSet> sets, CancellationToken cancellationToken);
 }
@@ -257,9 +276,17 @@ internal interface IKnowledgeDocumentWriter : IImportedDocumentWriter
 internal sealed class ImportedDocumentWriter(
     IDbContextFactory<BeaconContext> contextFactory,
     IMcpSettingsProvider settingsProvider,
+    ISecurityAuditRecorder securityAudit,
     ILogger<ImportedDocumentWriter> logger,
-    IDocChunkIndexingService? docChunkIndexingService = null) : IKnowledgeDocumentWriter
+    IDocChunkIndexingService? docChunkIndexingService = null,
+    IBeaconScheduler? scheduler = null) : IKnowledgeDocumentWriter
 {
+    /// <summary>How many documents stored without a canonical path one write fills; the source's row is held meanwhile.</summary>
+    internal const int MaxCanonicalPathsPerWrite = 500;
+
+    /// <summary>How many paths one lookup of stored documents names.</summary>
+    internal const int PathsPerLookup = 500;
+
     public async Task<ImportedDocumentWriteResult> WriteAsync(
         int projectId,
         IReadOnlyList<ImportedDocumentSet> sets,
@@ -307,7 +334,7 @@ internal sealed class ImportedDocumentWriter(
     // first, in the write's own transaction, as a removal takes it. A removal that committed first leaves nothing to
     // write (null); one that comes later waits for this write and then wipes what it wrote. Leaving without a commit rolls
     // back what the sets' own preparation saved.
-    private static async Task<SetsWritten?> WriteInTransactionAsync(
+    private async Task<SetsWritten?> WriteInTransactionAsync(
         BeaconContext context,
         int projectId,
         Func<BeaconContext, CancellationToken, Task<IReadOnlyList<ImportedDocumentSet>>> setsInTransaction,
@@ -373,14 +400,15 @@ internal sealed class ImportedDocumentWriter(
             };
         }
 
-        // Embeddings are an enrichment: the chunks are already searchable by keyword, and the recurring doc-chunk re-index
-        // embeds anything this call could not. Neither a failure nor a cancellation fails the write that just committed (or
-        // host startup); the result says so.
-        var reindexed = await DocChunkReindex.AfterImportAsync(docChunkIndexingService, projectId, written.RewrittenIds, logger, cancellationToken);
+        // Embeddings are an enrichment: the chunks are already searchable by keyword, a background job embeds them where the
+        // host runs one, and the recurring doc-chunk re-index embeds anything neither did. Neither a failure nor a
+        // cancellation fails the write that just committed (or host startup); the result says so.
+        var indexing = await ImportedDocumentIndexing.AfterWriteAsync(contextFactory, docChunkIndexingService, scheduler, projectId, written.RewrittenIds, logger, cancellationToken);
 
         return new ImportedDocumentWriteResult(written.Added, written.Updated, written.Unchanged, written.Removed, written.ChunksWritten)
         {
-            ReindexFailed = !reindexed,
+            ReindexFailed = indexing.Failed,
+            IndexingPending = indexing.Pending,
             DocumentIds = written.DocumentIds,
             LeftOutForChunks = written.LeftOutForChunks
         };
@@ -410,7 +438,7 @@ internal sealed class ImportedDocumentWriter(
     }
 
     // Upserts, archives and re-chunks in the given context with one save, none when nothing changed.
-    private static async Task<SetsWritten> WriteSetsAsync(
+    private async Task<SetsWritten> WriteSetsAsync(
         BeaconContext context,
         int projectId,
         IReadOnlyList<ImportedDocumentSet> sets,
@@ -435,22 +463,16 @@ internal sealed class ImportedDocumentWriter(
             .Where(x => x.ProjectId == projectId)
             .Where(x => loweredSourceKeys.Contains(x.SourceKey.ToLower()));
 
-        // Partial sets touch only the paths they name, so only those rows are read with their text. The paths are matched
-        // here, not in SQL, whose lower() may not change the case of every letter this comparison ignores.
+        // Partial sets touch only the paths they name, so only those rows are read, found by their canonical path.
+        // Whether a path is one of them is decided here, not in SQL: see ImportedDocumentPath.
         List<StoredDocument> rows = [];
+        List<LiveDocuments> live = [];
         if (sets.All(x => x.Removal == ImportedDocumentRemoval.PartialSet))
         {
-            rows = await stored
-                .Select(x =>
-                    new StoredDocument
-                    {
-                        Id = x.Id,
-                        SourceKey = x.SourceKey,
-                        Path = x.Path,
-                        ContentBytes = x.ContentBytes,
-                        ArchivedTime = x.ArchivedTime
-                    })
-                .ToListAsync(cancellationToken);
+            if (sets.Any(x => x.Limits != null))
+            {
+                live = await LiveDocumentsQuery(stored).ToListAsync(cancellationToken);
+            }
 
             var named = sets
                 .SelectMany(x => x.Documents
@@ -458,6 +480,9 @@ internal sealed class ImportedDocumentWriter(
                     .Concat(x.RemovePaths)
                     .Select(y => (x.SourceKey, Path: y)))
                 .ToHashSet(DocumentKeyComparer.Instance);
+            rows = await StoredDocumentsAsync(stored, named.Select(x => x.Path), cancellationToken);
+            await FillCanonicalPathsAsync(context, rows, cancellationToken);
+
             var namedIds = rows
                 .Where(x => named.Contains((x.SourceKey, x.Path)))
                 .Select(x => x.Id)
@@ -509,6 +534,7 @@ internal sealed class ImportedDocumentWriter(
                         ProjectId = projectId,
                         SourceKey = set.SourceKey,
                         Path = input.Path,
+                        CanonicalPath = ImportedDocumentPath.Canonical(input.Path),
                         Title = input.Title,
                         ContentHash = contentHash,
                         Content = input.Content,
@@ -555,6 +581,7 @@ internal sealed class ImportedDocumentWriter(
                 document.Unarchive();
                 document.SourceKey = set.SourceKey;
                 document.Path = input.Path;
+                document.CanonicalPath = ImportedDocumentPath.Canonical(input.Path);
                 document.Title = input.Title;
                 document.ContentHash = contentHash;
                 document.Content = input.Content;
@@ -606,7 +633,7 @@ internal sealed class ImportedDocumentWriter(
 
         foreach (var set in sets)
         {
-            RequireWithinLimits(set, rows, added, rechunk, archived);
+            RequireWithinLimits(set, live, rows, added, rechunk, archived);
         }
 
         var chunks = new List<McpDocChunk>();
@@ -632,12 +659,18 @@ internal sealed class ImportedDocumentWriter(
         context.ProjectImportedDocuments.AddRange(added);
         context.McpDocChunks.AddRange(chunks);
 
+        var written = new SetsWritten(added.Count, rechunk.Count - added.Count + reassigned, unchanged, archived.Count, chunks.Count)
+        {
+            LeftOutForChunks = leftOut
+        };
+
         var saveAsync = sets
             .Select(x => x.SaveAsync)
             .Where(x => x != null)
             .FirstOrDefault();
         if (saveAsync == null)
         {
+            await securityAudit.StageAsync(context, ImportedEvent(projectId, sets, written), cancellationToken);
             await context.SaveChangesAsync(cancellationToken);
         }
         else
@@ -650,17 +683,126 @@ internal sealed class ImportedDocumentWriter(
             await saveAsync(context, changes, cancellationToken);
         }
 
-        return new SetsWritten(added.Count, rechunk.Count - added.Count + reassigned, unchanged, archived.Count, chunks.Count)
+        return written with
         {
             DocumentIds = IdsOf(listed),
-            RewrittenIds = IdsOf(rechunk),
-            LeftOutForChunks = leftOut
+            RewrittenIds = IdsOf(rechunk)
         };
+    }
+
+    // Ids and counts only (§1.7): a source key is text a host chose, so the event does not carry it.
+    private static SecurityAuditEntry ImportedEvent(int projectId, IReadOnlyList<ImportedDocumentSet> sets, SetsWritten written)
+    {
+        return new SecurityAuditEntry(SecurityAuditActions.DocumentsImported)
+            .On(SecurityAuditResources.Project, projectId)
+            .InProject(projectId)
+            .With(new SecurityAuditDetails()
+                .Add("fromExposeDocs", sets.Any(x => x.FromExposeDocs))
+                .Add("knowledgeSourceIds", KnowledgeSourceIdsOf(sets))
+                .Add("sets", sets.Count)
+                .Add("added", written.Added)
+                .Add("updated", written.Updated)
+                .Add("unchanged", written.Unchanged)
+                .Add("removed", written.Removed)
+                .Add("overChunkLimit", written.LeftOutForChunks));
+    }
+
+    /// <summary>
+    /// The live documents of <paramref name="stored"/> per source key, counted and measured in the database: what the archived
+    /// ones number does not matter.
+    /// </summary>
+    internal static IQueryable<LiveDocuments> LiveDocumentsQuery(IQueryable<ProjectImportedDocument> stored)
+    {
+        return stored
+            .Where(x => x.ArchivedTime == null)
+            .GroupBy(x => x.SourceKey)
+            .Select(x =>
+                new LiveDocuments
+                {
+                    SourceKey = x.Key,
+                    Count = x.Count(),
+                    Bytes = x.Sum(y => (long)(y.ContentBytes ?? 0))
+                });
+    }
+
+    /// <summary>The documents of <paramref name="stored"/> with one of these canonical paths, without their text.</summary>
+    internal static IQueryable<StoredDocument> ByCanonicalPathQuery(IQueryable<ProjectImportedDocument> stored, IReadOnlyCollection<string> canonicalPaths)
+    {
+        // Not null first: PostgreSQL's translation would else also ask whether the list holds a null.
+        return WithoutText(stored
+            .Where(x => x.CanonicalPath != null)
+            .Where(x => canonicalPaths.Contains(x.CanonicalPath)));
+    }
+
+    /// <summary>The documents of <paramref name="stored"/> without a canonical path, without their text.</summary>
+    internal static IQueryable<StoredDocument> WithoutCanonicalPathQuery(IQueryable<ProjectImportedDocument> stored)
+    {
+        return WithoutText(stored.Where(x => x.CanonicalPath == null));
+    }
+
+    private static IQueryable<StoredDocument> WithoutText(IQueryable<ProjectImportedDocument> documents)
+    {
+        return documents
+            .Select(x =>
+                new StoredDocument
+                {
+                    Id = x.Id,
+                    SourceKey = x.SourceKey,
+                    Path = x.Path,
+                    CanonicalPath = x.CanonicalPath,
+                    ContentBytes = x.ContentBytes,
+                    ArchivedTime = x.ArchivedTime
+                });
+    }
+
+    // Every document that may have one of the paths: the ones with its canonical path, and the ones without any, which only
+    // their own path can tell. In portions: SQL Server seeks the index for a list of parameters, but not for a longer list,
+    // which it gets as one JSON value.
+    private static async Task<List<StoredDocument>> StoredDocumentsAsync(
+        IQueryable<ProjectImportedDocument> stored,
+        IEnumerable<string> paths,
+        CancellationToken cancellationToken)
+    {
+        var rows = await WithoutCanonicalPathQuery(stored).ToListAsync(cancellationToken);
+        var portions = paths
+            .Select(ImportedDocumentPath.Canonical)
+            .Distinct(StringComparer.Ordinal)
+            .Chunk(PathsPerLookup)
+            .ToList();
+        foreach (var portion in portions)
+        {
+            rows.AddRange(await ByCanonicalPathQuery(stored, portion).ToListAsync(cancellationToken));
+        }
+
+        // A collation that takes two of the paths for the same answers with a document in both their portions.
+        return rows
+            .DistinctBy(x => x.Id)
+            .ToList();
+    }
+
+    // Documents stored before the canonical path was recorded: the migration filled the plain ASCII ones, the rest are filled
+    // by the writes of their source, a bounded number each, so later ones no longer read them. A rolled back write leaves them
+    // to the next.
+    private static async Task FillCanonicalPathsAsync(BeaconContext context, List<StoredDocument> rows, CancellationToken cancellationToken)
+    {
+        var unfilled = rows
+            .Where(x => x.CanonicalPath == null)
+            .Take(MaxCanonicalPathsPerWrite)
+            .ToList();
+        foreach (var row in unfilled)
+        {
+            var canonicalPath = ImportedDocumentPath.Canonical(row.Path);
+            await context.ProjectImportedDocuments
+                .IgnoreQueryFilters()
+                .Where(x => x.Id == row.Id)
+                .ExecuteUpdateAsync(x => x.SetProperty(y => y.CanonicalPath, canonicalPath), cancellationToken);
+        }
     }
 
     // Judged on the rows as the source's locked row left them: a concurrent write of the same source waits for this one.
     private static void RequireWithinLimits(
         ImportedDocumentSet set,
+        List<LiveDocuments> live,
         List<StoredDocument> rows,
         List<ProjectImportedDocument> added,
         List<ProjectImportedDocument> written,
@@ -671,10 +813,6 @@ internal sealed class ImportedDocumentWriter(
             return;
         }
 
-        var live = rows
-            .Where(x => x.ArchivedTime == null)
-            .Where(x => StringComparer.OrdinalIgnoreCase.Equals(x.SourceKey, set.SourceKey))
-            .ToList();
         var replaced = written
             .Concat(archived)
             .Except(added)
@@ -683,18 +821,24 @@ internal sealed class ImportedDocumentWriter(
         var writtenHere = written
             .Where(x => StringComparer.OrdinalIgnoreCase.Equals(x.SourceKey, set.SourceKey))
             .ToList();
-        var kept = live
-            .Where(x => !replaced.Contains(x.Id))
+        var replacedLive = rows
+            .Where(x => x.ArchivedTime == null)
+            .Where(x => StringComparer.OrdinalIgnoreCase.Equals(x.SourceKey, set.SourceKey))
+            .Where(x => replaced.Contains(x.Id))
+            .ToList();
+        var liveBefore = live
+            .Where(x => StringComparer.OrdinalIgnoreCase.Equals(x.SourceKey, set.SourceKey))
             .ToList();
 
-        var documents = kept.Count + writtenHere.Count;
-        if (documents > set.Limits.MaxDocuments && documents > live.Count)
+        var documentsBefore = liveBefore.Sum(x => x.Count);
+        var documents = documentsBefore - replacedLive.Count + writtenHere.Count;
+        if (documents > set.Limits.MaxDocuments && documents > documentsBefore)
         {
             throw new BeaconValidationException($"This source already holds its {set.Limits.MaxDocuments} documents: delete one first, or ask the operator to raise the limit.", DocumentUploadCodes.SourceFull);
         }
 
-        var bytesBefore = live.Sum(x => (long)(x.ContentBytes ?? 0));
-        var bytes = kept.Sum(x => (long)(x.ContentBytes ?? 0)) + writtenHere.Sum(x => (long)(x.ContentBytes ?? 0));
+        var bytesBefore = liveBefore.Sum(x => x.Bytes);
+        var bytes = bytesBefore - replacedLive.Sum(x => (long)(x.ContentBytes ?? 0)) + writtenHere.Sum(x => (long)(x.ContentBytes ?? 0));
         if (bytes > set.Limits.MaxBytes && bytes > bytesBefore)
         {
             throw new BeaconValidationException($"This source would hold more than its {set.Limits.MaxBytes} bytes of content: delete a document first, or ask the operator to raise the limit.", DocumentUploadCodes.SourceFull);
@@ -771,6 +915,11 @@ internal sealed class ImportedDocumentWriter(
                 throw new ArgumentException($"Imported document set {i}: the source key must be 1 to {ProjectImportedDocument.MaxSourceKeyLength} characters.", nameof(sets));
             }
 
+            if (!set.FromExposeDocs && HostDocsSource.OwnsKey(set.SourceKey))
+            {
+                throw new ArgumentException($"Imported document set {i}: source keys starting with '{HostDocsSource.DirectoryPrefix}' or '{HostDocsSource.ResourcePrefix}' belong to ExposeDocs; use a source key of your own.", nameof(sets));
+            }
+
             var removePaths = set.RemovePaths.ToHashSet(StringComparer.OrdinalIgnoreCase);
             for (var j = 0; j < set.Documents.Count; j++)
             {
@@ -821,14 +970,26 @@ internal sealed class ImportedDocumentWriter(
         public int LeftOutForChunks { get; init; }
     }
 
-    // A stored document without its text.
-    private sealed class StoredDocument
+    /// <summary>The live documents of one source key as stored: how many, and their UTF-8 content bytes together.</summary>
+    internal sealed class LiveDocuments
+    {
+        public string SourceKey { get; init; } = string.Empty;
+
+        public int Count { get; init; }
+
+        public long Bytes { get; init; }
+    }
+
+    /// <summary>A stored document without its text.</summary>
+    internal sealed class StoredDocument
     {
         public int Id { get; init; }
 
         public string SourceKey { get; init; } = string.Empty;
 
         public string Path { get; init; } = string.Empty;
+
+        public string? CanonicalPath { get; init; }
 
         public int? ContentBytes { get; init; }
 

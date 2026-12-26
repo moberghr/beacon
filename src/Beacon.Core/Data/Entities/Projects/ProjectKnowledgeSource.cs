@@ -5,7 +5,7 @@ namespace Beacon.Core.Data.Entities.Projects;
 
 /// <summary>
 /// Where documents of a project come from, stored as <see cref="ProjectImportedDocument"/> rows: an external
-/// documentation site (Confluence) whose pages are imported, or an external system that pushes documents with an API key
+/// documentation site (Confluence) or public website whose pages are imported, or an external system that pushes documents with an API key
 /// the source names (<see cref="ApiKeys"/>). Not a data source: it runs no SQL and has no connection resolver path.
 /// </summary>
 public class ProjectKnowledgeSource : ArchivableBaseEntity
@@ -23,8 +23,11 @@ public class ProjectKnowledgeSource : ArchivableBaseEntity
 
     public required string Name { get; set; }
 
-    /// <summary>The Confluence site; null for a push source.</summary>
+    /// <summary>The Confluence site, or a website's start address or sitemap; null for other types.</summary>
     public string? BaseUrl { get; set; }
+
+    /// <summary>How a website's pages are found; null for other types.</summary>
+    public WebsiteReadMode? WebsiteMode { get; set; }
 
     /// <summary>Comma-separated Confluence space keys to import; null for a push source.</summary>
     public string? SpaceKeys { get; set; }
@@ -33,7 +36,7 @@ public class ProjectKnowledgeSource : ArchivableBaseEntity
 
     public string? RootPageId { get; set; }
 
-    /// <summary>Encrypted (<c>IEncryptionService</c>) JSON of the account e-mail and API token. Never returned or logged. Null for a push source.</summary>
+    /// <summary>Encrypted (<c>IEncryptionService</c>) JSON of the account e-mail and API token. Never returned or logged. Null for other types than Confluence.</summary>
     public string? EncryptedCredentials { get; set; }
 
     /// <summary>

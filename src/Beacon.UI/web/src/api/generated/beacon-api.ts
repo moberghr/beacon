@@ -274,6 +274,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/beacon/api/projects/{projectId}/website-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CreateWebsiteSource"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/beacon/api/projects/{projectId}/push-sources": {
         parameters: {
             query?: never;
@@ -300,6 +316,22 @@ export interface paths {
         get?: never;
         put: operations["UpdatePushSource"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/beacon/api/projects/{projectId}/knowledge-gaps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ReportKnowledgeGap"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2322,6 +2354,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/beacon/api/website-sources/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["UpdateWebsiteSource"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/beacon/api/website-sources/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["TestWebsiteSource"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/beacon/api/projects/{projectId}/documents/{sourceKey}/{path}": {
         parameters: {
             query?: never;
@@ -2365,6 +2429,54 @@ export interface paths {
         put: operations["UpdateQuestionAnswer"];
         post?: never;
         delete: operations["DeleteQuestionAnswer"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/beacon/api/projects/{projectId}/knowledge-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetKnowledgeSuggestions"];
+        put?: never;
+        post: operations["SuggestQuestionAnswer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/beacon/api/projects/{projectId}/knowledge-suggestions/{suggestionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["UpdateKnowledgeSuggestion"];
+        post?: never;
+        delete: operations["DismissKnowledgeSuggestion"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/beacon/api/projects/{projectId}/knowledge-suggestions/{suggestionId}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AcceptKnowledgeSuggestion"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -4232,6 +4344,10 @@ export interface components {
             /** Format: int32 */
             knowledgeSourceId: number;
         };
+        CreateWebsiteSourceResult: {
+            /** Format: int32 */
+            knowledgeSourceId: number;
+        };
         CurrentPermissionsResponse: {
             canRead: boolean;
             canWrite: boolean;
@@ -4251,6 +4367,10 @@ export interface components {
             questionAnswersEnabled?: boolean;
             /** @default false */
             uploadSourcesEnabled?: boolean;
+            /** @default false */
+            knowledgeSuggestionsEnabled?: boolean;
+            /** @default false */
+            websiteSourcesEnabled?: boolean;
         };
         CurrentUserResponse: {
             userId: null | string;
@@ -4542,6 +4662,8 @@ export interface components {
          * @enum {integer}
          */
         DocumentAudience: DocumentAudience;
+        /** @enum {integer} */
+        DocumentIndexingState: DocumentIndexingState;
         DocumentUploadForm: {
             file: components["schemas"]["IFormFile"];
             replace?: null | boolean;
@@ -5186,6 +5308,7 @@ export interface components {
             sourceVersion?: null | string;
             /** Format: date-time */
             sourceModifiedTime?: null | string;
+            indexing?: null | components["schemas"]["DocumentIndexingState"];
         };
         ImportedDocumentSummary: {
             /** Format: int32 */
@@ -5201,6 +5324,7 @@ export interface components {
             sourceVersion?: null | string;
             /** Format: date-time */
             sourceModifiedTime?: null | string;
+            indexing?: null | components["schemas"]["DocumentIndexingState"];
         };
         IndexMetadataDto: {
             indexName: string;
@@ -5221,6 +5345,9 @@ export interface components {
             /** Format: int32 */
             ttlSeconds: null | number;
         };
+        KnowledgeGapBody: {
+            question: string;
+        };
         KnowledgeSourceBody: {
             name: string;
             baseUrl: string;
@@ -5236,6 +5363,7 @@ export interface components {
             type: components["schemas"]["KnowledgeSourceType"];
             name: string;
             baseUrl?: null | string;
+            websiteMode?: null | components["schemas"]["WebsiteReadMode"];
             spaceKeys: string[];
             labelFilter: string[];
             rootPageId?: null | string;
@@ -5267,6 +5395,27 @@ export interface components {
         };
         /** @enum {integer} */
         KnowledgeSourceType: KnowledgeSourceType;
+        KnowledgeSuggestionBody: {
+            question: string;
+            answer?: null | string;
+            link?: null | string;
+        };
+        KnowledgeSuggestionItem: {
+            /** Format: int32 */
+            id?: number;
+            kind?: components["schemas"]["KnowledgeSuggestionKind"];
+            question?: string;
+            answer?: null | string;
+            link?: null | string;
+            /** Format: int32 */
+            reportCount?: number;
+            /** Format: date-time */
+            createdTime?: string;
+            /** Format: date-time */
+            lastReportedTime?: string;
+        };
+        /** @enum {integer} */
+        KnowledgeSuggestionKind: KnowledgeSuggestionKind;
         LearnedPatternEntry: {
             /** Format: int32 */
             id?: number;
@@ -5896,6 +6045,13 @@ export interface components {
             /** Format: int32 */
             pageCount: number;
         };
+        PagedListOfKnowledgeSuggestionItem: {
+            items: components["schemas"]["KnowledgeSuggestionItem"][];
+            /** Format: int32 */
+            totalCount: number;
+            /** Format: int32 */
+            pageCount: number;
+        };
         PagedListOfLearnedPatternEntry: {
             items: components["schemas"]["LearnedPatternEntry"][];
             /** Format: int32 */
@@ -6276,6 +6432,7 @@ export interface components {
             documentId: number;
             outcome: string;
             reindexFailed: boolean;
+            indexingPending: boolean;
         };
         QueryChangeHistoryItem: {
             /** Format: int32 */
@@ -6604,6 +6761,7 @@ export interface components {
             /** Format: int32 */
             documentId: number;
             reindexFailed: boolean;
+            indexingPending: boolean;
         };
         RecheckGroundingResult: {
             /** Format: int32 */
@@ -7209,6 +7367,10 @@ export interface components {
             error: null | string;
             sample?: null | string;
         };
+        TestWebsiteSourceBody: {
+            baseUrl?: null | string;
+            mode?: null | components["schemas"]["WebsiteReadMode"];
+        };
         ToggleQueryLockRequest: {
             lock: boolean;
         };
@@ -7367,6 +7529,11 @@ export interface components {
             displayName: null | string;
             isEnabled: boolean;
         };
+        UpdateWebsiteSourceResult: {
+            /** Format: int32 */
+            knowledgeSourceId: number;
+            changed: boolean;
+        };
         UploadedDocumentItem: {
             /** Format: int32 */
             id: number;
@@ -7436,6 +7603,13 @@ export interface components {
             outOfRangeCount?: number;
             outcome?: string;
             verdicts?: null | components["schemas"]["SecurityAuditEventVerdict"][];
+        };
+        /** @enum {integer} */
+        WebsiteReadMode: WebsiteReadMode;
+        WebsiteSourceBody: {
+            name: string;
+            baseUrl: string;
+            mode: components["schemas"]["WebsiteReadMode"];
         };
     };
     responses: never;
@@ -7520,6 +7694,7 @@ export type CreateSubscriptionResult = components['schemas']['CreateSubscription
 export type CreateSuperAdminRequest = components['schemas']['CreateSuperAdminRequest'];
 export type CreateUploadSourceBody = components['schemas']['CreateUploadSourceBody'];
 export type CreateUploadSourceResult = components['schemas']['CreateUploadSourceResult'];
+export type CreateWebsiteSourceResult = components['schemas']['CreateWebsiteSourceResult'];
 export type CurrentPermissionsResponse = components['schemas']['CurrentPermissionsResponse'];
 export type CurrentUserResponse = components['schemas']['CurrentUserResponse'];
 export type CustomSqlRulesView = components['schemas']['CustomSqlRulesView'];
@@ -7604,8 +7779,11 @@ export type IndexMetadataDto = components['schemas']['IndexMetadataDto'];
 export type InstructDocumentationRequest = components['schemas']['InstructDocumentationRequest'];
 export type InstructDocumentationResult = components['schemas']['InstructDocumentationResult'];
 export type IssueEmbedTokenBody = components['schemas']['IssueEmbedTokenBody'];
+export type KnowledgeGapBody = components['schemas']['KnowledgeGapBody'];
 export type KnowledgeSourceBody = components['schemas']['KnowledgeSourceBody'];
 export type KnowledgeSourceItem = components['schemas']['KnowledgeSourceItem'];
+export type KnowledgeSuggestionBody = components['schemas']['KnowledgeSuggestionBody'];
+export type KnowledgeSuggestionItem = components['schemas']['KnowledgeSuggestionItem'];
 export type LearnedPatternEntry = components['schemas']['LearnedPatternEntry'];
 export type LearningStatsResult = components['schemas']['LearningStatsResult'];
 export type LinkProjectDataSourcesRequest = components['schemas']['LinkProjectDataSourcesRequest'];
@@ -7657,6 +7835,7 @@ export type PagedListOfGlossaryTermItem = components['schemas']['PagedListOfGlos
 export type PagedListOfGoldenCandidateItem = components['schemas']['PagedListOfGoldenCandidateItem'];
 export type PagedListOfGoldenCaseItem = components['schemas']['PagedListOfGoldenCaseItem'];
 export type PagedListOfKnowledgeSourceItem = components['schemas']['PagedListOfKnowledgeSourceItem'];
+export type PagedListOfKnowledgeSuggestionItem = components['schemas']['PagedListOfKnowledgeSuggestionItem'];
 export type PagedListOfLearnedPatternEntry = components['schemas']['PagedListOfLearnedPatternEntry'];
 export type PagedListOfMcpOverviewSavedQuery = components['schemas']['PagedListOfMcpOverviewSavedQuery'];
 export type PagedListOfMigrationExecutionDto = components['schemas']['PagedListOfMigrationExecutionDto'];
@@ -7791,6 +7970,7 @@ export type TestKnowledgeSourceBody = components['schemas']['TestKnowledgeSource
 export type TestKnowledgeSourceResult = components['schemas']['TestKnowledgeSourceResult'];
 export type TestLlmConnectionCommand = components['schemas']['TestLlmConnectionCommand'];
 export type TestLlmConnectionResult = components['schemas']['TestLlmConnectionResult'];
+export type TestWebsiteSourceBody = components['schemas']['TestWebsiteSourceBody'];
 export type ToggleQueryLockRequest = components['schemas']['ToggleQueryLockRequest'];
 export type ToggleQueryLockResult = components['schemas']['ToggleQueryLockResult'];
 export type UnlinkProjectDataSourceResult = components['schemas']['UnlinkProjectDataSourceResult'];
@@ -7814,6 +7994,7 @@ export type UpdateRepositoryTokenRequest = components['schemas']['UpdateReposito
 export type UpdateSchemaRelationshipBody = components['schemas']['UpdateSchemaRelationshipBody'];
 export type UpdateSchemaRelationshipResult = components['schemas']['UpdateSchemaRelationshipResult'];
 export type UpdateUserBody = components['schemas']['UpdateUserBody'];
+export type UpdateWebsiteSourceResult = components['schemas']['UpdateWebsiteSourceResult'];
 export type UploadedDocumentItem = components['schemas']['UploadedDocumentItem'];
 export type UserEntry = components['schemas']['UserEntry'];
 export type UserRoleEntry = components['schemas']['UserRoleEntry'];
@@ -7821,6 +8002,7 @@ export type UserSettingsView = components['schemas']['UserSettingsView'];
 export type VerifySchemaRelationshipBody = components['schemas']['VerifySchemaRelationshipBody'];
 export type VerifySecurityAuditCommand = components['schemas']['VerifySecurityAuditCommand'];
 export type VerifySecurityAuditResult = components['schemas']['VerifySecurityAuditResult'];
+export type WebsiteSourceBody = components['schemas']['WebsiteSourceBody'];
 export type $defs = Record<string, never>;
 export interface operations {
     IssueEmbedToken: {
@@ -8005,6 +8187,32 @@ export interface operations {
             };
         };
     };
+    CreateWebsiteSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WebsiteSourceBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateWebsiteSourceResult"];
+                };
+            };
+        };
+    };
     CreatePushSource: {
         parameters: {
             query?: never;
@@ -8054,6 +8262,30 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["UpdatePushSourceResult"];
                 };
+            };
+        };
+    };
+    ReportKnowledgeGap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KnowledgeGapBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -11708,6 +11940,58 @@ export interface operations {
             };
         };
     };
+    UpdateWebsiteSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WebsiteSourceBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateWebsiteSourceResult"];
+                };
+            };
+        };
+    };
+    TestWebsiteSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestWebsiteSourceBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestKnowledgeSourceResult"];
+                };
+            };
+        };
+    };
     PushDocument: {
         parameters: {
             query?: never;
@@ -11856,6 +12140,130 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    GetKnowledgeSuggestions: {
+        parameters: {
+            query?: {
+                Kind?: components["schemas"]["KnowledgeSuggestionKind"];
+                Page?: number;
+                PageSize?: number;
+                Sort?: string;
+            };
+            header?: never;
+            path: {
+                projectId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagedListOfKnowledgeSuggestionItem"];
+                };
+            };
+        };
+    };
+    SuggestQuestionAnswer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuestionAnswerBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    UpdateKnowledgeSuggestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: number;
+                suggestionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KnowledgeSuggestionBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DismissKnowledgeSuggestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: number;
+                suggestionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AcceptKnowledgeSuggestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: number;
+                suggestionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuestionAnswerBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionAnswerSaved"];
+                };
             };
         };
     };
@@ -13713,6 +14121,11 @@ export enum DocumentAudience {
     SignedIn = 1,
     Public = 2
 }
+export enum DocumentIndexingState {
+    KeywordOnly = 0,
+    Pending = 1,
+    Indexed = 2
+}
 export enum FileType {
     Csv = 1,
     Xlsx = 2
@@ -13731,7 +14144,12 @@ export enum KnowledgeSourceType {
     Confluence = 1,
     Push = 2,
     QuestionAnswers = 3,
-    Upload = 4
+    Upload = 4,
+    Website = 5
+}
+export enum KnowledgeSuggestionKind {
+    Gap = 1,
+    Pair = 2
 }
 export enum McpDescriptionSource {
     Curated = 1,
@@ -13896,4 +14314,8 @@ export enum TaskPriority {
     High = 2,
     Normal = 3,
     Low = 4
+}
+export enum WebsiteReadMode {
+    StartUrl = 1,
+    Sitemap = 2
 }

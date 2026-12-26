@@ -69,7 +69,7 @@ internal sealed class UploadDocumentHandler(
             }
 
             // An early answer only: the write asks again, once the source's row is taken.
-            if (!request.Replace && await UploadSource.HoldsAsync(context, request.KnowledgeSourceId, fileName, cancellationToken))
+            if (!request.Replace && await UploadSource.HoldsAsync(context, projectId, request.KnowledgeSourceId, fileName, cancellationToken))
             {
                 throw new BeaconConflictException(ExistsMessage, DocumentUploadCodes.DocumentExists);
             }

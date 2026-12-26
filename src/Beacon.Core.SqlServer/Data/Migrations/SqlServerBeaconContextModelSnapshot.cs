@@ -3395,6 +3395,9 @@ namespace Beacon.Core.SqlServer.Data.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
 
+                    b.Property<DateTime?>("DocumentIndexingQueuedTime")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("HostManagedKey")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
@@ -3585,6 +3588,10 @@ namespace Beacon.Core.SqlServer.Data.Migrations
                     b.Property<DateTime?>("ArchivedTime")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("CanonicalPath")
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)");
+
                     b.Property<string>("Content")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -3645,8 +3652,13 @@ namespace Beacon.Core.SqlServer.Data.Migrations
 
                     b.HasIndex("KnowledgeSourceId");
 
+                    b.HasIndex("ProjectId", "CanonicalPath");
+
                     b.HasIndex("ProjectId", "SourceKey", "Path")
                         .IsUnique();
+
+                    b.HasIndex("ProjectId", "SourceKey", "ArchivedTime", "ContentBytes")
+                        .HasFilter("[ArchivedTime] IS NULL");
 
                     b.ToTable("ProjectImportedDocuments", "beacon");
                 });
@@ -3715,6 +3727,9 @@ namespace Beacon.Core.SqlServer.Data.Migrations
                     b.Property<int>("Type")
                         .HasColumnType("int");
 
+                    b.Property<int?>("WebsiteMode")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
 
                     b.HasIndex("ProjectId");
@@ -3760,6 +3775,48 @@ namespace Beacon.Core.SqlServer.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("ProjectKnowledgeSourceApiKeys", "beacon");
+                });
+
+            modelBuilder.Entity("Beacon.Core.Data.Entities.Projects.ProjectKnowledgeSuggestion", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Answer")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("CreatedTime")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("LastReportedTime")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Link")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int>("ProjectId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Question")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("ReportCount")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProjectId", "Kind");
+
+                    b.ToTable("ProjectKnowledgeSuggestions", "beacon");
                 });
 
             modelBuilder.Entity("Beacon.Core.Data.Entities.Projects.ProjectMember", b =>
@@ -5464,6 +5521,17 @@ namespace Beacon.Core.SqlServer.Data.Migrations
                     b.Navigation("ApiKey");
 
                     b.Navigation("KnowledgeSource");
+                });
+
+            modelBuilder.Entity("Beacon.Core.Data.Entities.Projects.ProjectKnowledgeSuggestion", b =>
+                {
+                    b.HasOne("Beacon.Core.Data.Entities.Projects.Project", "Project")
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Project");
                 });
 
             modelBuilder.Entity("Beacon.Core.Data.Entities.Projects.ProjectMember", b =>

@@ -3,13 +3,14 @@ using Beacon.Core.Authorization.ProjectAccess;
 using Beacon.Core.BackgroundTasks;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Enums;
+using Beacon.Core.KnowledgeSources.Websites;
 using Beacon.Core.SecurityAudit;
 using Microsoft.EntityFrameworkCore;
 
 namespace Beacon.Core.KnowledgeSources;
 
 /// <summary>
-/// Runs a <see cref="BackgroundTaskKind.KnowledgeSourceSync"/> task: one sync of a knowledge source (the subject), as the user
+/// Runs a <see cref="BackgroundTaskKind.KnowledgeSourceSync"/> task: one sync of a Confluence or website source (the subject), as the user
 /// who started it. Before anything reaches the site it checks again that the user may still manage the source's project
 /// (<see cref="ProjectAction.Manage"/>: curating is interactive only and is checked when the sync is requested) and still holds <see cref="BeaconPermissions.DataSourceAdmin"/> (or is
 /// an Admin; <see cref="BackgroundTaskRequesterPermissions"/>), and skips the task
@@ -24,13 +25,14 @@ namespace Beacon.Core.KnowledgeSources;
 /// ran succeeds with its <see cref="KnowledgeSourceSyncResult.WarningCount"/> (at least one for a partial run). It is on
 /// record when it ends (<c>knowledge_sources.source_synced</c>: its result code — <c>synced</c>, <c>synced_partial</c> or
 /// <c>listing_stalled</c> — the documents it added, updated, left unchanged and removed, the pages it left out as
-/// restricted, unverified or oversized, kept as plain text or re-imported, how its listing and full pass ended and why,
+/// restricted, excluded by robots.txt, unverified or oversized, kept as plain text or re-imported, how its listing and full pass ended and why,
 /// whether its cursor moved and whether the embedding re-index after its write did not complete; a failed one with the
 /// failure code only), and a skipped task as
 /// <c>knowledge_sources.sync_skipped</c> with the reason's code: ids, counts and codes only.
 /// </summary>
 internal sealed class KnowledgeSourceSyncTaskExecutor(
     IKnowledgeSourceSyncService syncService,
+    IWebsiteSyncService websiteSyncService,
     IProjectAccessEvaluator projectAccess,
     BackgroundTaskRequesterPermissions permissions,
     IBackgroundTaskHeartbeat heartbeat,
@@ -51,17 +53,17 @@ internal sealed class KnowledgeSourceSyncTaskExecutor(
     public async Task<BackgroundTaskOutcome> ExecuteAsync(BackgroundTaskContext task, CancellationToken cancellationToken)
     {
         // Archived sources included: the project check runs first, and the sync answers that the source is archived.
-        int? projectId;
+        SyncedSource? source;
         await using (var context = await contextFactory.CreateDbContextAsync(cancellationToken))
         {
-            projectId = await context.ProjectKnowledgeSources
+            source = await context.ProjectKnowledgeSources
                 .IgnoreQueryFilters()
                 .Where(x => x.Id == task.SubjectId)
-                .Select(x => (int?)x.ProjectId)
+                .Select(x => new SyncedSource(x.ProjectId, x.Type))
                 .FirstOrDefaultAsync(cancellationToken);
         }
 
-        if (projectId == null)
+        if (source == null)
         {
             return BackgroundTaskOutcome.Skipped(BackgroundTaskFailureCodes.NotFound);
         }
@@ -69,7 +71,7 @@ internal sealed class KnowledgeSourceSyncTaskExecutor(
         // Curate is an interactive action (checked when the sync is requested); a job's run-as scope never carries it, so the
         // job checks Manage, the strongest action that scope can hold.
         var scope = await projectAccess.GetScopeAsync(cancellationToken);
-        if (!scope.Allows(projectId.Value, ProjectAction.Manage))
+        if (!scope.Allows(source.ProjectId, ProjectAction.Manage))
         {
             return BackgroundTaskOutcome.Skipped(BackgroundTaskFailureCodes.Forbidden);
         }
@@ -89,12 +91,14 @@ internal sealed class KnowledgeSourceSyncTaskExecutor(
         KnowledgeSourceSyncResult result;
         try
         {
-            result = await syncService.SyncAsync(task.SubjectId, bounded.Token);
+            result = source.Type == KnowledgeSourceType.Website
+                ? await websiteSyncService.SyncAsync(task.SubjectId, bounded.Token)
+                : await syncService.SyncAsync(task.SubjectId, bounded.Token);
         }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
             // Its own time ran out, not the caller's cancellation: the task fails with its own code.
-            await securityAudit.RecordAsync(SyncedEvent(task, projectId.Value, KnowledgeSourceSyncCodes.SyncTimeout, null), CancellationToken.None);
+            await securityAudit.RecordAsync(SyncedEvent(task, source.ProjectId, KnowledgeSourceSyncCodes.SyncTimeout, null), CancellationToken.None);
 
             throw new BackgroundTaskFailedException(KnowledgeSourceSyncCodes.SyncTimeout);
         }
@@ -102,23 +106,23 @@ internal sealed class KnowledgeSourceSyncTaskExecutor(
         {
             // The sync ran and failed (a listing or write that threw, or the caller cancelled it): on record with the task's
             // failure code, and the task fails with it.
-            await securityAudit.RecordAsync(SyncedEvent(task, projectId.Value, BackgroundTaskFailureCodes.Of(ex), null), CancellationToken.None);
+            await securityAudit.RecordAsync(SyncedEvent(task, source.ProjectId, BackgroundTaskFailureCodes.Of(ex), null), CancellationToken.None);
             throw;
         }
 
         switch (result.Code)
         {
             case KnowledgeSourceSyncCodes.Synced:
-                await securityAudit.RecordAsync(SyncedEvent(task, projectId.Value, result.ResultCode, result), CancellationToken.None);
+                await securityAudit.RecordAsync(SyncedEvent(task, source.ProjectId, result.ResultCode, result), CancellationToken.None);
 
                 return new BackgroundTaskOutcome(result.WarningCount);
             case KnowledgeSourceSyncCodes.ListingStalled:
                 // It wrote what it read, but its cursor cannot move past it: the next sync would read the same pages again.
-                await securityAudit.RecordAsync(SyncedEvent(task, projectId.Value, result.ResultCode, result), CancellationToken.None);
+                await securityAudit.RecordAsync(SyncedEvent(task, source.ProjectId, result.ResultCode, result), CancellationToken.None);
 
                 throw new BackgroundTaskFailedException(KnowledgeSourceSyncCodes.ListingStalled);
             case KnowledgeSourceSyncCodes.CredentialsUnreadable:
-                await securityAudit.RecordAsync(SyncedEvent(task, projectId.Value, result.Code, null), CancellationToken.None);
+                await securityAudit.RecordAsync(SyncedEvent(task, source.ProjectId, result.Code, null), CancellationToken.None);
 
                 throw new BackgroundTaskFailedException(KnowledgeSourceSyncCodes.CredentialsUnreadable);
             case KnowledgeSourceSyncCodes.NotFound or KnowledgeSourceSyncCodes.Archived:
@@ -152,17 +156,20 @@ internal sealed class KnowledgeSourceSyncTaskExecutor(
                 .Add("unchanged", result?.Unchanged)
                 .Add("removed", result?.Removed)
                 .Add("skippedRestricted", result?.RestrictedPages)
+                .Add("excludedByRobots", result?.WebsiteStop == null ? null : result.ExcludedByRobotsPages)
                 .Add("unverified", result?.UnverifiedPages)
                 .Add("oversized", result?.OversizedPages)
                 .Add("overChunkLimit", result?.OverChunkLimitPages)
                 .Add("plainFallback", result?.PlainTextPages)
                 .Add("reimported", result?.ReimportedPages)
                 .Add("listingComplete", result?.ListingComplete)
-                .AddCode("listingStop", result == null ? null : ConfluenceListingStops.CodeOf(result.ListingStop))
+                .AddCode("listingStop", result?.ListingStopCode)
                 .AddCode("fullPass", result == null ? null : KnowledgeSourceFullPasses.CodeOf(result.FullPass))
                 .AddCode("fullPassReason", result?.FullPassReason)
                 .AddCode("reimportStop", result?.ReimportStop is { } stop ? ConfluenceListingStops.CodeOf(stop) : null)
                 .Add("cursorMoved", result?.CursorMoved)
                 .AddCode("cursorCode", result?.CursorCode)
                 .Add("reindexFailed", result?.ReindexFailed));
+
+    private sealed record SyncedSource(int ProjectId, KnowledgeSourceType Type);
 }

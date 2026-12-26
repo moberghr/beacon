@@ -160,6 +160,8 @@ public abstract partial class BeaconContext
             // Key columns sized so the unique index stays under SQL Server's 1700-byte nonclustered key limit.
             entity.Property(e => e.SourceKey).HasMaxLength(ProjectImportedDocument.MaxSourceKeyLength).IsRequired();
             entity.Property(e => e.Path).HasMaxLength(ProjectImportedDocument.MaxPathLength).IsRequired();
+            // As long as the path: the folding keeps every character's length.
+            entity.Property(e => e.CanonicalPath).HasMaxLength(ProjectImportedDocument.MaxPathLength);
             entity.Property(e => e.Title).HasMaxLength(500).IsRequired();
             entity.Property(e => e.ContentHash).HasMaxLength(64).IsRequired();
             entity.Property(e => e.Content).IsRequired();
@@ -170,6 +172,16 @@ public abstract partial class BeaconContext
 
             entity.HasIndex(e => new { e.ProjectId, e.SourceKey, e.Path }).IsUnique();
             entity.HasIndex(e => e.KnowledgeSourceId);
+
+            // A write finds the documents it names here. Not unique: PostgreSQL may already hold paths that differ in case only.
+            entity.HasIndex(e => new { e.ProjectId, e.CanonicalPath });
+
+            // A source's live documents and their bytes are counted from this index alone, whatever number is archived.
+            // ArchivedTime, null in every entry, is a column of it because SQL Server looks each row up without it.
+            entity.HasIndex(e => new { e.ProjectId, e.SourceKey, e.ArchivedTime, e.ContentBytes })
+                .HasFilter(Database.ProviderName == HostModelReader.SqlServerProviderName
+                    ? "[ArchivedTime] IS NULL"
+                    : "archived_time IS NULL");
 
             entity.HasOne(e => e.Project)
                 .WithMany()
@@ -189,6 +201,7 @@ public abstract partial class BeaconContext
             entity.Property(e => e.Type).HasConversion<int>();
             entity.Property(e => e.Name).HasMaxLength(ProjectKnowledgeSource.MaxNameLength).IsRequired();
             entity.Property(e => e.BaseUrl).HasMaxLength(ProjectKnowledgeSource.MaxBaseUrlLength);
+            entity.Property(e => e.WebsiteMode).HasConversion<int?>();
             entity.Property(e => e.SpaceKeys).HasMaxLength(ProjectKnowledgeSource.MaxSpaceKeysLength);
             entity.Property(e => e.LabelFilter).HasMaxLength(ProjectKnowledgeSource.MaxLabelFilterLength);
             entity.Property(e => e.RootPageId).HasMaxLength(ProjectKnowledgeSource.MaxRootPageIdLength);
@@ -262,6 +275,20 @@ public abstract partial class BeaconContext
             entity.HasOne(e => e.KnowledgeSource)
                 .WithMany()
                 .HasForeignKey(e => e.KnowledgeSourceId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ProjectKnowledgeSuggestion>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Question).HasMaxLength(ProjectKnowledgeSuggestion.MaxQuestionLength).IsRequired();
+            entity.Property(x => x.Link).HasMaxLength(ProjectImportedDocument.MaxSourceUrlLength);
+
+            entity.HasIndex(x => new { x.ProjectId, x.Kind });
+
+            entity.HasOne(x => x.Project)
+                .WithMany()
+                .HasForeignKey(x => x.ProjectId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
     }

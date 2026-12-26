@@ -399,7 +399,7 @@ describe('questions and answers', () => {
       http.get(PAIRS, () => HttpResponse.json(page([]))),
       http.post(PAIRS, async ({ request }) => {
         sent = await request.json();
-        return HttpResponse.json({ documentId: 70, reindexFailed: false });
+        return HttpResponse.json({ documentId: 70, reindexFailed: false, indexingPending: false });
       }),
     );
 
@@ -458,7 +458,7 @@ describe('questions and answers', () => {
       http.get(PAIRS, () => HttpResponse.json(page([pair({ link })]))),
       http.put(`${PAIRS}/70`, async ({ request }) => {
         sent = await request.json();
-        return HttpResponse.json({ documentId: 70, reindexFailed: false });
+        return HttpResponse.json({ documentId: 70, reindexFailed: false, indexingPending: false });
       }),
     );
 
@@ -1215,5 +1215,153 @@ describe('ImportedDocumentsSection knowledge source documents', () => {
     expect(screen.getByText('Version 7')).toBeInTheDocument();
     expect(screen.getByText('Version 2')).toBeInTheDocument();
     expect(screen.getByText('guides/returns.md')).toBeInTheDocument();
+  });
+});
+
+describe('waiting for review', () => {
+  const REVIEW = '*/beacon/api/projects/5/knowledge-suggestions';
+
+  const suggestion = (overrides: Record<string, unknown> = {}) => ({
+    id: 90,
+    kind: 1,
+    question: 'How do I export an invoice?',
+    answer: null,
+    link: null,
+    reportCount: 4,
+    createdTime: '2026-12-01T08:00:00Z',
+    lastReportedTime: '2026-12-02T08:00:00Z',
+    ...overrides,
+  });
+
+  function renderReview(canCurate = true) {
+    return renderWithProviders(
+      <KnowledgeTab
+        projectId={5}
+        canManage={false}
+        confluenceEnabled={false}
+        questionAnswersEnabled
+        suggestionsEnabled
+        canCurate={canCurate}
+      />,
+    );
+  }
+
+  function serve(...items: unknown[]) {
+    const requested: URL[] = [];
+    mswServer.use(
+      http.get(LIST, () => HttpResponse.json(page([]))),
+      http.get(PAIRS, () => HttpResponse.json(page([]))),
+      http.get(REVIEW, ({ request }) => {
+        requested.push(new URL(request.url));
+        return HttpResponse.json(page(items));
+      }),
+    );
+    return requested;
+  }
+
+  it('is neither shown nor requested for a reader', async () => {
+    const requested = serve(suggestion());
+
+    renderReview(false);
+
+    expect(await screen.findByText('No questions and answers yet')).toBeInTheDocument();
+    expect(screen.queryByText('Waiting for review')).not.toBeInTheDocument();
+    expect(requested).toHaveLength(0);
+  });
+
+  it('shows submitted text as plain text, with its count, and filters by kind', async () => {
+    const requested = serve(
+      suggestion(),
+      suggestion({ id: 91, kind: 2, question: 'Who approves?', answer: '**Ask** <b>me</b>', link: 'https://example.com/x', reportCount: 1 }),
+    );
+
+    renderReview();
+
+    const table = await screen.findByRole('table', { name: 'Waiting for review' });
+    expect(await within(table).findByText('How do I export an invoice?')).toBeInTheDocument();
+    expect(within(table).getByText('4')).toBeInTheDocument();
+    expect(within(table).getByText('None yet')).toBeInTheDocument();
+    expect(within(table).getByText('**Ask** <b>me</b>')).toBeInTheDocument();
+    expect(within(table).getByText('https://example.com/x')).toBeInTheDocument();
+    expect(within(table).queryByRole('link')).not.toBeInTheDocument();
+    expect(requested[0].searchParams.has('kind')).toBe(false);
+
+    fireEvent.click(screen.getByText('Gaps'));
+    await waitFor(() => expect(requested.at(-1)?.searchParams.get('kind')).toBe('1'));
+  });
+
+  it('saves a gap without an answer, but accepts it only with one', async () => {
+    const sent: { path: string; body: unknown }[] = [];
+    serve(suggestion());
+    mswServer.use(
+      http.put(`${REVIEW}/90`, async ({ request }) => {
+        sent.push({ path: 'save', body: await request.json() });
+        return new HttpResponse(null, { status: 204 });
+      }),
+      http.post(`${REVIEW}/90/accept`, async ({ request }) => {
+        sent.push({ path: 'accept', body: await request.json() });
+        return HttpResponse.json({ documentId: 70, reindexFailed: false, indexingPending: false });
+      }),
+    );
+
+    renderReview();
+    fireEvent.click(await screen.findByRole('button', { name: 'Review How do I export an invoice?' }));
+    let dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Accept' }));
+    expect(await within(dialog).findByText('Enter the answer.')).toBeInTheDocument();
+    expect(sent).toEqual([]);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save for later' }));
+    await waitFor(() =>
+      expect(sent).toEqual([{ path: 'save', body: { question: 'How do I export an invoice?', answer: '', link: null } }]),
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Review How do I export an invoice?' }));
+    dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText(/^Answer/), { target: { value: ' Choose Export. ' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Accept' }));
+    await waitFor(() =>
+      expect(sent[1]).toEqual({
+        path: 'accept',
+        body: { question: 'How do I export an invoice?', answer: 'Choose Export.', link: null },
+      }),
+    );
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Question added'));
+  });
+
+  it('keeps the form open with the reason when the suggestion no longer waits', async () => {
+    serve(suggestion({ kind: 2, answer: 'Choose Export.' }));
+    mswServer.use(
+      http.post(`${REVIEW}/90/accept`, () =>
+        HttpResponse.json({ title: 'This suggestion is not waiting for a review.', status: 404 }, { status: 404 }),
+      ),
+    );
+
+    renderReview();
+    fireEvent.click(await screen.findByRole('button', { name: 'Review How do I export an invoice?' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Accept' }));
+
+    expect(await within(dialog).findByText('This suggestion is not waiting for a review.')).toBeInTheDocument();
+  });
+
+  it('dismisses after a confirmation', async () => {
+    let dismissed = 0;
+    serve(suggestion());
+    mswServer.use(
+      http.delete(`${REVIEW}/90`, () => {
+        dismissed += 1;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+
+    renderReview();
+    fireEvent.click(await screen.findByRole('button', { name: 'Dismiss How do I export an invoice?' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dismissed).toBe(0);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Dismiss' }));
+
+    await waitFor(() => expect(dismissed).toBe(1));
   });
 });
