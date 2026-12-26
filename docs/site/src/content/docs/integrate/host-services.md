@@ -261,7 +261,7 @@ These are left out on purpose. Some are `public` because Beacon's own packages s
 
 | You want to | Why not in-process | Use instead |
 |---|---|---|
-| Run a saved query | `ISavedQueryRunner` is internal. `ISavedQueryToolExecutor` is public and re-checks the caller's `Run` access, but it trusts that the definition it is given is approved, and it writes no MCP audit row. It is planned to become internal ([issue #361](https://github.com/moberghr/beacon/issues/361)) | [Saved query tools](/mcp/saved-query-tools/) over MCP, or [embedding](/integrate/embedding/) |
+| Run a saved query | The executor is internal: it trusts that the definition it is given is approved, and it writes no MCP audit row | [Saved query tools](/mcp/saved-query-tools/) over MCP, or [embedding](/integrate/embedding/) |
 | Run your own SQL on a data source | The checks (read-only, row cap, masking, audit) are separate steps around the data-source providers; calling a provider directly skips them | The `query` tool over MCP |
 | Ask a question in natural language | The access check, budgets, masking and audit of `ask` are in the MCP layer around the pipeline | The `ask` tool over MCP |
 | Read or write `BeaconContext` yourself | The schema is Beacon's own, and nothing filters by project for you | The services above, or the REST API under `/beacon/api` |
