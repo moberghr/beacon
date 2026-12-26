@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Enums;
+using Beacon.Core.HostDocs;
 using Beacon.Core.KnowledgeSources.Uploads;
 using Beacon.Core.Models;
 
@@ -69,13 +70,16 @@ internal static class UploadSource
     }
 
     /// <summary>
-    /// Whether the source holds a live document with this file name, compared as the writer compares paths. Matched here, not
-    /// in SQL, whose collation may take different names for the same one, or miss a letter's other case.
+    /// Whether the source holds a live document with this file name, compared as the writer compares paths. SQL only narrows
+    /// the read, by the canonical path; the names are matched here, since a collation may take different ones for the same.
     /// </summary>
-    public static async Task<bool> HoldsAsync(BeaconContext context, int knowledgeSourceId, string fileName, CancellationToken cancellationToken)
+    public static async Task<bool> HoldsAsync(BeaconContext context, int projectId, int knowledgeSourceId, string fileName, CancellationToken cancellationToken)
     {
+        var canonicalPath = ImportedDocumentPath.Canonical(fileName);
         var paths = await context.ProjectImportedDocuments
+            .Where(x => x.ProjectId == projectId)
             .Where(x => x.KnowledgeSourceId == knowledgeSourceId)
+            .Where(x => x.CanonicalPath == null || x.CanonicalPath == canonicalPath)
             .Select(x => x.Path)
             .ToListAsync(cancellationToken);
 

@@ -27,7 +27,7 @@ public class ImportedDocumentReadPathTests
         ["src/Beacon.AI/Services/Knowledge/KnowledgeGraphService.AskContext.cs"] = (1, 8, 1, "the ask context's chunks, filtered, each with its document's title, path, source key and link"),
         ["src/Beacon.AI/Services/Knowledge/KnowledgeGraphService.Search.cs"] = (15, 12, 3, "the in-memory vector scan, the semantic hits and the keyword search are filtered; the keyword search reads chunks twice more, of a document it already filtered; the ten others are the joins of the five pgvector statements, which carry the filter (DocumentAudienceTests; the exact project statement of the row-data lock in RawEmbeddingStatementColumnTests and NarrowSearchPostgresTests)"),
         ["src/Beacon.AI/Services/Knowledge/DocChunkIndexingService.cs"] = (8, 4, 0, "indexing: writes chunks, embeds their text and finds vectors without one, answers no caller"),
-        ["src/Beacon.Core/HostDocs/ImportedDocumentWriter.cs"] = (5, 0, 0, "the writer of documents and chunks"),
+        ["src/Beacon.Core/HostDocs/ImportedDocumentWriter.cs"] = (6, 0, 0, "the writer of documents and chunks, which also fills the canonical path of a document stored without one"),
         ["src/Beacon.Core/HostDocs/HostDocsSynchronizer.cs"] = (2, 0, 0, "the startup import's comparison with what is stored, and the count of open documents its Warning gives"),
         ["src/Beacon.Core/KnowledgeSources/KnowledgeSourceSyncService.cs"] = (1, 0, 0, "the sync's comparison with what is stored"),
         ["src/Beacon.Core/KnowledgeSources/Websites/WebsiteSyncService.cs"] = (1, 0, 0, "a website sync's comparison with what is stored: paths and links"),

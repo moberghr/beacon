@@ -357,6 +357,14 @@ Beacon follows the site's `robots.txt`, signs in nowhere and runs no JavaScript.
 [Website knowledge sources](/mcp/website/). The migration `AddWebsiteKnowledgeSources` adds one nullable column, in both
 providers.
 
+### Writes to imported documents no longer read their whole source
+
+A pushed document, an upload, a question-and-answer pair or a delete now reads only the documents it names and lets the
+database count what the source holds, so archived documents no longer slow later writes. The migration
+`AddDocumentCanonicalPath` adds one nullable column and two indexes to the imported documents, in both providers, and fills
+the column for paths of plain ASCII characters. Rows with other characters in their path are filled by the next writes to their source, at
+most 500 per write; nothing to do for you.
+
 ### Document retrieval states an audience
 
 Imported documents now have an audience: `Project` (the default), `SignedIn` or `Public`. A knowledge source has one for

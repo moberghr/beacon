@@ -2,6 +2,7 @@ using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using NUnit.Framework;
 using Beacon.Core.Data;
+using Beacon.Core.Data.Entities.Projects;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Handlers.KnowledgeSources;
 using Beacon.Core.Helpers;
@@ -122,37 +123,58 @@ public class KnowledgeSourceQueryTranslationTests : QueryTranslationTestBase
         sql.Should().Contain(sqlServer ? "[MaxDocumentAudience] = 0" : "max_document_audience = 0");
     }
 
-    // Mirrors the rows ImportedDocumentWriter reads for partial sets: archived ones included, without their text.
+    // What ImportedDocumentWriter reads for a partial set: archived rows included, without their text.
     [TestCase(false)]
     [TestCase(true)]
-    public void ImportedDocumentRowsOfASource_Translates(bool sqlServer)
+    public void ImportedDocumentRowsByPath_Translates(bool sqlServer)
     {
         using BeaconContext context = sqlServer ? SqlServerTestContext.Create() : NpgsqlTestContext.Create();
-        List<string> sourceKeys = ["push:12"];
-        List<int> namedIds = [1, 2];
+        var stored = DocumentsOfAPushSource(context);
 
-        var stored = context.ProjectImportedDocuments
-            .IgnoreQueryFilters()
-            .Where(x => x.ProjectId == 1)
-            .Where(x => sourceKeys.Contains(x.SourceKey.ToLower()));
-        var rows = stored
-            .Select(x =>
-                new
-                {
-                    x.Id,
-                    x.SourceKey,
-                    x.Path,
-                    x.ContentBytes,
-                    x.ArchivedTime
-                })
-            .ToQueryString();
-        var named = stored
-            .Where(x => namedIds.Contains(x.Id))
-            .ToQueryString();
+        var named = ImportedDocumentWriter.ByCanonicalPathQuery(stored, ["GUIDE.MD", "\u00C4.MD"]).ToQueryString();
+        var unfilled = ImportedDocumentWriter.WithoutCanonicalPathQuery(stored).ToQueryString();
 
-        rows.Should().Contain(sqlServer ? "[ContentBytes]" : "content_bytes");
-        rows.Should().NotContain(sqlServer ? "[Content]" : "p.content,").And.NotContain("IS NULL");
-        named.Should().Contain(sqlServer ? "LOWER([p].[SourceKey])" : "lower(p.source_key)");
+        named.Should().Contain(sqlServer ? "[CanonicalPath] IN (@" : "canonical_path = ANY (@");
+        named.Should().NotContain("IS NULL", "one seek of the index").And.NotContain("OPENJSON", "SQL Server seeks a list of parameters");
+        unfilled.Should().Contain(sqlServer ? "[CanonicalPath] IS NULL" : "canonical_path IS NULL");
+        foreach (var sql in new[] { named, unfilled })
+        {
+            sql.Should().Contain(sqlServer ? "LOWER([p].[SourceKey])" : "lower(p.source_key)");
+            sql.Should().Contain(sqlServer ? "[ContentBytes]" : "content_bytes");
+            sql.Should().NotContain(sqlServer ? "[Content]" : "p.content,").And.NotContain(sqlServer ? "[ArchivedTime] IS NULL" : "archived_time IS NULL");
+            sql.Should().NotContain(sqlServer ? "LOWER([p].[Path])" : "lower(p.path)", "a database folds other letters than the writer");
+        }
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ImportedDocumentLiveCountAndBytes_Translates(bool sqlServer)
+    {
+        using BeaconContext context = sqlServer ? SqlServerTestContext.Create() : NpgsqlTestContext.Create();
+
+        var sql = ImportedDocumentWriter.LiveDocumentsQuery(DocumentsOfAPushSource(context)).ToQueryString();
+
+        sql.Should().Contain(sqlServer ? "COUNT(*)" : "count(*)");
+        sql.Should().MatchRegex(sqlServer ? @"SUM\(CAST\((COALESCE|ISNULL)\(\[p\]\.\[ContentBytes\], 0\) AS bigint\)\)" : @"sum\(COALESCE\(p\.content_bytes, 0\)::bigint\)", "the sum may pass an int");
+        sql.Should().Contain(sqlServer ? "[ArchivedTime] IS NULL" : "archived_time IS NULL");
+        sql.Should().Contain(sqlServer ? "GROUP BY [p].[SourceKey]" : "GROUP BY p.source_key");
+    }
+
+    // The upload's question whether a file name is taken, asked under the source's row too.
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task UploadHoldsFileName_Translates_AndReadsOnlyThatNamesRows(bool sqlServer)
+    {
+        var capture = (sqlServer ? SqlCapture.OnSqlServer() : new SqlCapture()).ThenRows(["\u00C4.md"], ["other.md"]);
+        await using var context = await capture.Factory().CreateDbContextAsync();
+
+        var holds = await UploadSource.HoldsAsync(context, 1, 12, "\u00E4.MD", CancellationToken.None);
+
+        holds.Should().BeTrue("the names are compared as the writer compares them");
+        capture.Commands.Should().ContainSingle().Which.Should()
+            .Contain(sqlServer ? "[CanonicalPath] IS NULL OR [p].[CanonicalPath] = @" : "canonical_path IS NULL OR p.canonical_path = @")
+            .And.Contain(sqlServer ? "[ProjectId] = @" : "project_id = @");
+        capture.CommandParameters[0].Values.Should().Contain("\u00C4.MD");
     }
 
     [TestCase(false)]
@@ -305,5 +327,15 @@ public class KnowledgeSourceQueryTranslationTests : QueryTranslationTestBase
         }
 
         sql.Should().Contain("NOT");
+    }
+
+    private static IQueryable<ProjectImportedDocument> DocumentsOfAPushSource(BeaconContext context)
+    {
+        List<string> sourceKeys = ["push:12"];
+
+        return context.ProjectImportedDocuments
+            .IgnoreQueryFilters()
+            .Where(x => x.ProjectId == 1)
+            .Where(x => sourceKeys.Contains(x.SourceKey.ToLower()));
     }
 }

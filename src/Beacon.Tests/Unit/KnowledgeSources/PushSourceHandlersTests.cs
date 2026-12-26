@@ -4,6 +4,7 @@ using Beacon.Core.Configuration;
 using Beacon.Core.Data.Entities;
 using Beacon.Core.Data.Entities.Projects;
 using Beacon.Core.Data.Enums;
+using Beacon.Core.HostDocs;
 using Beacon.Core.Handlers.KnowledgeSources;
 using Beacon.Core.KnowledgeSources;
 using Beacon.Core.Models;
@@ -355,6 +356,7 @@ public class PushSourceHandlersTests
         {
             document.ArchivedTime.Should().NotBeNull();
             document.Path.Should().Be($"/removed/{document.Id}", "a pushed path is text the pushing system chose");
+            document.CanonicalPath.Should().Be(ImportedDocumentPath.Canonical(document.Path), "the path is kept in no other form");
             document.Title.Should().NotContain("sentinel");
             document.Content.Should().BeEmpty();
             document.SourceUrl.Should().BeNull();
