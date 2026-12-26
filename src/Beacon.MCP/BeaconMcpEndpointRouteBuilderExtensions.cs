@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Routing;
 using Beacon.Core.Authorization;
 using Beacon.Core.Mcp;
 using Beacon.MCP.Services;
+using Beacon.Core.Worker.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Beacon.MCP;
@@ -23,6 +24,8 @@ public static class BeaconMcpEndpointRouteBuilderExtensions
     /// </summary>
     public static IEndpointConventionBuilder MapBeaconMcp(this IEndpointRouteBuilder endpoints)
     {
+        BeaconWorkerHost.Refuse(endpoints.ServiceProvider, "MapBeaconMcp");
+
         var builder = endpoints
             .MapMcp(McpDiscoveryPaths.McpPath)
             .RequireAuthorization(BeaconScopes.ExecuteScopePolicyName)

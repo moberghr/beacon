@@ -17,6 +17,7 @@ using Beacon.MCP.DynamicTools;
 using Beacon.MCP.SavedQueries;
 using Beacon.MCP.Services;
 using Beacon.MCP.Tools;
+using Beacon.Core.Worker.Hosting;
 
 namespace Beacon.MCP;
 
@@ -80,6 +81,8 @@ public static class ServiceConfiguration
 
     internal static IServiceCollection AddBeaconMcpServices(this IServiceCollection services, Action<BeaconMcpOptions> configure)
     {
+        BeaconWorkerHost.Refuse(services, "Beacon's MCP server (AddMcp, AddBeaconMcp)");
+
         var mcpOptions = new BeaconMcpOptions();
         configure(mcpOptions);
         mcpOptions.Validate();
