@@ -781,9 +781,17 @@ public static class ServiceConfiguration
         return new BeaconBuilder(services, configuration, configurationOptions);
     }
 
+    /// <summary>
+    /// Applies Beacon's pending migrations (creating the schema first with <paramref name="createSchema"/>), then adds the
+    /// system roles that are missing, so they exist before the first request on every host. Idempotent; instances that add the
+    /// roles at the same time add each once. An invalid role mapping (<c>Beacon:Authorization</c>) throws before the database
+    /// is touched.
+    /// </summary>
     public static void UseBeacon(IServiceProvider serviceProvider, bool createSchema = false)
     {
         using var scope = serviceProvider.CreateScope();
+        var roleMapping = scope.ServiceProvider.GetRequiredService<IOptions<Configuration.RoleMappingOptions>>().Value;
+        var logger = scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>().CreateLogger(typeof(SystemRoleSeeder).FullName!);
         var contextFactory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<BeaconContext>>();
         using var context = contextFactory.CreateDbContext();
 
@@ -803,6 +811,9 @@ public static class ServiceConfiguration
         }
 
         context.Database.Migrate();
+
+        // Whether or not Beacon manages users here: the store is the same one a host turns user management on over later.
+        SystemRoleSeeder.Seed(contextFactory.CreateDbContext, roleMapping, logger);
 
         // Settings hydration is intentionally not performed here — handlers
         // resolve IAppSettingsService on demand. Hydrating at startup would

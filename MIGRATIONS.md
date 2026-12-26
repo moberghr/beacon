@@ -67,7 +67,8 @@ Warp's). A host applies Beacon's migrations by calling, after `builder.Build()`:
 Beacon.Core.ServiceConfiguration.UseBeacon(app.Services, createSchema: true);
 ```
 
-`createSchema: true` creates the `beacon` schema if it is missing, then `Database.Migrate()` runs.
+`createSchema: true` creates the `beacon` schema if it is missing, then `Database.Migrate()` runs, then the missing
+system roles are added (`SystemRoleSeeder`; the standalone migrators do the same, `dotnet ef database update` does not).
 
 From the CLI (PostgreSQL), create the schema first on a fresh database (`CREATE SCHEMA IF NOT EXISTS beacon;`),
 then:

@@ -59,7 +59,7 @@ While no super admin has ever existed in the database (an archived super admin c
 
 1. Open Beacon. You are redirected to **setup**.
 2. Enter the **setup token**: the value of `Beacon:UserManagement:SetupToken`, or, when none is configured, the token Beacon prints once to the **process console** (standard error) at startup. The generated token is never written to the log; a log Warning only says that it was printed.
-3. Create the super admin (user name, e-mail address, password). The system roles and the functional roles are seeded.
+3. Create the super admin (user name, e-mail address, password). The system roles and the functional roles are added if [migration](/integrate/database/#system-roles) has not added them already.
 4. Sign in with the new account.
 
 A configured `SetupToken` must be at least 32 characters, or the host does not start. Each replica generates its own token, so a deployment with several replicas must configure one. The token is compared in constant time; creation is atomic (a request that loses a race gets `409` and can retry). A wrong or missing token answers `403`.
@@ -79,6 +79,8 @@ options.EnableUserManagement(x =>
 ```
 
 It is set in code only, never from configuration: a configuration value that turned it on would let the first caller of a fresh installation be provisioned without setup.
+
+The system roles exist once Beacon is [migrated](/integrate/database/#system-roles) with `UseBeacon` or a standalone migrator, so the host can read their ids (`IRoleService.GetRolesAsync()`) and create users with roles without seeding them first.
 
 #### Keep users in step from host code
 
@@ -122,7 +124,7 @@ Beacon asks the resolver about every session on its own routes, before anything 
 - **While the [approval workflow](/security/approvals/) reviews grants of the Admin role** (`CoversAdminRoleGrants`), the resolver gives `Admin` to nobody who does not hold it already: there is no person to review it against. Startup warns. Give the first Admins the role before you turn the review on; an `Admin` role the resolver gave earlier stays while it still names it.
 - **With separation of duties on**, functional roles that would give a person both halves of a conflicting pair are all left out.
 - **Roles assigned in Beacon stay.** The resolver removes only the roles it gave. On the Users page those are marked **Host**; removing one by hand answers `409`, unless an Admin removes it anyway, and then the resolver gives it back at its next answer.
-- **A user disabled in Beacon stays disabled**, whatever the resolver says, until someone enables them in Beacon. An archived user is refused and never created again. An internal (password) user with the same id is refused and left alone, and a super admin is refused but never disabled.
+- **A user disabled in Beacon stays disabled**, whatever the resolver says, until someone enables them in Beacon. An archived user is refused and never created again. An internal (password) user with the same id is refused and left alone, and a super admin the resolver answers `null` for is refused but never disabled.
 - **Sessions.** A change of roles, user name, e-mail address or enabled state renews the user's security stamp, as in Beacon's own user management. A host's own session goes on; a session in the `Beacon.Auth` cookie signs in again.
 - **How soon.** An answer is kept per person for `CacheDuration` (2 minutes by default, 15 at most, zero asks on every request) in each process. A failure is never kept.
 - **Who is not asked about.** API keys, bearer tokens, mapped MCP callers and embed tokens. A person who never comes back is therefore never disabled by the resolver, and their API keys keep working: disable or archive people who leave in Beacon too.

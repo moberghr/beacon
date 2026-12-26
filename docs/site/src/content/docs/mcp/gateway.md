@@ -142,7 +142,7 @@ What you get, and what you do not have to write:
 
 ## 4. Migrations
 
-Beacon's tables live in schema `beacon`. Apply them from your migration step, not from every web replica:
+Beacon's tables live in schema `beacon`. Apply them from your migration step, not from every web replica. The migrator also adds Beacon's [system roles](/integrate/database/#system-roles):
 
 ```csharp
 await Beacon.Core.PostgreSql.BeaconPostgreSqlMigrator.MigrateAsync(dataSource);   // or (connectionString)
