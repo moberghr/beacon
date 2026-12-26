@@ -7,6 +7,7 @@ using Beacon.Core.HostData;
 using Beacon.Core.HostDocs;
 using Beacon.Core.KnowledgeSources;
 using Beacon.Core.Models;
+using Beacon.Core.SecurityAudit;
 using Beacon.Core.Services;
 using Beacon.Tests.Common;
 using FluentAssertions;
@@ -27,6 +28,7 @@ public class HostDocsSynchronizerTests
     private string _root = null!;
     private DocsStore _store = null!;
     private Mock<IDocChunkIndexingService> _indexer = null!;
+    private RecordingSecurityAudit _audit = null!;
 
     [SetUp]
     public void SetUp()
@@ -39,6 +41,7 @@ public class HostDocsSynchronizerTests
         _store = new DocsStore();
         _store.Projects.Add(new Project { Id = 7, Name = ProjectName, HostManagedKey = HostProjectResolver.KeyFor(ProjectName) });
         _indexer = new Mock<IDocChunkIndexingService>();
+        _audit = new RecordingSecurityAudit();
     }
 
     [TearDown]
@@ -219,6 +222,33 @@ public class HostDocsSynchronizerTests
         foreign.ArchivedTime.Should().BeNull();
         foreign.Title.Should().Be("Other");
         _store.Documents.Where(x => x.ProjectId == 7).Should().HaveCount(2);
+    }
+
+    [Test]
+    public async Task DocumentsHostCodeWroteUnderItsOwnKey_SurviveTheSync()
+    {
+        var own = Stored(60, "acme-help-center");
+        var gone = Stored(61, "DOCS:dir:docs/gone");
+        var goneResource = Stored(62, "docs:res:Some.Assembly:docs/");
+
+        var outcome = await SyncAsync();
+
+        own.ArchivedTime.Should().BeNull("the sync owns only the source keys ExposeDocs makes");
+        gone.ArchivedTime.Should().NotBeNull();
+        goneResource.ArchivedTime.Should().NotBeNull();
+        outcome.Archived.Should().Be(2);
+    }
+
+    [Test]
+    public async Task ASync_RecordsOneEventWhenItChangedSomething_AndNoneWhenItDidNot()
+    {
+        await SyncAsync();
+        await SyncAsync();
+
+        var recorded = _audit.Single("docs/wiki", "README", "Netgiro");
+        recorded.Action.Should().Be(SecurityAuditActions.DocumentsImported);
+        recorded.ProjectId.Should().Be(7);
+        recorded.DetailsJson.Should().Contain("\"fromExposeDocs\":true").And.Contain("\"added\":2");
     }
 
     [Test]
@@ -431,6 +461,23 @@ public class HostDocsSynchronizerTests
             .ContinueWith(x => x.Result.Single(), TaskScheduler.Default);
     }
 
+    private ProjectImportedDocument Stored(int id, string sourceKey)
+    {
+        var document = new ProjectImportedDocument
+        {
+            Id = id,
+            ProjectId = 7,
+            SourceKey = sourceKey,
+            Path = "page.md",
+            Title = "Page",
+            ContentHash = "x",
+            Content = "Text."
+        };
+        _store.Documents.Add(document);
+
+        return document;
+    }
+
     private void AddStored(Project project, string path, DocumentAudience audience, int? knowledgeSourceId = null)
     {
         _store.Documents.Add(new ProjectImportedDocument
@@ -476,7 +523,7 @@ public class HostDocsSynchronizerTests
             factory,
             new HostProjectResolver(factory, NullLogger<HostProjectResolver>.Instance),
             registrations.Length == 0 ? [new HostDocsRegistration(options)] : registrations,
-            new ImportedDocumentWriter(factory, settings.Object, NullLogger<ImportedDocumentWriter>.Instance, indexer),
+            new ImportedDocumentWriter(factory, settings.Object, _audit, NullLogger<ImportedDocumentWriter>.Instance, indexer),
             _root,
             logger);
     }

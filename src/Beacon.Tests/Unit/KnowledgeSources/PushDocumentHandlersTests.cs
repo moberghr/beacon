@@ -701,7 +701,7 @@ public class PushDocumentHandlersTests
             .Setup(x => x.GetEffectiveSettingsAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(_chunking);
 
-        return new ImportedDocumentWriter(_store.Factory().Object, settings.Object, NullLogger<ImportedDocumentWriter>.Instance, _indexer.Object);
+        return new ImportedDocumentWriter(_store.Factory().Object, settings.Object, _audit, NullLogger<ImportedDocumentWriter>.Instance, _indexer.Object);
     }
 
     private void AssertNothingWritten()

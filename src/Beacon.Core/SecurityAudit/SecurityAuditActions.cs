@@ -185,6 +185,9 @@ public static class SecurityAuditActions
     public const string KnowledgeSourceSyncSkipped = "knowledge_sources.sync_skipped";
     public const string KnowledgeSourceRemoved = "knowledge_sources.source_removed";
 
+    // A write through the imported document writer that records no event of its own: host code, ExposeDocs, a site's sync
+    public const string DocumentsImported = "knowledge_sources.documents_imported";
+
     // Push sources: documents an external system writes with an API key the source names
     public const string PushSourceCreated = "knowledge_sources.push_source_created";
     public const string PushSourceUpdated = "knowledge_sources.push_source_updated";

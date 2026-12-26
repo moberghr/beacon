@@ -415,6 +415,23 @@ tools now show an imported document by its [name](/mcp/host-docs/#document-names
 - [ ] **Your own rendering of `IKnowledgeGraphService.SearchProjectAsync`:** `ImportedDocumentSearchResult` has a new
       `SourceKey`.
 
+### In-process document imports are audited and keep to their own keys
+
+A write through `IImportedDocumentWriter` that changes something now records one `knowledge_sources.documents_imported`
+event, ids and counts only, in the same transaction. That covers your own code, the `ExposeDocs` sync, and the Confluence
+and website syncs, next to their `source_synced` event. Source keys that start with `docs:dir:` or `docs:res:` belong to
+`ExposeDocs`. → [Importing documents](/integrate/host-services/#importing-documents)
+
+- [ ] **Code that writes under a key starting with `docs:dir:` or `docs:res:`:** the write now throws `ArgumentException`.
+      Use a key of your own. In a project with an `ExposeDocs` registration the next start archives the documents under the
+      old key; in another project they stay and are served until you register one there and start once.
+- [ ] **Code that writes into a project `ExposeDocs` uses:** the sync no longer archives documents under your own keys at
+      startup. If you relied on that to clean up, archive them yourself with an empty `CompleteSet`.
+- [ ] **A singleton that injects `IImportedDocumentWriter`:** resolve it from a scope instead. The writer now uses a scoped
+      service, and the container refuses it in a singleton where scopes are validated (in Development by default).
+- [ ] **A job that writes documents:** call `IRunAsScope.RunAs` or `ISystemWorkScope.MarkAsSystemWork` before the write, so
+      the event names who acted. `RunAs` after the write in the same scope throws.
+
 ## Release notes
 
 The full list of changes is on the [5.0.0.0 release](https://github.com/moberghr/beacon/releases/tag/5.0.0.0).

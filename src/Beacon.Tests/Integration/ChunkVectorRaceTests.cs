@@ -198,7 +198,7 @@ public class ChunkVectorRaceTests
 
     private ImportedDocumentWriter Writer()
     {
-        return new ImportedDocumentWriter(_contexts, SettingsProviderMock.Create(Settings()).Object, NullLogger<ImportedDocumentWriter>.Instance);
+        return new ImportedDocumentWriter(_contexts, SettingsProviderMock.Create(Settings()).Object, new RecordingSecurityAudit(), NullLogger<ImportedDocumentWriter>.Instance);
     }
 
     private DocChunkIndexingService Indexing(IBeaconEmbeddingService embeddings)
