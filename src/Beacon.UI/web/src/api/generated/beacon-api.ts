@@ -5001,6 +5001,7 @@ export interface components {
             issuers?: string[];
             audiences?: string[];
             allowedTenants?: string[];
+            oidc?: null | components["schemas"]["McpOidcCallerConfiguration"];
             users?: components["schemas"]["McpUserCallerConfiguration"];
             systems?: components["schemas"]["McpSystemCallerConfiguration"][];
         };
@@ -5598,6 +5599,15 @@ export interface components {
         McpHostClaimMappingConfiguration: {
             key: string;
             claimTypes: string[];
+        };
+        McpOidcCallerConfiguration: {
+            authority?: string;
+            requiredScopes?: string[];
+            allowedClientIds?: string[];
+            allowAnyClient?: boolean;
+            subjectClaim?: string;
+            rolesClaim?: null | string;
+            groupsClaim?: null | string;
         };
         McpOverviewBuiltInTool: {
             name: string;
@@ -7801,6 +7811,7 @@ export type McpCallerGrantSet = components['schemas']['McpCallerGrantSet'];
 export type McpDeploymentLock = components['schemas']['McpDeploymentLock'];
 export type McpGroupProjectsConfiguration = components['schemas']['McpGroupProjectsConfiguration'];
 export type McpHostClaimMappingConfiguration = components['schemas']['McpHostClaimMappingConfiguration'];
+export type McpOidcCallerConfiguration = components['schemas']['McpOidcCallerConfiguration'];
 export type McpOverviewBuiltInTool = components['schemas']['McpOverviewBuiltInTool'];
 export type McpOverviewResult = components['schemas']['McpOverviewResult'];
 export type McpOverviewSavedQuery = components['schemas']['McpOverviewSavedQuery'];

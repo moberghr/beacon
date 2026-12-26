@@ -32,7 +32,8 @@ namespace Beacon.Api.Authentication;
 /// is also kept on the request as <see cref="McpCallerAuthenticationFeature"/>.
 /// </para>
 /// <para>
-/// On every other Beacon route the token must be an access token (positive evidence, never inferred from <c>roles</c>), must
+/// On every other Beacon route every token is refused while <see cref="JwtAuthenticationOptions.RestrictToMcp"/> is on;
+/// otherwise the token must be an access token (positive evidence, never inferred from <c>roles</c>), must
 /// pass the SSO admission rules when the SSO authority issued it, and must name an existing, enabled, non-archived
 /// external Beacon user — the same screen and binding as the login-form JWT flow
 /// (<see cref="BearerUserBinding.ScreenAndBindAsync"/>); the principal is that user, with that user's Beacon roles,
@@ -104,6 +105,12 @@ internal sealed class BeaconJwtAuthenticator(JwtAuthenticationOptions options, I
 
         if (!context.Request.Path.StartsWithSegments(McpDiscoveryPaths.McpPath))
         {
+            if (options.RestrictToMcp)
+            {
+                LogRefusal(BearerRefusal.McpOnly, result.TokenPrincipal, detail: null);
+                return Reject(context);
+            }
+
             var binding = await BindBeaconUserAsync(context, result.TokenPrincipal, result.TokenType);
             if (binding.User == null)
             {

@@ -152,6 +152,8 @@ builder.Services.AddBeacon(builder.Configuration, options =>
     .AddCookieAuth<SampleClaimsTransformation>()
     // OIDC (SSO) from Beacon:Authentication:Oidc and, when it names a McpJwksEndpoint, bearer JWTs for MCP clients.
     .AddOidc()
+    // MCP callers from an OpenID Connect provider other than Entra, only while Beacon:Mcp:Callers:Oidc is configured.
+    .AddMcpOidcCallers()
     // Beacon's own data store: ConnectionStrings:BeaconContext; the schema is always beacon. Ends the chain.
     .UsePostgreSql()
     // LLM and embedding providers.

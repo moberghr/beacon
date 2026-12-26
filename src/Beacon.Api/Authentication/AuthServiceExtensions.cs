@@ -322,6 +322,58 @@ public static class AuthServiceExtensions
         });
     }
 
+    /// <summary>
+    /// Accepts people's access tokens of the OpenID Connect provider in <c>Beacon:Mcp:Callers:Oidc</c> on
+    /// <c>/beacon/mcp</c> (<see cref="AddBeaconMcpOidcCallers"/>). Registers nothing unless the section is there and
+    /// <c>Beacon:Mcp:Callers:Users:Enabled</c> is on.
+    /// </summary>
+    public static BeaconBuilder AddMcpOidcCallers(this BeaconBuilder builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+
+        builder.Services.AddBeaconMcpOidcCallers(builder.Configuration);
+
+        return builder;
+    }
+
+    /// <summary>
+    /// Sets up what <c>Beacon:Mcp:Callers:Oidc</c> (<see cref="McpOidcOptions"/>) needs, while it is configured and
+    /// <c>Beacon:Mcp:Callers:Users:Enabled</c> is on: bearer validation with the provider's published keys, issuer and
+    /// audience, for <c>/beacon/mcp</c> only (<see cref="JwtAuthenticationOptions.RestrictToMcp"/>: such a token opens no
+    /// session on the REST API), and the discovery document that sends MCP clients to the provider, for each setting
+    /// <c>Beacon:Mcp:ProtectedResource</c> leaves unset. Which people become callers, and with which projects, is decided by
+    /// <c>Beacon:Mcp:Callers:Users</c>. A host has one bearer JWT set-up: this refuses to replace another.
+    /// </summary>
+    public static IServiceCollection AddBeaconMcpOidcCallers(this IServiceCollection services, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        var callers = configuration.GetSection(McpCallerOptions.SectionName).Get<McpCallerOptions>();
+        if (callers is not { Users.Enabled: true, Oidc: { } oidc })
+        {
+            return services;
+        }
+
+        var failures = oidc.Failures(McpOidcOptions.SectionName);
+        if (failures.Count > 0)
+        {
+            throw new InvalidOperationException(string.Join(" ", failures));
+        }
+
+        if (services.Any(x => x.ServiceType == typeof(JwtAuthenticationOptions)))
+        {
+            throw new InvalidOperationException(
+                $"{McpOidcOptions.SectionName} is configured, but bearer JWT authentication is already set up (AddBeaconJwtAuthentication, or " +
+                "Beacon:Authentication:Oidc:McpJwksEndpoint through AddOidc). Beacon validates the tokens of one provider: remove one of them.");
+        }
+
+        services.AddBeaconJwtAuthentication(oidc.ApplyTo);
+        services.PostConfigure<McpProtectedResourceOptions>(oidc.ApplyTo);
+
+        return services;
+    }
+
     public static IApplicationBuilder UseBeaconJwtBearerAuthentication(this IApplicationBuilder app)
     {
         var options = app.ApplicationServices.GetService<JwtAuthenticationOptions>();

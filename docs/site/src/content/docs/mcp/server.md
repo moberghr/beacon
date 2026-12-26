@@ -109,7 +109,7 @@ https://<host>/beacon/mcp
 
 Authentication is a bearer token in the `Authorization` header: a Beacon API key with the `Execute` scope (`Read` keys cannot reach the MCP tools), for clients that let you set a header. Clients that sign in with OAuth find the discovery documents below; Beacon does not run an OAuth server, so those clients sign users in with Microsoft Entra ID (see [Connect Claude](/mcp/entra-callers/#connect-claude-claudeai--claude-desktop-custom-connector)).
 
-Agent platforms can instead call with **Microsoft Entra ID tokens**, either on behalf of a user or as a system identity. Beacon configuration decides their projects and scope. See [Entra ID callers on MCP](/mcp/entra-callers/).
+Agent platforms can instead call with **Microsoft Entra ID tokens**, either on behalf of a user or as a system identity. Beacon configuration decides their projects and scope. See [Entra ID callers on MCP](/mcp/entra-callers/). Users of another OpenID Connect provider can call the same way: [OpenID Connect callers](/mcp/oidc-callers/).
 
 ### Discovery endpoints
 

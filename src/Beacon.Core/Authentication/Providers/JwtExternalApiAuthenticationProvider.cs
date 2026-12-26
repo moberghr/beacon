@@ -246,7 +246,7 @@ public class JwtExternalApiAuthenticationProvider : IBeaconAuthenticationProvide
             {
                 Success = true,
                 User = user,
-                TokenPrincipal = new ClaimsPrincipal(new ClaimsIdentity(jwtToken.Claims, "Bearer")),
+                TokenPrincipal = new ClaimsPrincipal(new ValidatedTokenIdentity(jwtToken.Claims, jwtToken.Header.Typ)),
                 TokenType = jwtToken.Header.Typ
             };
         }
@@ -320,7 +320,8 @@ public class JwtExternalApiAuthenticationProvider : IBeaconAuthenticationProvide
     }
 
     private bool UsesJwks =>
-        string.IsNullOrEmpty(_options.Validation.SigningKey) && !string.IsNullOrEmpty(_options.Validation.JwksEndpoint);
+        string.IsNullOrEmpty(_options.Validation.SigningKey)
+        && (!string.IsNullOrEmpty(_options.Validation.JwksEndpoint) || !string.IsNullOrEmpty(_options.Validation.Authority));
 
     private async Task<TokenValidationParameters> BuildValidationParametersAsync(
         bool forceKeyRefresh,
@@ -353,10 +354,10 @@ public class JwtExternalApiAuthenticationProvider : IBeaconAuthenticationProvide
             parameters.ValidateIssuerSigningKey = true;
             parameters.ValidAlgorithms = SymmetricAlgorithms;
         }
-        else if (!string.IsNullOrEmpty(_options.Validation.JwksEndpoint))
+        else if (UsesJwks)
         {
-            // Keys from the JWKS endpoint, cached (JwksSigningKeyCache) rather than fetched per request.
-            var keys = await FetchJwksAsync(_options.Validation.JwksEndpoint, forceKeyRefresh, cancellationToken);
+            // Keys from the JWKS endpoint (configured, or named by the authority), cached (JwksSigningKeyCache) rather than fetched per request.
+            var keys = await FetchJwksAsync(forceKeyRefresh, cancellationToken);
             parameters.IssuerSigningKeys = keys;
             parameters.ValidateIssuerSigningKey = true;
             parameters.ValidAlgorithms = AsymmetricAlgorithms;
@@ -384,15 +385,18 @@ public class JwtExternalApiAuthenticationProvider : IBeaconAuthenticationProvide
     }
 
     private async Task<IEnumerable<SecurityKey>> FetchJwksAsync(
-        string jwksEndpoint,
         bool forceRefresh,
         CancellationToken cancellationToken)
     {
+        var authority = string.IsNullOrEmpty(_options.Validation.JwksEndpoint) ? _options.Validation.Authority : null;
+        var endpoint = authority == null ? _options.Validation.JwksEndpoint! : OpenIdMetadata.AddressOf(authority);
         try
         {
             return await _keyCache.GetKeysAsync(
-                jwksEndpoint,
-                x => _httpClient.GetStringAsync(jwksEndpoint, x),
+                endpoint,
+                x => authority == null
+                    ? _httpClient.GetStringAsync(endpoint, x)
+                    : OpenIdMetadata.FetchJwksAsync(_httpClient, authority, x),
                 forceRefresh,
                 _options.Validation.JwksRefreshInterval,
                 _options.Validation.JwksMaximumStaleness,
@@ -403,9 +407,14 @@ public class JwtExternalApiAuthenticationProvider : IBeaconAuthenticationProvide
             // The failed fetch that started the wait was logged; the requests until the next attempt are not.
             throw new SigningKeysUnavailableException(ex);
         }
+        catch (OpenIdMetadataException ex)
+        {
+            _logger.LogError("Failed to read the OpenID Connect metadata at {Endpoint}: {Reason}", endpoint, ex.Reason);
+            throw new SigningKeysUnavailableException(ex);
+        }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-            _logger.LogError("Failed to fetch JWKS from {Endpoint} ({Failure})", jwksEndpoint, FailureCodes.Describe(ex));
+            _logger.LogError("Failed to fetch JWKS from {Endpoint} ({Failure})", endpoint, FailureCodes.Describe(ex));
             throw new SigningKeysUnavailableException(ex);
         }
     }
