@@ -379,6 +379,15 @@ them. The migration `AddDocumentIndexingQueue` adds one nullable column to the p
       the job, `reindexFailed` is `false` for a document whose embedding the job has not done yet.
 - [ ] **Code that calls `IImportedDocumentWriter`:** `ImportedDocumentWriteResult.IndexingPending` is new.
 
+### Name your own sign-in scheme
+
+`options.Authentication.HostSchemes` names the authentication schemes of your application whose signed-in user Beacon
+accepts on its own routes and on the realtime hub. Until now Beacon looked for a scheme named `Cookies` only. Empty by
+default, and nothing changes until you set it. → [Name your sign-in scheme](/integrate/authentication/#name-your-sign-in-scheme)
+
+- [ ] **You named your cookie scheme `Cookies` for Beacon, or turned realtime off:** you can give the scheme its own name
+      and list it in `HostSchemes`.
+
 ### Document retrieval states an audience
 
 Imported documents now have an audience: `Project` (the default), `SignedIn` or `Public`. A knowledge source has one for

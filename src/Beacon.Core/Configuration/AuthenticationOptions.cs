@@ -44,6 +44,16 @@ public class AuthenticationOptions
     public int RememberMeExpirationDays { get; set; } = 30;
 
     /// <summary>
+    /// The host's own authentication schemes whose signed-in user Beacon accepts on its own routes, tried in order when the
+    /// request carries no bearer header (API key or token), no default scheme authenticated it and it has no
+    /// <c>Beacon.Auth</c> session. The realtime hub accepts them too, and a refused API request on Beacon's routes is
+    /// answered with Beacon's 401 or 403 instead of the host's challenge. Name schemes that sign people in with a browser
+    /// session, such as a cookie scheme; each must be registered, or startup fails.
+    /// Default: empty (Beacon asks only the scheme named <c>Cookies</c>)
+    /// </summary>
+    public IReadOnlyList<string> HostSchemes { get; set; } = [];
+
+    /// <summary>
     /// JWT authentication configuration.
     /// Configure for external JWT API authentication (login form flow)
     /// and/or bearer token authentication (stateless API access).
