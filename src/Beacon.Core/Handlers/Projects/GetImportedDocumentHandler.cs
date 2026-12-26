@@ -1,6 +1,6 @@
 using Beacon.Core.Data;
 using Beacon.Core.HostDocs;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Authorization;
 using Beacon.Core.Models;
@@ -11,7 +11,7 @@ namespace Beacon.Core.Handlers.Projects;
 internal sealed class GetImportedDocumentHandler(IDbContextFactory<BeaconContext> contextFactory, IDocumentAudienceResolver audiences, IDocChunkIndexingService? docChunkIndexing = null)
     : IRequestHandler<GetImportedDocumentQuery, GetImportedDocumentResult>
 {
-    public async Task<GetImportedDocumentResult> Handle(GetImportedDocumentQuery request, CancellationToken cancellationToken)
+    public async Task<GetImportedDocumentResult> HandleAsync(GetImportedDocumentQuery request, CancellationToken cancellationToken)
     {
         var audience = audiences.Highest;
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);

@@ -12,7 +12,7 @@ using NUnit.Framework;
 namespace Beacon.Tests.Unit.ProjectAuthorization;
 
 /// <summary>
-/// Build-breaking coverage of project authorization: every MediatR request is authorized by id, filtered
+/// Build-breaking coverage of project authorization: every mediator request is authorized by id, filtered
 /// by scope, or exempt with a reason; every id it carries is checked or exempt with a reason (proven with a sentinel,
 /// so a check cannot be dropped silently); every exempt request is gated by the policy it names; and every by-id route
 /// either sends an authorized request or is on the explicit owner/admin allow-list below.

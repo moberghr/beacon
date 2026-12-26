@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.ChangeApprovals;
 using Beacon.Core.Data;
@@ -14,7 +14,7 @@ internal sealed class GetDataContractDetailHandler(
     IDbContextFactory<BeaconContext> contextFactory,
     BeaconConfiguration configuration) : IRequestHandler<GetDataContractDetailQuery, DataContractData>
 {
-    public async Task<DataContractData> Handle(GetDataContractDetailQuery request, CancellationToken cancellationToken)
+    public async Task<DataContractData> HandleAsync(GetDataContractDetailQuery request, CancellationToken cancellationToken)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 

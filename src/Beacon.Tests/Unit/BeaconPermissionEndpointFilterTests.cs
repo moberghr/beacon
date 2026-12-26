@@ -12,7 +12,7 @@ using Beacon.Core.Data;
 using Beacon.Core.Handlers.Queries;
 using Beacon.Tests.Common;
 using FluentAssertions;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;

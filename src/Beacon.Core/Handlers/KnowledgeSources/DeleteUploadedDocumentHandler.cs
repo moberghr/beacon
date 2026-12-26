@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -21,9 +21,9 @@ internal sealed class DeleteUploadedDocumentHandler(
     IOptions<KnowledgeSourceOptions> options,
     ISecurityAuditRecorder securityAudit,
     ILogger<DeleteUploadedDocumentHandler> logger)
-    : IRequestHandler<DeleteUploadedDocumentCommand>
+    : IRequestHandler<DeleteUploadedDocumentCommand, Unit>
 {
-    public async Task Handle(DeleteUploadedDocumentCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(DeleteUploadedDocumentCommand request, CancellationToken cancellationToken)
     {
         KnowledgeSourceInput.RequireEnabled(options.Value, KnowledgeSourceType.Upload);
         await KnowledgeSourceInput.RequireDataSourceAdminAsync(actorAccessor, permissionAccessor, request.KnowledgeSourceId, logger, cancellationToken);
@@ -53,6 +53,8 @@ internal sealed class DeleteUploadedDocumentHandler(
         {
             throw new BeaconNotFoundException(UploadSource.SourceNotFoundMessage);
         }
+
+        return Unit.Value;
     }
 
     private async Task<UploadedDocumentPath> DocumentAsync(DeleteUploadedDocumentCommand request, CancellationToken cancellationToken)
@@ -71,7 +73,7 @@ internal sealed class DeleteUploadedDocumentHandler(
 public record DeleteUploadedDocumentCommand(
     int KnowledgeSourceId,
     [property: ProjectScopeExempt("a document of KnowledgeSourceId: the handler reads it only within that source")] int DocumentId)
-    : IRequest, IProjectAuthorizedRequest
+    : IRequest<Unit>, IProjectAuthorizedRequest
 {
     IEnumerable<ProjectCheck> IProjectAuthorizedRequest.ProjectChecks =>
     [

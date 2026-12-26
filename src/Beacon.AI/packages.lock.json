@@ -8,6 +8,15 @@
         "resolved": "1.5.1",
         "contentHash": "NtHwU5t5yKr6Gnylhs8/hlR0mOAftTFQURDz2ID8bkunxps1neOzKw0dYKKlwNuwiYIGLHjJTXK91f809Ko1ww=="
       },
+      "Moberg.Warp.Mediator": {
+        "type": "Direct",
+        "requested": "[11.0.0, )",
+        "resolved": "11.0.0",
+        "contentHash": "++qjKkjoETfj4LWYlJP98UDDS/oBzEmWhhaahYLQuyvQToSHvOWkqC4q4kWhzfM9Um7xqyeS7jdBgsaEVwfwqw==",
+        "dependencies": {
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.5"
+        }
+      },
       "ClosedXML.Parser": {
         "type": "Transitive",
         "resolved": "2.0.0",
@@ -33,11 +42,6 @@
         "type": "Transitive",
         "resolved": "1.1.0",
         "contentHash": "R3BVHPs9O+RkExbZYTGT0+9HLbi8ZrNij1Yziyw6znd3J7P3uoIR07uwTLGOogtz1p6+0sna66eBoXu7tBiVQA=="
-      },
-      "MediatR.Contracts": {
-        "type": "Transitive",
-        "resolved": "2.0.1",
-        "contentHash": "FYv95bNT4UwcNA+G/J1oX5OpRiSUxteXaUt2BJbRSdRNiIUNbggJF69wy6mnk2wYToaanpdXZdCwVylt96MpwQ=="
       },
       "Microsoft.AspNetCore.Cryptography.Internal": {
         "type": "Transitive",
@@ -294,7 +298,6 @@
           "CronExpressionDescriptor": "[3.1.0, )",
           "Cronos": "[0.13.0, )",
           "Dapper": "[2.1.100, )",
-          "MediatR": "[12.5.0, )",
           "Microsoft.AspNetCore.DataProtection.EntityFrameworkCore": "[10.0.14, )",
           "Microsoft.Bcl.Cryptography": "[10.0.16, )",
           "Microsoft.Data.Sqlite": "[10.0.14, )",
@@ -304,6 +307,7 @@
           "Microsoft.Extensions.FileSystemGlobbing": "[10.0.14, )",
           "Microsoft.Extensions.Http": "[10.0.14, )",
           "Microsoft.IdentityModel.Tokens": "[8.23.0, )",
+          "Moberg.Warp.Mediator": "[11.0.0, )",
           "SqlParserCS": "[0.6.5, )",
           "System.IdentityModel.Tokens.Jwt": "[8.23.0, )"
         }
@@ -338,16 +342,6 @@
         "requested": "[2.1.100, )",
         "resolved": "2.1.100",
         "contentHash": "zKwgGfxkDIVLGU2WIsl57DwTgj17+fa5v0u2eiVMxU92GXN2fRIn2M8QMGtyGFrPSbVOYKgGFxAxEFL6CB9tTw=="
-      },
-      "MediatR": {
-        "type": "CentralTransitive",
-        "requested": "[12.5.0, )",
-        "resolved": "12.5.0",
-        "contentHash": "vqm2H8/nqL5NAJHPhsG1JOPwfkmbVrPyh4svdoRzu+uZh6Ex7PRoHBGsLYC0/RWCEJFqD1ohHNpteQvql9OktA==",
-        "dependencies": {
-          "MediatR.Contracts": "[2.0.1, 3.0.0)",
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "8.0.0"
-        }
       },
       "Microsoft.AspNetCore.DataProtection.EntityFrameworkCore": {
         "type": "CentralTransitive",
@@ -477,6 +471,12 @@
         "resolved": "1.5.1",
         "contentHash": "NtHwU5t5yKr6Gnylhs8/hlR0mOAftTFQURDz2ID8bkunxps1neOzKw0dYKKlwNuwiYIGLHjJTXK91f809Ko1ww=="
       },
+      "Moberg.Warp.Mediator": {
+        "type": "Direct",
+        "requested": "[11.0.0, )",
+        "resolved": "11.0.0",
+        "contentHash": "++qjKkjoETfj4LWYlJP98UDDS/oBzEmWhhaahYLQuyvQToSHvOWkqC4q4kWhzfM9Um7xqyeS7jdBgsaEVwfwqw=="
+      },
       "ClosedXML.Parser": {
         "type": "Transitive",
         "resolved": "2.0.0",
@@ -502,11 +502,6 @@
         "type": "Transitive",
         "resolved": "1.1.0",
         "contentHash": "R3BVHPs9O+RkExbZYTGT0+9HLbi8ZrNij1Yziyw6znd3J7P3uoIR07uwTLGOogtz1p6+0sna66eBoXu7tBiVQA=="
-      },
-      "MediatR.Contracts": {
-        "type": "Transitive",
-        "resolved": "2.0.1",
-        "contentHash": "FYv95bNT4UwcNA+G/J1oX5OpRiSUxteXaUt2BJbRSdRNiIUNbggJF69wy6mnk2wYToaanpdXZdCwVylt96MpwQ=="
       },
       "Microsoft.AspNetCore.Cryptography.Internal": {
         "type": "Transitive",
@@ -680,7 +675,6 @@
           "CronExpressionDescriptor": "[3.1.0, )",
           "Cronos": "[0.13.0, )",
           "Dapper": "[2.1.100, )",
-          "MediatR": "[12.5.0, )",
           "Microsoft.AspNetCore.DataProtection.EntityFrameworkCore": "[11.0.1, )",
           "Microsoft.Bcl.Cryptography": "[11.0.1, )",
           "Microsoft.Data.Sqlite": "[11.0.1, )",
@@ -690,6 +684,7 @@
           "Microsoft.Extensions.FileSystemGlobbing": "[11.0.1, )",
           "Microsoft.Extensions.Http": "[11.0.1, )",
           "Microsoft.IdentityModel.Tokens": "[8.23.0, )",
+          "Moberg.Warp.Mediator": "[11.0.0, )",
           "SqlParserCS": "[0.6.5, )",
           "System.IdentityModel.Tokens.Jwt": "[8.23.0, )"
         }
@@ -724,15 +719,6 @@
         "requested": "[2.1.100, )",
         "resolved": "2.1.100",
         "contentHash": "zKwgGfxkDIVLGU2WIsl57DwTgj17+fa5v0u2eiVMxU92GXN2fRIn2M8QMGtyGFrPSbVOYKgGFxAxEFL6CB9tTw=="
-      },
-      "MediatR": {
-        "type": "CentralTransitive",
-        "requested": "[12.5.0, )",
-        "resolved": "12.5.0",
-        "contentHash": "vqm2H8/nqL5NAJHPhsG1JOPwfkmbVrPyh4svdoRzu+uZh6Ex7PRoHBGsLYC0/RWCEJFqD1ohHNpteQvql9OktA==",
-        "dependencies": {
-          "MediatR.Contracts": "[2.0.1, 3.0.0)"
-        }
       },
       "Microsoft.AspNetCore.DataProtection.EntityFrameworkCore": {
         "type": "CentralTransitive",

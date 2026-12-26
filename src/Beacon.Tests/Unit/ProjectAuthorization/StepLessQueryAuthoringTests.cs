@@ -66,7 +66,7 @@ public class StepLessQueryAuthoringTests
     [Test]
     public async Task TheCreator_ReadsListsAndSavesItsNewQuery_AndAColleagueSeesItOnlyOnceItHasSteps()
     {
-        await new CreateQueryHandler(Factory(), Actors(Creator, CreatorId)).Handle(new CreateQueryCommand { Name = "Draft" }, CancellationToken.None);
+        await new CreateQueryHandler(Factory(), Actors(Creator, CreatorId)).HandleAsync(new CreateQueryCommand { Name = "Draft" }, CancellationToken.None);
         var query = _saved.OfType<Query>().Should().ContainSingle().Subject;
         query.OwnerUserId.Should().Be(Creator, "the creator is recorded as the owner, never a request field");
         query.Id = QueryId;

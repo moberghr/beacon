@@ -193,7 +193,7 @@ public class GetMcpAuditLogsHandlerTests
         var factory = new Mock<IDbContextFactory<BeaconContext>>(MockBehavior.Strict);
         var handler = new GetMcpAuditLogsHandler(factory.Object, NullLoggerFactory.Instance, SecurityAuditTestKit.Reads(factory.Object, new RecordingSecurityAudit()));
 
-        return handler.Handle(Query(from, to, page, pageSize), CancellationToken.None);
+        return handler.HandleAsync(Query(from, to, page, pageSize), CancellationToken.None);
     }
 
     private static async Task<GetMcpAuditLogsResult> HandleOverDoublesAsync(GetMcpAuditLogsQuery request,
@@ -205,7 +205,7 @@ public class GetMcpAuditLogsHandlerTests
             .ReturnsAsync(() => new AuditLogContext());
         var handler = new GetMcpAuditLogsHandler(factory.Object, new LoggerFactory([new StateLoggerProvider(logs)]), SecurityAuditTestKit.Reads(factory.Object, new RecordingSecurityAudit()));
 
-        return await handler.Handle(request, CancellationToken.None);
+        return await handler.HandleAsync(request, CancellationToken.None);
     }
 
     private sealed class AuditLogContext : BeaconContext

@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Data;
 using Beacon.Core.Services;
@@ -12,9 +12,9 @@ internal sealed class RevokeApiKeyHandler(
     IDbContextFactory<BeaconContext> contextFactory,
     IUserManagementService userManagementService,
     IBeaconRequestPrincipal requestPrincipal)
-    : IRequestHandler<RevokeApiKeyCommand>
+    : IRequestHandler<RevokeApiKeyCommand, Unit>
 {
-    public async Task Handle(
+    public async Task<Unit> HandleAsync(
         RevokeApiKeyCommand request,
         CancellationToken cancellationToken)
     {
@@ -35,8 +35,10 @@ internal sealed class RevokeApiKeyHandler(
         }
 
         await apiKeyService.RevokeApiKeyAsync(request.KeyId, cancellationToken);
+
+        return Unit.Value;
     }
 }
 
 [ProjectScopeExempt("owner-scoped: the caller's own key")]
-public record RevokeApiKeyCommand(int KeyId) : IRequest;
+public record RevokeApiKeyCommand(int KeyId) : IRequest<Unit>;

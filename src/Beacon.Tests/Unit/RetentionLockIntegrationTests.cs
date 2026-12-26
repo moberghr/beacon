@@ -177,7 +177,7 @@ public class RetentionLockIntegrationTests
 
         var handler = new RecordQueryFeedbackHandler(factory, TestGroundingSqlChecks.PassThrough().Object, policy.Object, TestProjectAccess.Evaluator(TestProjectAccess.Unrestricted), TestProjectAccess.Actors(), NullLogger<RecordQueryFeedbackHandler>.Instance);
 
-        await handler.Handle(
+        await handler.HandleAsync(
             new RecordQueryFeedbackCommand(seededSignal.Id, McpUserVerdict.Correct, FeedbackCorrectedSql, FeedbackNote),
             CancellationToken.None);
 

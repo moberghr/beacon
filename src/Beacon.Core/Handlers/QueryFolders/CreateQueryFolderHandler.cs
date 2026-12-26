@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Entities;
@@ -9,7 +9,7 @@ namespace Beacon.Core.Handlers.QueryFolders;
 internal sealed class CreateQueryFolderHandler(IDbContextFactory<BeaconContext> contextFactory)
     : IRequestHandler<CreateQueryFolderCommand, CreateQueryFolderResult>
 {
-    public async Task<CreateQueryFolderResult> Handle(CreateQueryFolderCommand request, CancellationToken cancellationToken)
+    public async Task<CreateQueryFolderResult> HandleAsync(CreateQueryFolderCommand request, CancellationToken cancellationToken)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 

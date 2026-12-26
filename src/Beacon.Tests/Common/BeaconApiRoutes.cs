@@ -9,7 +9,7 @@ using Beacon.Core.Data;
 using Beacon.Core.Services;
 using Beacon.Core.Services.Embed;
 using Beacon.Core.Services.Security;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -48,7 +48,7 @@ internal sealed record BeaconApiRoute(
 }
 
 /// <summary>
-/// Every route <c>MapBeaconApi</c> maps, read from the endpoint data sources without starting a server, and the MediatR
+/// Every route <c>MapBeaconApi</c> maps, read from the endpoint data sources without starting a server, and the mediator
 /// request each one sends (its endpoint name is the request's name without <c>Command</c>/<c>Query</c>).
 /// </summary>
 internal static class BeaconApiRoutes
@@ -113,7 +113,7 @@ internal static class BeaconApiRoutes
             .ToList();
     }
 
-    /// <summary>Every MediatR request in the Beacon handler assemblies.</summary>
+    /// <summary>Every mediator request in the Beacon handler assemblies.</summary>
     public static IReadOnlyList<Type> RequestTypes()
     {
         return new[]
@@ -125,7 +125,7 @@ internal static class BeaconApiRoutes
             .Distinct()
             .SelectMany(x => x.GetTypes())
             .Where(x => x is { IsAbstract: false, IsInterface: false })
-            .Where(x => x.GetInterfaces().Any(y => y == typeof(IRequest) || (y.IsGenericType && y.GetGenericTypeDefinition() == typeof(IRequest<>))))
+            .Where(x => x.GetInterfaces().Any(y => y.IsGenericType && y.GetGenericTypeDefinition() == typeof(IRequest<>)))
             .OrderBy(x => x.FullName)
             .ToList();
     }

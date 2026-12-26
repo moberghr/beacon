@@ -27,11 +27,12 @@ using Microsoft.Extensions.Options;
 using Moq;
 using NUnit.Framework;
 using Beacon.Core.HostDocs;
+using Warp.Core.Handlers;
 
 namespace Beacon.Tests.Unit.Embed;
 
 /// <summary>
-/// The embed surface over HTTP with the real pieces together: the embed middleware, the endpoints and their filter, MediatR
+/// The embed surface over HTTP with the real pieces together: the embed middleware, the endpoints and their filter, the mediator
 /// with <see cref="ProjectAuthorizationBehavior{TRequest,TResponse}"/>, the real exchange and render handlers, the caller
 /// resolved from the middleware's principal, the real project access evaluator and the saved-query executor over the kit's
 /// store. A grant is exchanged, rendered, revoked, and its token is refused from then on.
@@ -126,11 +127,8 @@ public class EmbedEndToEndTests
                 TestQueryCostLimit.Passing,
                 Options.Create(new QueryExecutionOptions()),
                 NullLoggerFactory.Instance));
-        services.AddMediatR(x =>
-        {
-            x.RegisterServicesFromAssembly(typeof(RenderEmbedQueryCommand).Assembly);
-            x.AddOpenBehavior(typeof(ProjectAuthorizationBehavior<,>));
-        });
+        services.AddWarpMediator(null, typeof(RenderEmbedQueryCommand).Assembly);
+        services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ProjectAuthorizationBehavior<,>));
     }
 
     private static BeaconActor Current(IServiceProvider services)

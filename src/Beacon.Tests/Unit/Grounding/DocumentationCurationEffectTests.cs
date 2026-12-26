@@ -41,7 +41,7 @@ public class DocumentationCurationEffectTests
         var store = new Store();
 
         await new UpdateDocumentationSectionHandler(store.Factory, new RecordingSecurityAudit(), TestProjectAccess.Actors(beaconUserId: CuratorUserId), TimeProvider.System)
-            .Handle(new UpdateDocumentationSectionCommand(6, "Orders are placed by customers."), CancellationToken.None);
+            .HandleAsync(new UpdateDocumentationSectionCommand(6, "Orders are placed by customers."), CancellationToken.None);
 
         store.Sections.Single(x => x.Id == 6).Content.Should().Be("Orders are placed by customers.");
         store.Sections.Single(x => x.Id == 7).Content.Should().Be("Older overview.", "only the edited section changes");
@@ -54,7 +54,7 @@ public class DocumentationCurationEffectTests
         var now = new DateTimeOffset(2026, 10, 24, 9, 30, 0, TimeSpan.Zero);
 
         await new UpdateDocumentationSectionHandler(store.Factory, new RecordingSecurityAudit(), TestProjectAccess.Actors(beaconUserId: CuratorUserId), new FixedTime(now))
-            .Handle(new UpdateDocumentationSectionCommand(6, "Orders are placed by customers."), CancellationToken.None);
+            .HandleAsync(new UpdateDocumentationSectionCommand(6, "Orders are placed by customers."), CancellationToken.None);
 
         var section = store.Sections.Single(x => x.Id == 6);
         section.EditedByUserId.Should().Be(CuratorUserId);
@@ -70,7 +70,7 @@ public class DocumentationCurationEffectTests
         const string content = "Orders are placed by customers.";
 
         await new UpdateDocumentationSectionHandler(store.Factory, audit, TestProjectAccess.Actors(beaconUserId: CuratorUserId), TimeProvider.System)
-            .Handle(new UpdateDocumentationSectionCommand(6, content), CancellationToken.None);
+            .HandleAsync(new UpdateDocumentationSectionCommand(6, content), CancellationToken.None);
 
         var edited = audit.Single("Orders are placed");
         edited.Should().BeEquivalentTo(
@@ -86,7 +86,7 @@ public class DocumentationCurationEffectTests
         var store = new Store();
 
         var act = () => new UpdateDocumentationSectionHandler(store.Factory, new RecordingSecurityAudit(), TestProjectAccess.Actors(beaconUserId: CuratorUserId), TimeProvider.System)
-            .Handle(new UpdateDocumentationSectionCommand(7, "late edit"), CancellationToken.None);
+            .HandleAsync(new UpdateDocumentationSectionCommand(7, "late edit"), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconConflictException>().WithMessage(UpdateDocumentationSectionHandler.SupersededMessage);
         store.Sections.Single(x => x.Id == 7).Content.Should().Be("Older overview.");
@@ -98,9 +98,9 @@ public class DocumentationCurationEffectTests
     {
         var store = new Store();
         var handler = new UpdateDocumentationSectionHandler(store.Factory, new RecordingSecurityAudit(), TestProjectAccess.Actors(beaconUserId: CuratorUserId), TimeProvider.System);
-        await handler.Handle(new UpdateDocumentationSectionCommand(6, "Orders are placed by customers."), CancellationToken.None);
+        await handler.HandleAsync(new UpdateDocumentationSectionCommand(6, "Orders are placed by customers."), CancellationToken.None);
 
-        await handler.Handle(new UpdateDocumentationSectionCommand(6, "ignored", ReleaseToGenerated: true), CancellationToken.None);
+        await handler.HandleAsync(new UpdateDocumentationSectionCommand(6, "ignored", ReleaseToGenerated: true), CancellationToken.None);
 
         var section = store.Sections.Single(x => x.Id == 6);
         section.Content.Should().Be("Orders are placed by customers.");
@@ -114,7 +114,7 @@ public class DocumentationCurationEffectTests
         var store = new Store();
 
         var act = () => new UpdateDocumentationSectionHandler(store.Factory, new RecordingSecurityAudit(), TestProjectAccess.Actors(beaconUserId: CuratorUserId), TimeProvider.System)
-            .Handle(new UpdateDocumentationSectionCommand(99, "content"), CancellationToken.None);
+            .HandleAsync(new UpdateDocumentationSectionCommand(99, "content"), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("Documentation section not found.");
     }
@@ -143,7 +143,7 @@ public class DocumentationCurationEffectTests
         var snapshots = new Mock<ICatalogSnapshotCache>();
 
         await new ApplyDocumentationPatchHandler(store.Factory, new RecordingSecurityAudit(), snapshots.Object)
-            .Handle(new ApplyDocumentationPatchCommand { PatchId = 31, AppliedByUserId = CuratorUserId }, CancellationToken.None);
+            .HandleAsync(new ApplyDocumentationPatchCommand { PatchId = 31, AppliedByUserId = CuratorUserId }, CancellationToken.None);
 
         snapshots.Verify(x => x.Invalidate(DataSourceId), Times.Once);
     }
@@ -411,7 +411,7 @@ public class DocumentationCurationEffectTests
         var before = DateTime.UtcNow;
 
         await new RejectDocumentationPatchHandler(store.Factory, new RecordingSecurityAudit())
-            .Handle(new RejectDocumentationPatchCommand { PatchId = 31, RejectedByUserId = CuratorUserId }, CancellationToken.None);
+            .HandleAsync(new RejectDocumentationPatchCommand { PatchId = 31, RejectedByUserId = CuratorUserId }, CancellationToken.None);
 
         patch.Should().BeEquivalentTo(new { Status = McpDocPatchStatus.Rejected, AppliedByUserId = (int?)CuratorUserId }, x => x.ExcludingMissingMembers());
         patch.AppliedAt.Should().BeOnOrAfter(before);
@@ -430,7 +430,7 @@ public class DocumentationCurationEffectTests
         var again = () => Apply(store, 31, audit);
         await again.Should().ThrowAsync<InvalidOperationException>();
         await new RejectDocumentationPatchHandler(store.Factory, audit)
-            .Handle(new RejectDocumentationPatchCommand { PatchId = 32, RejectedByUserId = CuratorUserId }, CancellationToken.None);
+            .HandleAsync(new RejectDocumentationPatchCommand { PatchId = 32, RejectedByUserId = CuratorUserId }, CancellationToken.None);
 
         audit.Events.Select(x => (x.Action, x.ResourceId)).Should().Equal(
             (SecurityAuditActions.DocumentationPatchApplied, "31"),
@@ -458,7 +458,7 @@ public class DocumentationCurationEffectTests
 
         Func<Task> act = apply
             ? () => Apply(store, 31)
-            : () => new RejectDocumentationPatchHandler(store.Factory, new RecordingSecurityAudit()).Handle(new RejectDocumentationPatchCommand { PatchId = 31, RejectedByUserId = CuratorUserId }, CancellationToken.None);
+            : () => new RejectDocumentationPatchHandler(store.Factory, new RecordingSecurityAudit()).HandleAsync(new RejectDocumentationPatchCommand { PatchId = 31, RejectedByUserId = CuratorUserId }, CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage($"Patch 31 is already {status}");
         patch.Should().BeEquivalentTo(new { Status = status, AppliedByUserId = (int?)5 }, x => x.ExcludingMissingMembers());
@@ -473,7 +473,7 @@ public class DocumentationCurationEffectTests
 
         Func<Task> act = apply
             ? () => Apply(store, 99)
-            : () => new RejectDocumentationPatchHandler(store.Factory, new RecordingSecurityAudit()).Handle(new RejectDocumentationPatchCommand { PatchId = 99 }, CancellationToken.None);
+            : () => new RejectDocumentationPatchHandler(store.Factory, new RecordingSecurityAudit()).HandleAsync(new RejectDocumentationPatchCommand { PatchId = 99 }, CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("Patch 99 not found");
     }
@@ -551,7 +551,7 @@ public class DocumentationCurationEffectTests
     private static Task Apply(Store store, int patchId, ISecurityAuditRecorder? audit = null)
     {
         return new ApplyDocumentationPatchHandler(store.Factory, audit ?? new RecordingSecurityAudit())
-            .Handle(new ApplyDocumentationPatchCommand { PatchId = patchId, AppliedByUserId = CuratorUserId }, CancellationToken.None);
+            .HandleAsync(new ApplyDocumentationPatchCommand { PatchId = patchId, AppliedByUserId = CuratorUserId }, CancellationToken.None);
     }
 
     // A patch proposed on the store's current content: the status column's and the orders table's descriptions.

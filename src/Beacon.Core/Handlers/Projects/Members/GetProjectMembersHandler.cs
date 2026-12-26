@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -24,7 +24,7 @@ internal sealed class GetProjectMembersHandler(
     IMcpCallerGrantsProvider? callerGrants = null)
     : IRequestHandler<GetProjectMembersQuery, PagedList<ProjectMemberEntry>>
 {
-    public async Task<PagedList<ProjectMemberEntry>> Handle(GetProjectMembersQuery request, CancellationToken cancellationToken)
+    public async Task<PagedList<ProjectMemberEntry>> HandleAsync(GetProjectMembersQuery request, CancellationToken cancellationToken)
     {
         ProjectMembershipRules.EnsureManagedByBeacon(membershipSource);
 

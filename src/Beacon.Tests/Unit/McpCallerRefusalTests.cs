@@ -170,7 +170,7 @@ public class McpCallerRefusalTests
         var host = new Host(options);
         var handler = new GetMcpCallerConfigurationHandler(Options.Create(options), host.Mapper, BearerOptions());
 
-        var result = await handler.Handle(new GetMcpCallerConfigurationQuery(), CancellationToken.None);
+        var result = await handler.HandleAsync(new GetMcpCallerConfigurationQuery(), CancellationToken.None);
 
         result.InEffect.Should().BeTrue();
         result.BearerEnabled.Should().BeTrue();
@@ -202,7 +202,7 @@ public class McpCallerRefusalTests
     {
         var handler = new GetMcpCallerConfigurationHandler(Options.Create(new McpCallerOptions()), new HostMapper());
 
-        var result = await handler.Handle(new GetMcpCallerConfigurationQuery(), CancellationToken.None);
+        var result = await handler.HandleAsync(new GetMcpCallerConfigurationQuery(), CancellationToken.None);
 
         result.InEffect.Should().BeFalse();
         result.BearerEnabled.Should().BeFalse();

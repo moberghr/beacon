@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Enums;
@@ -15,7 +15,7 @@ internal sealed class RestoreQueryVersionHandler(
     ProjectRequestAuthorizer authorizer)
     : IRequestHandler<RestoreQueryVersionCommand, RestoreQueryVersionResult>
 {
-    public async Task<RestoreQueryVersionResult> Handle(RestoreQueryVersionCommand request, CancellationToken cancellationToken)
+    public async Task<RestoreQueryVersionResult> HandleAsync(RestoreQueryVersionCommand request, CancellationToken cancellationToken)
     {
         await EnsureMayOverrideLockAsync(request.VersionId, cancellationToken);
 

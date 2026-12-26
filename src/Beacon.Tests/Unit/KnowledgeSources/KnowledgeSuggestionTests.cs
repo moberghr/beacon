@@ -476,13 +476,13 @@ public class KnowledgeSuggestionTests
     private Task<Beacon.Core.Helpers.PagedList<KnowledgeSuggestionItem>> ListAsync(KnowledgeSuggestionKind? kind = null)
     {
         return new GetKnowledgeSuggestionsHandler(_store.Factory().Object, Options.Create(_options))
-            .Handle(new GetKnowledgeSuggestionsQuery { ProjectId = ProjectId, Kind = kind }, CancellationToken.None);
+            .HandleAsync(new GetKnowledgeSuggestionsQuery { ProjectId = ProjectId, Kind = kind }, CancellationToken.None);
     }
 
     private Task UpdateAsync(int suggestionId, string question, string? answer)
     {
         return new UpdateKnowledgeSuggestionHandler(_store.Factory().Object, _contentPolicy.Object, Options.Create(_options), _audit)
-            .Handle(new UpdateKnowledgeSuggestionCommand(ProjectId, suggestionId, question, answer, null), CancellationToken.None);
+            .HandleAsync(new UpdateKnowledgeSuggestionCommand(ProjectId, suggestionId, question, answer, null), CancellationToken.None);
     }
 
     private Task<QuestionAnswerSaved> AcceptAsync(int suggestionId, string question = Question, string answer = Answer, IKnowledgeDocumentWriter? writer = null)
@@ -494,13 +494,13 @@ public class KnowledgeSuggestionTests
             Options.Create(_options),
             _audit);
 
-        return handler.Handle(new AcceptKnowledgeSuggestionCommand(ProjectId, suggestionId, question, answer, null), CancellationToken.None);
+        return handler.HandleAsync(new AcceptKnowledgeSuggestionCommand(ProjectId, suggestionId, question, answer, null), CancellationToken.None);
     }
 
     private Task DismissAsync(int suggestionId)
     {
         return new DismissKnowledgeSuggestionHandler(_store.Factory().Object, Options.Create(_options), _audit)
-            .Handle(new DismissKnowledgeSuggestionCommand(ProjectId, suggestionId), CancellationToken.None);
+            .HandleAsync(new DismissKnowledgeSuggestionCommand(ProjectId, suggestionId), CancellationToken.None);
     }
 
     private ImportedDocumentWriter Writer()

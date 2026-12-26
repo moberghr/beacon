@@ -1,7 +1,7 @@
 using Beacon.Core.Configuration;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Services;
-using MediatR;
+using Warp.Core.Handlers;
 using Beacon.Core.Authorization;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -18,7 +18,7 @@ internal sealed class TestLlmConnectionHandler(
     IOptions<LlmEndpointOptions>? endpointOptions = null)
     : IRequestHandler<TestLlmConnectionCommand, TestLlmConnectionResult>
 {
-    public async Task<TestLlmConnectionResult> Handle(TestLlmConnectionCommand request, CancellationToken cancellationToken)
+    public async Task<TestLlmConnectionResult> HandleAsync(TestLlmConnectionCommand request, CancellationToken cancellationToken)
     {
         // Merge incoming form values with persisted secrets — UI sends `null` for "leave as is".
         var current = await settingsService.GetSettingsAsync(cancellationToken);

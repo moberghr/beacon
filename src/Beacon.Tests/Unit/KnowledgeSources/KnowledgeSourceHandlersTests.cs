@@ -1,5 +1,5 @@
 using FluentAssertions;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -94,7 +94,7 @@ public class KnowledgeSourceHandlersTests
     [Test]
     public async Task Create_StoresTheSourceWithEncryptedCredentials_AndRecordsOneEventWithoutNamesOrSecrets()
     {
-        var result = await CreateHandler().Handle(
+        var result = await CreateHandler().HandleAsync(
             new CreateKnowledgeSourceCommand(ProjectId, "  Engineering wiki ", "https://ACME.atlassian.net/wiki/", [" ENG", "OPS", "ENG"], ["runbook"], "12345", Email, ApiToken),
             CancellationToken.None);
 
@@ -125,7 +125,7 @@ public class KnowledgeSourceHandlersTests
     {
         _options.Enabled = false;
 
-        var act = () => CreateHandler().Handle(NewSource(), CancellationToken.None);
+        var act = () => CreateHandler().HandleAsync(NewSource(), CancellationToken.None);
 
         await act.Should().ThrowAsync<KnowledgeSourceRefusedException>().WithMessage(KnowledgeSourceHostPolicy.DisabledMessage);
         AssertNothingWritten();
@@ -136,7 +136,7 @@ public class KnowledgeSourceHandlersTests
     {
         _permissions = BeaconPermissionSet.None;
 
-        var act = () => CreateHandler().Handle(NewSource(), CancellationToken.None);
+        var act = () => CreateHandler().HandleAsync(NewSource(), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>();
         AssertNothingWritten();
@@ -147,7 +147,7 @@ public class KnowledgeSourceHandlersTests
     {
         _permissions = BeaconPermissionSet.Admin;
 
-        await CreateHandler().Handle(NewSource(), CancellationToken.None);
+        await CreateHandler().HandleAsync(NewSource(), CancellationToken.None);
 
         _world.Saved.OfType<ProjectKnowledgeSource>().Should().ContainSingle();
     }
@@ -155,7 +155,7 @@ public class KnowledgeSourceHandlersTests
     [Test]
     public async Task Create_IsRefused_ForASiteOutsideTheAllowedHosts()
     {
-        var act = () => CreateHandler().Handle(NewSource(baseUrl: "https://evil.example.com/wiki"), CancellationToken.None);
+        var act = () => CreateHandler().HandleAsync(NewSource(baseUrl: "https://evil.example.com/wiki"), CancellationToken.None);
 
         await act.Should().ThrowAsync<KnowledgeSourceRefusedException>();
         AssertNothingWritten();
@@ -164,9 +164,9 @@ public class KnowledgeSourceHandlersTests
     [Test]
     public async Task Create_IsRefused_ForASpaceKeyOrLabelASyncWouldRefuse()
     {
-        var badKey = () => CreateHandler().Handle(NewSource(spaceKeys: ["ENG' OR 1=1"]), CancellationToken.None);
-        var labelWithComma = () => CreateHandler().Handle(NewSource(labels: ["a,b"]), CancellationToken.None);
-        var noKeys = () => CreateHandler().Handle(NewSource(spaceKeys: []), CancellationToken.None);
+        var badKey = () => CreateHandler().HandleAsync(NewSource(spaceKeys: ["ENG' OR 1=1"]), CancellationToken.None);
+        var labelWithComma = () => CreateHandler().HandleAsync(NewSource(labels: ["a,b"]), CancellationToken.None);
+        var noKeys = () => CreateHandler().HandleAsync(NewSource(spaceKeys: []), CancellationToken.None);
 
         await badKey.Should().ThrowAsync<KnowledgeSourceRefusedException>();
         await labelWithComma.Should().ThrowAsync<KnowledgeSourceRefusedException>().WithMessage(KnowledgeSourceInput.LabelCommaMessage);
@@ -179,7 +179,7 @@ public class KnowledgeSourceHandlersTests
     {
         _sources.Add(Stored(10));
 
-        var act = () => CreateHandler().Handle(NewSource(name: "Wiki"), CancellationToken.None);
+        var act = () => CreateHandler().HandleAsync(NewSource(name: "Wiki"), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage(KnowledgeSourceInput.NameTakenMessage);
         _world.Audit.Events.Should().BeEmpty();
@@ -188,7 +188,7 @@ public class KnowledgeSourceHandlersTests
     [Test]
     public async Task Create_IsRefused_ForAMissingProject()
     {
-        var act = () => CreateHandler().Handle(NewSource() with { ProjectId = 99 }, CancellationToken.None);
+        var act = () => CreateHandler().HandleAsync(NewSource() with { ProjectId = 99 }, CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconNotFoundException>();
         AssertNothingWritten();
@@ -200,7 +200,7 @@ public class KnowledgeSourceHandlersTests
         var source = Stored(10);
         _sources.Add(source);
 
-        var result = await UpdateHandler().Handle(
+        var result = await UpdateHandler().HandleAsync(
             new UpdateKnowledgeSourceCommand(10, "Wiki", "https://acme.atlassian.net/wiki", ["ENG", "OPS"], null, null, null, ""),
             CancellationToken.None);
 
@@ -225,7 +225,7 @@ public class KnowledgeSourceHandlersTests
         var source = Stored(10);
         _sources.Add(source);
 
-        await UpdateHandler().Handle(
+        await UpdateHandler().HandleAsync(
             new UpdateKnowledgeSourceCommand(10, "Wiki", "https://acme.atlassian.net/wiki", ["ENG"], null, null, Email, ApiToken),
             CancellationToken.None);
 
@@ -239,7 +239,7 @@ public class KnowledgeSourceHandlersTests
     {
         _sources.Add(Stored(10));
 
-        var act = () => UpdateHandler().Handle(
+        var act = () => UpdateHandler().HandleAsync(
             new UpdateKnowledgeSourceCommand(10, "Wiki", "https://acme.atlassian.net/wiki", ["ENG"], null, null, null, ApiToken),
             CancellationToken.None);
 
@@ -253,7 +253,7 @@ public class KnowledgeSourceHandlersTests
         var source = Stored(10);
         _sources.Add(source);
 
-        var withoutCredentials = () => UpdateHandler().Handle(
+        var withoutCredentials = () => UpdateHandler().HandleAsync(
             new UpdateKnowledgeSourceCommand(10, "Wiki", "https://other.atlassian.net/wiki", ["ENG"], null, null, null, null),
             CancellationToken.None);
 
@@ -261,7 +261,7 @@ public class KnowledgeSourceHandlersTests
             .WithMessage(KnowledgeSourceInput.SiteChangeNeedsCredentialsMessage);
         source.BaseUrl.Should().Be("https://acme.atlassian.net/wiki");
 
-        await UpdateHandler().Handle(
+        await UpdateHandler().HandleAsync(
             new UpdateKnowledgeSourceCommand(10, "Wiki", "https://other.atlassian.net/wiki", ["ENG"], null, null, Email, ApiToken),
             CancellationToken.None);
 
@@ -277,7 +277,7 @@ public class KnowledgeSourceHandlersTests
         var source = Stored(10);
         _sources.Add(source);
 
-        await UpdateHandler().Handle(
+        await UpdateHandler().HandleAsync(
             new UpdateKnowledgeSourceCommand(10, "Handbook", "https://acme.atlassian.net/wiki/", ["ENG"], null, null, null, null),
             CancellationToken.None);
 
@@ -292,7 +292,7 @@ public class KnowledgeSourceHandlersTests
     {
         _sources.Add(Stored(10));
 
-        var result = await UpdateHandler().Handle(
+        var result = await UpdateHandler().HandleAsync(
             new UpdateKnowledgeSourceCommand(10, "Wiki", "https://acme.atlassian.net/wiki", ["ENG"], [], " ", null, null),
             CancellationToken.None);
 
@@ -303,14 +303,14 @@ public class KnowledgeSourceHandlersTests
     [Test]
     public async Task Update_OfAMissingSource_IsNotFound_AndWithoutThePermission_IsForbidden()
     {
-        var missing = () => UpdateHandler().Handle(
+        var missing = () => UpdateHandler().HandleAsync(
             new UpdateKnowledgeSourceCommand(10, "Wiki", "https://acme.atlassian.net/wiki", ["ENG"], null, null, null, null),
             CancellationToken.None);
         await missing.Should().ThrowAsync<BeaconNotFoundException>();
 
         _sources.Add(Stored(10));
         _permissions = BeaconPermissionSet.None;
-        var forbidden = () => UpdateHandler().Handle(
+        var forbidden = () => UpdateHandler().HandleAsync(
             new UpdateKnowledgeSourceCommand(10, "Other", "https://acme.atlassian.net/wiki", ["ENG"], null, null, null, null),
             CancellationToken.None);
         await forbidden.Should().ThrowAsync<BeaconForbiddenException>();
@@ -323,14 +323,14 @@ public class KnowledgeSourceHandlersTests
         var source = Stored(10);
         _sources.Add(source);
 
-        var disabled = await StateHandler().Handle(new SetKnowledgeSourceStateCommand(10, false), CancellationToken.None);
-        var again = await StateHandler().Handle(new SetKnowledgeSourceStateCommand(10, false), CancellationToken.None);
+        var disabled = await StateHandler().HandleAsync(new SetKnowledgeSourceStateCommand(10, false), CancellationToken.None);
+        var again = await StateHandler().HandleAsync(new SetKnowledgeSourceStateCommand(10, false), CancellationToken.None);
 
         disabled.DisabledTime.Should().NotBeNull();
         again.DisabledTime.Should().Be(disabled.DisabledTime);
         _world.Audit.Single().Action.Should().Be(SecurityAuditActions.KnowledgeSourceDisabled);
 
-        var enabled = await StateHandler().Handle(new SetKnowledgeSourceStateCommand(10, true), CancellationToken.None);
+        var enabled = await StateHandler().HandleAsync(new SetKnowledgeSourceStateCommand(10, true), CancellationToken.None);
 
         enabled.DisabledTime.Should().BeNull();
         source.DisabledTime.Should().BeNull();
@@ -344,7 +344,7 @@ public class KnowledgeSourceHandlersTests
         _sources.Add(Stored(10));
         _options.Enabled = false;
 
-        var act = () => StateHandler().Handle(new SetKnowledgeSourceStateCommand(10, false), CancellationToken.None);
+        var act = () => StateHandler().HandleAsync(new SetKnowledgeSourceStateCommand(10, false), CancellationToken.None);
 
         await act.Should().ThrowAsync<KnowledgeSourceRefusedException>();
         _sources[0].DisabledTime.Should().BeNull();
@@ -356,8 +356,8 @@ public class KnowledgeSourceHandlersTests
         var source = Stored(10);
         _sources.Add(source);
 
-        var changed = await AudienceHandler().Handle(new SetKnowledgeSourceAudienceCommand(10, DocumentAudience.Public, DocumentAudience.Project), CancellationToken.None);
-        await AudienceHandler().Handle(new SetKnowledgeSourceAudienceCommand(10, DocumentAudience.Public, DocumentAudience.Public), CancellationToken.None);
+        var changed = await AudienceHandler().HandleAsync(new SetKnowledgeSourceAudienceCommand(10, DocumentAudience.Public, DocumentAudience.Project), CancellationToken.None);
+        await AudienceHandler().HandleAsync(new SetKnowledgeSourceAudienceCommand(10, DocumentAudience.Public, DocumentAudience.Public), CancellationToken.None);
 
         changed.Should().Be(new SetKnowledgeSourceAudienceResult(10, DocumentAudience.Public));
         source.Audience.Should().Be(DocumentAudience.Public);
@@ -377,8 +377,8 @@ public class KnowledgeSourceHandlersTests
         source.Audience = DocumentAudience.Project;
         _sources.Add(source);
 
-        var stale = () => AudienceHandler().Handle(new SetKnowledgeSourceAudienceCommand(10, DocumentAudience.SignedIn, DocumentAudience.Public), CancellationToken.None);
-        var unstated = () => AudienceHandler().Handle(new SetKnowledgeSourceAudienceCommand(10, DocumentAudience.SignedIn, null), CancellationToken.None);
+        var stale = () => AudienceHandler().HandleAsync(new SetKnowledgeSourceAudienceCommand(10, DocumentAudience.SignedIn, DocumentAudience.Public), CancellationToken.None);
+        var unstated = () => AudienceHandler().HandleAsync(new SetKnowledgeSourceAudienceCommand(10, DocumentAudience.SignedIn, null), CancellationToken.None);
 
         (await stale.Should().ThrowAsync<BeaconConflictException>()).Which.Message.Should().Be(SetKnowledgeSourceAudienceHandler.AudienceChangedMessage);
         await unstated.Should().ThrowAsync<BeaconValidationException>();
@@ -402,7 +402,7 @@ public class KnowledgeSourceHandlersTests
             _world.Audit,
             NullLogger<SetKnowledgeSourceAudienceHandler>.Instance);
 
-        var act = () => handler.Handle(new SetKnowledgeSourceAudienceCommand(10, DocumentAudience.SignedIn, DocumentAudience.Public), CancellationToken.None);
+        var act = () => handler.HandleAsync(new SetKnowledgeSourceAudienceCommand(10, DocumentAudience.SignedIn, DocumentAudience.Public), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconConflictException>("the row changed after it was read");
         var update = capture.Commands[^1];
@@ -414,7 +414,7 @@ public class KnowledgeSourceHandlersTests
     public async Task SetAudience_IsRefused_WithoutDataSourceAdmin_WhileTheTypeIsOff_AndForNoOrAnUnknownAudience()
     {
         _sources.Add(Stored(10));
-        var change = (DocumentAudience? audience) => () => AudienceHandler().Handle(new SetKnowledgeSourceAudienceCommand(10, audience, DocumentAudience.Project), CancellationToken.None);
+        var change = (DocumentAudience? audience) => () => AudienceHandler().HandleAsync(new SetKnowledgeSourceAudienceCommand(10, audience, DocumentAudience.Project), CancellationToken.None);
 
         await change(null).Should().ThrowAsync<BeaconValidationException>();
         await change((DocumentAudience)3).Should().ThrowAsync<BeaconValidationException>();
@@ -459,7 +459,7 @@ public class KnowledgeSourceHandlersTests
         _world.Serve(chunks);
         _world.Serve(embeddings);
 
-        await RemoveHandler().Handle(new RemoveKnowledgeSourceCommand(10), CancellationToken.None);
+        await RemoveHandler().HandleAsync(new RemoveKnowledgeSourceCommand(10), CancellationToken.None);
 
         var source = _sources.Single(x => x.Id == 10);
         source.ArchivedTime.Should().NotBeNull();
@@ -522,7 +522,7 @@ public class KnowledgeSourceHandlersTests
         _tasks
             .Setup(x => x.IsActiveAsync(BackgroundTaskKind.DocumentUpload, 10, It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => reading);
-        var remove = () => RemoveHandler().Handle(new RemoveKnowledgeSourceCommand(10), CancellationToken.None);
+        var remove = () => RemoveHandler().HandleAsync(new RemoveKnowledgeSourceCommand(10), CancellationToken.None);
 
         await remove.Should().ThrowAsync<BeaconConflictException>().WithMessage(KnowledgeSourceInput.UploadActiveMessage);
         waiting.Should().HaveCount(2);
@@ -548,7 +548,7 @@ public class KnowledgeSourceHandlersTests
             .Setup(x => x.IsActiveAsync(BackgroundTaskKind.KnowledgeSourceSync, 10, It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
 
-        var act = () => RemoveHandler().Handle(new RemoveKnowledgeSourceCommand(10), CancellationToken.None);
+        var act = () => RemoveHandler().HandleAsync(new RemoveKnowledgeSourceCommand(10), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconConflictException>().WithMessage(KnowledgeSourceInput.SyncActiveMessage);
         _sources[0].ArchivedTime.Should().BeNull();
@@ -564,12 +564,12 @@ public class KnowledgeSourceHandlersTests
         _sources.Add(Stored(10));
         _options.Enabled = false;
 
-        var off = () => RemoveHandler().Handle(new RemoveKnowledgeSourceCommand(10), CancellationToken.None);
+        var off = () => RemoveHandler().HandleAsync(new RemoveKnowledgeSourceCommand(10), CancellationToken.None);
         await off.Should().ThrowAsync<KnowledgeSourceRefusedException>().WithMessage(KnowledgeSourceHostPolicy.DisabledMessage);
 
         _options.Enabled = true;
         _permissions = BeaconPermissionSet.None;
-        var forbidden = () => RemoveHandler().Handle(new RemoveKnowledgeSourceCommand(10), CancellationToken.None);
+        var forbidden = () => RemoveHandler().HandleAsync(new RemoveKnowledgeSourceCommand(10), CancellationToken.None);
         await forbidden.Should().ThrowAsync<BeaconForbiddenException>();
 
         _sources[0].ArchivedTime.Should().BeNull();
@@ -583,10 +583,10 @@ public class KnowledgeSourceHandlersTests
     {
         _sources.Add(Stored(10));
         _world.Serve(new List<ProjectImportedDocument>());
-        await RemoveHandler().Handle(new RemoveKnowledgeSourceCommand(10), CancellationToken.None);
+        await RemoveHandler().HandleAsync(new RemoveKnowledgeSourceCommand(10), CancellationToken.None);
 
-        var again = () => RemoveHandler().Handle(new RemoveKnowledgeSourceCommand(10), CancellationToken.None);
-        var missing = () => RemoveHandler().Handle(new RemoveKnowledgeSourceCommand(99), CancellationToken.None);
+        var again = () => RemoveHandler().HandleAsync(new RemoveKnowledgeSourceCommand(10), CancellationToken.None);
+        var missing = () => RemoveHandler().HandleAsync(new RemoveKnowledgeSourceCommand(99), CancellationToken.None);
 
         await again.Should().ThrowAsync<BeaconNotFoundException>();
         await missing.Should().ThrowAsync<BeaconNotFoundException>();
@@ -602,8 +602,8 @@ public class KnowledgeSourceHandlersTests
             "duplicate key",
             new Npgsql.PostgresException("duplicate key", "ERROR", "ERROR", "23505"));
 
-        var create = () => CreateHandler().Handle(NewSource(name: "Taken meanwhile"), CancellationToken.None);
-        var update = () => UpdateHandler().Handle(
+        var create = () => CreateHandler().HandleAsync(NewSource(name: "Taken meanwhile"), CancellationToken.None);
+        var update = () => UpdateHandler().HandleAsync(
             new UpdateKnowledgeSourceCommand(10, "Taken meanwhile", "https://acme.atlassian.net/wiki", ["ENG"], null, null, null, null),
             CancellationToken.None);
 
@@ -618,7 +618,7 @@ public class KnowledgeSourceHandlersTests
     {
         _sources.Add(Stored(10));
 
-        var result = await TestHandler().Handle(new TestKnowledgeSourceCommand(10, null, null, null, null), CancellationToken.None);
+        var result = await TestHandler().HandleAsync(new TestKnowledgeSourceCommand(10, null, null, null, null), CancellationToken.None);
 
         result.Should().Be(new TestKnowledgeSourceResult(true, KnowledgeSourceConnectionCodes.Ok));
         _client.Calls.Should().ContainSingle()
@@ -643,7 +643,7 @@ public class KnowledgeSourceHandlersTests
         _sources.Add(Stored(10));
         _client.Answer = new ConfluenceConnectionTestResult(status, 401);
 
-        var result = await TestHandler().Handle(new TestKnowledgeSourceCommand(10, null, null, null, null), CancellationToken.None);
+        var result = await TestHandler().HandleAsync(new TestKnowledgeSourceCommand(10, null, null, null, null), CancellationToken.None);
 
         result.Should().Be(new TestKnowledgeSourceResult(false, code));
         var tested = _world.Audit.Single();
@@ -658,7 +658,7 @@ public class KnowledgeSourceHandlersTests
         // Stored credentials that cannot be read: had the test read them, it would have sent nothing.
         _storedCredentialsJson = "not json";
 
-        await TestHandler().Handle(
+        await TestHandler().HandleAsync(
             new TestKnowledgeSourceCommand(10, "https://other.atlassian.net/wiki/", [" OPS", "OPS", "FIN"], "new@acme.example", "new-token"),
             CancellationToken.None);
 
@@ -673,7 +673,7 @@ public class KnowledgeSourceHandlersTests
     {
         _sources.Add(Stored(10));
 
-        var act = () => TestHandler().Handle(new TestKnowledgeSourceCommand(10, "https://other.atlassian.net/wiki", null, null, null), CancellationToken.None);
+        var act = () => TestHandler().HandleAsync(new TestKnowledgeSourceCommand(10, "https://other.atlassian.net/wiki", null, null, null), CancellationToken.None);
 
         await act.Should().ThrowAsync<KnowledgeSourceRefusedException>().WithMessage(KnowledgeSourceInput.SiteChangeNeedsCredentialsMessage);
         AssertNothingSent();
@@ -685,7 +685,7 @@ public class KnowledgeSourceHandlersTests
         _sources.Add(Stored(10));
         _options.AllowedHosts = ["other.atlassian.net"];
 
-        var act = () => TestHandler().Handle(new TestKnowledgeSourceCommand(10, null, null, null, null), CancellationToken.None);
+        var act = () => TestHandler().HandleAsync(new TestKnowledgeSourceCommand(10, null, null, null, null), CancellationToken.None);
 
         await act.Should().ThrowAsync<KnowledgeSourceRefusedException>().WithMessage(KnowledgeSourceHostPolicy.NotListedMessage);
         AssertNothingSent();
@@ -697,7 +697,7 @@ public class KnowledgeSourceHandlersTests
         _sources.Add(Stored(10));
         _storedCredentialsJson = "not json";
 
-        var result = await TestHandler().Handle(new TestKnowledgeSourceCommand(10, null, null, null, null), CancellationToken.None);
+        var result = await TestHandler().HandleAsync(new TestKnowledgeSourceCommand(10, null, null, null, null), CancellationToken.None);
 
         result.Should().Be(new TestKnowledgeSourceResult(false, KnowledgeSourceConnectionCodes.CredentialsUnreadable));
         _client.Calls.Should().BeEmpty();
@@ -709,7 +709,7 @@ public class KnowledgeSourceHandlersTests
     {
         var source = Stored(10);
         _sources.Add(source);
-        var test = () => TestHandler().Handle(new TestKnowledgeSourceCommand(10, null, null, null, null), CancellationToken.None);
+        var test = () => TestHandler().HandleAsync(new TestKnowledgeSourceCommand(10, null, null, null, null), CancellationToken.None);
 
         _options.Enabled = false;
         await test.Should().ThrowAsync<KnowledgeSourceRefusedException>().WithMessage(KnowledgeSourceHostPolicy.DisabledMessage);
@@ -738,7 +738,7 @@ public class KnowledgeSourceHandlersTests
             .Callback((BackgroundTaskKind _, int _, Func<int, SecurityAuditEntry>? entry, BackgroundTaskGrant? _, CancellationToken _) => auditEvent = entry)
             .ReturnsAsync(ticket);
 
-        var result = await StartSyncHandler().Handle(new StartKnowledgeSourceSyncCommand(10), CancellationToken.None);
+        var result = await StartSyncHandler().HandleAsync(new StartKnowledgeSourceSyncCommand(10), CancellationToken.None);
 
         result.Should().Be(ticket);
         var requested = auditEvent!(51);
@@ -754,7 +754,7 @@ public class KnowledgeSourceHandlersTests
     {
         _sources.Add(Stored(10));
 
-        var act = () => StartSyncHandler().Handle(new StartKnowledgeSourceSyncCommand(10), CancellationToken.None);
+        var act = () => StartSyncHandler().HandleAsync(new StartKnowledgeSourceSyncCommand(10), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconRateLimitedException>().WithMessage(StartKnowledgeSourceSyncHandler.AlreadyRunningMessage);
     }
@@ -764,7 +764,7 @@ public class KnowledgeSourceHandlersTests
     {
         var source = Stored(10);
         _sources.Add(source);
-        var start = () => StartSyncHandler().Handle(new StartKnowledgeSourceSyncCommand(10), CancellationToken.None);
+        var start = () => StartSyncHandler().HandleAsync(new StartKnowledgeSourceSyncCommand(10), CancellationToken.None);
 
         _options.Enabled = false;
         await start.Should().ThrowAsync<KnowledgeSourceRefusedException>();
@@ -794,11 +794,11 @@ public class KnowledgeSourceHandlersTests
             PushKey = "crm"
         });
 
-        var update = () => UpdateHandler().Handle(
+        var update = () => UpdateHandler().HandleAsync(
             new UpdateKnowledgeSourceCommand(10, "Wiki", "https://acme.atlassian.net/wiki", ["ENG"], null, null, Email, ApiToken),
             CancellationToken.None);
-        var test = () => TestHandler().Handle(new TestKnowledgeSourceCommand(10, null, null, null, null), CancellationToken.None);
-        var start = () => StartSyncHandler().Handle(new StartKnowledgeSourceSyncCommand(10), CancellationToken.None);
+        var test = () => TestHandler().HandleAsync(new TestKnowledgeSourceCommand(10, null, null, null, null), CancellationToken.None);
+        var start = () => StartSyncHandler().HandleAsync(new StartKnowledgeSourceSyncCommand(10), CancellationToken.None);
 
         await update.Should().ThrowAsync<InvalidOperationException>().WithMessage(KnowledgeSourceInput.NotConfluenceMessage);
         await test.Should().ThrowAsync<InvalidOperationException>().WithMessage(KnowledgeSourceInput.NotConfluenceMessage);
@@ -816,7 +816,7 @@ public class KnowledgeSourceHandlersTests
             .Setup(x => x.GetStatusAsync(BackgroundTaskKind.KnowledgeSourceSync, 10, 51, It.IsAny<CancellationToken>()))
             .ReturnsAsync(status);
 
-        var result = await new GetKnowledgeSourceSyncHandler(_tasks.Object).Handle(new GetKnowledgeSourceSyncQuery(10, 51), CancellationToken.None);
+        var result = await new GetKnowledgeSourceSyncHandler(_tasks.Object).HandleAsync(new GetKnowledgeSourceSyncQuery(10, 51), CancellationToken.None);
 
         result.Should().Be(status);
     }
@@ -984,12 +984,12 @@ public class KnowledgeSourceHandlersTests
     [Test]
     public async Task Create_IsRefused_ForANameLongerThanTheColumn_AndAcceptsOneAtTheLimit()
     {
-        var tooLong = () => CreateHandler().Handle(NewSource(name: new string('n', ProjectKnowledgeSource.MaxNameLength + 1)), CancellationToken.None);
+        var tooLong = () => CreateHandler().HandleAsync(NewSource(name: new string('n', ProjectKnowledgeSource.MaxNameLength + 1)), CancellationToken.None);
 
         await tooLong.Should().ThrowAsync<BeaconValidationException>().WithMessage(KnowledgeSourceInput.NameTooLongMessage);
         AssertNothingWritten();
 
-        await CreateHandler().Handle(NewSource(name: new string('n', ProjectKnowledgeSource.MaxNameLength)), CancellationToken.None);
+        await CreateHandler().HandleAsync(NewSource(name: new string('n', ProjectKnowledgeSource.MaxNameLength)), CancellationToken.None);
 
         _world.Saved.OfType<ProjectKnowledgeSource>().Should().ContainSingle().Which.Name.Should().HaveLength(ProjectKnowledgeSource.MaxNameLength);
     }
@@ -997,7 +997,7 @@ public class KnowledgeSourceHandlersTests
     [Test]
     public async Task Create_IsRefused_ForABlankName()
     {
-        var act = () => CreateHandler().Handle(NewSource(name: "   "), CancellationToken.None);
+        var act = () => CreateHandler().HandleAsync(NewSource(name: "   "), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage(KnowledgeSourceInput.NameRequiredMessage);
         AssertNothingWritten();
@@ -1008,7 +1008,7 @@ public class KnowledgeSourceHandlersTests
     {
         var keys = Enumerable.Range(0, 3).Select(x => new string((char)('A' + x), 200)).ToList();
 
-        var act = () => CreateHandler().Handle(NewSource(spaceKeys: keys), CancellationToken.None);
+        var act = () => CreateHandler().HandleAsync(NewSource(spaceKeys: keys), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconValidationException>().WithMessage(KnowledgeSourceInput.ScopeTooLongMessage);
         AssertNothingWritten();
@@ -1019,7 +1019,7 @@ public class KnowledgeSourceHandlersTests
     {
         var labels = new List<string> { new('a', 150), new('b', 150) };
 
-        var act = () => CreateHandler().Handle(NewSource(labels: labels), CancellationToken.None);
+        var act = () => CreateHandler().HandleAsync(NewSource(labels: labels), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconValidationException>().WithMessage(KnowledgeSourceInput.ScopeTooLongMessage);
         AssertNothingWritten();
@@ -1028,12 +1028,12 @@ public class KnowledgeSourceHandlersTests
     [Test]
     public async Task Create_IsRefused_ForASpaceKeyOverItsLimit_ForTooManyKeys_AndForALabelOverItsLimit()
     {
-        var longKey = () => CreateHandler().Handle(NewSource(spaceKeys: [new string('K', ConfluenceClient.MaxSpaceKeyLength + 1)]), CancellationToken.None);
-        var manyKeys = () => CreateHandler().Handle(
+        var longKey = () => CreateHandler().HandleAsync(NewSource(spaceKeys: [new string('K', ConfluenceClient.MaxSpaceKeyLength + 1)]), CancellationToken.None);
+        var manyKeys = () => CreateHandler().HandleAsync(
             NewSource(spaceKeys: Enumerable.Range(0, ConfluenceClient.MaxSpaceKeys + 1).Select(x => $"K{x}").ToList()),
             CancellationToken.None);
-        var longLabel = () => CreateHandler().Handle(NewSource(labels: [new string('l', ConfluenceClient.MaxLabelLength + 1)]), CancellationToken.None);
-        var manyLabels = () => CreateHandler().Handle(
+        var longLabel = () => CreateHandler().HandleAsync(NewSource(labels: [new string('l', ConfluenceClient.MaxLabelLength + 1)]), CancellationToken.None);
+        var manyLabels = () => CreateHandler().HandleAsync(
             NewSource(labels: Enumerable.Range(0, ConfluenceClient.MaxLabels + 1).Select(x => $"l{x}").ToList()),
             CancellationToken.None);
 
@@ -1051,7 +1051,7 @@ public class KnowledgeSourceHandlersTests
     {
         var command = new CreateKnowledgeSourceCommand(ProjectId, "Wiki", "https://acme.atlassian.net/wiki", ["ENG"], null, rootPageId, Email, ApiToken);
 
-        var act = () => CreateHandler().Handle(command, CancellationToken.None);
+        var act = () => CreateHandler().HandleAsync(command, CancellationToken.None);
 
         await act.Should().ThrowAsync<KnowledgeSourceRefusedException>().WithMessage(ConfluenceClient.RootPageMessage);
         AssertNothingWritten();
@@ -1066,9 +1066,9 @@ public class KnowledgeSourceHandlersTests
         var longScope = new UpdateKnowledgeSourceCommand(10, "Wiki", "https://acme.atlassian.net/wiki", [new string('A', 200), new string('B', 200), new string('C', 200)], null, null, null, "");
         var badRoot = new UpdateKnowledgeSourceCommand(10, "Wiki", "https://acme.atlassian.net/wiki", ["ENG"], null, "1234567890123456789012", null, "");
 
-        await ((Func<Task>)(() => UpdateHandler().Handle(longName, CancellationToken.None))).Should().ThrowAsync<BeaconValidationException>().WithMessage(KnowledgeSourceInput.NameTooLongMessage);
-        await ((Func<Task>)(() => UpdateHandler().Handle(longScope, CancellationToken.None))).Should().ThrowAsync<BeaconValidationException>().WithMessage(KnowledgeSourceInput.ScopeTooLongMessage);
-        await ((Func<Task>)(() => UpdateHandler().Handle(badRoot, CancellationToken.None))).Should().ThrowAsync<KnowledgeSourceRefusedException>().WithMessage(ConfluenceClient.RootPageMessage);
+        await ((Func<Task>)(() => UpdateHandler().HandleAsync(longName, CancellationToken.None))).Should().ThrowAsync<BeaconValidationException>().WithMessage(KnowledgeSourceInput.NameTooLongMessage);
+        await ((Func<Task>)(() => UpdateHandler().HandleAsync(longScope, CancellationToken.None))).Should().ThrowAsync<BeaconValidationException>().WithMessage(KnowledgeSourceInput.ScopeTooLongMessage);
+        await ((Func<Task>)(() => UpdateHandler().HandleAsync(badRoot, CancellationToken.None))).Should().ThrowAsync<KnowledgeSourceRefusedException>().WithMessage(ConfluenceClient.RootPageMessage);
 
         source.Name.Should().Be("Wiki");
         source.SpaceKeys.Should().Be("ENG");

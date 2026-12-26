@@ -160,8 +160,8 @@ public class DocumentAudienceTests
     {
         var factory = OneDocumentPerStoredAudience().Factory().Object;
 
-        var list = await new GetImportedDocumentsHandler(factory, TestAudiences.Project).Handle(new GetImportedDocumentsQuery(ProjectId), CancellationToken.None);
-        var one = await new GetImportedDocumentHandler(factory, TestAudiences.Project).Handle(new GetImportedDocumentQuery(ProjectId, 20), CancellationToken.None);
+        var list = await new GetImportedDocumentsHandler(factory, TestAudiences.Project).HandleAsync(new GetImportedDocumentsQuery(ProjectId), CancellationToken.None);
+        var one = await new GetImportedDocumentHandler(factory, TestAudiences.Project).HandleAsync(new GetImportedDocumentQuery(ProjectId, 20), CancellationToken.None);
 
         list.Documents.Select(x => x.Id).Should().BeEquivalentTo([10, 11, 12, 20, 21, 22]);
         one.Document!.Id.Should().Be(20);
@@ -179,7 +179,7 @@ public class DocumentAudienceTests
         async Task<List<int>> ServedAsync()
         {
             await using var context = new DocsTestContext(store);
-            var listed = (await handler.Handle(new GetImportedDocumentsQuery(ProjectId), CancellationToken.None)).Documents.Select(x => x.Id).ToList();
+            var listed = (await handler.HandleAsync(new GetImportedDocumentsQuery(ProjectId), CancellationToken.None)).Documents.Select(x => x.Id).ToList();
             var found = await KnowledgeGraphService.BuildImportedDocsQuery(context, ProjectId, ["refunds"], DocumentAudienceScope.Public, 50).ToListAsync();
             var chunks = await context.McpDocChunks.WhereServed(DocumentAudienceScope.Public).ToListAsync();
             found.Select(x => x.Id).Should().BeEquivalentTo(listed);

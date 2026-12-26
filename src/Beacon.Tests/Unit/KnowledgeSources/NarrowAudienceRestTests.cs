@@ -24,7 +24,7 @@ using Beacon.Core.Services.Security;
 using Beacon.Tests.Common;
 using Beacon.Tests.Unit.HostDocs;
 using FluentAssertions;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -42,7 +42,7 @@ namespace Beacon.Tests.Unit.KnowledgeSources;
 /// A caller whose highest document audience is narrower than the project (<c>SignedIn</c>, <c>Public</c>) reaches nothing
 /// but imported documents through the REST API (§1.18), whether its credential or the host's audience resolver says so: every
 /// route <c>MapBeaconApi</c>, <c>MapLoginEndpoints</c> and <c>MapSetupEndpoints</c> map is refused with 403 before
-/// anything of it runs, but the four that serve documents and the anonymous ones, and every MediatR request but the four
+/// anything of it runs, but the four that serve documents and the anonymous ones, and every mediator request but the four
 /// behind them is refused again in the pipeline.
 /// </summary>
 [TestFixture]
@@ -276,7 +276,7 @@ public class NarrowAudienceRestTests
 
     // The pipeline refuses it too, so a host endpoint or a new route that forgets the audience still serves nothing.
     [Test]
-    public async Task AnyOtherMediatRRequest_IsRefusedInThePipeline([Values(DocumentAudience.SignedIn, DocumentAudience.Public)] DocumentAudience audience)
+    public async Task AnyOtherRequest_IsRefusedInThePipeline([Values(DocumentAudience.SignedIn, DocumentAudience.Public)] DocumentAudience audience)
     {
         BeaconApiRoutes.RequestTypes().Where(x => typeof(IServesImportedDocuments).IsAssignableFrom(x)).Should().BeEquivalentTo(
             [typeof(GetImportedDocumentsQuery), typeof(GetImportedDocumentQuery), typeof(GetQuestionAnswersQuery), typeof(GetUploadedDocumentsQuery)]);
@@ -285,9 +285,9 @@ public class NarrowAudienceRestTests
         var behaviour = new ProjectAuthorizationBehavior<GetProjectDetailQuery, GetProjectDetailResult>(provider);
         var reached = false;
 
-        var act = () => behaviour.Handle(
+        var act = () => behaviour.HandleAsync(
             new GetProjectDetailQuery(ProjectId),
-            _ =>
+            (_, _) =>
             {
                 reached = true;
 
@@ -305,7 +305,7 @@ public class NarrowAudienceRestTests
     // No endpoint filter runs for a request the host's own code sends: the pipeline alone holds the credential's limit there,
     // whatever the host's resolver answers. The document reads are refused too, as they would filter by the wider answer.
     [Test]
-    public async Task EveryMediatRRequest_IsRefusedInThePipeline_WhenTheHostsResolverIsWiderThanTheCredential(
+    public async Task EveryRequest_IsRefusedInThePipeline_WhenTheHostsResolverIsWiderThanTheCredential(
         [Values(DocumentAudience.SignedIn, DocumentAudience.Public)] DocumentAudience credential)
     {
         var requests = BeaconApiRoutes.RequestTypes().Where(x => !x.ContainsGenericParameters).ToList();
@@ -352,12 +352,12 @@ public class NarrowAudienceRestTests
         var factory = store.Factory().Object;
         var audiences = TestAudiences.Of(highest);
 
-        var list = await new GetImportedDocumentsHandler(factory, audiences).Handle(new GetImportedDocumentsQuery(ProjectId), CancellationToken.None);
+        var list = await new GetImportedDocumentsHandler(factory, audiences).HandleAsync(new GetImportedDocumentsQuery(ProjectId), CancellationToken.None);
 
         list.Documents.Select(x => x.Id).Should().BeEquivalentTo(served);
         foreach (var id in new[] { 10, 11, 12 })
         {
-            var read = () => new GetImportedDocumentHandler(factory, audiences).Handle(new GetImportedDocumentQuery(ProjectId, id), CancellationToken.None);
+            var read = () => new GetImportedDocumentHandler(factory, audiences).HandleAsync(new GetImportedDocumentQuery(ProjectId, id), CancellationToken.None);
             if (served.Contains(id))
             {
                 (await read()).Document!.Id.Should().Be(id);
@@ -388,7 +388,7 @@ public class NarrowAudienceRestTests
         });
         var audiences = TestAudiences.Of(highest);
 
-        var page = await new GetQuestionAnswersHandler(store.Factory().Object, audiences).Handle(new GetQuestionAnswersQuery { ProjectId = ProjectId }, CancellationToken.None);
+        var page = await new GetQuestionAnswersHandler(store.Factory().Object, audiences).HandleAsync(new GetQuestionAnswersQuery { ProjectId = ProjectId }, CancellationToken.None);
 
         page.Items.Should().HaveCount(audiences.Highest.Served.Contains(source) ? 1 : 0);
     }
@@ -412,7 +412,7 @@ public class NarrowAudienceRestTests
         var audiences = TestAudiences.Of(highest);
 
         var page = await new GetUploadedDocumentsHandler(store.Factory().Object, audiences, Mock.Of<IBackgroundTaskService>(), TimeProvider.System)
-            .Handle(new GetUploadedDocumentsQuery { KnowledgeSourceId = 3 }, CancellationToken.None);
+            .HandleAsync(new GetUploadedDocumentsQuery { KnowledgeSourceId = 3 }, CancellationToken.None);
 
         page.Items.Should().HaveCount(audiences.Highest.Served.Contains(source) ? 1 : 0);
     }
@@ -442,7 +442,7 @@ public class NarrowAudienceRestTests
         await using var provider = Pipeline(audience, audit);
         var behaviour = new ProjectAuthorizationBehavior<UncheckedDocumentRead, string>(provider);
 
-        var answer = await behaviour.Handle(new UncheckedDocumentRead(), _ => Task.FromResult("documents"), CancellationToken.None);
+        var answer = await behaviour.HandleAsync(new UncheckedDocumentRead(), (_, _) => Task.FromResult("documents"), CancellationToken.None);
 
         answer.Should().Be("documents");
         audit.Events.Should().BeEmpty();
@@ -495,14 +495,14 @@ public class NarrowAudienceRestTests
         audit.Events.Should().BeEmpty();
     }
 
-    private sealed record UncheckedDocumentRead : IServesImportedDocuments;
+    private sealed record UncheckedDocumentRead : IRequest<string>, IServesImportedDocuments;
 
     private static Task<bool> PassesThePipelineAsync(Type request, IServiceProvider services)
     {
         var response = request.GetInterfaces()
             .Where(x => x.IsGenericType && x.GetGenericTypeDefinition() == typeof(IRequest<>))
             .Select(x => x.GetGenericArguments()[0])
-            .FirstOrDefault(typeof(MediatR.Unit));
+            .First();
 
         return (Task<bool>)typeof(NarrowAudienceRestTests)
             .GetMethod(nameof(PassesAsync), BindingFlags.NonPublic | BindingFlags.Static)!
@@ -512,14 +512,14 @@ public class NarrowAudienceRestTests
 
     // The request is never read: it is refused before its project checks.
     private static async Task<bool> PassesAsync<TRequest, TResponse>(IServiceProvider services)
-        where TRequest : notnull
+        where TRequest : IRequest<TResponse>
     {
         var reached = false;
         try
         {
-            await new ProjectAuthorizationBehavior<TRequest, TResponse>(services).Handle(
+            await new ProjectAuthorizationBehavior<TRequest, TResponse>(services).HandleAsync(
                 (TRequest)RuntimeHelpers.GetUninitializedObject(typeof(TRequest)),
-                _ =>
+                (_, _) =>
                 {
                     reached = true;
 

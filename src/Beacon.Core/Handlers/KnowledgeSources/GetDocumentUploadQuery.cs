@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Authorization;
 using Beacon.Core.BackgroundTasks;
@@ -14,7 +14,7 @@ internal sealed class GetDocumentUploadHandler(
     TimeProvider timeProvider)
     : IRequestHandler<GetDocumentUploadQuery, BackgroundTaskStatus?>
 {
-    public async Task<BackgroundTaskStatus?> Handle(GetDocumentUploadQuery request, CancellationToken cancellationToken)
+    public async Task<BackgroundTaskStatus?> HandleAsync(GetDocumentUploadQuery request, CancellationToken cancellationToken)
     {
         await WaitingUploadCleanup.RunAsync(contextFactory, backgroundTasks, request.KnowledgeSourceId, timeProvider, cancellationToken);
 

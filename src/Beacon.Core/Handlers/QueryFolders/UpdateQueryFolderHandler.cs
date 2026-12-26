@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Beacon.Core.Data;
@@ -16,7 +16,7 @@ internal sealed class UpdateQueryFolderHandler(
     ILogger<UpdateQueryFolderHandler> logger)
     : IRequestHandler<UpdateQueryFolderCommand, Unit>
 {
-    public async Task<Unit> Handle(UpdateQueryFolderCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(UpdateQueryFolderCommand request, CancellationToken cancellationToken)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 

@@ -5,7 +5,7 @@ using Beacon.Core.BackgroundTasks;
 using Beacon.Core.Configuration;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Handlers.KnowledgeSources;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 

@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Beacon.Core.Authorization;
@@ -16,9 +16,9 @@ internal sealed class DeleteQuestionAnswerHandler(
     IKnowledgeDocumentWriter writer,
     IOptions<KnowledgeSourceOptions> options,
     ISecurityAuditRecorder securityAudit)
-    : IRequestHandler<DeleteQuestionAnswerCommand>
+    : IRequestHandler<DeleteQuestionAnswerCommand, Unit>
 {
-    public async Task Handle(DeleteQuestionAnswerCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(DeleteQuestionAnswerCommand request, CancellationToken cancellationToken)
     {
         KnowledgeSourceInput.RequireEnabled(options.Value, KnowledgeSourceType.QuestionAnswers);
         var pair = await PairAsync(request, cancellationToken);
@@ -44,6 +44,8 @@ internal sealed class DeleteQuestionAnswerHandler(
         {
             throw new BeaconNotFoundException(QuestionAnswerSource.PairNotFoundMessage);
         }
+
+        return Unit.Value;
     }
 
     private async Task<StoredPair> PairAsync(DeleteQuestionAnswerCommand request, CancellationToken cancellationToken)
@@ -61,7 +63,7 @@ internal sealed class DeleteQuestionAnswerHandler(
 public record DeleteQuestionAnswerCommand(
     int ProjectId,
     [property: ProjectScopeExempt("a document of ProjectId: the handler reads the pair only within that project")] int DocumentId)
-    : IRequest, IProjectAuthorizedRequest
+    : IRequest<Unit>, IProjectAuthorizedRequest
 {
     IEnumerable<ProjectCheck> IProjectAuthorizedRequest.ProjectChecks =>
     [

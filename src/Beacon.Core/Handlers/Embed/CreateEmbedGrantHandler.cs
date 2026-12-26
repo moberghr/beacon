@@ -7,7 +7,7 @@ using Beacon.Core.Data.Enums;
 using Beacon.Core.SavedQueries;
 using Beacon.Core.SecurityAudit;
 using Beacon.Core.Services.Embed;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -44,7 +44,7 @@ internal sealed class CreateEmbedGrantHandler(
     /// <summary>The longest fixed parameter value, as for a saved-query tool's string argument.</summary>
     public const int MaxValueLength = SavedQueryArgumentConverter.MaxStringArgumentLength;
 
-    public async Task<CreateEmbedGrantResult> Handle(CreateEmbedGrantCommand request, CancellationToken cancellationToken)
+    public async Task<CreateEmbedGrantResult> HandleAsync(CreateEmbedGrantCommand request, CancellationToken cancellationToken)
     {
         var options = embedOptions.Value;
         if (!options.Enabled)

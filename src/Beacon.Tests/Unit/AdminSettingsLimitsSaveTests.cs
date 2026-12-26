@@ -51,7 +51,7 @@ public class AdminSettingsLimitsSaveTests
         var service = Service(store, manager);
         var displayed = await service.GetSettingsAsync(CancellationToken.None);
 
-        await Update(service, SecurityAdmin()).Handle(Echo(displayed, model: "gpt-next"), CancellationToken.None);
+        await Update(service, SecurityAdmin()).HandleAsync(Echo(displayed, model: "gpt-next"), CancellationToken.None);
 
         store.Rows.Select(x => x.Key).Should().Contain("LLM.Model").And.NotContain(LimitKeys);
         queue.AppliedLimits.Should().BeEquivalentTo(HostLimits, x => x.ExcludingMissingMembers());
@@ -73,7 +73,7 @@ public class AdminSettingsLimitsSaveTests
         var service = Service(store, manager);
         var displayed = await service.GetSettingsAsync(CancellationToken.None);
 
-        var act = () => Update(service, SecurityAdmin()).Handle(
+        var act = () => Update(service, SecurityAdmin()).HandleAsync(
             Echo(displayed, model: "gpt-next") with { LlmMaxConcurrentRequests = 2 },
             CancellationToken.None);
 
@@ -90,10 +90,10 @@ public class AdminSettingsLimitsSaveTests
         var service = Service(store, manager);
         var earlierRead = await service.GetSettingsAsync(CancellationToken.None);
 
-        await Update(service, TestPermissions.Admin).Handle(
+        await Update(service, TestPermissions.Admin).HandleAsync(
             Echo(earlierRead, model: "gpt") with { LlmRateLimitsEnabled = true, LlmRequestsPerMinute = 30 },
             CancellationToken.None);
-        await Update(new EarlierRead(service, earlierRead), SecurityAdmin()).Handle(
+        await Update(new EarlierRead(service, earlierRead), SecurityAdmin()).HandleAsync(
             Echo(earlierRead, model: "gpt-next") with { LlmRateLimitsEnabled = false },
             CancellationToken.None);
 
@@ -110,7 +110,7 @@ public class AdminSettingsLimitsSaveTests
         var service = Service(store, manager);
         var displayed = await service.GetSettingsAsync(CancellationToken.None);
 
-        await Update(service, TestPermissions.Admin).Handle(
+        await Update(service, TestPermissions.Admin).HandleAsync(
             Echo(displayed, model: "gpt") with { LlmMaxConcurrentRequests = 3, LlmRateLimitsEnabled = false },
             CancellationToken.None);
 

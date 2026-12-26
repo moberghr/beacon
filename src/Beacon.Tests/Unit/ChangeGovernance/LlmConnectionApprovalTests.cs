@@ -50,7 +50,7 @@ public class LlmConnectionApprovalTests
         var harness = new Harness();
         harness.StoreConnection();
 
-        await harness.Handler(Ben).Handle(ChangeOfProvider() with { BaseUrl = "https://beacon.new.example", LlmMonthlyBudget = 42 }, CancellationToken.None);
+        await harness.Handler(Ben).HandleAsync(ChangeOfProvider() with { BaseUrl = "https://beacon.new.example", LlmMonthlyBudget = 42 }, CancellationToken.None);
         harness.Store.Commit();
 
         var request = harness.Store.Requests.Should().ContainSingle().Subject;
@@ -93,7 +93,7 @@ public class LlmConnectionApprovalTests
         harness.StoreConnection();
         harness.Updater.Fails = true;
 
-        await harness.Handler(Ben).Handle(ChangeOfProvider() with { BaseUrl = "https://beacon.new.example" }, CancellationToken.None);
+        await harness.Handler(Ben).HandleAsync(ChangeOfProvider() with { BaseUrl = "https://beacon.new.example" }, CancellationToken.None);
         harness.Store.Commit();
 
         harness.Store.Requests.Should().ContainSingle().Which.Status.Should().Be(ApprovalStatus.Pending);
@@ -106,10 +106,10 @@ public class LlmConnectionApprovalTests
     {
         var harness = new Harness();
         harness.StoreConnection();
-        await harness.Handler(Ada).Handle(ChangeOfProvider(), CancellationToken.None);
+        await harness.Handler(Ada).HandleAsync(ChangeOfProvider(), CancellationToken.None);
         harness.Store.Commit();
 
-        var act = () => harness.Handler(Ben).Handle(ChangeOfProvider() with { LlmProvider = AiProvider.Claude, BaseUrl = "https://beacon.other.example" }, CancellationToken.None);
+        var act = () => harness.Handler(Ben).HandleAsync(ChangeOfProvider() with { LlmProvider = AiProvider.Claude, BaseUrl = "https://beacon.other.example" }, CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconConflictException>().WithMessage(ChangeApprovalSubmitter.OtherPendingMessage(ChangeApprovalKind.LlmConnection));
         harness.Store.Requests.Should().ContainSingle().Which.RequestedByUserId.Should().Be(Ada);
@@ -121,11 +121,11 @@ public class LlmConnectionApprovalTests
     {
         var harness = new Harness();
         harness.StoreConnection();
-        await harness.Handler(Ben).Handle(ChangeOfProvider(), CancellationToken.None);
+        await harness.Handler(Ben).HandleAsync(ChangeOfProvider(), CancellationToken.None);
         harness.Store.Commit();
         var first = harness.Store.Requests.Single();
 
-        await harness.Handler(Ben).Handle(ChangeOfProvider() with { LlmProvider = AiProvider.Claude }, CancellationToken.None);
+        await harness.Handler(Ben).HandleAsync(ChangeOfProvider() with { LlmProvider = AiProvider.Claude }, CancellationToken.None);
         harness.Store.Commit();
 
         first.Status.Should().Be(ApprovalStatus.Superseded);
@@ -140,7 +140,7 @@ public class LlmConnectionApprovalTests
         var harness = new Harness { SaveFailure = new DbUpdateException("duplicate", new PostgresException("duplicate", "ERROR", "ERROR", "23505")) };
         harness.StoreConnection();
 
-        var act = () => harness.Handler(Ben).Handle(ChangeOfProvider(), CancellationToken.None);
+        var act = () => harness.Handler(Ben).HandleAsync(ChangeOfProvider(), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconConflictException>().WithMessage(ChangeApprovalSubmitter.OtherPendingMessage(ChangeApprovalKind.LlmConnection));
         harness.Store.Offline.Commits.Should().Be(0);
@@ -157,7 +157,7 @@ public class LlmConnectionApprovalTests
             ? Save(apiKey: ProposedKey)
             : Save(model: "gpt-next");
 
-        await harness.Handler(Ben).Handle(command, CancellationToken.None);
+        await harness.Handler(Ben).HandleAsync(command, CancellationToken.None);
 
         harness.Store.Requests.Should().BeEmpty();
         var stored = await harness.Settings().GetSettingsAsync(CancellationToken.None);
@@ -176,7 +176,7 @@ public class LlmConnectionApprovalTests
             ? Save() with { LlmRegion = "eu-west-1" }
             : Save() with { LlmBedrockAuthMode = BedrockAuthMode.AccessKey };
 
-        await harness.Handler(Ben).Handle(command, CancellationToken.None);
+        await harness.Handler(Ben).HandleAsync(command, CancellationToken.None);
         harness.Store.Commit();
 
         harness.Store.Requests.Should().ContainSingle().Which.ChangeSummary.Should().Be(summary);
@@ -194,7 +194,7 @@ public class LlmConnectionApprovalTests
         await harness.Settings().GetSettingsAsync(CancellationToken.None);
         harness.ReplaceStoredConnection();
 
-        await harness.Handler(Ben).Handle(Save(apiKey: StoredKey), CancellationToken.None);
+        await harness.Handler(Ben).HandleAsync(Save(apiKey: StoredKey), CancellationToken.None);
         harness.Store.Commit();
 
         harness.Store.Requests.Should().ContainSingle().Which.ChangeSummary.Should().Be("Provider changed");
@@ -210,7 +210,7 @@ public class LlmConnectionApprovalTests
         await harness.Settings().GetSettingsAsync(CancellationToken.None);
         harness.ReplaceStoredConnection();
 
-        var act = () => harness.Handler(Ben, TestPermissions.Holding(BeaconPermissions.SecurityAdmin)).Handle(Save(model: "gpt-next"), CancellationToken.None);
+        var act = () => harness.Handler(Ben, TestPermissions.Holding(BeaconPermissions.SecurityAdmin)).HandleAsync(Save(model: "gpt-next"), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>().WithMessage(LlmConnectionSettings.AdminOnlyMessage);
         harness.Store.Settings.Single(x => x.Key == "LLM.Provider").Value.Should().Be(nameof(AiProvider.AzureOpenAI));
@@ -223,7 +223,7 @@ public class LlmConnectionApprovalTests
         var harness = new Harness();
         harness.StoreConnection();
 
-        var act = () => harness.Handler(Ben, TestPermissions.Holding(BeaconPermissions.SecurityAdmin)).Handle(ChangeOfProvider(), CancellationToken.None);
+        var act = () => harness.Handler(Ben, TestPermissions.Holding(BeaconPermissions.SecurityAdmin)).HandleAsync(ChangeOfProvider(), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>().WithMessage(LlmConnectionSettings.AdminOnlyMessage);
         harness.Store.Requests.Should().BeEmpty();
@@ -237,7 +237,7 @@ public class LlmConnectionApprovalTests
     {
         var harness = new Harness();
 
-        await harness.Handler(Ben).Handle(Save(provider: AiProvider.OpenAI, apiKey: ProposedKey), CancellationToken.None);
+        await harness.Handler(Ben).HandleAsync(Save(provider: AiProvider.OpenAI, apiKey: ProposedKey), CancellationToken.None);
         harness.Store.Commit();
 
         var request = harness.Store.Requests.Should().ContainSingle().Subject;
@@ -254,12 +254,12 @@ public class LlmConnectionApprovalTests
     {
         var harness = new Harness();
         harness.StoreConnection();
-        await harness.Handler(Ada).Handle(ChangeOfProvider(), CancellationToken.None);
+        await harness.Handler(Ada).HandleAsync(ChangeOfProvider(), CancellationToken.None);
         harness.Store.Commit();
         var pending = harness.Store.Requests.Single();
         harness.Configuration.ApprovalWorkflow.CoversLlmConnection = false;
 
-        await harness.Handler(Ben).Handle(ChangeOfProvider() with { LlmProvider = AiProvider.Claude }, CancellationToken.None);
+        await harness.Handler(Ben).HandleAsync(ChangeOfProvider() with { LlmProvider = AiProvider.Claude }, CancellationToken.None);
 
         (await harness.Settings().GetSettingsAsync(CancellationToken.None)).LlmProvider.Should().Be(AiProvider.Claude);
         pending.Status.Should().Be(ApprovalStatus.Superseded);
@@ -456,7 +456,7 @@ public class LlmConnectionApprovalTests
         var harness = new Harness();
         harness.StoreConnection();
         var request = await harness.SubmittedAsync(Ben);
-        await harness.Handler(Ben).Handle(Save(apiKey: "rotated-key-value"), CancellationToken.None);
+        await harness.Handler(Ben).HandleAsync(Save(apiKey: "rotated-key-value"), CancellationToken.None);
 
         var act = () => harness.Decisions(Ada).ApproveAsync(request.Id, null, request.PayloadHash, CancellationToken.None);
 
@@ -523,7 +523,7 @@ public class LlmConnectionApprovalTests
 
         listed.Status = ApprovalStatus.Pending;
         listed.EncryptedPayload = "staged";
-        await harness.Handler(Ben).Handle(ChangeOfProvider(), CancellationToken.None);
+        await harness.Handler(Ben).HandleAsync(ChangeOfProvider(), CancellationToken.None);
 
         listed.Should().BeEquivalentTo(new { Status = ApprovalStatus.Superseded, EncryptedPayload = (string?)null }, x => x.ExcludingMissingMembers());
         harness.Store.Saved.OfType<ChangeApprovalRequest>().Should().Contain(x => x.RequestedByUserId == Ben && x.Status == ApprovalStatus.Pending);
@@ -563,7 +563,7 @@ public class LlmConnectionApprovalTests
     {
         var harness = new Harness();
         harness.StoreConnection();
-        await harness.Handler(Ben).Handle(Save(endpoint: "https://api.openai.example/v2", apiKey: StoredKey), CancellationToken.None);
+        await harness.Handler(Ben).HandleAsync(Save(endpoint: "https://api.openai.example/v2", apiKey: StoredKey), CancellationToken.None);
         harness.Store.Commit();
         var request = harness.Store.Requests.Single();
 
@@ -591,7 +591,7 @@ public class LlmConnectionApprovalTests
         Task? rotation = null;
         harness.Stager.BeforeStage(AppSettingsParts.ConnectionOnly, async () =>
         {
-            rotation = harness.Handler(Ada).Handle(Save(apiKey: "rotated-key-value"), CancellationToken.None);
+            rotation = harness.Handler(Ada).HandleAsync(Save(apiKey: "rotated-key-value"), CancellationToken.None);
             await Task.WhenAny(rotation, harness.Lock.Waiting);
         });
 
@@ -623,7 +623,7 @@ public class LlmConnectionApprovalTests
             await Task.WhenAny(approval, harness.Lock.Waiting);
         });
 
-        await harness.Handler(Ben).Handle(Save(apiKey: "rotated-key-value"), CancellationToken.None);
+        await harness.Handler(Ben).HandleAsync(Save(apiKey: "rotated-key-value"), CancellationToken.None);
         harness.Lock.Resume();
         var decided = () => approval!.WaitAsync(TimeSpan.FromSeconds(10));
 
@@ -643,7 +643,7 @@ public class LlmConnectionApprovalTests
         harness.StoreConnection();
         harness.Configuration.ApprovalWorkflow.CoversLlmConnection = false;
 
-        await harness.Handler(Ben).Handle(Save(apiKey: "rotated-key-value"), CancellationToken.None);
+        await harness.Handler(Ben).HandleAsync(Save(apiKey: "rotated-key-value"), CancellationToken.None);
 
         harness.Lock.Acquired.Should().Be(1);
         (await harness.Settings().GetSettingsAsync(CancellationToken.None)).LlmApiKey.Should().Be("rotated-key-value");
@@ -659,7 +659,7 @@ public class LlmConnectionApprovalTests
         (await harness.Settings().GetSettingsAsync(CancellationToken.None)).LlmApiKey.Should().Be(StoredKey);
         harness.Store.Settings.Single(x => x.Key == "LLM.ApiKey").Value = Encryption.Encrypt("replaced-key-value");
 
-        await harness.Handler(Ben).Handle(Save(model: "gpt-next"), CancellationToken.None);
+        await harness.Handler(Ben).HandleAsync(Save(model: "gpt-next"), CancellationToken.None);
 
         Encryption.Decrypt(harness.Store.Settings.Single(x => x.Key == "LLM.ApiKey").Value!).Should().Be("replaced-key-value");
         harness.Store.Settings.Single(x => x.Key == "LLM.Model").Value.Should().Be("gpt-next");
@@ -812,7 +812,7 @@ public class LlmConnectionApprovalTests
         // The change of the provider and endpoint, submitted by requester and committed.
         public async Task<ChangeApprovalRequest> SubmittedAsync(string requester)
         {
-            await Handler(requester).Handle(ChangeOfProvider(), CancellationToken.None);
+            await Handler(requester).HandleAsync(ChangeOfProvider(), CancellationToken.None);
             Store.Commit();
 
             return Store.Requests.Single(x => x.Status == ApprovalStatus.Pending);

@@ -25,6 +25,7 @@ using Microsoft.Extensions.Options;
 using Beacon.Core.Worker;
 using Beacon.Core.Worker.Services;
 using Beacon.Core.SavedQueries;
+using Warp.Core.Handlers;
 
 namespace Beacon.Core;
 
@@ -142,14 +143,14 @@ public static class ServiceConfiguration
                 configurationOptions.Authentication.ProviderType);
         }
 
-        // MediatR for CQRS pattern
+        // Warp's in-memory mediator for the CQRS pattern: this assembly's handlers, found by its source generator.
         // Project authorization runs before the handler of every request that declares ProjectChecks; the behaviour
-        // is registered once and applies to every handler assembly.
-        services.AddMediatR(cfg =>
-        {
-            cfg.RegisterServicesFromAssembly(typeof(ServiceConfiguration).Assembly);
-            cfg.AddOpenBehavior(typeof(Authorization.ProjectAccess.ProjectAuthorizationBehavior<,>));
-        });
+        // is registered once and applies to every handler assembly. It is internal, so the generator leaves it out, and
+        // behaviours run in the order they are registered.
+        services.AddWarpMediator(null, typeof(ServiceConfiguration).Assembly);
+        services.TryAddEnumerable(ServiceDescriptor.Transient(
+            typeof(IPipelineBehavior<,>),
+            typeof(Authorization.ProjectAccess.ProjectAuthorizationBehavior<,>)));
 
         // Encryption service for sensitive data (e.g., connection strings). The key must be strong in every environment
         // (base64 of at least 32 bytes, never a published or placeholder value); the message never contains it. Values
