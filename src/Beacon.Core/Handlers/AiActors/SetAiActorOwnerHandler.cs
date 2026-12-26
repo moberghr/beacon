@@ -15,7 +15,7 @@ internal sealed class SetAiActorOwnerHandler(
     IBeaconPermissionAccessor permissionAccessor,
     ProjectRequestAuthorizer authorizer,
     ISecurityAuditRecorder securityAudit,
-    ILogger<SetAiActorOwnerHandler> logger) : IRequestHandler<SetAiActorOwnerCommand>
+    ILogger<SetAiActorOwnerHandler> logger) : IRequestHandler<SetAiActorOwnerCommand, Unit>
 {
     public const string OwnerMayNotQueryMessage =
         "The new creator cannot run this AI actor: they need access to work ad hoc in a project that holds its data source.";
@@ -23,7 +23,7 @@ internal sealed class SetAiActorOwnerHandler(
     /// <summary>The AI actor was changed (its owner, or archived) between the read of its owner and the change: nothing was written.</summary>
     public const string OwnerChangedMessage = "The AI actor changed while its owner was being set (its owner was changed by someone else, or it was archived); nothing was changed. Reload it and try again.";
 
-    public async Task Handle(SetAiActorOwnerCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> Handle(SetAiActorOwnerCommand request, CancellationToken cancellationToken)
     {
         var actor = await actorAccessor.GetCurrentAsync(cancellationToken);
         OwnerTransfer.Demand(
@@ -51,7 +51,7 @@ internal sealed class SetAiActorOwnerHandler(
             ?? throw new BeaconNotFoundException($"AI actor {request.ActorId} not found.");
         if (current.CreatedByUserId == ownerUserId)
         {
-            return;
+            return Unit.Value;
         }
 
         // Background think cycles run as the creator: a creator who may not work ad hoc with the actor's data source
@@ -78,6 +78,8 @@ internal sealed class SetAiActorOwnerHandler(
                         .Naming("previousOwnerUserId", current.CreatedByUserId)
                 ],
             cancellationToken);
+
+        return Unit.Value;
     }
 }
 
@@ -88,4 +90,4 @@ internal sealed class SetAiActorOwnerHandler(
 /// may work ad hoc with the actor's data source (409 otherwise); an AI actor that does not exist answers 404.
 /// </summary>
 [ProjectScopeExempt("ownership transfer, gated by the UserAdmin permission; the new owner's access is validated", Policy = BeaconPermissions.UserAdminPolicy)]
-public record SetAiActorOwnerCommand(int ActorId, int UserId) : IRequest;
+public record SetAiActorOwnerCommand(int ActorId, int UserId) : IRequest<Unit>;

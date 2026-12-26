@@ -23,11 +23,11 @@ internal sealed class UpdateGoldenCaseHandler(
     IBeaconActorAccessor actorAccessor,
     ISecurityAuditRecorder securityAudit,
     ILogger<UpdateGoldenCaseHandler> logger)
-    : IRequestHandler<UpdateGoldenCaseCommand>
+    : IRequestHandler<UpdateGoldenCaseCommand, Unit>
 {
     internal const string UnidentifiedEditorMessage = "Editing a golden case needs a signed-in Beacon user: who edited it is recorded.";
 
-    public async Task Handle(UpdateGoldenCaseCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> Handle(UpdateGoldenCaseCommand request, CancellationToken cancellationToken)
     {
         if (request.Question?.Length > InputLimits.GoldenQuestionMaxLength)
         {
@@ -112,6 +112,8 @@ internal sealed class UpdateGoldenCaseHandler(
                 .Digesting(CurationContentAudit.AfterKey, CurationContentAudit.Of(evalCase)),
             cancellationToken);
         await context.SaveChangesAsync(cancellationToken);
+
+        return Unit.Value;
     }
 
     private async Task<string> CheckedGoldSqlAsync(int dataSourceId, string goldSql, CancellationToken cancellationToken)
@@ -127,7 +129,7 @@ internal sealed class UpdateGoldenCaseHandler(
 }
 
 [ProjectScopeExempt("admin-gated curation (the eval harness)", Policy = ProjectScopeExemptAttribute.AdminPolicy)]
-public record UpdateGoldenCaseCommand : IRequest
+public record UpdateGoldenCaseCommand : IRequest<Unit>
 {
     public required int Id { get; init; }
     public string? Question { get; init; }

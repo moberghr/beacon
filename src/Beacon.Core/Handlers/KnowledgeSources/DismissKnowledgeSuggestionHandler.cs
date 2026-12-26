@@ -13,9 +13,9 @@ internal sealed class DismissKnowledgeSuggestionHandler(
     IDbContextFactory<BeaconContext> contextFactory,
     IOptions<KnowledgeSourceOptions> options,
     ISecurityAuditRecorder securityAudit)
-    : IRequestHandler<DismissKnowledgeSuggestionCommand>
+    : IRequestHandler<DismissKnowledgeSuggestionCommand, Unit>
 {
-    public async Task Handle(DismissKnowledgeSuggestionCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> Handle(DismissKnowledgeSuggestionCommand request, CancellationToken cancellationToken)
     {
         WaitingSuggestions.RequireEnabled(options.Value);
 
@@ -32,6 +32,8 @@ internal sealed class DismissKnowledgeSuggestionHandler(
                         .Add("reportCount", reportCount))
             ],
             cancellationToken);
+
+        return Unit.Value;
     }
 }
 
@@ -42,7 +44,7 @@ internal sealed class DismissKnowledgeSuggestionHandler(
 public record DismissKnowledgeSuggestionCommand(
     int ProjectId,
     [property: ProjectScopeExempt("a suggestion of ProjectId: the handler reads it only within that project")] int SuggestionId)
-    : IRequest, IProjectAuthorizedRequest
+    : IRequest<Unit>, IProjectAuthorizedRequest
 {
     IEnumerable<ProjectCheck> IProjectAuthorizedRequest.ProjectChecks =>
     [

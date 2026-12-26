@@ -4,11 +4,13 @@ using Beacon.Core.KnowledgeSources.Suggestions;
 
 namespace Beacon.Core.Handlers.KnowledgeSources;
 
-internal sealed class SuggestQuestionAnswerHandler(IKnowledgeSuggestionService suggestions) : IRequestHandler<SuggestQuestionAnswerCommand>
+internal sealed class SuggestQuestionAnswerHandler(IKnowledgeSuggestionService suggestions) : IRequestHandler<SuggestQuestionAnswerCommand, Unit>
 {
-    public Task Handle(SuggestQuestionAnswerCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> Handle(SuggestQuestionAnswerCommand request, CancellationToken cancellationToken)
     {
-        return suggestions.SuggestAsync(request.ProjectId, request.Question, request.Answer, request.Link, cancellationToken);
+        await suggestions.SuggestAsync(request.ProjectId, request.Question, request.Answer, request.Link, cancellationToken);
+
+        return Unit.Value;
     }
 }
 
@@ -16,7 +18,7 @@ internal sealed class SuggestQuestionAnswerHandler(IKnowledgeSuggestionService s
 /// Suggests a question-and-answer pair, for the project's curators to review. Never served until one accepts it. Same access
 /// and refusals as <see cref="ReportKnowledgeGapCommand"/>, and the same limits on the text as a pair a curator writes.
 /// </summary>
-public record SuggestQuestionAnswerCommand(int ProjectId, string Question, string Answer, string? Link) : IRequest, IProjectAuthorizedRequest
+public record SuggestQuestionAnswerCommand(int ProjectId, string Question, string Answer, string? Link) : IRequest<Unit>, IProjectAuthorizedRequest
 {
     IEnumerable<ProjectCheck> IProjectAuthorizedRequest.ProjectChecks =>
     [

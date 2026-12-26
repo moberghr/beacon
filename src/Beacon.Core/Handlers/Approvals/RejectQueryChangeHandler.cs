@@ -9,9 +9,9 @@ internal sealed class RejectQueryChangeHandler(
     IQueryApprovalService approvalService,
     ILogger<RejectQueryChangeHandler> logger,
     IApprovalNotifier? approvalNotifier = null)
-    : IRequestHandler<RejectQueryChangeCommand>
+    : IRequestHandler<RejectQueryChangeCommand, Unit>
 {
-    public async Task Handle(RejectQueryChangeCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> Handle(RejectQueryChangeCommand request, CancellationToken cancellationToken)
     {
         // The reviewer is the request's caller, never an id the request carries.
         var decision = await approvalService.RejectAsync(request.RequestId, request.Comment, cancellationToken);
@@ -27,16 +27,18 @@ internal sealed class RejectQueryChangeHandler(
             logger.LogWarning(
                 "Approval {RequestId} was rejected but no IApprovalNotifier is registered, so no client was notified. Call AddBeaconApiServices() to enable push.",
                 request.RequestId);
-            return;
+            return Unit.Value;
         }
 
         // Both are recorded by Users.ExternalId, the id the realtime hub names a signed-in user by.
         await approvalNotifier.ApprovalUpdatedAsync(request.RequestId, "rejected", decision.ReviewerUserId, decision.RequesterUserId, cancellationToken);
+
+        return Unit.Value;
     }
 }
 
 [ProjectScopeExempt("gated by the Approver permission: rejecting a change is an approval decision, and an Approver reads every approval request", Policy = BeaconPermissions.ApproverPolicy)]
-public record RejectQueryChangeCommand : IRequest
+public record RejectQueryChangeCommand : IRequest<Unit>
 {
     public required int RequestId { get; init; }
 

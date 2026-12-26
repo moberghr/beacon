@@ -26,9 +26,9 @@ internal sealed class SetDataSourceMigrationWritesHandler(
     ISecurityAuditRecorder securityAudit,
     ILogger<SetDataSourceMigrationWritesHandler> logger,
     ICatalogSnapshotCache? catalogSnapshots = null)
-    : IRequestHandler<SetDataSourceMigrationWritesCommand>
+    : IRequestHandler<SetDataSourceMigrationWritesCommand, Unit>
 {
-    public async Task Handle(SetDataSourceMigrationWritesCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> Handle(SetDataSourceMigrationWritesCommand request, CancellationToken cancellationToken)
     {
         if (request.DataSourceId <= 0)
         {
@@ -51,7 +51,7 @@ internal sealed class SetDataSourceMigrationWritesHandler(
         var before = dataSource.AllowMigrationWrites;
         if (before == request.AllowMigrationWrites)
         {
-            return;
+            return Unit.Value;
         }
 
         if (request.AllowMigrationWrites)
@@ -130,6 +130,8 @@ internal sealed class SetDataSourceMigrationWritesHandler(
             before,
             request.AllowMigrationWrites,
             actor.LogId ?? "unknown");
+
+        return Unit.Value;
     }
 
     /// <summary>The settings-history key a change is recorded under.</summary>
@@ -150,4 +152,4 @@ internal sealed class SetDataSourceMigrationWritesHandler(
 /// </summary>
 /// <param name="Force">The Admin confirmed marking a source that queries, subscriptions or data contracts read.</param>
 [ProjectScopeExempt("data-source administration reserved to an Admin: a write target may carry a write-capable login", Policy = ProjectScopeExemptAttribute.AdminPolicy)]
-public record SetDataSourceMigrationWritesCommand(int DataSourceId, bool AllowMigrationWrites, bool Force = false) : IRequest;
+public record SetDataSourceMigrationWritesCommand(int DataSourceId, bool AllowMigrationWrites, bool Force = false) : IRequest<Unit>;

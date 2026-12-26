@@ -11,9 +11,9 @@ internal sealed class DeleteRecipientHandler(
     IBeaconActorAccessor actorAccessor,
     ISecurityAuditRecorder securityAudit,
     TimeProvider timeProvider)
-    : IRequestHandler<DeleteRecipientCommand>
+    : IRequestHandler<DeleteRecipientCommand, Unit>
 {
-    public async Task Handle(DeleteRecipientCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> Handle(DeleteRecipientCommand request, CancellationToken cancellationToken)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 
@@ -46,8 +46,10 @@ internal sealed class DeleteRecipientHandler(
         entity.Recipient.RecordChangeBy(await actorAccessor.GetCurrentAsync(cancellationToken), timeProvider);
         await securityAudit.StageAsync(context, RecipientAuditEntries.Deleted(request.Id), cancellationToken);
         await context.SaveChangesAsync(cancellationToken);
+
+        return Unit.Value;
     }
 }
 
 [ProjectScopeExempt("recipients are project-less; changing them is gated by the SecurityAdmin permission", Policy = BeaconPermissions.SecurityAdminPolicy)]
-public record DeleteRecipientCommand(int Id) : IRequest;
+public record DeleteRecipientCommand(int Id) : IRequest<Unit>;

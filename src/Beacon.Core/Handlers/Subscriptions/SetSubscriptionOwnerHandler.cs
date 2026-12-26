@@ -16,7 +16,7 @@ internal sealed class SetSubscriptionOwnerHandler(
     ProjectRequestAuthorizer authorizer,
     ISecurityAuditRecorder securityAudit,
     TimeProvider timeProvider,
-    ILogger<SetSubscriptionOwnerHandler> logger) : IRequestHandler<SetSubscriptionOwnerCommand>
+    ILogger<SetSubscriptionOwnerHandler> logger) : IRequestHandler<SetSubscriptionOwnerCommand, Unit>
 {
     public const string OwnerMayNotRunMessage =
         "The new owner cannot run this subscription's query: they need access to run saved SQL in a project that holds all of its data sources.";
@@ -24,7 +24,7 @@ internal sealed class SetSubscriptionOwnerHandler(
     /// <summary>The subscription was changed (its owner, or archived) between the read of its owner and the change: nothing was written.</summary>
     public const string OwnerChangedMessage = "The subscription changed while its owner was being set (its owner was changed by someone else, or it was archived); nothing was changed. Reload it and try again.";
 
-    public async Task Handle(SetSubscriptionOwnerCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> Handle(SetSubscriptionOwnerCommand request, CancellationToken cancellationToken)
     {
         var actor = await actorAccessor.GetCurrentAsync(cancellationToken);
         OwnerTransfer.Demand(
@@ -52,7 +52,7 @@ internal sealed class SetSubscriptionOwnerHandler(
             ?? throw new BeaconNotFoundException($"Subscription {request.SubscriptionId} not found.");
         if (current.OwnerUserId == ownerUserId)
         {
-            return;
+            return Unit.Value;
         }
 
         // Scheduled runs run as the owner: an owner who may not run the query would only have every run skipped.
@@ -84,6 +84,8 @@ internal sealed class SetSubscriptionOwnerHandler(
                         .Naming("previousOwnerUserId", current.OwnerUserId)
                 ],
             cancellationToken);
+
+        return Unit.Value;
     }
 }
 
@@ -94,4 +96,4 @@ internal sealed class SetSubscriptionOwnerHandler(
 /// otherwise); a subscription that does not exist answers 404.
 /// </summary>
 [ProjectScopeExempt("ownership transfer, gated by the UserAdmin permission; the new owner's access is validated", Policy = BeaconPermissions.UserAdminPolicy)]
-public record SetSubscriptionOwnerCommand(int SubscriptionId, int UserId) : IRequest;
+public record SetSubscriptionOwnerCommand(int SubscriptionId, int UserId) : IRequest<Unit>;

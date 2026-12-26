@@ -23,9 +23,9 @@ internal sealed class SetUserRolesHandler(
     AdminRoleGrantApproval adminRoleGrants,
     IOptions<McpCallerOptions>? callerOptions = null,
     IMcpCallerGrantsProvider? callerGrants = null)
-    : IRequestHandler<SetUserRolesCommand>
+    : IRequestHandler<SetUserRolesCommand, Unit>
 {
-    public async Task Handle(SetUserRolesCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> Handle(SetUserRolesCommand request, CancellationToken cancellationToken)
     {
         await rules.DemandMayChangeUserAsync(request.UserId, cancellationToken);
 
@@ -75,7 +75,7 @@ internal sealed class SetUserRolesHandler(
             .ToList();
         if (added.Count == 0 && removed.Count == 0)
         {
-            return;
+            return Unit.Value;
         }
 
         // A role an identity provider access mapping gave is not removed by hand while a mapping still names it: the
@@ -121,6 +121,8 @@ internal sealed class SetUserRolesHandler(
         }
 
         await rules.LogRolesChangedAsync(request.UserId, applied, removed, cancellationToken);
+
+        return Unit.Value;
     }
 
     // The Admin role's grant submitted with the rest of the save in one transaction that takes the user's row first, as a
@@ -234,4 +236,4 @@ internal sealed class SetUserRolesHandler(
 /// user's next call grants the role again while their token still carries the mapped role or group.
 /// </summary>
 [ProjectScopeExempt("user management, gated by the UserAdmin permission; no project data", Policy = BeaconPermissions.UserAdminPolicy)]
-public record SetUserRolesCommand(int UserId, int[] RoleIds, bool Force = false) : IRequest;
+public record SetUserRolesCommand(int UserId, int[] RoleIds, bool Force = false) : IRequest<Unit>;

@@ -5,9 +5,9 @@ using Beacon.Core.Authorization;
 namespace Beacon.Core.Handlers.Users;
 
 internal sealed class ToggleUserEnabledHandler(IUserManagementService userService, UserAdministrationRules rules)
-    : IRequestHandler<ToggleUserEnabledCommand>
+    : IRequestHandler<ToggleUserEnabledCommand, Unit>
 {
-    public async Task Handle(ToggleUserEnabledCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> Handle(ToggleUserEnabledCommand request, CancellationToken cancellationToken)
     {
         await rules.DemandMayChangeUserAsync(request.UserId, cancellationToken);
 
@@ -17,6 +17,8 @@ internal sealed class ToggleUserEnabledHandler(IUserManagementService userServic
         {
             throw new InvalidOperationException(response.Message ?? "Failed to toggle user state.");
         }
+
+        return Unit.Value;
     }
 }
 
@@ -25,4 +27,4 @@ internal sealed class ToggleUserEnabledHandler(IUserManagementService userServic
 /// neither the Admin role nor a functional role (403 otherwise).
 /// </summary>
 [ProjectScopeExempt("user management, gated by the UserAdmin permission; no project data", Policy = BeaconPermissions.UserAdminPolicy)]
-public record ToggleUserEnabledCommand(int UserId) : IRequest;
+public record ToggleUserEnabledCommand(int UserId) : IRequest<Unit>;

@@ -9,9 +9,9 @@ internal sealed class CreateInternalUserHandler(
     IUserManagementService userService,
     UserAdministrationRules rules,
     IBeaconActorAccessor actorAccessor)
-    : IRequestHandler<CreateInternalUserCommand>
+    : IRequestHandler<CreateInternalUserCommand, Unit>
 {
-    public async Task Handle(CreateInternalUserCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> Handle(CreateInternalUserCommand request, CancellationToken cancellationToken)
     {
         // Stored, and looked up to log the creation, trimmed.
         request = request with { UserName = UserAccountFields.Trimmed(request.UserName), Email = UserAccountFields.TrimmedEmail(request.Email) };
@@ -41,6 +41,8 @@ internal sealed class CreateInternalUserHandler(
         }
 
         await rules.LogCreatedAsync(request.UserName, true, cancellationToken);
+
+        return Unit.Value;
     }
 }
 
@@ -57,7 +59,7 @@ public record CreateInternalUserCommand(
     string? Email,
     string? DisplayName,
     string Password,
-    int[] RoleIds) : IRequest
+    int[] RoleIds) : IRequest<Unit>
 {
     // The compiler-generated ToString prints every member; the secrets are printed redacted.
     protected virtual bool PrintMembers(System.Text.StringBuilder builder)

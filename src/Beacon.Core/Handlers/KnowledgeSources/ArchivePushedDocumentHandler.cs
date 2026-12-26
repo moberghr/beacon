@@ -20,9 +20,9 @@ internal sealed class ArchivePushedDocumentHandler(
     IOptions<KnowledgeSourceOptions> options,
     ISecurityAuditRecorder securityAudit,
     ILogger<ArchivePushedDocumentHandler> logger)
-    : IRequestHandler<ArchivePushedDocumentCommand>
+    : IRequestHandler<ArchivePushedDocumentCommand, Unit>
 {
-    public async Task Handle(ArchivePushedDocumentCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> Handle(ArchivePushedDocumentCommand request, CancellationToken cancellationToken)
     {
         KnowledgeSourceInput.RequireEnabled(options.Value, KnowledgeSourceType.Push);
         var actor = await actorAccessor.GetCurrentAsync(cancellationToken);
@@ -55,6 +55,8 @@ internal sealed class ArchivePushedDocumentHandler(
         {
             throw new BeaconNotFoundException("Document not found.");
         }
+
+        return Unit.Value;
     }
 
     private async Task<int> SourceIdAsync(ArchivePushedDocumentCommand request, BeaconActor actor, CancellationToken cancellationToken)
@@ -71,7 +73,7 @@ internal sealed class ArchivePushedDocumentHandler(
 /// one save. The row and its path stay, so a later push of the path writes the same document again. Same access as
 /// <see cref="PushDocumentCommand"/>; 404 when the source holds no live document at the path.
 /// </summary>
-public record ArchivePushedDocumentCommand(int ProjectId, string SourceKey, string Path) : IRequest, IProjectAuthorizedRequest
+public record ArchivePushedDocumentCommand(int ProjectId, string SourceKey, string Path) : IRequest<Unit>, IProjectAuthorizedRequest
 {
     IEnumerable<ProjectCheck> IProjectAuthorizedRequest.ProjectChecks =>
     [

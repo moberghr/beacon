@@ -11,9 +11,9 @@ internal sealed class SetTaskPriorityHandler(
     IDbContextFactory<BeaconContext> contextFactory,
     IBeaconActorAccessor actorAccessor,
     ILogger<SetTaskPriorityHandler> logger)
-    : IRequestHandler<SetTaskPriorityCommand>
+    : IRequestHandler<SetTaskPriorityCommand, Unit>
 {
-    public async Task Handle(SetTaskPriorityCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> Handle(SetTaskPriorityCommand request, CancellationToken cancellationToken)
     {
         if (!Enum.IsDefined(typeof(TaskPriority), request.Priority))
         {
@@ -54,11 +54,13 @@ internal sealed class SetTaskPriorityHandler(
         {
             throw new InvalidOperationException($"Task {request.TaskId} was resolved or reassigned meanwhile.");
         }
+
+        return Unit.Value;
     }
 }
 
 /// <summary>Sets an open task's priority. Allowed for the task's assignee or an Admin; a resolved task keeps its priority.</summary>
-public record SetTaskPriorityCommand(int TaskId, TaskPriority Priority) : IRequest, IProjectAuthorizedRequest
+public record SetTaskPriorityCommand(int TaskId, TaskPriority Priority) : IRequest<Unit>, IProjectAuthorizedRequest
 {
     IEnumerable<ProjectCheck> IProjectAuthorizedRequest.ProjectChecks =>
     [

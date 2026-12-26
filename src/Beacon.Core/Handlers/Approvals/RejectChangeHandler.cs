@@ -5,13 +5,15 @@ using MediatR;
 namespace Beacon.Core.Handlers.Approvals;
 
 internal sealed class RejectChangeHandler(IChangeApprovalService changeApprovals)
-    : IRequestHandler<RejectChangeCommand>
+    : IRequestHandler<RejectChangeCommand, Unit>
 {
-    public async Task Handle(RejectChangeCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> Handle(RejectChangeCommand request, CancellationToken cancellationToken)
     {
         // The reviewer is the request's caller, never an id the request carries; the decision names people by ids that
         // are not returned to the caller.
         await changeApprovals.RejectAsync(request.RequestId, request.Comment, cancellationToken);
+
+        return Unit.Value;
     }
 }
 
@@ -21,7 +23,7 @@ internal sealed class RejectChangeHandler(IChangeApprovalService changeApprovals
 /// holds and stays inactive until that is changed back, or changed and approved.
 /// </summary>
 [ProjectScopeExempt("gated by the Approver permission: rejecting a change is an approval decision, and an Approver reads every change request but the LLM-connection and Admin-grant ones, which only a live Admin reads", Policy = BeaconPermissions.ApproverPolicy)]
-public record RejectChangeCommand : IRequest
+public record RejectChangeCommand : IRequest<Unit>
 {
     public required int RequestId { get; init; }
 

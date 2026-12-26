@@ -13,9 +13,9 @@ internal sealed class SignUserOutEverywhereHandler(
     IBeaconActorAccessor actorAccessor,
     BeaconConfiguration configuration,
     ILogger<SignUserOutEverywhereHandler> logger)
-    : IRequestHandler<SignUserOutEverywhereCommand>
+    : IRequestHandler<SignUserOutEverywhereCommand, Unit>
 {
-    public async Task Handle(SignUserOutEverywhereCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> Handle(SignUserOutEverywhereCommand request, CancellationToken cancellationToken)
     {
         // Sessions are checked against the user store only while Beacon user management is on; without it a new security
         // stamp would end nothing, so nothing is changed and the caller is told.
@@ -44,6 +44,8 @@ internal sealed class SignUserOutEverywhereHandler(
             "Every session of user {UserId} signed out, by user {ActorId}",
             userId,
             actor.LogId);
+
+        return Unit.Value;
     }
 
     // The caller's own stored user, for a signed-in session only: an API key or an MCP caller holds no session to end.
@@ -69,4 +71,4 @@ internal sealed class SignUserOutEverywhereHandler(
 /// in one place for both.
 /// </summary>
 [ProjectScopeExempt("user management, gated by the UserAdmin permission (or the caller's own sessions); no project data", Policy = BeaconPermissions.UserAdminPolicy)]
-public record SignUserOutEverywhereCommand(int? UserId) : IRequest;
+public record SignUserOutEverywhereCommand(int? UserId) : IRequest<Unit>;

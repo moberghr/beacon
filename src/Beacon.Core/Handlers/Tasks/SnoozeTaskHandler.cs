@@ -10,9 +10,9 @@ internal sealed class SnoozeTaskHandler(
     IDbContextFactory<BeaconContext> contextFactory,
     IBeaconActorAccessor actorAccessor,
     ILogger<SnoozeTaskHandler> logger)
-    : IRequestHandler<SnoozeTaskCommand>
+    : IRequestHandler<SnoozeTaskCommand, Unit>
 {
-    public async Task Handle(SnoozeTaskCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> Handle(SnoozeTaskCommand request, CancellationToken cancellationToken)
     {
         if (request.SnoozeUntil.HasValue && request.SnoozeUntil.Value <= DateTime.UtcNow)
         {
@@ -53,6 +53,8 @@ internal sealed class SnoozeTaskHandler(
         {
             throw new InvalidOperationException($"Task {request.TaskId} was resolved or reassigned meanwhile.");
         }
+
+        return Unit.Value;
     }
 }
 
@@ -60,7 +62,7 @@ internal sealed class SnoozeTaskHandler(
 /// Snoozes an open task until the given time, or wakes it with none. Allowed for the task's assignee or an Admin;
 /// a resolved task is not snoozed.
 /// </summary>
-public record SnoozeTaskCommand(int TaskId, DateTime? SnoozeUntil) : IRequest, IProjectAuthorizedRequest
+public record SnoozeTaskCommand(int TaskId, DateTime? SnoozeUntil) : IRequest<Unit>, IProjectAuthorizedRequest
 {
     IEnumerable<ProjectCheck> IProjectAuthorizedRequest.ProjectChecks =>
     [

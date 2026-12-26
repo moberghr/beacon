@@ -5,17 +5,19 @@ using Beacon.Core.Authorization;
 namespace Beacon.Core.Handlers.Subscriptions;
 
 internal sealed class RemoveSubscriptionRecipientHandler(ISubscriptionService subscriptionService)
-    : IRequestHandler<RemoveSubscriptionRecipientCommand>
+    : IRequestHandler<RemoveSubscriptionRecipientCommand, Unit>
 {
-    public async Task Handle(RemoveSubscriptionRecipientCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> Handle(RemoveSubscriptionRecipientCommand request, CancellationToken cancellationToken)
     {
         await subscriptionService.RemoveRecipient(request.SubscriptionId, request.RecipientId, cancellationToken);
+
+        return Unit.Value;
     }
 }
 
 public record RemoveSubscriptionRecipientCommand(
     int SubscriptionId,
-    [property: ProjectScopeExempt("recipients are project-less; detaching one needs Write on the subscription, checked")] int RecipientId) : IRequest, IProjectAuthorizedRequest
+    [property: ProjectScopeExempt("recipients are project-less; detaching one needs Write on the subscription, checked")] int RecipientId) : IRequest<Unit>, IProjectAuthorizedRequest
 {
     IEnumerable<ProjectCheck> IProjectAuthorizedRequest.ProjectChecks =>
     [

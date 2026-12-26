@@ -5,9 +5,9 @@ using Beacon.Core.Authorization;
 namespace Beacon.Core.Handlers.Subscriptions;
 
 internal sealed class AddSubscriptionRecipientsHandler(ISubscriptionService subscriptionService)
-    : IRequestHandler<AddSubscriptionRecipientsCommand>
+    : IRequestHandler<AddSubscriptionRecipientsCommand, Unit>
 {
-    public async Task Handle(AddSubscriptionRecipientsCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> Handle(AddSubscriptionRecipientsCommand request, CancellationToken cancellationToken)
     {
         if (request.RecipientIds is null || request.RecipientIds.Count == 0)
         {
@@ -15,12 +15,14 @@ internal sealed class AddSubscriptionRecipientsHandler(ISubscriptionService subs
         }
 
         await subscriptionService.AddRecipients(request.SubscriptionId, request.RecipientIds, cancellationToken);
+
+        return Unit.Value;
     }
 }
 
 public record AddSubscriptionRecipientsCommand(
     int SubscriptionId,
-    [property: ProjectScopeExempt("recipients are project-less; attaching them needs Write on the subscription, checked")] List<int> RecipientIds) : IRequest, IProjectAuthorizedRequest
+    [property: ProjectScopeExempt("recipients are project-less; attaching them needs Write on the subscription, checked")] List<int> RecipientIds) : IRequest<Unit>, IProjectAuthorizedRequest
 {
     IEnumerable<ProjectCheck> IProjectAuthorizedRequest.ProjectChecks =>
     [

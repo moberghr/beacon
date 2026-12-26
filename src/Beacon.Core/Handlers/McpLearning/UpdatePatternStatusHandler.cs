@@ -32,7 +32,7 @@ internal sealed class UpdatePatternStatusHandler(
     IBeaconActorAccessor actorAccessor,
     ISecurityAuditRecorder securityAudit,
     ILogger<UpdatePatternStatusHandler> logger)
-    : IRequestHandler<UpdatePatternStatusCommand>
+    : IRequestHandler<UpdatePatternStatusCommand, Unit>
 {
     internal const string ChangedSinceReviewedMessage =
         "The pattern changed since it was reviewed: reload the learned patterns and review it again.";
@@ -46,7 +46,7 @@ internal sealed class UpdatePatternStatusHandler(
         McpPatternStatus.Pending
     };
 
-    public async Task Handle(UpdatePatternStatusCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> Handle(UpdatePatternStatusCommand request, CancellationToken cancellationToken)
     {
         if (!ReviewStatuses.Contains(request.NewStatus))
         {
@@ -147,10 +147,12 @@ internal sealed class UpdatePatternStatusHandler(
         {
             throw new BeaconConflictException(ChangedSinceReviewedMessage);
         }
+
+        return Unit.Value;
     }
 }
 
-public record UpdatePatternStatusCommand : IRequest, IProjectAuthorizedRequest
+public record UpdatePatternStatusCommand : IRequest<Unit>, IProjectAuthorizedRequest
 {
     public required int PatternId { get; init; }
     public required McpPatternStatus NewStatus { get; init; }

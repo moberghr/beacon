@@ -18,9 +18,9 @@ internal sealed class DeleteDataContractHandler(
     IBeaconActorAccessor actorAccessor,
     ISecurityAuditRecorder securityAudit,
     TimeProvider timeProvider,
-    ILogger<DeleteDataContractHandler> logger) : IRequestHandler<DeleteDataContractCommand>
+    ILogger<DeleteDataContractHandler> logger) : IRequestHandler<DeleteDataContractCommand, Unit>
 {
-    public async Task Handle(DeleteDataContractCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> Handle(DeleteDataContractCommand request, CancellationToken cancellationToken)
     {
         var actor = await actorAccessor.GetCurrentAsync(cancellationToken);
 
@@ -52,10 +52,12 @@ internal sealed class DeleteDataContractHandler(
         // removal then fails, the job of an archived contract finds nothing to evaluate; the reverse order could unschedule a
         // contract whose archive was never saved.
         await scheduler.RemoveDataQualityJob(contract.Id, contract.Name);
+
+        return Unit.Value;
     }
 }
 
-public record DeleteDataContractCommand(int DataContractId) : IRequest, IProjectAuthorizedRequest
+public record DeleteDataContractCommand(int DataContractId) : IRequest<Unit>, IProjectAuthorizedRequest
 {
     IEnumerable<ProjectCheck> IProjectAuthorizedRequest.ProjectChecks =>
     [

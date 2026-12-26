@@ -15,9 +15,9 @@ internal sealed class UpdateRepositoryTokenHandler(
     IBeaconActorAccessor actorAccessor,
     ISecurityAuditRecorder securityAudit,
     ILogger<UpdateRepositoryTokenHandler> logger)
-    : IRequestHandler<UpdateRepositoryTokenCommand>
+    : IRequestHandler<UpdateRepositoryTokenCommand, Unit>
 {
-    public async Task Handle(UpdateRepositoryTokenCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> Handle(UpdateRepositoryTokenCommand request, CancellationToken cancellationToken)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 
@@ -49,12 +49,14 @@ internal sealed class UpdateRepositoryTokenHandler(
             repo.Id,
             repo.ProjectId,
             actor.LogId);
+
+        return Unit.Value;
     }
 }
 
 /// <summary>Sets, replaces or (with no token) clears a repository's access token. For an Admin or a SecurityAdmin.</summary>
 [ProjectScopeExempt("gated by the SecurityAdmin permission: a repository's access token is a credential decision", Policy = BeaconPermissions.SecurityAdminPolicy)]
-public record UpdateRepositoryTokenCommand(int RepositoryId, string? AccessToken) : IRequest
+public record UpdateRepositoryTokenCommand(int RepositoryId, string? AccessToken) : IRequest<Unit>
 {
     // The compiler-generated ToString prints every member; the secrets are printed redacted.
     protected virtual bool PrintMembers(System.Text.StringBuilder builder)

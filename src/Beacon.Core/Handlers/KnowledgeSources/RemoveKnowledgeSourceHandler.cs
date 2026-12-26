@@ -23,9 +23,9 @@ internal sealed class RemoveKnowledgeSourceHandler(
     IOptions<KnowledgeSourceOptions> options,
     ISecurityAuditRecorder securityAudit,
     ILogger<RemoveKnowledgeSourceHandler> logger)
-    : IRequestHandler<RemoveKnowledgeSourceCommand>
+    : IRequestHandler<RemoveKnowledgeSourceCommand, Unit>
 {
-    public async Task Handle(RemoveKnowledgeSourceCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> Handle(RemoveKnowledgeSourceCommand request, CancellationToken cancellationToken)
     {
         KnowledgeSourceInput.RequireAnyEnabled(options.Value);
         await KnowledgeSourceInput.RequireDataSourceAdminAsync(actorAccessor, permissionAccessor, request.KnowledgeSourceId, logger, cancellationToken);
@@ -129,6 +129,8 @@ internal sealed class RemoveKnowledgeSourceHandler(
             request.KnowledgeSourceId,
             removed.ProjectId,
             removed.Documents);
+
+        return Unit.Value;
     }
 
     private static async Task WipeDocumentsAsync(
@@ -191,7 +193,7 @@ internal sealed class RemoveKnowledgeSourceHandler(
 /// DataSourceAdmin permission, and refused while the deployment lock of the source's type is off. A removed source is not
 /// found again (404); its name can be used by a new source.
 /// </summary>
-public record RemoveKnowledgeSourceCommand(int KnowledgeSourceId) : IRequest, IProjectAuthorizedRequest
+public record RemoveKnowledgeSourceCommand(int KnowledgeSourceId) : IRequest<Unit>, IProjectAuthorizedRequest
 {
     IEnumerable<ProjectCheck> IProjectAuthorizedRequest.ProjectChecks =>
     [

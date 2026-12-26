@@ -12,6 +12,7 @@ using NUnit.Framework;
 using Beacon.Api.Endpoints;
 using Beacon.Core.Authorization;
 using Beacon.Core.Handlers.Users;
+using NoResult = MediatR.Unit;
 
 namespace Beacon.Tests.Unit.Authorization;
 
@@ -28,9 +29,9 @@ public class UserRolesEndpointTests
         var sent = new List<object>();
         var mediator = new Mock<IMediator>();
         mediator
-            .Setup(x => x.Send(It.IsAny<IRequest>(), It.IsAny<CancellationToken>()))
-            .Callback<IRequest, CancellationToken>((x, _) => sent.Add(x))
-            .Returns(Task.CompletedTask);
+            .Setup(x => x.Send(It.IsAny<IRequest<NoResult>>(), It.IsAny<CancellationToken>()))
+            .Callback<IRequest<NoResult>, CancellationToken>((x, _) => sent.Add(x))
+            .ReturnsAsync(NoResult.Value);
         await using var app = await StartAsync(mediator.Object);
         var client = app.GetTestClient();
 

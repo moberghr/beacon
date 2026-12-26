@@ -5,13 +5,15 @@ using MediatR;
 namespace Beacon.Core.Handlers.DataSources;
 
 internal sealed class SetDataSourceEnabledHandler(DataSourceService dataSourceService, IBeaconActorAccessor actorAccessor)
-    : IRequestHandler<SetDataSourceEnabledCommand>
+    : IRequestHandler<SetDataSourceEnabledCommand, Unit>
 {
-    public async Task Handle(SetDataSourceEnabledCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> Handle(SetDataSourceEnabledCommand request, CancellationToken cancellationToken)
     {
         var actor = await actorAccessor.GetCurrentAsync(cancellationToken);
 
         await dataSourceService.SetDataSourceEnabled(request.DataSourceId, request.Enabled, actor.BeaconUserId, cancellationToken);
+
+        return Unit.Value;
     }
 }
 
@@ -23,4 +25,4 @@ internal sealed class SetDataSourceEnabledHandler(DataSourceService dataSourceSe
 /// no stored table, column or sampled value of it is shown while it is disabled. Host-managed sources are refused. Recorded as <c>data_sources.data_source_disabled</c> or <c>data_sources.data_source_enabled</c>, ids only.
 /// </summary>
 [ProjectScopeExempt("data-source administration, gated by the DataSourceAdmin permission", Policy = BeaconPermissions.DataSourceAdminPolicy)]
-public record SetDataSourceEnabledCommand(int DataSourceId, bool Enabled) : IRequest;
+public record SetDataSourceEnabledCommand(int DataSourceId, bool Enabled) : IRequest<Unit>;

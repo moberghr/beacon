@@ -16,6 +16,7 @@ using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
 using ActorEntity = Beacon.Core.Data.Entities.AiActor;
 using Beacon.Core.SecurityAudit;
+using NoResult = MediatR.Unit;
 
 namespace Beacon.Tests.Unit.ProjectAuthorization;
 
@@ -254,7 +255,7 @@ public class ScheduledWorkOwnerTransferTests
         await act.Should().ThrowAsync<BeaconForbiddenException>().WithMessage("Only an Admin or a UserAdmin*");
     }
 
-    private async Task SendAsync(IRequest request, bool admin = true, string? externalId = null)
+    private async Task SendAsync(IRequest<NoResult> request, bool admin = true, string? externalId = null)
     {
         var claims = new List<Claim> { new(ClaimTypes.NameIdentifier, externalId ?? (admin ? "ext-admin" : "ext-editor")) };
         if (admin && externalId == null)

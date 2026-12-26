@@ -14,9 +14,9 @@ namespace Beacon.Core.Handlers.McpGlossary;
 /// security audit, with a keyed digest of each text field it retired (<see cref="CurationContentAudit"/>), in the same save.
 /// </summary>
 internal sealed class DeleteGlossaryTermHandler(IDbContextFactory<BeaconContext> contextFactory, ISecurityAuditRecorder securityAudit)
-    : IRequestHandler<DeleteGlossaryTermCommand>
+    : IRequestHandler<DeleteGlossaryTermCommand, Unit>
 {
-    public async Task Handle(DeleteGlossaryTermCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> Handle(DeleteGlossaryTermCommand request, CancellationToken cancellationToken)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 
@@ -36,8 +36,10 @@ internal sealed class DeleteGlossaryTermHandler(IDbContextFactory<BeaconContext>
                 .Digesting(CurationContentAudit.BeforeKey, CurationContentAudit.Of(term)),
             cancellationToken);
         await context.SaveChangesAsync(cancellationToken);
+
+        return Unit.Value;
     }
 }
 
 [ProjectScopeExempt("admin-gated curation (the glossary)", Policy = ProjectScopeExemptAttribute.AdminPolicy)]
-public record DeleteGlossaryTermCommand(int Id) : IRequest;
+public record DeleteGlossaryTermCommand(int Id) : IRequest<Unit>;

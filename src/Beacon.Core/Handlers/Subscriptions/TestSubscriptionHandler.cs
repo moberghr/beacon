@@ -14,9 +14,9 @@ internal sealed class TestSubscriptionHandler(
     IBeaconActorAccessor actorAccessor,
     ProjectRequestAuthorizer authorizer,
     ILogger<TestSubscriptionHandler> logger)
-    : IRequestHandler<TestSubscriptionCommand>
+    : IRequestHandler<TestSubscriptionCommand, Unit>
 {
-    public async Task Handle(TestSubscriptionCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> Handle(TestSubscriptionCommand request, CancellationToken cancellationToken)
     {
         await EnsureMayRunAsync(request.SubscriptionId, cancellationToken);
 
@@ -25,6 +25,8 @@ internal sealed class TestSubscriptionHandler(
         await authorizer.DemandAsync(new ProjectCheck(ProjectResource.Subscription(request.SubscriptionId), ProjectAction.Run), cancellationToken);
 
         await jobService.ExecuteQuery(request.SubscriptionId, cancellationToken);
+
+        return Unit.Value;
     }
 
     // A subscription an AI actor manages is run on demand by the actor's creator or an Admin, like the actor itself. An
@@ -65,7 +67,7 @@ internal sealed class TestSubscriptionHandler(
 /// Runs a subscription now and delivers its notifications. A subscription managed by an AI actor is run by the actor's
 /// creator or an Admin only.
 /// </summary>
-public record TestSubscriptionCommand(int SubscriptionId) : IRequest, IProjectAuthorizedRequest
+public record TestSubscriptionCommand(int SubscriptionId) : IRequest<Unit>, IProjectAuthorizedRequest
 {
     IEnumerable<ProjectCheck> IProjectAuthorizedRequest.ProjectChecks =>
     [

@@ -23,9 +23,9 @@ internal sealed class RemoveProjectMemberHandler(
     ILogger<RemoveProjectMemberHandler> logger,
     IOptions<McpCallerOptions>? callerOptions = null,
     IMcpCallerGrantsProvider? callerGrants = null)
-    : IRequestHandler<RemoveProjectMemberCommand>
+    : IRequestHandler<RemoveProjectMemberCommand, Unit>
 {
-    public async Task Handle(RemoveProjectMemberCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> Handle(RemoveProjectMemberCommand request, CancellationToken cancellationToken)
     {
         ProjectMembershipRules.EnsureManagedByBeacon(membershipSource);
 
@@ -92,6 +92,8 @@ internal sealed class RemoveProjectMemberHandler(
             request.ProjectId,
             request.UserId,
             actor.LogId);
+
+        return Unit.Value;
     }
 
     // Ids and a flag only: a removal anyway says so.
@@ -114,7 +116,7 @@ internal sealed class RemoveProjectMemberHandler(
 public record RemoveProjectMemberCommand(
     int ProjectId,
     [property: ProjectScopeExempt("the member: a user, not a project resource")] int UserId,
-    bool Force = false) : IRequest, IProjectAuthorizedRequest
+    bool Force = false) : IRequest<Unit>, IProjectAuthorizedRequest
 {
     IEnumerable<ProjectCheck> IProjectAuthorizedRequest.ProjectChecks =>
     [

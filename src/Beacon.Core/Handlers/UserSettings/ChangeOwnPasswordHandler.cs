@@ -7,9 +7,9 @@ namespace Beacon.Core.Handlers.UserSettings;
 internal sealed class ChangeOwnPasswordHandler(
     IBeaconUserContext userContext,
     IUserManagementService userManagement)
-    : IRequestHandler<ChangeOwnPasswordCommand>
+    : IRequestHandler<ChangeOwnPasswordCommand, Unit>
 {
-    public async Task Handle(ChangeOwnPasswordCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> Handle(ChangeOwnPasswordCommand request, CancellationToken cancellationToken)
     {
         if (!userContext.IsAuthenticated || string.IsNullOrEmpty(userContext.UserName))
         {
@@ -34,11 +34,13 @@ internal sealed class ChangeOwnPasswordHandler(
         {
             throw new InvalidOperationException(response.Message);
         }
+
+        return Unit.Value;
     }
 }
 
 [ProjectScopeExempt("owner-scoped: the caller's own settings")]
-public record ChangeOwnPasswordCommand(string CurrentPassword, string NewPassword) : IRequest
+public record ChangeOwnPasswordCommand(string CurrentPassword, string NewPassword) : IRequest<Unit>
 {
     // The compiler-generated ToString prints every member; the secrets are printed redacted.
     protected virtual bool PrintMembers(System.Text.StringBuilder builder)

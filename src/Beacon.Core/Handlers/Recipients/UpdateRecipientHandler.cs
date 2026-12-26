@@ -31,9 +31,9 @@ internal sealed class UpdateRecipientHandler(
     ISecurityAuditRecorder securityAudit,
     TimeProvider timeProvider,
     ILogger<UpdateRecipientHandler> logger)
-    : IRequestHandler<UpdateRecipientCommand>
+    : IRequestHandler<UpdateRecipientCommand, Unit>
 {
-    public async Task Handle(UpdateRecipientCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> Handle(UpdateRecipientCommand request, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(request.Name))
         {
@@ -70,6 +70,8 @@ internal sealed class UpdateRecipientHandler(
             cancellationToken);
 
         await changeApproval.NotifySupersededAsync(submission, cancellationToken);
+
+        return Unit.Value;
     }
 
     // Reads, checks and stores the change; under the workflow (a requester) it is also submitted for approval.
@@ -172,7 +174,7 @@ public record UpdateRecipientCommand(
     string? Destination,
     int NotificationType,
     string? HeadersJson,
-    string? BodyTemplate) : IRequest
+    string? BodyTemplate) : IRequest<Unit>
 {
     // The compiler-generated ToString prints every member; the secrets are printed redacted.
     protected virtual bool PrintMembers(System.Text.StringBuilder builder)

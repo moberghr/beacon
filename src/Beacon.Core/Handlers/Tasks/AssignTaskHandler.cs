@@ -13,9 +13,9 @@ internal sealed class AssignTaskHandler(
     BeaconConfiguration configuration,
     ISecurityAuditRecorder securityAudit,
     ILogger<AssignTaskHandler> logger)
-    : IRequestHandler<AssignTaskCommand>
+    : IRequestHandler<AssignTaskCommand, Unit>
 {
-    public async Task Handle(AssignTaskCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> Handle(AssignTaskCommand request, CancellationToken cancellationToken)
     {
         var actor = await actorAccessor.GetCurrentAsync(cancellationToken);
 
@@ -37,7 +37,7 @@ internal sealed class AssignTaskHandler(
 
         if (assigneeUserId == currentAssigneeUserId)
         {
-            return;
+            return Unit.Value;
         }
 
         if (assigneeUserId != null && !await AssignableUsers.IsAssignableAsync(context, configuration, assigneeUserId, cancellationToken))
@@ -70,6 +70,8 @@ internal sealed class AssignTaskHandler(
         {
             throw new InvalidOperationException($"Task {request.TaskId} was reassigned meanwhile.");
         }
+
+        return Unit.Value;
     }
 }
 
@@ -80,7 +82,7 @@ internal sealed class AssignTaskHandler(
 /// </summary>
 public record AssignTaskCommand(
     int TaskId,
-    [property: ProjectScopeExempt("the assignee: a user, not a project resource")] string? AssigneeUserId) : IRequest, IProjectAuthorizedRequest
+    [property: ProjectScopeExempt("the assignee: a user, not a project resource")] string? AssigneeUserId) : IRequest<Unit>, IProjectAuthorizedRequest
 {
     IEnumerable<ProjectCheck> IProjectAuthorizedRequest.ProjectChecks =>
     [

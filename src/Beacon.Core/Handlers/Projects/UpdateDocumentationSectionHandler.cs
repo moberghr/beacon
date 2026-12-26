@@ -20,12 +20,12 @@ internal sealed class UpdateDocumentationSectionHandler(
     ISecurityAuditRecorder securityAudit,
     IBeaconActorAccessor actorAccessor,
     TimeProvider timeProvider)
-    : IRequestHandler<UpdateDocumentationSectionCommand>
+    : IRequestHandler<UpdateDocumentationSectionCommand, Unit>
 {
     internal const string SupersededMessage =
         "The documentation was regenerated since this section was loaded: reload the documentation and edit the section again.";
 
-    public async Task Handle(
+    public async Task<Unit> Handle(
         UpdateDocumentationSectionCommand request,
         CancellationToken cancellationToken)
     {
@@ -78,6 +78,8 @@ internal sealed class UpdateDocumentationSectionHandler(
                     .Add("released", request.ReleaseToGenerated)),
             cancellationToken);
         await context.SaveChangesAsync(cancellationToken);
+
+        return Unit.Value;
     }
 }
 
@@ -89,7 +91,7 @@ internal sealed class UpdateDocumentationSectionHandler(
 public record UpdateDocumentationSectionCommand(
     int SectionId,
     string Content,
-    bool ReleaseToGenerated = false) : IRequest, IProjectAuthorizedRequest
+    bool ReleaseToGenerated = false) : IRequest<Unit>, IProjectAuthorizedRequest
 {
     IEnumerable<ProjectCheck> IProjectAuthorizedRequest.ProjectChecks =>
     [

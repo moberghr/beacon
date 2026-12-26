@@ -26,12 +26,12 @@ internal sealed class DeleteSchemaRelationshipHandler(
     IBeaconActorAccessor actorAccessor,
     ISecurityAuditRecorder securityAudit,
     ILogger<DeleteSchemaRelationshipHandler> logger)
-    : IRequestHandler<DeleteSchemaRelationshipCommand>
+    : IRequestHandler<DeleteSchemaRelationshipCommand, Unit>
 {
     internal const string VerifiedNeedsCuratorMessage =
         "Removing a verified relationship needs the project admin role in every project that links the data source, or the DataSourceAdmin permission.";
 
-    public async Task Handle(DeleteSchemaRelationshipCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> Handle(DeleteSchemaRelationshipCommand request, CancellationToken cancellationToken)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 
@@ -85,6 +85,8 @@ internal sealed class DeleteSchemaRelationshipHandler(
         }
 
         schemaGraphService.Invalidate(request.DataSourceId);
+
+        return Unit.Value;
     }
 
     private async Task<bool> MayCurateAsync(BeaconContext context, int dataSourceId, CancellationToken cancellationToken)
@@ -102,7 +104,7 @@ internal sealed class DeleteSchemaRelationshipHandler(
 /// </summary>
 public record DeleteSchemaRelationshipCommand(
     int DataSourceId,
-    [property: ProjectScopeExempt("bound to the route's data source by the handler (404 when it is another source's)")] int Id) : IRequest, IProjectAuthorizedRequest
+    [property: ProjectScopeExempt("bound to the route's data source by the handler (404 when it is another source's)")] int Id) : IRequest<Unit>, IProjectAuthorizedRequest
 {
     IEnumerable<ProjectCheck> IProjectAuthorizedRequest.ProjectChecks =>
     [

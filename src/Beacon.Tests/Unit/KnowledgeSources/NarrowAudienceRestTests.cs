@@ -502,7 +502,7 @@ public class NarrowAudienceRestTests
         var response = request.GetInterfaces()
             .Where(x => x.IsGenericType && x.GetGenericTypeDefinition() == typeof(IRequest<>))
             .Select(x => x.GetGenericArguments()[0])
-            .FirstOrDefault(typeof(MediatR.Unit));
+            .First();
 
         return (Task<bool>)typeof(NarrowAudienceRestTests)
             .GetMethod(nameof(PassesAsync), BindingFlags.NonPublic | BindingFlags.Static)!

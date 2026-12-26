@@ -4,11 +4,13 @@ using Beacon.Core.KnowledgeSources.Suggestions;
 
 namespace Beacon.Core.Handlers.KnowledgeSources;
 
-internal sealed class ReportKnowledgeGapHandler(IKnowledgeSuggestionService suggestions) : IRequestHandler<ReportKnowledgeGapCommand>
+internal sealed class ReportKnowledgeGapHandler(IKnowledgeSuggestionService suggestions) : IRequestHandler<ReportKnowledgeGapCommand, Unit>
 {
-    public Task Handle(ReportKnowledgeGapCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> Handle(ReportKnowledgeGapCommand request, CancellationToken cancellationToken)
     {
-        return suggestions.ReportGapAsync(request.ProjectId, request.Question, cancellationToken);
+        await suggestions.ReportGapAsync(request.ProjectId, request.Question, cancellationToken);
+
+        return Unit.Value;
     }
 }
 
@@ -18,7 +20,7 @@ internal sealed class ReportKnowledgeGapHandler(IKnowledgeSuggestionService sugg
 /// what others asked. Needs Read on the project; refused whoever asks while <c>Beacon:KnowledgeSources:Suggestions:Enabled</c>
 /// is off, 409 while the project's content lock is on or its review list is full, 429 over the caller's limit.
 /// </summary>
-public record ReportKnowledgeGapCommand(int ProjectId, string Question) : IRequest, IProjectAuthorizedRequest
+public record ReportKnowledgeGapCommand(int ProjectId, string Question) : IRequest<Unit>, IProjectAuthorizedRequest
 {
     IEnumerable<ProjectCheck> IProjectAuthorizedRequest.ProjectChecks =>
     [

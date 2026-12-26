@@ -35,6 +35,7 @@ using Microsoft.Extensions.Time.Testing;
 using Moq;
 using NUnit.Framework;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using NoResult = MediatR.Unit;
 
 namespace Beacon.Tests.Unit;
 
@@ -543,7 +544,7 @@ public class BeaconSessionEventsTests
                     store.RenewStamp("ana");
                 }
 
-                return Task.CompletedTask;
+                return Task.FromResult(NoResult.Value);
             });
         await using var host = await SessionHost.StartAsync(store, mediator: mediator.Object);
         requests = host.Services.GetRequiredService<IHttpContextAccessor>();

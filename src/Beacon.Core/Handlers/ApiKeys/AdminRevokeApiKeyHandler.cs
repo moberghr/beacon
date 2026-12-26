@@ -27,12 +27,12 @@ internal sealed class AdminRevokeApiKeyHandler(
     IOptions<RoleMappingOptions> roleMapping,
     ILogger<AdminRevokeApiKeyHandler> logger,
     IBeaconRequestPrincipal requestPrincipal)
-    : IRequestHandler<AdminRevokeApiKeyCommand>
+    : IRequestHandler<AdminRevokeApiKeyCommand, Unit>
 {
     public const string ProtectedOwnerMessage =
         "Only an Admin can revoke the API keys of an Admin, a super admin or a holder of a functional role.";
 
-    public async Task Handle(
+    public async Task<Unit> Handle(
         AdminRevokeApiKeyCommand request,
         CancellationToken cancellationToken)
     {
@@ -52,6 +52,8 @@ internal sealed class AdminRevokeApiKeyHandler(
 
         // Identifiers only: the acting administrator and the key, never key material (§1.3).
         logger.LogInformation("API key {ApiKeyId} revoked by administrator {UserId}", request.KeyId, admin.Id);
+
+        return Unit.Value;
     }
 
     // A key whose owner is protected is an Admin's to revoke; a UserAdmin's own keys stay theirs.
@@ -83,4 +85,4 @@ internal sealed class AdminRevokeApiKeyHandler(
 }
 
 [ProjectScopeExempt("key administration, gated by the UserAdmin permission; no project data", Policy = BeaconPermissions.UserAdminPolicy)]
-public record AdminRevokeApiKeyCommand(int KeyId) : IRequest;
+public record AdminRevokeApiKeyCommand(int KeyId) : IRequest<Unit>;

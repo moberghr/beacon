@@ -6,9 +6,9 @@ using Beacon.Core.Authorization;
 namespace Beacon.Core.Handlers.Users;
 
 internal sealed class UpdateUserHandler(IUserManagementService userService, UserAdministrationRules rules)
-    : IRequestHandler<UpdateUserCommand>
+    : IRequestHandler<UpdateUserCommand, Unit>
 {
-    public async Task Handle(UpdateUserCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> Handle(UpdateUserCommand request, CancellationToken cancellationToken)
     {
         await rules.DemandMayChangeUserAsync(request.UserId, cancellationToken);
         var (userName, email) = await rules.DemandMayChangeSignInIdentityAsync(request.UserId, request.UserName, request.Email, cancellationToken);
@@ -28,6 +28,8 @@ internal sealed class UpdateUserHandler(IUserManagementService userService, User
         {
             throw new InvalidOperationException(response.Message ?? "Failed to update user.");
         }
+
+        return Unit.Value;
     }
 }
 
@@ -42,4 +44,4 @@ public record UpdateUserCommand(
     string UserName,
     string? Email,
     string? DisplayName,
-    bool IsEnabled) : IRequest;
+    bool IsEnabled) : IRequest<Unit>;

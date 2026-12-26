@@ -5,15 +5,17 @@ using Beacon.Core.Authorization;
 namespace Beacon.Core.Handlers.Subscriptions;
 
 internal sealed class DeleteSubscriptionHandler(ISubscriptionService subscriptionService)
-    : IRequestHandler<DeleteSubscriptionCommand>
+    : IRequestHandler<DeleteSubscriptionCommand, Unit>
 {
-    public async Task Handle(DeleteSubscriptionCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> Handle(DeleteSubscriptionCommand request, CancellationToken cancellationToken)
     {
         await subscriptionService.DeleteSubscription(request.SubscriptionId, cancellationToken);
+
+        return Unit.Value;
     }
 }
 
-public record DeleteSubscriptionCommand(int SubscriptionId) : IRequest, IProjectAuthorizedRequest
+public record DeleteSubscriptionCommand(int SubscriptionId) : IRequest<Unit>, IProjectAuthorizedRequest
 {
     IEnumerable<ProjectCheck> IProjectAuthorizedRequest.ProjectChecks =>
     [

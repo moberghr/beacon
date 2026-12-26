@@ -8,9 +8,9 @@ namespace Beacon.Core.Handlers.Tasks;
 internal sealed class UnwatchTaskHandler(
     IDbContextFactory<BeaconContext> contextFactory,
     IBeaconUserContext userContext)
-    : IRequestHandler<UnwatchTaskCommand>
+    : IRequestHandler<UnwatchTaskCommand, Unit>
 {
-    public async Task Handle(UnwatchTaskCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> Handle(UnwatchTaskCommand request, CancellationToken cancellationToken)
     {
         if (!userContext.IsAuthenticated || string.IsNullOrEmpty(userContext.UserId))
         {
@@ -28,15 +28,17 @@ internal sealed class UnwatchTaskHandler(
 
         if (watcher == null)
         {
-            return;
+            return Unit.Value;
         }
 
         context.TaskWatchers.Remove(watcher);
         await context.SaveChangesAsync(cancellationToken);
+
+        return Unit.Value;
     }
 }
 
-public record UnwatchTaskCommand(int TaskId) : IRequest, IProjectAuthorizedRequest
+public record UnwatchTaskCommand(int TaskId) : IRequest<Unit>, IProjectAuthorizedRequest
 {
     IEnumerable<ProjectCheck> IProjectAuthorizedRequest.ProjectChecks =>
     [

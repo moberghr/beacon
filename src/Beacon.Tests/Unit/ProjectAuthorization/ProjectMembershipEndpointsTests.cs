@@ -14,6 +14,7 @@ using Beacon.Core.Authorization;
 using Beacon.Core.Handlers.Projects;
 using Beacon.Core.Handlers.Projects.Members;
 using Beacon.Core.Helpers;
+using NoResult = MediatR.Unit;
 
 namespace Beacon.Tests.Unit.ProjectAuthorization;
 
@@ -45,9 +46,9 @@ public class ProjectMembershipEndpointsTests
             .Callback<IRequest<SetProjectMemberResult>, CancellationToken>((x, _) => sent.Add(x))
             .ReturnsAsync(new SetProjectMemberResult(5, 8, ProjectRole.Editor, true));
         mediator
-            .Setup(x => x.Send(It.IsAny<IRequest>(), It.IsAny<CancellationToken>()))
-            .Callback<IRequest, CancellationToken>((x, _) => sent.Add(x))
-            .Returns(Task.CompletedTask);
+            .Setup(x => x.Send(It.IsAny<IRequest<NoResult>>(), It.IsAny<CancellationToken>()))
+            .Callback<IRequest<NoResult>, CancellationToken>((x, _) => sent.Add(x))
+            .ReturnsAsync(NoResult.Value);
         mediator
             .Setup(x => x.Send(It.IsAny<IRequest<SetProjectAccessModeResult>>(), It.IsAny<CancellationToken>()))
             .Callback<IRequest<SetProjectAccessModeResult>, CancellationToken>((x, _) => sent.Add(x))
