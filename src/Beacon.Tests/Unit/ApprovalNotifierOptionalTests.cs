@@ -100,8 +100,7 @@ public class ApprovalNotifierOptionalTests
     }
 
     /// <summary>
-    /// Moq cannot proxy ILogger&lt;T&gt; when T is internal (Castle needs InternalsVisibleTo for
-    /// DynamicProxyGenAssembly2 on Beacon.Core), so record real calls instead of mocking.
+    /// Records the warnings themselves, so a test reads the text an operator would see.
     /// Skipping the push is acceptable; skipping it *silently* is not — an operator whose UI never
     /// live-updates needs a line in the log saying why.
     /// </summary>
