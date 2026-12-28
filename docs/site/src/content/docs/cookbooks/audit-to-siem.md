@@ -80,6 +80,7 @@ Ship the stream with whatever reads your container's stdout, such as the `awslog
 | 9114 | `AuditTableCheckpoint` | Information | One per sealed table per verification run: keep these with the 9109 checkpoints |
 | 9115 | `SecurityAuditRequiredEventNotWritten` | Error | A successful sign-in was refused because its event could not be written (`Beacon:Audit:Required` on): alert on it |
 | 9116 | `SecurityAuditExemptEventNotWritten` | Error | A break-glass sign-in was admitted although its event could not be written (`Beacon:Audit:Required` on): alert on it |
+| 9117 | `ExecutionLogPurged` | Information | The execution log's retention purge ran |
 
 The full field list is in [MCP observability and audit](/mcp/observability-and-audit/#the-beaconaudit-log-event-catalogue)
 and [Shipping to a SIEM](/security/audit-trail/#shipping-to-a-siem).

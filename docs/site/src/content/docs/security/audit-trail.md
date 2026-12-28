@@ -483,7 +483,7 @@ data contract rule. (MCP calls have their own [audit](/mcp/observability-and-aud
   break with a leading `'`, so a spreadsheet reads it as text.
 - **Retention.** Rows are kept forever unless `Beacon:Audit:ExecutionLog:RetentionDays` is set (greater than zero);
   schedule `IExecutionLogRetentionService.PurgeExpiredAsync` daily (the sample host's `execution-log-retention` job),
-  which deletes the older rows and logs `Beacon.Audit` event 9111. The log grows with every statement Beacon runs, one row
+  which deletes the older rows and logs `Beacon.Audit` event 9117. The log grows with every statement Beacon runs, one row
   per column value sample of a metadata scan included, so set a retention that fits your storage.
 - **Not sealed.** The execution log is evidence, not signed like the trail.
 
@@ -509,6 +509,7 @@ to keep a copy Beacon's database cannot change.
 | 9114 | `AuditTableCheckpoint` | Information | Each run of the verification, once per sealed table. | `Store`, `FromRowId`, `MaxRowId`, `Checked`, `Failed`, `Unsealed`, `LastHmac`, `KeyId`, `SealedFromRowId`, `NeverCommitted`, `WaitingForRowId` |
 | 9115 | `SecurityAuditRequiredEventNotWritten` | Error | While `Beacon:Audit:Required` is on, a successful sign-in was refused because its event could not be written. | `Action` |
 | 9116 | `SecurityAuditExemptEventNotWritten` | Error | While `Beacon:Audit:Required` is on, a break-glass sign-in was admitted although its event could not be written. | `Action` |
+| 9117 | `ExecutionLogPurged` | Information | The execution log's retention purge ran. | Deleted count, cutoff |
 
 Match a log-stream copy to its row by `EventGuid`. The copy holds the same identifiers, codes and digests as the row,
 nothing more.
@@ -734,7 +735,7 @@ lets a deployment pin the MCP audit's content on. See
 - **Alert on two counters.** `beacon.security_audit.write_failures` (an event written on its own was not stored, and the
   log stream holds it as 9107 with `Persisted=False`; or a purge did not run, 9110) and
   `beacon.security_audit.verification_failures` (stored events failed verification, 9108). Ship the `Beacon.Audit` events
-  9104 to 9116 to your SIEM; the database stays the source of truth, the 9104 copy is best-effort.
+  9104 to 9117 to your SIEM; the database stays the source of truth, the 9104 copy is best-effort.
 - **Reads of audit data fail closed.** `GET /security-audit`, `POST /security-audit/verify`, `GET /mcp/audit` and
   `GET /users/{id}/owned-resources` are recorded in the trail before they return anything and fail when that record
   cannot be written (so they fail while the database cannot take writes). An identical read by the same actor within 60

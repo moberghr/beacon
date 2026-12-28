@@ -539,6 +539,16 @@ from host code. Nothing changes without a resolver.
 
 → [Keep users in step from host code](/security/user-management/#keep-users-in-step-from-host-code)
 
+### The execution log purge logs event 9117
+
+The execution log's retention purge (`ExecutionLogPurged`, category `Beacon.Audit`, Information) now logs event id 9117.
+It used 9111, the id of `McpAuditVerificationFailed` (Error), so the two could not be told apart by number. 9111 now
+means failed MCP audit verification only.
+→ [Shipping to a SIEM](/security/audit-trail/#shipping-to-a-siem)
+
+- [ ] **Log filters, alerts or dashboards that read the execution log purge by event id:** change 9111 to 9117. Alerts on
+      failed MCP audit verification keep 9111.
+
 ## Release notes
 
 The full list of changes is on the [5.0.0.0 release](https://github.com/moberghr/beacon/releases/tag/5.0.0.0).

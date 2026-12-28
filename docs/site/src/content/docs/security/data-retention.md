@@ -325,7 +325,7 @@ Maintenance job mcp-audit-retention last ran at 2026-11-20T03:30:02.0000000Z, lo
 Maintenance job security-audit-retention has no recorded run (expected at least every 36 hours). Beacon does not schedule it: the host must (the sample host does with a Warp recurring job).
 ```
 
-The `data-retention` job and the execution log purge leave no heartbeat, so this warning does not cover them. Watch for events 9120 and 9122 instead.
+The `data-retention` job and the execution log purge leave no heartbeat, so this warning does not cover them. Watch for events 9120 and 9122 (`data-retention`) and 9117 (`ExecutionLogPurged`, the execution log purge) instead.
 
 When no retention is configured at all, Beacon logs one Information at startup (event 9123) that names the keys and the recommended values: 90 days for rows, 365 for the MCP audit, 30 for content in regulated deployments.
 

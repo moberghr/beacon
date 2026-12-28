@@ -19,7 +19,7 @@ public static class BeaconTelemetry
     /// <summary>
     /// Logger category of the audit log stream: MCP tool calls and their audit reads and purges (EventIds 9100-9103), and the
     /// security audit trail's copy of every event, its reads, purges, write failures, verification failures, checkpoints and
-    /// failed purges (9104-9110). Identifiers, counts and digests, never content.
+    /// failed purges (9104-9116), and the execution log's retention purge (9117). Identifiers, counts and digests, never content.
     /// </summary>
     public const string AuditLogCategory = "Beacon.Audit";
 
