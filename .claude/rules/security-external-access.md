@@ -13,7 +13,7 @@ paths:
   - "src/Beacon.Tests/Unit/McpOidc*.cs"
 ---
 
-# Identity-provider access mappings and stored grants
+# Users and callers from outside: access mappings, stored grants, OpenID Connect callers, host user resolver
 
 > §1.13 in detail — what an Entra app role or group writes, and what an Admin may store.
 > The short core of every §1.x rule is in `security.md`, which is always loaded and still applies.
@@ -34,7 +34,7 @@ paths:
 
 - Hand edits follow `ExternalAccessHandRules`: removing such a member row or role is a 409 while a mapping still names its project or role, unless the removal carries `Force` (`?force=true` / `force`), which only a live Admin may send (`EnsureMayForce`, read through `IBeaconPermissionAccessor`, 403 for anyone else), lifts that rule alone (check, delete predicate, zero-row re-check, protected global roles) and records `forced` on the event — the next reconciliation writes the row again while the token still carries the mapping;
   - a Managed member row's role cannot be changed, an Additive one's can and the row becomes Manual in the same statement.
-- A new writer of role or member rows leaves `Source` at Manual. **Callers of another OpenID Connect provider** (`McpOidcOptions`: `Beacon:Mcp:Callers:Oidc` with `AddMcpOidcCallers()`, or the gateway's `Oidc(...)`; off unless configured, exclusive with Entra's `AllowedTenants`/`Systems` and `Entra(...)`, an Entra authority refused): `McpOidcTokenRules.Judge` is the one set of token rules of both mappers — exact issuer and audience, access-token proof (`typ: at+jwt`, carried by `ValidatedTokenIdentity`, or `AccessTokenClaim`), one subject, never a client's own token, every `RequiredScopes` entry, a listed client unless `AllowAnyClient`. Roles and groups are read only from the configured `RolesClaim`/`GroupsClaim`. The signing keys come from the authority's discovery document (`JwtValidationOptions.Authority`, `OpenIdMetadata`: https only, exact issuer) inside `JwksSigningKeyCache`, never a shared secret, and `JwtAuthenticationOptions.RestrictToMcp` refuses these tokens outside `/beacon/mcp`. `Beacon:PublicBaseUrl` is required, so the discovery documents never repeat the Host header. A provisioned user is keyed as single sign-on keys it (subject and issuer), an unverified e-mail left out.
+- A new writer of role or member rows leaves `Source` at Manual.
 
 ## §1.13 Stored grants
 
@@ -43,4 +43,12 @@ paths:
 - A stored entry that cannot be read grants nothing, is counted on the page, and while one exists the reconciler removes nothing (Managed acts as Additive);
   - a store that cannot be read refuses the caller (`grants_unavailable`);
   - a save names the version it loaded (`ExpectedVersion`, the highest history id of a grant entry; stale → 409) and writes its history rows and one `settings.mcp_caller_grants_changed` event (counts and project ids, never a key) in one `SaveWithEventsAsync`.
+
+## §1.13 Callers of another OpenID Connect provider
+
+- **Callers of another OpenID Connect provider** (`McpOidcOptions`: `Beacon:Mcp:Callers:Oidc` with `AddMcpOidcCallers()`, or the gateway's `Oidc(...)`; off unless configured, exclusive with Entra's `AllowedTenants`/`Systems` and `Entra(...)`, an Entra authority refused): `McpOidcTokenRules.Judge` is the one set of token rules of both mappers — exact issuer and audience, access-token proof (`typ: at+jwt`, carried by `ValidatedTokenIdentity`, or `AccessTokenClaim`), one subject, never a client's own token, every `RequiredScopes` entry, a listed client unless `AllowAnyClient`. Roles and groups are read only from the configured `RolesClaim`/`GroupsClaim`. The signing keys come from the authority's discovery document (`JwtValidationOptions.Authority`, `OpenIdMetadata`: https only, exact issuer) inside `JwksSigningKeyCache`, never a shared secret, and `JwtAuthenticationOptions.RestrictToMcp` refuses these tokens outside `/beacon/mcp`. `Beacon:PublicBaseUrl` is required, so the discovery documents never repeat the Host header. A provisioned user is keyed as single sign-on keys it (subject and issuer), an unverified e-mail left out.
+
+## §1.13 Host user resolver
+
 - **Host user resolver** (`IBeaconHostUserResolver`, `Authentication/HostUsers/`, off unless the host calls `AddHostUserResolver`; `HostUserResolverStartupCheck` refuses it without `HostOwnsSignIn` and `UseBeaconAuthentication`, and in the gateway; `BeaconWorkerHost.Refuse` in a worker): `HostUserResolverMiddleware`, right after `BeaconAuthenticationMiddleware`, asks it about every session on a Beacon route (never a request Beacon's own API-key or bearer step authenticated, told by the recorded result, never by a claim or scheme name), and `HostUserSynchronizer` creates or updates the stored user in one serializable transaction by the system actor (`source` = `host_resolver`, ids and counts only), with a new security stamp on a role, name, e-mail or enabled change. `null` is 403 and disables the user (keys revoked, `Users.HostDisabledTime` set); a failure is 503, changes nothing and is never cached. It writes and removes only role rows marked `Source = Host` (`HostUserRolePlan`), enables only a user it disabled itself (a person's enable or disable clears the mark), never touches an archived or internal user or one a token created (`IdentityProvider` `entra:…` or an issuer address: refused, `other_identity_provider`, never merged) and never disables a super admin. Admin and functional roles need `AllowAdminRole` / `AllowFunctionalRoles` (off by default); under `CoversAdminRoleGrants` it adds Admin to nobody, whatever the option says; it never gives a custom role, ProjectAdmin or a membership. Removing a Host row by hand is a 409 while a resolver is registered, unless `Force` by a live Admin. The session goes on with the stored roles in place of the host's role claims.
+- User guide: `docs/site/src/content/docs/security/user-management.md`.

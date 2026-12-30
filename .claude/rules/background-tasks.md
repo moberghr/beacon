@@ -5,6 +5,7 @@ paths:
   - "src/Beacon.Core/Data/Entities/BackgroundTask.cs"
   - "src/Beacon.{Core,AI}/**/*TaskExecutor.cs"
   - "src/Beacon.SampleProject/Warp/**"
+  - "src/**/ImportedDocumentIndexing*.cs"
   - "src/Beacon.Tests/Unit/{BackgroundTasks,Warp}/**"
 ---
 
@@ -22,4 +23,8 @@ Long work a user starts and follows (`BackgroundTaskKind`: `MetadataRefresh`, `A
 - and the kind's `IBackgroundTaskExecutor` re-checks that user's access with `IExecutionAccessCheck` right before the work (refused → `BackgroundTaskOutcome.Skipped`, recorded as `Skipped`, the job does not fail);
 - state is read through a route of the resource it works on that runs that resource's project check,
 - and `JobStatusChanged` reaches the starter (`notifyUserId` = `BeaconHubUserId.Of(principal)`, the same resolver as `HubUserIdProvider`: the session's external id, none for API keys and MCP callers).
-- A new kind adds an enum value, an executor and its start/status routes — no new scheduler member or Warp job. **Embedding of written imported documents** is no such task (nobody starts or follows it): after its commit a write marks the project (`Project.DocumentIndexingQueuedTime`, a conditional update; a mark older than 10 minutes counts as lost) and only the write that set the mark calls `IBeaconScheduler.EnqueueDocumentIndexing(projectId)` (`ImportedDocumentIndexing.AfterWriteAsync`); the job (`IndexImportedDocumentsJob`, a mutex key per project in Wait mode, never Skip) clears the mark BEFORE it reads what is pending, so no write is missed. A scheduler whose `IndexesDocumentsInBackground` is false (the default), or a hand-over that fails, embeds in the request. A document's state (`DocumentIndexingState`) is derived from its chunks and vectors, never stored.
+- A new kind adds an enum value, an executor and its start/status routes — no new scheduler member or Warp job.
+
+## §2.15 Indexing of imported documents
+
+- **Embedding of written imported documents** is no background task of a user (nobody starts or follows it): after its commit a write marks the project (`Project.DocumentIndexingQueuedTime`, a conditional update; a mark older than 10 minutes counts as lost) and only the write that set the mark calls `IBeaconScheduler.EnqueueDocumentIndexing(projectId)` (`ImportedDocumentIndexing.AfterWriteAsync`); the job (`IndexImportedDocumentsJob`, a mutex key per project in Wait mode, never Skip) clears the mark BEFORE it reads what is pending, so no write is missed. A scheduler whose `IndexesDocumentsInBackground` is false (the default), or a hand-over that fails, embeds in the request. A document's state (`DocumentIndexingState`) is derived from its chunks and vectors, never stored.

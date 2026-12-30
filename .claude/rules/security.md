@@ -65,7 +65,7 @@
 | §1.12, §1.17 | Grounding retrieval, prompts, MCP data notice | `security-prompts-grounding.md` |
 | §1.13 | Project access of requests, jobs and MCP calls | `security-project-access.md` |
 | §1.13 | Functional roles, recipients, the Admin grant | `security-users-roles.md` |
-| §1.13 | Identity-provider access mappings and stored grants | `security-external-access.md` |
+| §1.13 | Identity-provider access mappings, stored grants, OpenID Connect callers, host user resolver | `security-external-access.md` |
 | §1.14 | Data migration writes | `security-migration-writes.md` |
 | §1.16 | Retention and the content lock | `security-retention.md` |
 | §1.18 | Knowledge sources (Confluence, websites, pushed and uploaded documents) | `security-knowledge-sources.md` |
