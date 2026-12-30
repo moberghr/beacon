@@ -1,6 +1,6 @@
 using Beacon.Core.Data;
 using Beacon.Core.Data.Entities;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Authorization;
 
@@ -9,7 +9,7 @@ namespace Beacon.Core.Handlers.Queries;
 internal sealed class CreateQueryHandler(IDbContextFactory<BeaconContext> contextFactory, IBeaconActorAccessor actorAccessor)
     : IRequestHandler<CreateQueryCommand, CreateQueryResult>
 {
-    public async Task<CreateQueryResult> Handle(CreateQueryCommand request, CancellationToken cancellationToken)
+    public async Task<CreateQueryResult> HandleAsync(CreateQueryCommand request, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(request.Name))
         {

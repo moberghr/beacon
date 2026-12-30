@@ -20,7 +20,7 @@ public static class BeaconTestingServiceCollectionExtensions
         var options = new JwtAuthenticationOptions { EnableBearerAuthentication = true };
         options.Validation.SigningKey = tokens.SigningKey;
         options.Validation.ValidIssuers = [tokens.Issuer];
-        options.Validation.ValidAudiences = [$"api://{tokens.Audience}", tokens.Audience];
+        options.Validation.ValidAudiences = tokens.IsOidc ? [tokens.Audience] : [$"api://{tokens.Audience}", tokens.Audience];
         options.Validate();
         services.Replace(ServiceDescriptor.Singleton(options));
 

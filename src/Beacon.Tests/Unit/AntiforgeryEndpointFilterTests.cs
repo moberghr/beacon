@@ -69,6 +69,31 @@ public class AntiforgeryEndpointFilterTests
             .Which.ProblemDetails.Detail.Should().Contain("RequestVerificationToken");
     }
 
+    // The framework looks for a missing token in the form, and reads the whole body for it: an uploaded file included.
+    [TestCase("RequestVerificationToken", null)]
+    [TestCase("RequestVerificationToken", "")]
+    [TestCase("RequestVerificationToken", " ")]
+    [TestCase(null, "token")]
+    public async Task AFormWithoutATokenHeader_IsRefusedUnread(string? configuredHeader, string? sent)
+    {
+        using var services = BuildServices(x => x.HeaderName = configuredHeader);
+        var context = CreatePostWithSpaToken(services);
+        context.Request.Headers.Remove(AntiforgeryEndpointFilter.SpaHeaderName);
+        if (sent != null)
+        {
+            context.Request.Headers[AntiforgeryEndpointFilter.SpaHeaderName] = sent;
+        }
+
+        context.Request.ContentType = "multipart/form-data; boundary=x";
+        using var body = new CountingBody("--x\r\nContent-Disposition: form-data; name=\"a\"\r\n\r\nb\r\n--x--\r\n"u8.ToArray());
+        context.Request.Body = body;
+
+        var result = await InvokeFilter(services, context);
+
+        result.Should().BeOfType<ProblemHttpResult>().Which.StatusCode.Should().Be(StatusCodes.Status400BadRequest);
+        body.Reads.Should().Be(0);
+    }
+
     private static ServiceProvider BuildServices(Action<AntiforgeryOptions> configure)
     {
         var services = new ServiceCollection();
@@ -104,5 +129,25 @@ public class AntiforgeryEndpointFilterTests
         var invocationContext = EndpointFilterInvocationContext.Create(context);
 
         return await filter.InvokeAsync(invocationContext, _ => ValueTask.FromResult<object?>("next"));
+    }
+
+    // The framework rewinds a body it has read, so its position says nothing.
+    private sealed class CountingBody(byte[] content) : MemoryStream(content)
+    {
+        public int Reads { get; private set; }
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            Reads++;
+
+            return base.ReadAsync(buffer, cancellationToken);
+        }
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+        {
+            Reads++;
+
+            return base.ReadAsync(buffer, offset, count, cancellationToken);
+        }
     }
 }

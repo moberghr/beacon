@@ -1,7 +1,7 @@
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Models.ControlTower;
 using Beacon.Core.Services;
-using MediatR;
+using Warp.Core.Handlers;
 using Beacon.Core.Authorization;
 
 namespace Beacon.Core.Handlers.ControlTower;
@@ -9,7 +9,7 @@ namespace Beacon.Core.Handlers.ControlTower;
 internal sealed class GetControlTowerStatisticsHandler(ControlTowerService controlTowerService, IProjectAccessEvaluator projectAccess)
     : IRequestHandler<GetControlTowerStatisticsQuery, GetControlTowerStatisticsResult>
 {
-    public async Task<GetControlTowerStatisticsResult> Handle(
+    public async Task<GetControlTowerStatisticsResult> HandleAsync(
         GetControlTowerStatisticsQuery request,
         CancellationToken cancellationToken)
     {

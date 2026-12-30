@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -24,9 +24,9 @@ internal sealed class StartKnowledgeSourceSyncHandler(
 {
     internal const string AlreadyRunningMessage = "A sync of this knowledge source is already running; try again when it has finished.";
 
-    public async Task<BackgroundTaskTicket> Handle(StartKnowledgeSourceSyncCommand request, CancellationToken cancellationToken)
+    public async Task<BackgroundTaskTicket> HandleAsync(StartKnowledgeSourceSyncCommand request, CancellationToken cancellationToken)
     {
-        KnowledgeSourceInput.RequireEnabled(options.Value);
+        KnowledgeSourceInput.RequireAnyEnabled(options.Value);
         await KnowledgeSourceInput.RequireDataSourceAdminAsync(actorAccessor, permissionAccessor, request.KnowledgeSourceId, logger, cancellationToken);
 
         // An Admin's project check is decided without reading the source, so its existence is checked here.
@@ -63,10 +63,13 @@ internal sealed class StartKnowledgeSourceSyncHandler(
                 new
                 {
                     x.ProjectId,
+                    x.Type,
                     x.DisabledTime
                 })
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new BeaconNotFoundException("Knowledge source not found.");
+        KnowledgeSourceInput.RequireSynced(source.Type);
+        KnowledgeSourceInput.RequireEnabled(options.Value, source.Type);
         if (source.DisabledTime != null)
         {
             throw new InvalidOperationException(KnowledgeSourceInput.DisabledSourceMessage);
@@ -77,10 +80,11 @@ internal sealed class StartKnowledgeSourceSyncHandler(
 }
 
 /// <summary>
-/// Starts a sync of a knowledge source as a background task and answers at once with its ticket; its state is read with
+/// Starts a sync of a Confluence or website source as a background task and answers at once with its ticket; its state is read with
 /// <see cref="GetKnowledgeSourceSyncQuery"/>, and the user who started it gets <c>JobStatusChanged</c> for its job. A source
 /// with a sync queued or running refuses a second one (429); a disabled source is not synced (400). Needs Curate in the
-/// source's project and the DataSourceAdmin permission, and is refused while <c>Beacon:KnowledgeSources:Enabled</c> is off.
+/// source's project and the DataSourceAdmin permission, and is refused while the lock of the source's type
+/// (<c>Beacon:KnowledgeSources:Enabled</c>, <c>:Website:Enabled</c>) is off.
 /// The task runs as the caller and is skipped when, by then, the caller may no longer manage the project or no longer holds
 /// DataSourceAdmin.
 /// </summary>

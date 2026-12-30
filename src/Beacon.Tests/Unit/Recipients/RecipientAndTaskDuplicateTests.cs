@@ -47,7 +47,7 @@ public class RecipientAndTaskDuplicateTests
     {
         var capture = new SqlCapture().ThenScalar(true);
 
-        var act = () => CreateHandler(capture, workflow).Handle(Create("ops hook"), CancellationToken.None);
+        var act = () => CreateHandler(capture, workflow).HandleAsync(Create("ops hook"), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage(RecipientNameRule.TakenMessage("ops hook"));
         capture.Timeline.Should().HaveCount(2);
@@ -65,7 +65,7 @@ public class RecipientAndTaskDuplicateTests
             .ThenScalar(false)
             .ThenThrow(SerializationFailure());
 
-        var act = () => CreateHandler(capture, workflow).Handle(Create("ops hook"), CancellationToken.None);
+        var act = () => CreateHandler(capture, workflow).HandleAsync(Create("ops hook"), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconConflictException>().WithMessage(RecipientNameRule.ConcurrentChangeMessage);
         capture.Timeline.Should().HaveCount(3);
@@ -92,7 +92,7 @@ public class RecipientAndTaskDuplicateTests
             .ThenRow(StoredRecipient())
             .ThenScalar(true);
 
-        var act = () => UpdateHandler(capture, workflow).Handle(Update("taken"), CancellationToken.None);
+        var act = () => UpdateHandler(capture, workflow).HandleAsync(Update("taken"), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage(RecipientNameRule.TakenMessage("taken"));
         var timeline = capture.Timeline;
@@ -112,7 +112,7 @@ public class RecipientAndTaskDuplicateTests
             .ThenScalar(false)
             .ThenThrow(SerializationFailure());
 
-        var act = () => UpdateHandler(capture, workflow: false).Handle(Update("renamed"), CancellationToken.None);
+        var act = () => UpdateHandler(capture, workflow: false).HandleAsync(Update("renamed"), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconConflictException>().WithMessage(RecipientNameRule.ConcurrentChangeMessage);
         capture.Timeline.Should().HaveCount(4);

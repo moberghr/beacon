@@ -87,9 +87,17 @@ public record SearchResult
     /// <summary>
     /// The type of the documentation section a "documentation" result comes from — the keyword arm's own section, the
     /// semantic arm's chunk's source section — so a prompt built from it can tell a section that can list values discovered
-    /// in the data (<see cref="ProjectDocSectionTypes.ListingValues"/>). Null for every other result.
+    /// in the data (<see cref="ProjectDocSectionTypes.ListingValues"/>). Null for every other result, and for a
+    /// "documentation" result whose section was not found in the project (<see cref="MayListValues"/> covers it).
     /// </summary>
     public ProjectDocSectionType? SectionType { get; init; }
+
+    /// <summary>
+    /// Whether the result's text may list values found in the data, which makes it row data
+    /// (<c>Beacon:Mcp:ForbidRowDataToLlm</c>): cut from a section that can list them, or without a section type unless its
+    /// kind comes from no documentation section (a table, a column, an imported document).
+    /// </summary>
+    internal bool MayListValues => SectionType?.ListsValues() ?? Type is not ("table" or "column" or "imported_doc");
 }
 
 public record LineageInfo

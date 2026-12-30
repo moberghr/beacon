@@ -1,6 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;

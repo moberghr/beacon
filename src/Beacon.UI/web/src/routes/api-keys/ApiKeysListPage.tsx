@@ -36,7 +36,7 @@ export default function ApiKeysListPage() {
     {
       key: 'prefix',
       header: 'Prefix',
-      render: k => <code className="text-xs">{k.prefix}…</code>,
+      render: k => <code className="text-xs" title={`API key id ${k.id}`}>{k.prefix}… · id {k.id}</code>,
     },
     {
       key: 'scopes',
@@ -46,7 +46,7 @@ export default function ApiKeysListPage() {
     {
       key: 'projects',
       header: 'Projects',
-      render: k => <ProjectsCell ids={k.allowedProjectIds} />,
+      render: k => <ProjectsCell ids={k.allowedProjectIds} audience={k.maxDocumentAudience} />,
     },
     {
       key: 'created',

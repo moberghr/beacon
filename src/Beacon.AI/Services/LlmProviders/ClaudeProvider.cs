@@ -1,4 +1,5 @@
 using System.Net.Http.Json;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Beacon.Core.Data.Enums;
@@ -56,40 +57,7 @@ public class ClaudeProvider : ILlmProvider
     {
         try
         {
-            var messages = request.Messages
-                .Select(m => new
-                {
-                    role = m.Role == ConversationRole.User ? "user" : "assistant",
-                    content = MessageContent(m)
-                })
-                .ToList();
-
-            var requestBody = new Dictionary<string, object?>
-            {
-                ["model"] = _model,
-                ["messages"] = messages,
-                ["max_tokens"] = request.MaxTokens
-            };
-
-            // A request without a system prompt (the connection test) gets no system field: the API refuses a null one.
-            if (!string.IsNullOrEmpty(request.SystemPrompt))
-            {
-                requestBody["system"] = request.SystemPrompt;
-            }
-
-            // A model that refuses sampling parameters gets no temperature at all, not a null one (ClaudeSampling).
-            if (ClaudeSampling.AcceptsTemperature(_model))
-            {
-                requestBody["temperature"] = request.Temperature;
-            }
-
-            // Headers are set per request, never on the client: the client may be shared.
-            using var httpRequest = new HttpRequestMessage(HttpMethod.Post, MessagesUri)
-            {
-                Content = JsonContent.Create(requestBody)
-            };
-            httpRequest.Headers.TryAddWithoutValidation("x-api-key", _apiKey);
-            httpRequest.Headers.TryAddWithoutValidation("anthropic-version", AnthropicVersion);
+            using var httpRequest = CreateRequest(request, stream: false);
 
             // The body is read under the client's own deadline, as the headers are, and only up to MaxResponseBytes.
             using var deadline = new CancellationTokenSource(_httpClient.Timeout, _timeProvider);
@@ -101,7 +69,7 @@ public class ClaudeProvider : ILlmProvider
             }
 
             var responseContent = await LlmHttpClients.ReadCappedAsync(response.Content, MaxResponseBytes, call.Token)
-                ?? throw new AiServiceException($"Claude API returned a response larger than {MaxResponseBytes} bytes.");
+                ?? throw TooLarge();
             var result = JsonSerializer.Deserialize<ClaudeResponse>(responseContent);
 
             if (result == null)
@@ -112,53 +80,211 @@ public class ClaudeProvider : ILlmProvider
 
             var content = ClaudeResponseText.Of(result.Content?.Select(x => (x.Type, x.Text)));
 
-            // Calculate costs. A cache read costs a tenth of the input price, a cache write a quarter more.
-            var (inputCostPerMillion, outputCostPerMillion) = Pricing(_model);
-            var inputCost = (result.Usage.InputTokens / 1_000_000m) * inputCostPerMillion;
-            var outputCost = (result.Usage.OutputTokens / 1_000_000m) * outputCostPerMillion;
             // The cache counts are absent (or null) when the request asked for no caching.
-            var cacheReadTokens = result.Usage.CacheReadInputTokens ?? 0;
-            var cacheWriteTokens = result.Usage.CacheCreationInputTokens ?? 0;
-            var cachedInputCost = cacheReadTokens > 0
-                ? (cacheReadTokens / 1_000_000m) * inputCostPerMillion * 0.1m
-                : 0;
+            var answer = Response(
+                content,
+                result.Model,
+                result.StopReason,
+                result.Usage.InputTokens,
+                result.Usage.OutputTokens,
+                result.Usage.CacheReadInputTokens ?? 0,
+                result.Usage.CacheCreationInputTokens ?? 0);
 
-            var cacheWriteCost = (cacheWriteTokens / 1_000_000m) * inputCostPerMillion * 1.25m;
+            return request.UsesTools ? ClaudeTools.WithCalls(answer, responseContent) : answer;
+        }
+        catch (Exception ex) when (Failure(ex, cancellationToken) is { } failure)
+        {
+            throw failure;
+        }
+    }
 
-            var totalCost = inputCost + outputCost + cachedInputCost + cacheWriteCost;
-            var promptCacheHit = cacheReadTokens > 0;
+    public bool SupportsTools(LlmTier tier = LlmTier.Default)
+    {
+        return ClaudeTools.AreSupportedBy(_model);
+    }
 
-            return new Beacon.Core.Models.Ai.LlmResponse
+    public async IAsyncEnumerable<LlmStreamUpdate> StreamAsync(
+        LlmRequest request,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        await using var updates = ReadStreamAsync(request, cancellationToken).GetAsyncEnumerator(cancellationToken);
+        while (await MoveNextAsync(updates, cancellationToken))
+        {
+            yield return updates.Current;
+        }
+    }
+
+    // The whole stream, reading included, must finish within the client's timeout, as a completion must.
+    private async IAsyncEnumerable<LlmStreamUpdate> ReadStreamAsync(
+        LlmRequest request,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        using var httpRequest = CreateRequest(request, stream: true);
+        using var deadline = new CancellationTokenSource(_httpClient.Timeout, _timeProvider);
+        using var call = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token);
+        using var response = await _httpClient.SendAsync(httpRequest, HttpCompletionOption.ResponseHeadersRead, call.Token);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw StatusFailure(response);
+        }
+
+        var answer = new ClaudeStreamAnswer("Claude API", new LlmStreamText(MaxResponseBytes, TooLarge), request.UsesTools);
+        await foreach (var data in LlmEventStream.ReadAsync(response.Content, MaxResponseBytes, TooLarge, call.Token))
+        {
+            using var document = JsonDocument.Parse(data);
+            var delta = answer.Read(document.RootElement);
+            if (delta.Length > 0)
             {
-                Content = content,
-                InputTokens = result.Usage.InputTokens,
-                OutputTokens = result.Usage.OutputTokens,
-                Cost = totalCost,
-                Model = result.Model,
-                PromptCacheHit = promptCacheHit,
-                Truncated = result.StopReason == "max_tokens",
-                CacheReadInputTokens = cacheReadTokens,
-                CacheWriteInputTokens = cacheWriteTokens
-            };
+                yield return new LlmStreamUpdate { Delta = delta };
+            }
+
+            if (answer.CompletedCall is { } toolCall)
+            {
+                yield return new LlmStreamUpdate { ToolCall = toolCall };
+            }
+
+            if (answer.IsComplete)
+            {
+                var usage = LlmStreamUsage.OrEstimated(
+                    request,
+                    answer.Characters,
+                    answer.InputTokens,
+                    answer.OutputTokens,
+                    answer.CacheReadInputTokens + answer.CacheWriteInputTokens);
+
+                yield return new LlmStreamUpdate
+                {
+                    Completion = answer.WithCalls(Response(
+                        answer.Text,
+                        answer.Model ?? _model,
+                        answer.StopReason,
+                        usage.InputTokens,
+                        usage.OutputTokens,
+                        answer.CacheReadInputTokens,
+                        answer.CacheWriteInputTokens)) with
+                    { UsageEstimated = usage.Estimated }
+                };
+
+                yield break;
+            }
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+
+        throw new LlmTransientException("Claude API ended the answer before it was complete.");
+    }
+
+    private static async Task<bool> MoveNextAsync(IAsyncEnumerator<LlmStreamUpdate> updates, CancellationToken cancellationToken)
+    {
+        try
         {
-            throw;
+            return await updates.MoveNextAsync();
         }
-        catch (OperationCanceledException ex)
+        catch (Exception ex) when (Failure(ex, cancellationToken) is { } failure)
         {
+            throw failure;
+        }
+    }
+
+    // The failure as Beacon reports it, or null when it stands as it is (the caller's cancellation, Beacon's own failure).
+    private static AiServiceException? Failure(Exception exception, CancellationToken cancellationToken)
+    {
+        return exception switch
+        {
+            OperationCanceledException when cancellationToken.IsCancellationRequested => null,
             // The caller's token is not cancelled, so the client's own timeout ended the request.
-            throw new LlmTransientException("Claude API did not answer in time.", null, ex);
-        }
-        catch (Exception ex) when (ex is HttpRequestException { StatusCode: null } or IOException)
-        {
-            throw new LlmTransientException("Claude API could not be reached.", null, ex);
-        }
-        catch (Exception ex) when (ex is not AiServiceException)
-        {
+            OperationCanceledException => new LlmTransientException("Claude API did not answer in time.", null, exception),
+            HttpRequestException { StatusCode: null } or IOException =>
+                new LlmTransientException("Claude API could not be reached.", null, exception),
+            AiServiceException => null,
             // Beacon's wording and the failure's type and code only: a message can quote the response.
-            throw new AiServiceException($"Claude API request failed ({FailureCodes.Describe(ex)}).", ex);
+            _ => new AiServiceException($"Claude API request failed ({FailureCodes.Describe(exception)}).", exception)
+        };
+    }
+
+    private HttpRequestMessage CreateRequest(LlmRequest request, bool stream)
+    {
+        LlmToolSupport.Require(this, request);
+
+        var messages = request.Messages
+            .Select(m => new
+            {
+                role = m.Role == ConversationRole.User ? "user" : "assistant",
+                content = MessageContent(m)
+            })
+            .ToList();
+
+        var requestBody = new Dictionary<string, object?>
+        {
+            ["model"] = _model,
+            ["messages"] = request.UsesTools ? ClaudeTools.Messages(request, cacheBreakpoints: true) : messages,
+            ["max_tokens"] = request.MaxTokens
+        };
+
+        // A request without a system prompt (the connection test) gets no system field: the API refuses a null one.
+        if (!string.IsNullOrEmpty(request.SystemPrompt))
+        {
+            requestBody["system"] = request.SystemPrompt;
         }
+
+        // A model that refuses sampling parameters gets no temperature at all, not a null one (ClaudeSampling).
+        if (ClaudeSampling.AcceptsTemperature(_model))
+        {
+            requestBody["temperature"] = request.Temperature;
+        }
+
+        if (request.Tools.Count > 0)
+        {
+            requestBody["tools"] = ClaudeTools.Definitions(request);
+        }
+
+        if (stream)
+        {
+            requestBody["stream"] = true;
+        }
+
+        // Headers are set per request, never on the client: the client may be shared.
+        var httpRequest = new HttpRequestMessage(HttpMethod.Post, MessagesUri)
+        {
+            Content = JsonContent.Create(requestBody)
+        };
+        httpRequest.Headers.TryAddWithoutValidation("x-api-key", _apiKey);
+        httpRequest.Headers.TryAddWithoutValidation("anthropic-version", AnthropicVersion);
+
+        return httpRequest;
+    }
+
+    // A cache read costs a tenth of the input price, a cache write a quarter more.
+    private Beacon.Core.Models.Ai.LlmResponse Response(
+        string content,
+        string model,
+        string? stopReason,
+        int inputTokens,
+        int outputTokens,
+        int cacheReadTokens,
+        int cacheWriteTokens)
+    {
+        var (inputCostPerMillion, outputCostPerMillion) = Pricing(_model);
+        var cost = (inputTokens / 1_000_000m) * inputCostPerMillion
+            + (outputTokens / 1_000_000m) * outputCostPerMillion
+            + (cacheReadTokens / 1_000_000m) * inputCostPerMillion * 0.1m
+            + (cacheWriteTokens / 1_000_000m) * inputCostPerMillion * 1.25m;
+
+        return new Beacon.Core.Models.Ai.LlmResponse
+        {
+            Content = content,
+            InputTokens = inputTokens,
+            OutputTokens = outputTokens,
+            Cost = cost,
+            Model = model,
+            PromptCacheHit = cacheReadTokens > 0,
+            Truncated = stopReason == "max_tokens",
+            CacheReadInputTokens = cacheReadTokens,
+            CacheWriteInputTokens = cacheWriteTokens
+        };
+    }
+
+    private static AiServiceException TooLarge()
+    {
+        return new AiServiceException($"Claude API returned a response larger than {MaxResponseBytes} bytes.");
     }
 
     // This provider does not retry: the request queue retries a transient failure (408, 429, 5xx and Anthropic's 529

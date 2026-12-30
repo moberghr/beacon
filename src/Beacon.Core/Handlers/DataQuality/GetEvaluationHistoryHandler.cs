@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Beacon.Core.Models.DataQuality;
 using Beacon.Core.Services;
 using Beacon.Core.Authorization;
@@ -10,7 +10,7 @@ internal sealed class GetEvaluationHistoryHandler(
     IDataQualityEvaluationService evaluationService)
     : IRequestHandler<GetEvaluationHistoryQuery, GetEvaluationHistoryResult>
 {
-    public async Task<GetEvaluationHistoryResult> Handle(GetEvaluationHistoryQuery request, CancellationToken cancellationToken)
+    public async Task<GetEvaluationHistoryResult> HandleAsync(GetEvaluationHistoryQuery request, CancellationToken cancellationToken)
     {
         var evaluations = await evaluationService.GetEvaluationHistoryAsync(request.DataContractId, Math.Clamp(request.Take ?? 20, 1, InputLimits.MaxListTake), cancellationToken);
         return new GetEvaluationHistoryResult(evaluations);

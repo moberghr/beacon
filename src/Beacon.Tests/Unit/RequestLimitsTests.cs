@@ -48,6 +48,20 @@ public class RequestLimitsTests
         feature.MaxRequestBodySize.Should().Be(expected);
     }
 
+    [TestCase(30_000_000, 20_000_000)]
+    [TestCase(1_000, 1_000)]
+    public async Task Middleware_AppliesARoutesOwnBodyLimit_AndKeepsAStricterHostLimit(long host, long expected)
+    {
+        var feature = new BodySizeFeature { MaxRequestBodySize = host };
+        var context = CreateContext("/beacon/api/upload-sources/1/uploads", feature);
+        context.SetEndpoint(new Endpoint(null, new EndpointMetadataCollection(new BeaconRequestBodyLimitMetadata(20_000_000)), "upload"));
+
+        await new BeaconRequestLimitsMiddleware(_ => Task.CompletedTask, Options.Create(new RequestLimitsOptions()))
+            .InvokeAsync(context);
+
+        feature.MaxRequestBodySize.Should().Be(expected);
+    }
+
     [Test]
     public async Task Middleware_KeepsAStricterHostLimit_AndLeavesHostRoutesAlone()
     {

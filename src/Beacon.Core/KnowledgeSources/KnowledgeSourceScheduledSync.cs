@@ -13,12 +13,12 @@ using Microsoft.Extensions.Options;
 namespace Beacon.Core.KnowledgeSources;
 
 /// <summary>
-/// The scheduled (nightly) sync of every knowledge source, for a host's recurring job: it starts one
+/// The scheduled (nightly) sync of every Confluence and website source, for a host's recurring job: it starts one
 /// <see cref="BackgroundTaskKind.KnowledgeSourceSync"/> task per live source (not archived, not disabled, in a live project),
 /// each requested by the source's creator, and returns once they are handed to the job runner. The task path does the rest
 /// as for a sync a person starts: one sync per source at a time, the creator's access checked again right before the work
-/// (refused → recorded as skipped), heartbeat, the sync's own security events. Starts nothing while
-/// <c>Beacon:KnowledgeSources:Enabled</c> is off.
+/// (refused → recorded as skipped), heartbeat, the sync's own security events. Starts none of a type
+/// whose lock (<c>Beacon:KnowledgeSources:Enabled</c>, <c>:Website:Enabled</c>) is off. Each run first deletes uploaded files older than a day that no task read.
 /// </summary>
 public interface IKnowledgeSourceScheduledSync
 {
@@ -53,6 +53,9 @@ internal sealed class KnowledgeSourceScheduledSync(
     /// <summary>The <c>trigger</c> code the scheduled run's security events carry.</summary>
     internal const string ScheduledTrigger = "scheduled";
 
+    /// <summary>How old an uploaded file no task ever read is when this run deletes it.</summary>
+    internal static readonly TimeSpan UploadKeptFor = TimeSpan.FromDays(1);
+
     private enum StartOutcome
     {
         Started,
@@ -62,9 +65,11 @@ internal sealed class KnowledgeSourceScheduledSync(
 
     public async Task<KnowledgeSourceScheduledSyncResult> RunAsync(CancellationToken cancellationToken)
     {
-        if (!options.Value.Enabled)
+        await DeleteLeftUploadsAsync(cancellationToken);
+
+        if (!options.Value.ReachesSites)
         {
-            logger.LogDebug("Knowledge sources are off (Beacon:KnowledgeSources:Enabled); the scheduled sync starts nothing.");
+            logger.LogDebug("Knowledge sources are off (Beacon:KnowledgeSources:Enabled, Beacon:KnowledgeSources:Website:Enabled); the scheduled sync starts nothing.");
 
             return KnowledgeSourceScheduledSyncResult.None;
         }
@@ -116,14 +121,40 @@ internal sealed class KnowledgeSourceScheduledSync(
         return new KnowledgeSourceScheduledSyncResult(started, alreadyRunning, skipped, failed);
     }
 
+    // An uploaded file is deleted by its own task; one left behind (the process stopped before the task ran, or the user who
+    // uploaded it is gone) is deleted here, whatever is switched on. A failure is logged and the syncs still start.
+    private async Task DeleteLeftUploadsAsync(CancellationToken cancellationToken)
+    {
+        var cutoff = DateTime.UtcNow - UploadKeptFor;
+        try
+        {
+            await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
+            var deleted = await context.ProjectDocumentUploads
+                .Where(x => x.CreatedTime < cutoff)
+                .ExecuteDeleteAsync(cancellationToken);
+            if (deleted > 0)
+            {
+                logger.LogInformation("Deleted {Count} uploaded files that were never read.", deleted);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError("Uploaded files that were never read could not be deleted ({Failure}).", FailureCodes.Describe(ex));
+        }
+    }
+
     // Live sources in id order: not archived (the global filter; restating it here makes EF read the whole query as FALSE),
-    // not disabled, in a project that is not archived (the Projects filter).
+    // of a type that syncs and is on, not disabled, in a project that is not archived (the Projects filter).
     private async Task<List<ScheduledSource>> LiveSourcesAsync(CancellationToken cancellationToken)
     {
+        var types = new[] { KnowledgeSourceType.Confluence, KnowledgeSourceType.Website }
+            .Where(options.Value.IsEnabled)
+            .ToList();
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 
         return await context.ProjectKnowledgeSources
             .Where(x => x.DisabledTime == null)
+            .Where(x => types.Contains(x.Type))
             .Where(x => context.Projects.Any(y => y.Id == x.ProjectId))
             .OrderBy(x => x.Id)
             .Select(x =>

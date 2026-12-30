@@ -24,15 +24,37 @@ public sealed class McpTestTokens
         ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
         ArgumentException.ThrowIfNullOrWhiteSpace(audience);
         TenantId = tenantId;
+        Issuer = $"https://login.microsoftonline.com/{tenantId}/v2.0";
         Audience = audience;
     }
 
+    private McpTestTokens(string issuer, string audience, bool isOidc)
+        : this(issuer, audience)
+    {
+        Issuer = issuer;
+        IsOidc = isOidc;
+    }
+
+    /// <summary>
+    /// Access tokens shaped like those of another OpenID Connect provider (RFC 9068: <c>typ: at+jwt</c>, <c>sub</c>,
+    /// <c>scope</c>, <c>client_id</c>), for a gateway set up with <c>Oidc(...)</c>.
+    /// </summary>
+    /// <param name="authority">The configured <c>Authority</c>, spelled the same.</param>
+    /// <param name="audience">The configured <c>Audience</c>.</param>
+    public static McpTestTokens ForOidc(string authority, string audience)
+    {
+        return new McpTestTokens(authority, audience, isOidc: true);
+    }
+
+    /// <summary>The tenant, or the issuer for <see cref="ForOidc"/>: what an <c>IMcpHostUserResolver</c> gets as the tenant.</summary>
     public string TenantId { get; }
+
+    internal bool IsOidc { get; }
 
     public string Audience { get; }
 
-    /// <summary>The issuer the tokens carry: the tenant's Entra v2 issuer, as the gateway validates it.</summary>
-    public string Issuer => $"https://login.microsoftonline.com/{TenantId}/v2.0";
+    /// <summary>The issuer the tokens carry, as the gateway validates it: the tenant's Entra v2 issuer, or the authority of <see cref="ForOidc"/>.</summary>
+    public string Issuer { get; }
 
     /// <summary>A symmetric key generated for this instance; never a fixed value.</summary>
     public string SigningKey { get; } = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
@@ -45,14 +67,16 @@ public sealed class McpTestTokens
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(objectId);
 
-        List<Claim> claims =
-        [
-            new("tid", TenantId),
-            new("oid", objectId),
-            new("sub", $"pairwise-{objectId}"),
-            new("scp", scope),
-            new("azp", clientId)
-        ];
+        List<Claim> claims = IsOidc
+            ? [new("sub", objectId), new("scope", scope), new("client_id", clientId)]
+            :
+            [
+                new("tid", TenantId),
+                new("oid", objectId),
+                new("sub", $"pairwise-{objectId}"),
+                new("scp", scope),
+                new("azp", clientId)
+            ];
         if (name != null)
         {
             claims.Add(new Claim("name", name));
@@ -69,6 +93,12 @@ public sealed class McpTestTokens
         var credentials = new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(SigningKey)), SecurityAlgorithms.HmacSha256);
         var now = DateTime.UtcNow;
 
-        return new JwtSecurityTokenHandler().WriteToken(new JwtSecurityToken(Issuer, Audience, claims, now.AddMinutes(-1), now.AddMinutes(10), credentials));
+        var token = new JwtSecurityToken(Issuer, Audience, claims, now.AddMinutes(-1), now.AddMinutes(10), credentials);
+        if (IsOidc)
+        {
+            token.Header["typ"] = "at+jwt";
+        }
+
+        return new JwtSecurityTokenHandler().WriteToken(token);
     }
 }

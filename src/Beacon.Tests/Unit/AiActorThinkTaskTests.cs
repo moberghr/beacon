@@ -57,7 +57,7 @@ public class AiActorThinkTaskTests
         var audit = new RecordingSecurityAudit(RecordingSecurityAudit.User(1, "ext-ana"));
         var tasks = Tasks(Ticket, audit);
 
-        var ticket = await StartHandler(tasks.Object, Interactive("ext-ana")).Handle(new StartAiActorThinkCommand { ActorId = ActorId }, CancellationToken.None);
+        var ticket = await StartHandler(tasks.Object, Interactive("ext-ana")).HandleAsync(new StartAiActorThinkCommand { ActorId = ActorId }, CancellationToken.None);
 
         ticket.Should().Be(Ticket);
         _service.ContextsOpened.Should().Be(0, "the task thinks, not the request");
@@ -72,7 +72,7 @@ public class AiActorThinkTaskTests
     public async Task Start_ByAnAdmin_IsAccepted()
     {
         var ticket = await StartHandler(Tasks(Ticket).Object, Interactive("ext-admin", RoleService.RoleNames.Admin))
-            .Handle(new StartAiActorThinkCommand { ActorId = ActorId }, CancellationToken.None);
+            .HandleAsync(new StartAiActorThinkCommand { ActorId = ActorId }, CancellationToken.None);
 
         ticket.Should().Be(Ticket);
     }
@@ -83,7 +83,7 @@ public class AiActorThinkTaskTests
         var tasks = Tasks(Ticket);
 
         var start = () => StartHandler(tasks.Object, Interactive("ext-ben", RoleService.RoleNames.Editor))
-            .Handle(new StartAiActorThinkCommand { ActorId = ActorId }, CancellationToken.None);
+            .HandleAsync(new StartAiActorThinkCommand { ActorId = ActorId }, CancellationToken.None);
 
         await start.Should().ThrowAsync<BeaconForbiddenException>();
         tasks.Verify(x => x.StartAsync(It.IsAny<BackgroundTaskKind>(), It.IsAny<int>(), It.IsAny<Func<int, SecurityAuditEntry>?>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -95,7 +95,7 @@ public class AiActorThinkTaskTests
         var audit = new RecordingSecurityAudit();
 
         var start = () => StartHandler(Tasks(null, audit).Object, Interactive("ext-ana"))
-            .Handle(new StartAiActorThinkCommand { ActorId = ActorId }, CancellationToken.None);
+            .HandleAsync(new StartAiActorThinkCommand { ActorId = ActorId }, CancellationToken.None);
 
         await start.Should().ThrowAsync<BeaconRateLimitedException>().WithMessage("*already queued or running*");
         audit.Ways.Should().BeEmpty();
@@ -238,7 +238,7 @@ public class AiActorThinkTaskTests
             .ReturnsAsync(status);
 
         var read = await new GetAiActorThinkTaskHandler(tasks.Object)
-            .Handle(new GetAiActorThinkTaskQuery(ActorId, 31), CancellationToken.None);
+            .HandleAsync(new GetAiActorThinkTaskQuery(ActorId, 31), CancellationToken.None);
 
         read.Should().BeSameAs(status);
     }

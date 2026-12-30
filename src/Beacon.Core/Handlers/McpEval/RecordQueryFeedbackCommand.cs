@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Beacon.Core.Data;
@@ -45,7 +45,7 @@ internal sealed class RecordQueryFeedbackHandler(
     internal const string NoSingleDataSourceReason =
         "the answer did not run on a single data source, so there is no dialect to check the corrected SQL in.";
 
-    public async Task<RecordQueryFeedbackResult> Handle(RecordQueryFeedbackCommand request, CancellationToken cancellationToken)
+    public async Task<RecordQueryFeedbackResult> HandleAsync(RecordQueryFeedbackCommand request, CancellationToken cancellationToken)
     {
         if (request.CorrectedSql?.Length > InputLimits.FeedbackCorrectedSqlMaxLength)
         {

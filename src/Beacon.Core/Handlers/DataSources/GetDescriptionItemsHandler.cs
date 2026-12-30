@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Authorization;
 using Beacon.Core.Data;
@@ -15,7 +15,7 @@ namespace Beacon.Core.Handlers.DataSources;
 internal sealed class GetDescriptionItemsHandler(IDbContextFactory<BeaconContext> contextFactory)
     : IRequestHandler<GetDescriptionItemsQuery, PagedList<DescriptionItem>>
 {
-    public async Task<PagedList<DescriptionItem>> Handle(GetDescriptionItemsQuery request, CancellationToken cancellationToken)
+    public async Task<PagedList<DescriptionItem>> HandleAsync(GetDescriptionItemsQuery request, CancellationToken cancellationToken)
     {
         if (request.DataSourceId <= 0)
         {

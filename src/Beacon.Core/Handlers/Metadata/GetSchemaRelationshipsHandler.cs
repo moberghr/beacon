@@ -1,7 +1,7 @@
 using Beacon.Core.Data;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Helpers;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Authorization;
 using Beacon.Core.Authorization.ProjectAccess;
@@ -18,7 +18,7 @@ internal sealed class GetSchemaRelationshipsHandler(
     IBeaconPermissionAccessor permissionAccessor)
     : IRequestHandler<GetSchemaRelationshipsQuery, PagedList<SchemaRelationshipItem>>
 {
-    public async Task<PagedList<SchemaRelationshipItem>> Handle(GetSchemaRelationshipsQuery request, CancellationToken cancellationToken)
+    public async Task<PagedList<SchemaRelationshipItem>> HandleAsync(GetSchemaRelationshipsQuery request, CancellationToken cancellationToken)
     {
         if (request.DataSourceId <= 0)
         {

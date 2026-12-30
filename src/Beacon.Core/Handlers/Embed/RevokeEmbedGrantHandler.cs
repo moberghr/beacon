@@ -2,7 +2,7 @@ using Beacon.Core.Authorization;
 using Beacon.Core.Authorization.ProjectAccess;
 using Beacon.Core.Data;
 using Beacon.Core.SecurityAudit;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -23,7 +23,7 @@ internal sealed class RevokeEmbedGrantHandler(
     ILogger<RevokeEmbedGrantHandler> logger)
     : IRequestHandler<RevokeEmbedGrantCommand, RevokeEmbedGrantResult>
 {
-    public async Task<RevokeEmbedGrantResult> Handle(RevokeEmbedGrantCommand request, CancellationToken cancellationToken)
+    public async Task<RevokeEmbedGrantResult> HandleAsync(RevokeEmbedGrantCommand request, CancellationToken cancellationToken)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 

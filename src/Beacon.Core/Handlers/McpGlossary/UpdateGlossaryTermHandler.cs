@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Beacon.Core.Data;
@@ -22,9 +22,9 @@ internal sealed class UpdateGlossaryTermHandler(
     ISecurityAuditRecorder securityAudit,
     ILogger<UpdateGlossaryTermHandler> logger,
     IDocChunkIndexingService? docChunkIndexing = null)
-    : IRequestHandler<UpdateGlossaryTermCommand>
+    : IRequestHandler<UpdateGlossaryTermCommand, Unit>
 {
-    public async Task Handle(UpdateGlossaryTermCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(UpdateGlossaryTermCommand request, CancellationToken cancellationToken)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 
@@ -108,6 +108,8 @@ internal sealed class UpdateGlossaryTermHandler(
         await context.SaveChangesAsync(cancellationToken);
 
         await DocChunkReindex.AfterWriteAsync(docChunkIndexing, term.ProjectId, logger, cancellationToken);
+
+        return Unit.Value;
     }
 
     // The fields the request supplied, by name: what the edit may have changed, never what it wrote.
@@ -133,7 +135,7 @@ internal sealed class UpdateGlossaryTermHandler(
 }
 
 [ProjectScopeExempt("admin-gated curation (the glossary); the term's data source must be linked to its project", Policy = ProjectScopeExemptAttribute.AdminPolicy)]
-public record UpdateGlossaryTermCommand : IRequest
+public record UpdateGlossaryTermCommand : IRequest<Unit>
 {
     public required int Id { get; init; }
     public int? DataSourceId { get; init; }

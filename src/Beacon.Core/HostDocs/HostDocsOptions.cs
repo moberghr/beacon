@@ -1,4 +1,5 @@
 using System.Reflection;
+using Beacon.Core.Data.Enums;
 
 namespace Beacon.Core.HostDocs;
 
@@ -25,6 +26,13 @@ public sealed class HostDocsOptions
 
     /// <summary>Per-document size cap in bytes. Defaults to <see cref="DefaultMaxDocumentBytes"/>.</summary>
     public int MaxDocumentBytes { get; set; } = DefaultMaxDocumentBytes;
+
+    /// <summary>
+    /// Who the documents of this call are for. <see cref="DocumentAudience.Project"/>, the default: callers who can read the
+    /// project. <see cref="DocumentAudience.SignedIn"/> and <see cref="DocumentAudience.Public"/> also hand them to callers
+    /// outside it whose credential is limited to that audience. Call <c>ExposeDocs</c> once per audience.
+    /// </summary>
+    public DocumentAudience Audience { get; set; } = DocumentAudience.Project;
 
     internal IReadOnlyList<HostDocsSource> Sources => _sources;
 
@@ -95,16 +103,30 @@ public sealed class HostDocsOptions
 /// <summary>One place documents are read from.</summary>
 internal abstract record HostDocsSource
 {
+    public const string DirectoryPrefix = "docs:dir:";
+
+    public const string ResourcePrefix = "docs:res:";
+
     /// <summary>Stable identity persisted as <c>ProjectImportedDocument.SourceKey</c>.</summary>
     public abstract string Key { get; }
+
+    /// <summary>
+    /// Whether a source key is one of <c>ExposeDocs</c>, ignoring case as SQL Server compares it. The synchronisation
+    /// archives only such keys, and <see cref="IImportedDocumentWriter"/> refuses them to every other caller.
+    /// </summary>
+    public static bool OwnsKey(string sourceKey)
+    {
+        return sourceKey.StartsWith(DirectoryPrefix, StringComparison.OrdinalIgnoreCase)
+            || sourceKey.StartsWith(ResourcePrefix, StringComparison.OrdinalIgnoreCase);
+    }
 }
 
 internal sealed record HostDocsDirectorySource(string Path, IReadOnlyList<string> Globs) : HostDocsSource
 {
-    public override string Key => "docs:dir:" + Path.Replace('\\', '/').TrimEnd('/');
+    public override string Key => DirectoryPrefix + Path.Replace('\\', '/').TrimEnd('/');
 }
 
 internal sealed record HostDocsResourceSource(Assembly Assembly, string Prefix) : HostDocsSource
 {
-    public override string Key => $"docs:res:{Assembly.GetName().Name}:{Prefix}";
+    public override string Key => $"{ResourcePrefix}{Assembly.GetName().Name}:{Prefix}";
 }

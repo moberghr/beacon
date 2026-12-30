@@ -6,7 +6,7 @@ using Beacon.Core.Data.Enums;
 using Beacon.Core.Models.QueryExecutionHistory;
 using Beacon.Core.Notifications;
 using Beacon.Core.Services;
-using MediatR;
+using Warp.Core.Handlers;
 
 namespace Beacon.Core.Handlers.Notifications;
 
@@ -15,7 +15,7 @@ internal sealed class GetNotificationsHandler(
     IProjectAccessEvaluator projectAccess)
     : IRequestHandler<GetNotificationsQuery, PagedList<NotificationEntry>>
 {
-    public async Task<PagedList<NotificationEntry>> Handle(GetNotificationsQuery request, CancellationToken cancellationToken)
+    public async Task<PagedList<NotificationEntry>> HandleAsync(GetNotificationsQuery request, CancellationToken cancellationToken)
     {
         var serviceRequest = new GetQueryExecutionHistoryRequest
         {

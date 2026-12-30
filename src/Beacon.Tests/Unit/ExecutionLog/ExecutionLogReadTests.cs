@@ -31,7 +31,7 @@ public class ExecutionLogReadTests
         var audit = new RecordingSecurityAudit(RecordingSecurityAudit.User(9, "ext-auditor"));
         var handler = ReadHandler(capture, audit);
 
-        await handler.Handle(
+        await handler.HandleAsync(
             new GetExecutionLogQuery { From = From, To = From.AddDays(7), DataSourceId = 3, Status = QueryExecutionLogStatus.Started },
             CancellationToken.None);
 
@@ -50,7 +50,7 @@ public class ExecutionLogReadTests
         var audit = new RecordingSecurityAudit();
         var handler = ReadHandler(capture, audit);
 
-        var act = () => handler.Handle(new GetExecutionLogQuery { From = From, To = From.AddDays(GetExecutionLogHandler.MaxRangeDays + 1) }, CancellationToken.None);
+        var act = () => handler.HandleAsync(new GetExecutionLogQuery { From = From, To = From.AddDays(GetExecutionLogHandler.MaxRangeDays + 1) }, CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>();
         capture.Commands.Should().BeEmpty();
@@ -64,7 +64,7 @@ public class ExecutionLogReadTests
         var audit = new RecordingSecurityAudit(RecordingSecurityAudit.User(9, "ext-auditor"));
         var handler = ExportHandler(capture, audit);
 
-        var export = await handler.Handle(new ExportExecutionLogQuery { From = From, To = From.AddDays(7) }, CancellationToken.None);
+        var export = await handler.HandleAsync(new ExportExecutionLogQuery { From = From, To = From.AddDays(7) }, CancellationToken.None);
 
         var select = capture.Commands.Should().ContainSingle().Subject;
         select.Should().Contain("ORDER BY m.created_time DESC, m.id DESC").And.Contain("LIMIT");
@@ -86,7 +86,7 @@ public class ExecutionLogReadTests
             .ThenRows([7, From, DBNull.Value, 2, true, "QueryStep", 3, "core", 5, 1, 4.0, "SELECT id FROM accounts WHERE email = 'ana@example.com' AND age > 40", DBNull.Value, 1, 1]);
         var handler = ReadHandler(capture, new RecordingSecurityAudit());
 
-        var page = await handler.Handle(new GetExecutionLogQuery { From = From, To = From.AddDays(7) }, CancellationToken.None);
+        var page = await handler.HandleAsync(new GetExecutionLogQuery { From = From, To = From.AddDays(7) }, CancellationToken.None);
 
         page.Items.Should().ContainSingle()
             .Which.QueryText.Should().Be("SELECT id FROM accounts WHERE email = ? AND age > ?");
@@ -98,7 +98,7 @@ public class ExecutionLogReadTests
         var capture = new SqlCapture().AnsweringCountsWithOne();
         var handler = ReadHandler(capture, new RecordingSecurityAudit());
 
-        await handler.Handle(new GetExecutionLogQuery { From = From, To = From.AddDays(7), Status = QueryExecutionLogStatus.Abandoned }, CancellationToken.None);
+        await handler.HandleAsync(new GetExecutionLogQuery { From = From, To = From.AddDays(7), Status = QueryExecutionLogStatus.Abandoned }, CancellationToken.None);
 
         var abandonedBefore = Clock.GetUtcNow().UtcDateTime - TimeSpan.FromSeconds(new QueryExecutionOptions().StatementTimeoutSeconds) - ExecutionLogView.AbandonedMargin;
         capture.Commands.Should().AllSatisfy(x => x.Should().Contain("m.status = 1").And.Contain("m.created_time < @abandonedBefore"));
@@ -116,7 +116,7 @@ public class ExecutionLogReadTests
             [9, From, DBNull.Value, 2, true, "QueryStep", 3, 5, 1, 4.0, DBNull.Value, longSql[..(ExportExecutionLogHandler.MaxQueryTextChars + 1)], 1, 1]);
         var handler = ExportHandler(capture, new RecordingSecurityAudit());
 
-        var export = await handler.Handle(new ExportExecutionLogQuery { From = From, To = From.AddDays(7) }, CancellationToken.None);
+        var export = await handler.HandleAsync(new ExportExecutionLogQuery { From = From, To = From.AddDays(7) }, CancellationToken.None);
 
         var csv = Encoding.UTF8.GetString(export.Content);
         csv.Should().NotContain("ana@example.com")
@@ -139,9 +139,9 @@ public class ExecutionLogReadTests
         var export = new SqlCapture().ThenNoRows();
 
         await ReadHandler(read, new RecordingSecurityAudit(), ProjectAccessScope.None, auditor)
-            .Handle(new GetExecutionLogQuery { From = From, To = From.AddDays(7) }, CancellationToken.None);
+            .HandleAsync(new GetExecutionLogQuery { From = From, To = From.AddDays(7) }, CancellationToken.None);
         await ExportHandler(export, new RecordingSecurityAudit(), ProjectAccessScope.None, auditor)
-            .Handle(new ExportExecutionLogQuery { From = From, To = From.AddDays(7) }, CancellationToken.None);
+            .HandleAsync(new ExportExecutionLogQuery { From = From, To = From.AddDays(7) }, CancellationToken.None);
 
         var statements = read.Commands.Concat(export.Commands).ToList();
         statements.Should().HaveCount(3);
@@ -158,8 +158,8 @@ public class ExecutionLogReadTests
         var restricted = new SqlCapture().AnsweringCountsWithOne();
         var query = new GetExecutionLogQuery { From = From, To = From.AddDays(7) };
 
-        await ReadHandler(noProject, new RecordingSecurityAudit(), ProjectAccessScope.None, securityAdmin).Handle(query, CancellationToken.None);
-        await ReadHandler(restricted, new RecordingSecurityAudit(), TestProjectAccess.ReadableIn(1), securityAdmin).Handle(query, CancellationToken.None);
+        await ReadHandler(noProject, new RecordingSecurityAudit(), ProjectAccessScope.None, securityAdmin).HandleAsync(query, CancellationToken.None);
+        await ReadHandler(restricted, new RecordingSecurityAudit(), TestProjectAccess.ReadableIn(1), securityAdmin).HandleAsync(query, CancellationToken.None);
 
         noProject.Commands.Should().NotBeEmpty().And.OnlyContain(x => !WindowOnly(x), "the read is narrowed to the readable sources");
         restricted.Commands.Should().NotBeEmpty().And.OnlyContain(x => x.Contains("project_data_sources"));

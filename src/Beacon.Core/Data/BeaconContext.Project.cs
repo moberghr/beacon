@@ -160,15 +160,28 @@ public abstract partial class BeaconContext
             // Key columns sized so the unique index stays under SQL Server's 1700-byte nonclustered key limit.
             entity.Property(e => e.SourceKey).HasMaxLength(ProjectImportedDocument.MaxSourceKeyLength).IsRequired();
             entity.Property(e => e.Path).HasMaxLength(ProjectImportedDocument.MaxPathLength).IsRequired();
+            // As long as the path: the folding keeps every character's length.
+            entity.Property(e => e.CanonicalPath).HasMaxLength(ProjectImportedDocument.MaxPathLength);
             entity.Property(e => e.Title).HasMaxLength(500).IsRequired();
             entity.Property(e => e.ContentHash).HasMaxLength(64).IsRequired();
             entity.Property(e => e.Content).IsRequired();
 
             entity.Property(e => e.SourceUrl).HasMaxLength(ProjectImportedDocument.MaxSourceUrlLength);
             entity.Property(e => e.SourceVersion).HasMaxLength(ProjectImportedDocument.MaxSourceVersionLength);
+            entity.Property(e => e.HostAudience).HasConversion<int>();
 
             entity.HasIndex(e => new { e.ProjectId, e.SourceKey, e.Path }).IsUnique();
             entity.HasIndex(e => e.KnowledgeSourceId);
+
+            // A write finds the documents it names here. Not unique: PostgreSQL may already hold paths that differ in case only.
+            entity.HasIndex(e => new { e.ProjectId, e.CanonicalPath });
+
+            // A source's live documents and their bytes are counted from this index alone, whatever number is archived.
+            // ArchivedTime, null in every entry, is a column of it because SQL Server looks each row up without it.
+            entity.HasIndex(e => new { e.ProjectId, e.SourceKey, e.ArchivedTime, e.ContentBytes })
+                .HasFilter(Database.ProviderName == HostModelReader.SqlServerProviderName
+                    ? "[ArchivedTime] IS NULL"
+                    : "archived_time IS NULL");
 
             entity.HasOne(e => e.Project)
                 .WithMany()
@@ -187,11 +200,13 @@ public abstract partial class BeaconContext
             entity.HasKey(e => e.Id);
             entity.Property(e => e.Type).HasConversion<int>();
             entity.Property(e => e.Name).HasMaxLength(ProjectKnowledgeSource.MaxNameLength).IsRequired();
-            entity.Property(e => e.BaseUrl).HasMaxLength(ProjectKnowledgeSource.MaxBaseUrlLength).IsRequired();
-            entity.Property(e => e.SpaceKeys).HasMaxLength(ProjectKnowledgeSource.MaxSpaceKeysLength).IsRequired();
+            entity.Property(e => e.BaseUrl).HasMaxLength(ProjectKnowledgeSource.MaxBaseUrlLength);
+            entity.Property(e => e.WebsiteMode).HasConversion<int?>();
+            entity.Property(e => e.SpaceKeys).HasMaxLength(ProjectKnowledgeSource.MaxSpaceKeysLength);
             entity.Property(e => e.LabelFilter).HasMaxLength(ProjectKnowledgeSource.MaxLabelFilterLength);
             entity.Property(e => e.RootPageId).HasMaxLength(ProjectKnowledgeSource.MaxRootPageIdLength);
-            entity.Property(e => e.EncryptedCredentials).IsRequired();
+            entity.Property(e => e.PushKey).HasMaxLength(ProjectKnowledgeSource.MaxPushKeyLength);
+            entity.Property(e => e.Audience).HasConversion<int>();
             entity.Property(e => e.CreatedByUserId).HasMaxLength(256);
 
             entity.HasIndex(e => e.ProjectId);
@@ -205,11 +220,76 @@ public abstract partial class BeaconContext
                 .IsUnique()
                 .HasFilter(archivedTimeFilter);
 
+            // A push key names one live source of the project; a removed source's key can be used again (its documents stay
+            // under the removed source's id).
+            var pushKeyFilter = Database.ProviderName == HostModelReader.SqlServerProviderName
+                ? "[ArchivedTime] IS NULL AND [PushKey] IS NOT NULL"
+                : "archived_time IS NULL AND push_key IS NOT NULL";
+            entity.HasIndex(e => new { e.ProjectId, e.PushKey })
+                .IsUnique()
+                .HasFilter(pushKeyFilter);
+
+            // One live source per project holds its question-and-answer pairs. Named, since the project already has an index.
+            var questionAnswersFilter = Database.ProviderName == HostModelReader.SqlServerProviderName
+                ? $"[ArchivedTime] IS NULL AND [Type] = {(int)KnowledgeSourceType.QuestionAnswers}"
+                : $"archived_time IS NULL AND type = {(int)KnowledgeSourceType.QuestionAnswers}";
+            entity.HasIndex(e => e.ProjectId, "QuestionAnswers")
+                .IsUnique()
+                .HasDatabaseName(Database.ProviderName == HostModelReader.SqlServerProviderName
+                    ? "IX_ProjectKnowledgeSources_QuestionAnswers"
+                    : "ix_project_knowledge_sources_question_answers")
+                .HasFilter(questionAnswersFilter);
+
             entity.HasOne(e => e.Project)
                 .WithMany()
                 .HasForeignKey(e => e.ProjectId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
+        modelBuilder.Entity<ProjectKnowledgeSourceApiKey>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.HasIndex(e => new { e.KnowledgeSourceId, e.ApiKeyId }).IsUnique();
+            entity.HasIndex(e => e.ApiKeyId);
+
+            entity.HasOne(e => e.KnowledgeSource)
+                .WithMany(e => e.ApiKeys)
+                .HasForeignKey(e => e.KnowledgeSourceId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            // Without the key there is nothing left to allow.
+            entity.HasOne(e => e.ApiKey)
+                .WithMany()
+                .HasForeignKey(e => e.ApiKeyId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ProjectDocumentUpload>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Payload).IsRequired();
+
+            // One file waits per source; the task it waits for is named by TaskId.
+            entity.HasIndex(e => e.KnowledgeSourceId).IsUnique();
+
+            entity.HasOne(e => e.KnowledgeSource)
+                .WithMany()
+                .HasForeignKey(e => e.KnowledgeSourceId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ProjectKnowledgeSuggestion>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Question).HasMaxLength(ProjectKnowledgeSuggestion.MaxQuestionLength).IsRequired();
+            entity.Property(x => x.Link).HasMaxLength(ProjectImportedDocument.MaxSourceUrlLength);
+
+            entity.HasIndex(x => new { x.ProjectId, x.Kind });
+
+            entity.HasOne(x => x.Project)
+                .WithMany()
+                .HasForeignKey(x => x.ProjectId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
     }
 }

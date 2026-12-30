@@ -14,7 +14,7 @@ using Beacon.Core.Services.Security;
 using Beacon.Core.Worker;
 using Beacon.Tests.Common;
 using FluentAssertions;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -136,7 +136,7 @@ public class FirstRunSetupTests
         var users = new Mock<IUserManagementService>();
         users.Setup(x => x.IsFirstRunAsync(It.IsAny<CancellationToken>())).ReturnsAsync(false);
 
-        var result = await CreateHandler(users).Handle(Command(ConfiguredToken), CancellationToken.None);
+        var result = await CreateHandler(users).HandleAsync(Command(ConfiguredToken), CancellationToken.None);
 
         result.Success.Should().BeFalse();
         result.Error.Should().Be("Setup has already been completed.");
@@ -151,7 +151,7 @@ public class FirstRunSetupTests
         var users = FirstRunUsers();
         var logs = new LogRecorder();
 
-        var result = await CreateHandler(users, logs).Handle(Command(presented), CancellationToken.None);
+        var result = await CreateHandler(users, logs).HandleAsync(Command(presented), CancellationToken.None);
 
         result.Success.Should().BeFalse();
         result.TokenRejected.Should().BeTrue();
@@ -174,7 +174,7 @@ public class FirstRunSetupTests
             .ReturnsAsync(new BeaconUserData { Id = 9, ExternalId = "x", UserName = "admin", IsSuperAdmin = true });
         var logs = new LogRecorder();
 
-        var result = await CreateHandler(users, logs).Handle(Command(ConfiguredToken), CancellationToken.None);
+        var result = await CreateHandler(users, logs).HandleAsync(Command(ConfiguredToken), CancellationToken.None);
 
         result.Success.Should().BeTrue();
         result.UserId.Should().Be(9);
@@ -191,7 +191,7 @@ public class FirstRunSetupTests
             .Setup(x => x.CreateSuperAdminAsync(It.IsAny<CreateSuperAdminRequest>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new BeaconException("Password must be at least 12 characters long."));
 
-        var result = await CreateHandler(users).Handle(Command(ConfiguredToken), CancellationToken.None);
+        var result = await CreateHandler(users).HandleAsync(Command(ConfiguredToken), CancellationToken.None);
 
         result.Success.Should().BeFalse();
         result.Failed.Should().BeFalse();
@@ -211,7 +211,7 @@ public class FirstRunSetupTests
             .Setup(x => x.CreateSuperAdminAsync(It.IsAny<CreateSuperAdminRequest>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(conflict);
 
-        var result = await CreateHandler(users).Handle(Command(ConfiguredToken), CancellationToken.None);
+        var result = await CreateHandler(users).HandleAsync(Command(ConfiguredToken), CancellationToken.None);
 
         result.Success.Should().BeFalse();
         result.Failed.Should().BeFalse();
@@ -228,7 +228,7 @@ public class FirstRunSetupTests
             .ThrowsAsync(PostgresError("40001"));
         var logs = new LogRecorder();
 
-        var result = await CreateHandler(users, logs).Handle(Command(ConfiguredToken), CancellationToken.None);
+        var result = await CreateHandler(users, logs).HandleAsync(Command(ConfiguredToken), CancellationToken.None);
 
         result.Conflict.Should().BeTrue();
         result.Failed.Should().BeFalse();
@@ -248,7 +248,7 @@ public class FirstRunSetupTests
             .Setup(x => x.CreateSuperAdminAsync(It.IsAny<CreateSuperAdminRequest>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new DbUpdateException("duplicate", PostgresError("23505")));
 
-        var result = await CreateHandler(users).Handle(Command(ConfiguredToken), CancellationToken.None);
+        var result = await CreateHandler(users).HandleAsync(Command(ConfiguredToken), CancellationToken.None);
 
         result.Failed.Should().BeFalse();
         result.Error.Should().Be("Setup has already been completed.");
@@ -264,7 +264,7 @@ public class FirstRunSetupTests
             .ThrowsAsync(cause);
         var logs = new LogRecorder();
 
-        var result = await CreateHandler(users, logs).Handle(Command(ConfiguredToken), CancellationToken.None);
+        var result = await CreateHandler(users, logs).HandleAsync(Command(ConfiguredToken), CancellationToken.None);
 
         result.Failed.Should().BeTrue();
         var first = logs.Entries
@@ -290,7 +290,7 @@ public class FirstRunSetupTests
             .ThrowsAsync(cause);
         var logs = new LogRecorder();
 
-        var result = await CreateHandler(users, logs).Handle(Command(ConfiguredToken), CancellationToken.None);
+        var result = await CreateHandler(users, logs).HandleAsync(Command(ConfiguredToken), CancellationToken.None);
 
         result.Failed.Should().BeTrue();
         var errors = logs.Entries
@@ -312,7 +312,7 @@ public class FirstRunSetupTests
             .Setup(x => x.CreateSuperAdminAsync(It.IsAny<CreateSuperAdminRequest>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new OperationCanceledException(cancelled.Token));
 
-        var act = () => CreateHandler(users).Handle(Command(ConfiguredToken), cancelled.Token);
+        var act = () => CreateHandler(users).HandleAsync(Command(ConfiguredToken), cancelled.Token);
 
         await act.Should().ThrowAsync<OperationCanceledException>();
     }
@@ -528,8 +528,8 @@ public class FirstRunSetupTests
         var setupToken = new FirstRunSetupToken(Configuration(setupToken: null), NullLogger<FirstRunSetupToken>.Instance, console);
         var handler = new CreateSuperAdminHandler(FirstRunUsers().Object, setupToken, new RecordingSecurityAudit(), NullLogger<CreateSuperAdminHandler>.Instance);
 
-        await handler.Handle(Command("wrong"), CancellationToken.None);
-        await handler.Handle(Command("wrong"), CancellationToken.None);
+        await handler.HandleAsync(Command("wrong"), CancellationToken.None);
+        await handler.HandleAsync(Command("wrong"), CancellationToken.None);
 
         Occurrences(console.ToString(), TokenFrom(console)).Should().Be(1);
     }
@@ -928,7 +928,7 @@ public class FirstRunSetupTests
         mediator
             .Setup(x => x.Send(It.IsAny<CreateSuperAdminCommand>(), It.IsAny<CancellationToken>()))
             .Returns((IRequest<CreateSuperAdminResult> request, CancellationToken ct) =>
-                handler.Handle((CreateSuperAdminCommand)request, ct));
+                handler.HandleAsync((CreateSuperAdminCommand)request, ct));
 
         return mediator.Object;
     }

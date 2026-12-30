@@ -104,6 +104,7 @@ export const SECTIONS = [
       { label: 'Server & tools', slug: 'mcp/server' },
       { label: 'Connect AI clients', slug: 'mcp/connect' },
       { label: 'Entra ID callers', slug: 'mcp/entra-callers' },
+      { label: 'OpenID Connect callers', slug: 'mcp/oidc-callers' },
       { label: 'Observability & audit', slug: 'mcp/observability-and-audit' },
     ],
   },
@@ -135,10 +136,12 @@ export const SECTIONS = [
       { label: 'Sign-in & identity', slug: 'integrate/authentication' },
       { label: 'Access control', slug: 'integrate/access-control' },
       { label: 'Background jobs', slug: 'integrate/background-jobs' },
+      { label: 'Worker process', slug: 'integrate/worker' },
       { label: 'Data-source connectors', slug: 'integrate/connectors' },
       { label: 'AI providers', slug: 'integrate/ai' },
       { label: 'Embedding saved queries', slug: 'integrate/embedding' },
       { label: 'Extending Beacon', slug: 'integrate/extending' },
+      { label: 'Host services', slug: 'integrate/host-services' },
       { label: 'Production checklist', slug: 'integrate/production' },
       { label: 'Troubleshooting', slug: 'integrate/troubleshooting' },
     ],
@@ -227,7 +230,7 @@ export const NAV = [
 /** Page slug → the group that lists it. Built from the items, never from a group's slug or a URL prefix. */
 const GROUP_OF = new Map(SECTIONS.flatMap((section) => section.items.map((item) => [item.slug, section])));
 
-/** A page no group lists (mcp/confluence) is placed by its first path segment. */
+/** A page no group lists (mcp/confluence, mcp/website) is placed by its first path segment. */
 const NAV_OF_PREFIX = { 'getting-started': 'get-started', explore: 'explore', cookbooks: 'cookbooks', mcp: 'mcp', integrate: 'integrate', features: 'features', security: 'security', reference: 'reference' };
 
 /** @param {string} slug */

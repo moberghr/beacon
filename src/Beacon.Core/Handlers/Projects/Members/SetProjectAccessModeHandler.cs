@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -24,7 +24,7 @@ internal sealed class SetProjectAccessModeHandler(
 {
     public const string OpenRequiresAdminMessage = "Only an Admin can open a restricted project.";
 
-    public async Task<SetProjectAccessModeResult> Handle(SetProjectAccessModeCommand request, CancellationToken cancellationToken)
+    public async Task<SetProjectAccessModeResult> HandleAsync(SetProjectAccessModeCommand request, CancellationToken cancellationToken)
     {
         // An Admin or a UserAdmin now (live roles), whatever role claims the session was signed in with.
         var actor = await actorAccessor.GetCurrentAsync(cancellationToken);

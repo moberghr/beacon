@@ -1,12 +1,13 @@
 using System.Security.Cryptography;
 using System.Text.Json;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Beacon.Core.Authorization;
 using Beacon.Core.Configuration;
 using Beacon.Core.Data;
+using Beacon.Core.Data.Enums;
 using Beacon.Core.Helpers;
 using Beacon.Core.KnowledgeSources;
 using Beacon.Core.Models;
@@ -27,7 +28,7 @@ internal sealed class TestKnowledgeSourceHandler(
     ILogger<TestKnowledgeSourceHandler> logger)
     : IRequestHandler<TestKnowledgeSourceCommand, TestKnowledgeSourceResult>
 {
-    public async Task<TestKnowledgeSourceResult> Handle(TestKnowledgeSourceCommand request, CancellationToken cancellationToken)
+    public async Task<TestKnowledgeSourceResult> HandleAsync(TestKnowledgeSourceCommand request, CancellationToken cancellationToken)
     {
         KnowledgeSourceInput.RequireEnabled(options.Value);
         await KnowledgeSourceInput.RequireDataSourceAdminAsync(actorAccessor, permissionAccessor, request.KnowledgeSourceId, logger, cancellationToken);
@@ -35,6 +36,7 @@ internal sealed class TestKnowledgeSourceHandler(
         var replacement = KnowledgeSourceInput.ReplacementCredentials(request.Email, request.ApiToken);
         var source = await LoadAsync(request.KnowledgeSourceId, cancellationToken)
             ?? throw new BeaconNotFoundException("Knowledge source not found.");
+        KnowledgeSourceInput.RequireConfluence(source.Type);
         if (source.DisabledTime != null)
         {
             throw new InvalidOperationException(KnowledgeSourceInput.DisabledSourceMessage);
@@ -80,9 +82,10 @@ internal sealed class TestKnowledgeSourceHandler(
             .Select(x =>
                 new StoredSource(
                     x.ProjectId,
-                    x.BaseUrl,
-                    x.SpaceKeys,
-                    x.EncryptedCredentials,
+                    x.Type,
+                    x.BaseUrl!,
+                    x.SpaceKeys!,
+                    x.EncryptedCredentials!,
                     x.DisabledTime))
             .FirstOrDefaultAsync(cancellationToken);
     }
@@ -116,7 +119,7 @@ internal sealed class TestKnowledgeSourceHandler(
         return ConfluenceScope.FromStored(scope.SpaceKeys, null, null).SpaceKeys;
     }
 
-    private sealed record StoredSource(int ProjectId, string BaseUrl, string SpaceKeys, string EncryptedCredentials, DateTime? DisabledTime)
+    private sealed record StoredSource(int ProjectId, KnowledgeSourceType Type, string BaseUrl, string SpaceKeys, string EncryptedCredentials, DateTime? DisabledTime)
     {
         // Never prints the encrypted credentials, nor the site or scope.
         public override string ToString() => $"StoredSource {{ ProjectId = {ProjectId} }}";

@@ -38,7 +38,7 @@ public class ApprovalNotifierOptionalTests
         var notifier = new Mock<IApprovalNotifier>();
         var handler = new ApproveQueryChangeHandler(service.Object, NullLogger<ApproveQueryChangeHandler>.Instance, notifier.Object);
 
-        await handler.Handle(
+        await handler.HandleAsync(
             new ApproveQueryChangeCommand { RequestId = 7, ExpectedContentHash = "abc" },
             CancellationToken.None);
 
@@ -55,7 +55,7 @@ public class ApprovalNotifierOptionalTests
         var notifier = new Mock<IApprovalNotifier>();
         var handler = new RejectQueryChangeHandler(service.Object, NullLogger<RejectQueryChangeHandler>.Instance, notifier.Object);
 
-        await handler.Handle(
+        await handler.HandleAsync(
             new RejectQueryChangeCommand { RequestId = 7 },
             CancellationToken.None);
 
@@ -72,7 +72,7 @@ public class ApprovalNotifierOptionalTests
         var logger = new RecordingLogger<ApproveQueryChangeHandler>();
         var handler = new ApproveQueryChangeHandler(service.Object, logger);
 
-        var act = async () => await handler.Handle(
+        var act = async () => await handler.HandleAsync(
             new ApproveQueryChangeCommand { RequestId = 7, ExpectedContentHash = "abc" },
             CancellationToken.None);
 
@@ -89,7 +89,7 @@ public class ApprovalNotifierOptionalTests
         var logger = new RecordingLogger<RejectQueryChangeHandler>();
         var handler = new RejectQueryChangeHandler(service.Object, logger);
 
-        var act = async () => await handler.Handle(
+        var act = async () => await handler.HandleAsync(
             new RejectQueryChangeCommand { RequestId = 7 },
             CancellationToken.None);
 
@@ -100,8 +100,7 @@ public class ApprovalNotifierOptionalTests
     }
 
     /// <summary>
-    /// Moq cannot proxy ILogger&lt;T&gt; when T is internal (Castle needs InternalsVisibleTo for
-    /// DynamicProxyGenAssembly2 on Beacon.Core), so record real calls instead of mocking.
+    /// Records the warnings themselves, so a test reads the text an operator would see.
     /// Skipping the push is acceptable; skipping it *silently* is not — an operator whose UI never
     /// live-updates needs a line in the log saying why.
     /// </summary>

@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Beacon.AI.Services.Ai.AiActor;
 using Beacon.AI.Services.LlmProviders;
+using Beacon.Api.Hubs;
 using Beacon.Core;
 using Beacon.Core.Authorization;
 using Beacon.Core.Authorization.ProjectAccess;
@@ -23,6 +24,7 @@ using Beacon.SampleProject.Warp;
 using Beacon.Tests.Common;
 using FluentAssertions;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -31,6 +33,7 @@ using Moq;
 using NUnit.Framework;
 using Warp.Core.Handlers;
 using ActorEntity = Beacon.Core.Data.Entities.AiActor;
+using NoResult = Warp.Core.Handlers.Unit;
 
 namespace Beacon.Tests.Unit.ProjectAuthorization;
 
@@ -399,26 +402,29 @@ public class ScheduledWorkRunAsTests
         await using var scope = provider.CreateAsyncScope();
         var services = scope.ServiceProvider;
         var systemWork = services.GetRequiredService<ISystemWorkScope>();
-        var behavior = new SystemWorkBehavior<SampleJobRequest, int>(systemWork);
+        var behavior = new SystemWorkBehavior<SampleJob, NoResult>(systemWork);
         var markedBefore = systemWork.IsSystemWork;
         var markedInside = false;
+        var ran = false;
         ProjectAccessScope? accessInside = null;
 
-        var answer = await behavior.HandleAsync(
-            new SampleJobRequest(),
+        await behavior.HandleAsync(
+            new SampleJob(),
             async (_, cancellationToken) =>
             {
                 markedInside = systemWork.IsSystemWork;
                 accessInside = await services.GetRequiredService<IProjectAccessEvaluator>().GetScopeAsync(cancellationToken);
 
-                return 42;
+                ran = true;
+
+                return NoResult.Value;
             },
             CancellationToken.None);
 
         markedBefore.Should().BeFalse();
         markedInside.Should().BeTrue();
         accessInside!.IsUnrestricted.Should().BeTrue("a job's own work runs as the system");
-        answer.Should().Be(42, "the job's answer passes through");
+        ran.Should().BeTrue("the job itself runs");
     }
 
     [Test]
@@ -426,14 +432,44 @@ public class ScheduledWorkRunAsTests
     {
         // The Warp source generator registers the sample host's pipeline behaviours; the job's own run-as decides the
         // rest. Without the marker every job without a request would get no project access.
-        var registration = typeof(SystemWorkBehavior<,>).Assembly
-            .GetType("Warp.Core.Handlers.Generated.WarpMediatorServiceExtensions", throwOnError: true)!
-            .GetMethod("AddWarpMediator", [typeof(IServiceCollection)])!;
         var services = new ServiceCollection();
 
-        registration.Invoke(null, [services]);
+        services.AddWarpMediator(null, typeof(SystemWorkBehavior<,>).Assembly);
 
-        services.Should().Contain(x => x.ServiceType == typeof(IPipelineBehavior<,>) && x.ImplementationType == typeof(SystemWorkBehavior<,>));
+        services.Should().ContainSingle(x => x.ServiceType == typeof(IPipelineBehavior<,>) && x.ImplementationType == typeof(SystemWorkBehavior<,>));
+    }
+
+    [Test]
+    public void TheSampleHostsJobBehaviors_RunAroundJobsOnly()
+    {
+        // Warp runs one pipeline for jobs and in-memory requests: a request must never mark its scope as system work, nor
+        // report a job's state.
+        using var provider = SampleHostPipeline();
+
+        BehaviorsOf<SampleJob, NoResult>(provider).Should()
+            .Contain(typeof(SystemWorkBehavior<SampleJob, NoResult>)).And
+            .Contain(typeof(JobStatusChangedBehavior<SampleJob, NoResult>));
+        BehaviorsOf<SampleRequest, NoResult>(provider).Should()
+            .NotContain(x => x.Name.StartsWith("SystemWorkBehavior") || x.Name.StartsWith("JobStatusChangedBehavior"));
+    }
+
+    private static IEnumerable<Type> BehaviorsOf<TRequest, TResponse>(IServiceProvider provider)
+        where TRequest : IRequest<TResponse>
+    {
+        return provider.GetServices<IPipelineBehavior<TRequest, TResponse>>().Select(x => x.GetType()).ToList();
+    }
+
+    private static ServiceProvider SampleHostPipeline()
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton(Mock.Of<ISystemWorkScope>());
+        services.AddSingleton(Mock.Of<IJobContext>());
+        services.AddSingleton(Mock.Of<IHubContext<BeaconHub>>());
+        services.AddWarpMediator(null, typeof(SystemWorkBehavior<,>).Assembly);
+
+        return services.BuildServiceProvider();
     }
 
     private void Subscribe(string? owner, int dataSourceId)
@@ -618,5 +654,7 @@ public class ScheduledWorkRunAsTests
 
     private sealed class ExecutionReachedException : Exception;
 
-    private sealed class SampleJobRequest : IRequest<int>;
+    private sealed class SampleJob : IJob;
+
+    private sealed class SampleRequest : IRequest<NoResult>;
 }

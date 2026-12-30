@@ -35,7 +35,7 @@ public class GroundingTranslationTests
     {
         var capture = Capture(sqlServer).AnsweringCountsWithOne();
 
-        await new GetQueryFeedbackHandler(capture.Factory()).Handle(
+        await new GetQueryFeedbackHandler(capture.Factory()).HandleAsync(
             new GetQueryFeedbackQuery { ProjectId = 4, Verdict = McpUserVerdict.Incorrect },
             CancellationToken.None);
 
@@ -75,7 +75,7 @@ public class GroundingTranslationTests
     {
         var capture = Capture(sqlServer).AnsweringCountsWithOne();
 
-        await new GetGoldenCandidatesHandler(capture.Factory()).Handle(new GetGoldenCandidatesQuery { ProjectId = 4 }, CancellationToken.None);
+        await new GetGoldenCandidatesHandler(capture.Factory()).HandleAsync(new GetGoldenCandidatesQuery { ProjectId = 4 }, CancellationToken.None);
 
         capture.Commands.Should().HaveCount(2, "the count, then the page");
         var page = capture.Commands[1];
@@ -118,7 +118,7 @@ public class GroundingTranslationTests
     {
         var capture = Capture(sqlServer).ThenNoRows();
 
-        await new GetGoldenCasesHandler(capture.Factory()).Handle(new GetGoldenCasesQuery { ProjectId = 4 }, CancellationToken.None);
+        await new GetGoldenCasesHandler(capture.Factory()).HandleAsync(new GetGoldenCasesQuery { ProjectId = 4 }, CancellationToken.None);
 
         capture.Commands.Should().ContainSingle().Which.Should()
             .Contain(promotedBy).And.Contain(modifiedBy).And.Contain(promoter).And.Contain(editor);
@@ -131,7 +131,7 @@ public class GroundingTranslationTests
         var capture = Capture(sqlServer).AnsweringCountsWithOne();
 
         await new GetLearnedPatternsHandler(capture.Factory(), TestProjectAccess.Evaluator(TestProjectAccess.Unrestricted))
-            .Handle(new GetLearnedPatternsQuery(), CancellationToken.None);
+            .HandleAsync(new GetLearnedPatternsQuery(), CancellationToken.None);
 
         capture.Commands.Should().HaveCount(2, "the count, then the page");
         capture.Commands[1].Should().Contain(users).And.Contain(reviewer).And.Contain(reviewedAt);
@@ -144,7 +144,7 @@ public class GroundingTranslationTests
         var capture = Capture(sqlServer).AnsweringCountsWithOne();
 
         await new GetDocumentationPatchesHandler(capture.Factory(), TestProjectAccess.Evaluator(TestProjectAccess.Unrestricted), TestPermissions.None)
-            .Handle(new GetDocumentationPatchesQuery(), CancellationToken.None);
+            .HandleAsync(new GetDocumentationPatchesQuery(), CancellationToken.None);
 
         capture.Commands.Should().HaveCount(2, "the count, then the page; an empty page reads no linking projects");
         capture.Commands[1].Should().Contain(users).And.Contain(decider);
@@ -208,7 +208,7 @@ public class GroundingTranslationTests
             .ThenRowsAffected(1);
         var handler = PromoteHandler(capture);
 
-        var act = () => handler.Handle(new PromoteSignalToGoldenCommand(9, GroundingContentHash.OfSql("SELECT id FROM orders")), CancellationToken.None);
+        var act = () => handler.HandleAsync(new PromoteSignalToGoldenCommand(9, GroundingContentHash.OfSql("SELECT id FROM orders")), CancellationToken.None);
 
         await act.Should().ThrowAsync<Exception>();
         var timeline = capture.Timeline;
@@ -233,7 +233,7 @@ public class GroundingTranslationTests
             .ThenRowsAffected(1);
         var handler = PromoteHandler(capture);
 
-        var act = () => handler.Handle(new PromoteSignalToGoldenCommand(9, GroundingContentHash.OfSql("SELECT id FROM orders")), CancellationToken.None);
+        var act = () => handler.HandleAsync(new PromoteSignalToGoldenCommand(9, GroundingContentHash.OfSql("SELECT id FROM orders")), CancellationToken.None);
 
         await act.Should().ThrowAsync<Exception>();
         var timeline = capture.Timeline;
@@ -272,7 +272,7 @@ public class GroundingTranslationTests
             .ThenRow(9, 4, 7, "ask", "How many orders?", (int)McpUserVerdict.Correct, changed, GroundingContentHash.OfSql(changed), DBNull.Value, DBNull.Value, DBNull.Value);
         var handler = PromoteHandler(capture);
 
-        var act = () => handler.Handle(new PromoteSignalToGoldenCommand(9, GroundingContentHash.OfSql(reviewed)), CancellationToken.None);
+        var act = () => handler.HandleAsync(new PromoteSignalToGoldenCommand(9, GroundingContentHash.OfSql(reviewed)), CancellationToken.None);
 
         (await act.Should().ThrowAsync<BeaconConflictException>()).Which.Message.Should().Be(PromoteSignalToGoldenHandler.ChangedSinceReviewedMessage);
         AssertTheClaim(capture.Timeline[3], sqlServer);
@@ -296,7 +296,7 @@ public class GroundingTranslationTests
             .ThenRow(9, 4, 7, "ask", "How many orders?", (int)McpUserVerdict.Correct, "SELECT id FROM orders", GroundingContentHash.OfSql("SELECT id FROM orders"), new DateTime(2026, 10, 13, 0, 0, 0, DateTimeKind.Utc), 12, 12);
         var handler = PromoteHandler(capture);
 
-        var result = await handler.Handle(new PromoteSignalToGoldenCommand(9, GroundingContentHash.OfSql("SELECT id FROM orders")), CancellationToken.None);
+        var result = await handler.HandleAsync(new PromoteSignalToGoldenCommand(9, GroundingContentHash.OfSql("SELECT id FROM orders")), CancellationToken.None);
 
         result.Should().BeEquivalentTo(new { EvalCaseId = 12, AlreadyPromoted = true });
         var timeline = capture.Timeline;
@@ -318,7 +318,7 @@ public class GroundingTranslationTests
             .ThenRow(9, 4, 7, "ask", "How many orders?", (int)McpUserVerdict.Correct, "SELECT id FROM orders", DBNull.Value, new DateTime(2026, 10, 13, 0, 0, 0, DateTimeKind.Utc), 12, DBNull.Value);
         var handler = PromoteHandler(capture);
 
-        var result = await handler.Handle(new PromoteSignalToGoldenCommand(9, "any"), CancellationToken.None);
+        var result = await handler.HandleAsync(new PromoteSignalToGoldenCommand(9, "any"), CancellationToken.None);
 
         result.Should().BeEquivalentTo(new { EvalCaseId = 12, AlreadyPromoted = true });
         capture.Commands.Should().ContainSingle().Which.Should()
@@ -381,7 +381,7 @@ public class GroundingTranslationTests
         var capture = Capture(sqlServer).ThenRow(true).ThenNoRows().ThenNoRows();
 
         var result = await new RecheckGroundingHandler(capture.Factory(), TestGroundingSqlChecks.PassThrough().Object, new RecordingSecurityAudit(), NullLogger<RecheckGroundingHandler>.Instance)
-            .Handle(new RecheckGroundingQuery(4), CancellationToken.None);
+            .HandleAsync(new RecheckGroundingQuery(4), CancellationToken.None);
 
         result.Refused.Should().BeEmpty();
         capture.Commands.Should().HaveCount(3);

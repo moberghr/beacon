@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { queryOptions, useQuery } from '@tanstack/react-query';
 import { unwrap } from '@/lib/api';
 import { beaconApi, apiResult } from '@/api/client';
 import type { ExternalLogin } from './externalLogin';
@@ -20,8 +20,9 @@ export interface CurrentUser {
   /** Server-advertised: set when the host owns sign-in, `null` when Beacon's login page is used. */
   externalLogin: ExternalLogin | null;
   /**
-   * Server-advertised: this signed-in session can end every other session of its user (Beacon user management is on, and
-   * the caller is a session, not an API key). Without it "Sign out everywhere" is not offered.
+   * Server-advertised: the session is one Beacon issued and checks (user management is on), so "Sign out everywhere"
+   * ends sessions like it. False for a session of the host's own sign-in, which Beacon cannot end: the action is then
+   * offered neither for the user nor, in user administration, for others.
    */
   signOutEverywhereEnabled?: boolean;
   /**
@@ -31,14 +32,16 @@ export interface CurrentUser {
   gatewayMode?: boolean;
 }
 
+export const authQueryOptions = queryOptions<CurrentUser>({
+  queryKey: ['auth', 'me'],
+  queryFn: async () => unwrap<CurrentUser>(await apiResult(beaconApi().GET('/beacon/api/auth/me'))),
+  // Sign-in and sign-out reload the page or write this key directly, and a 401 resets it, so the default 30 s
+  // refetch on every mount only costs a round trip.
+  staleTime: 5 * 60_000,
+});
+
 export function useAuth() {
-  return useQuery<CurrentUser>({
-    queryKey: ['auth', 'me'],
-    queryFn: async () => unwrap<CurrentUser>(await apiResult(beaconApi().GET('/beacon/api/auth/me'))),
-    // Sign-in and sign-out reload the page or write this key directly, and a 401 resets it, so the default 30 s
-    // refetch on every mount only costs a round trip.
-    staleTime: 5 * 60_000,
-  });
+  return useQuery(authQueryOptions);
 }
 
 /**

@@ -5,7 +5,7 @@ using Beacon.Core.Data.Enums;
 using Beacon.Core.DTOs;
 using Beacon.Core.Helpers;
 using Beacon.Core.Models.Tasks;
-using MediatR;
+using Warp.Core.Handlers;
 
 namespace Beacon.Core.Handlers.Tasks;
 
@@ -15,7 +15,7 @@ internal sealed class GetTaskDetailHandler(
     IBeaconActorAccessor actorAccessor)
     : IRequestHandler<GetTaskDetailQuery, TaskDetailResult?>
 {
-    public async Task<TaskDetailResult?> Handle(GetTaskDetailQuery request, CancellationToken cancellationToken)
+    public async Task<TaskDetailResult?> HandleAsync(GetTaskDetailQuery request, CancellationToken cancellationToken)
     {
         var currentUserId = userContext.IsAuthenticated ? userContext.UserId : null;
 

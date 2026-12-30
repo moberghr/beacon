@@ -412,6 +412,8 @@ public class StoredValueReEncryptionServiceTests
     {
         var store = new Store();
         store.KnowledgeSources.Add(KnowledgeSource(44, KnowledgeSourceRemoval.RemovedCredentials, archived: true));
+        // A push source has no credentials at all.
+        store.KnowledgeSources.Add(KnowledgeSource(45, null));
 
         var counted = await Service(store).CountAsync(CancellationToken.None);
         var result = await Service(store).ReEncryptAsync(CancellationToken.None);
@@ -648,7 +650,7 @@ public class StoredValueReEncryptionServiceTests
         };
     }
 
-    private static ProjectKnowledgeSource KnowledgeSource(int id, string encrypted, bool archived = false)
+    private static ProjectKnowledgeSource KnowledgeSource(int id, string? encrypted, bool archived = false)
     {
         return new ProjectKnowledgeSource
         {

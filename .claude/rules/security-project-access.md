@@ -26,7 +26,7 @@ paths:
 
 ## §1.13 Requests and refusals
 
-- Every MediatR request is exactly one of: `IProjectAuthorizedRequest` (its `ProjectChecks` name every id it addresses and the `ProjectAction`; `ProjectAuthorizationBehavior` answers 404 unreadable / 403 denied before the handler), `IProjectFilteredRequest` (filters in SQL through `ProjectSet` / `ProjectAccessQueryableExtensions`, never in memory after paging), or `[ProjectScopeExempt("reason")]`, gated by the policy it names.
+- Every mediator request is exactly one of: `IProjectAuthorizedRequest` (its `ProjectChecks` name every id it addresses and the `ProjectAction`; `ProjectAuthorizationBehavior` answers 404 unreadable / 403 denied before the handler), `IProjectFilteredRequest` (filters in SQL through `ProjectSet` / `ProjectAccessQueryableExtensions`, never in memory after paging), or `[ProjectScopeExempt("reason")]`, gated by the policy it names.
 - A resource that reads several data sources is reachable only through one project that holds all of them; a query without steps only by its owner (`Query.OwnerUserId`) and Admins, and an empty source set never counts as open.
 - Refuse with `BeaconForbiddenException` (403) / `BeaconNotFoundException` (404) through `AccessRefusal` / `ProjectAccessGuard` (ids-only security events) — never `UnauthorizedAccessException`, which the API does not map.
 - API keys never carry the Admin bypass and are capped by the lower of their scope and their owner's global role;

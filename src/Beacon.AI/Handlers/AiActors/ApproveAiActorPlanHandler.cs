@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Beacon.AI.Services.Ai.AiActor;
@@ -19,7 +19,7 @@ internal sealed class ApproveAiActorPlanHandler(
     BeaconConfiguration configuration)
     : IRequestHandler<ApproveAiActorPlanCommand, ApproveAiActorPlanResult>
 {
-    public async Task<ApproveAiActorPlanResult> Handle(
+    public async Task<ApproveAiActorPlanResult> HandleAsync(
         ApproveAiActorPlanCommand request,
         CancellationToken cancellationToken)
     {

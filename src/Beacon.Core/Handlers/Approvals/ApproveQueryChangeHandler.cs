@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Beacon.Core.Services;
 using Microsoft.Extensions.Logging;
 using Beacon.Core.Authorization;
@@ -9,9 +9,9 @@ internal sealed class ApproveQueryChangeHandler(
     IQueryApprovalService approvalService,
     ILogger<ApproveQueryChangeHandler> logger,
     IApprovalNotifier? approvalNotifier = null)
-    : IRequestHandler<ApproveQueryChangeCommand>
+    : IRequestHandler<ApproveQueryChangeCommand, Unit>
 {
-    public async Task Handle(ApproveQueryChangeCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(ApproveQueryChangeCommand request, CancellationToken cancellationToken)
     {
         // The reviewer is the request's caller, never an id the request carries.
         var decision = await approvalService.ApproveAsync(request.RequestId, request.Comment, request.ExpectedContentHash, cancellationToken);
@@ -27,16 +27,18 @@ internal sealed class ApproveQueryChangeHandler(
             logger.LogWarning(
                 "Approval {RequestId} was approved but no IApprovalNotifier is registered, so no client was notified. Call AddBeaconApiServices() to enable push.",
                 request.RequestId);
-            return;
+            return Unit.Value;
         }
 
         // Both are recorded by Users.ExternalId, the id the realtime hub names a signed-in user by.
         await approvalNotifier.ApprovalUpdatedAsync(request.RequestId, "approved", decision.ReviewerUserId, decision.RequesterUserId, cancellationToken);
+
+        return Unit.Value;
     }
 }
 
 [ProjectScopeExempt("gated by the Approver permission: approving a change is an approval decision, and an Approver reads every approval request", Policy = BeaconPermissions.ApproverPolicy)]
-public record ApproveQueryChangeCommand : IRequest
+public record ApproveQueryChangeCommand : IRequest<Unit>
 {
     public required int RequestId { get; init; }
 

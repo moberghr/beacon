@@ -40,7 +40,7 @@ public class CustomSqlRuleApprovalTests
     {
         var store = new ChangeApprovalStore();
 
-        var created = await CreateHandler(store, TestChangeApprovals.On()).Handle(CreateCommand(Rule(CountSql), Volume()), CancellationToken.None);
+        var created = await CreateHandler(store, TestChangeApprovals.On()).HandleAsync(CreateCommand(Rule(CountSql), Volume()), CancellationToken.None);
         store.Commit();
 
         var contract = store.Contracts.Should().ContainSingle().Subject;
@@ -76,7 +76,7 @@ public class CustomSqlRuleApprovalTests
         var store = new ChangeApprovalStore();
         var configuration = new BeaconConfiguration { ApprovalWorkflow = new ApprovalWorkflowOptions { Enabled = enabled, CoversCustomSqlRules = covers } };
 
-        var created = await CreateHandler(store, configuration).Handle(customSql ? CreateCommand(Rule(CountSql)) : CreateCommand(Volume()), CancellationToken.None);
+        var created = await CreateHandler(store, configuration).HandleAsync(customSql ? CreateCommand(Rule(CountSql)) : CreateCommand(Volume()), CancellationToken.None);
         store.Commit();
 
         created.Should().BeEquivalentTo(new { AwaitingApproval = false, Message = (string?)null }, x => x.ExcludingMissingMembers());
@@ -93,7 +93,7 @@ public class CustomSqlRuleApprovalTests
         var approved = ChangeApprovalStore.CustomSql(CountSql, approvedSqlHash: Hash(CountSql));
         var contract = store.AddContract(approved, ChangeApprovalStore.Volume());
 
-        await UpdateHandler(store, TestChangeApprovals.On()).Handle(UpdateCommand(contract, Rule(CountSql), Volume()), CancellationToken.None);
+        await UpdateHandler(store, TestChangeApprovals.On()).HandleAsync(UpdateCommand(contract, Rule(CountSql), Volume()), CancellationToken.None);
         store.Commit();
 
         contract.Rules.Single(x => x.RuleType == DataContractRuleType.CustomSql).ApprovedSqlHash.Should().Be(Hash(CountSql));
@@ -109,7 +109,7 @@ public class CustomSqlRuleApprovalTests
             ChangeApprovalStore.CustomSql(NullSql, "nulls", Hash(NullSql)));
         const string changed = NullSql + " AND 1 = 1";
 
-        await UpdateHandler(store, TestChangeApprovals.On()).Handle(UpdateCommand(contract, Rule(CountSql, "counts"), Rule(changed, "nulls")), CancellationToken.None);
+        await UpdateHandler(store, TestChangeApprovals.On()).HandleAsync(UpdateCommand(contract, Rule(CountSql, "counts"), Rule(changed, "nulls")), CancellationToken.None);
         store.Commit();
 
         contract.Rules.Select(x => (x.Name, x.ApprovedSqlHash)).Should().Equal(("counts", Hash(CountSql)), ("nulls", Hash(NullSql)));
@@ -129,7 +129,7 @@ public class CustomSqlRuleApprovalTests
         var store = new ChangeApprovalStore();
         var contract = store.AddContract(ChangeApprovalStore.CustomSql(CountSql, "counts"));
 
-        await UpdateHandler(store, TestChangeApprovals.On()).Handle(UpdateCommand(contract, Rule(CountSql, "counts"), Rule(NullSql, "nulls")), CancellationToken.None);
+        await UpdateHandler(store, TestChangeApprovals.On()).HandleAsync(UpdateCommand(contract, Rule(CountSql, "counts"), Rule(NullSql, "nulls")), CancellationToken.None);
         store.Commit();
 
         contract.Rules.Select(x => (x.Name, x.ApprovedSqlHash)).Should().Equal(("counts", (string?)null), ("nulls", ChangeApprovalHashes.NothingApproved));
@@ -144,7 +144,7 @@ public class CustomSqlRuleApprovalTests
         var store = new ChangeApprovalStore();
         var contract = store.AddContract(ChangeApprovalStore.CustomSql(CountSql, "counts"));
 
-        await UpdateHandler(store, TestChangeApprovals.On()).Handle(UpdateCommand(contract, Rule(NullSql, "counts")), CancellationToken.None);
+        await UpdateHandler(store, TestChangeApprovals.On()).HandleAsync(UpdateCommand(contract, Rule(NullSql, "counts")), CancellationToken.None);
         store.Commit();
 
         var changed = contract.Rules.Single();
@@ -153,7 +153,7 @@ public class CustomSqlRuleApprovalTests
         var pending = store.Requests.Should().ContainSingle().Subject;
         pending.DefinitionHash.Should().Be(CustomSqlRuleDefinition.SetHash([Hash(NullSql)]));
 
-        await UpdateHandler(store, TestChangeApprovals.On()).Handle(UpdateCommand(contract, Rule(CountSql, "counts")), CancellationToken.None);
+        await UpdateHandler(store, TestChangeApprovals.On()).HandleAsync(UpdateCommand(contract, Rule(CountSql, "counts")), CancellationToken.None);
         store.Commit();
 
         var restored = contract.Rules.Single();
@@ -170,7 +170,7 @@ public class CustomSqlRuleApprovalTests
         var store = new ChangeApprovalStore();
         var contract = store.AddContract(ChangeApprovalStore.CustomSql(CountSql, "counts"));
 
-        await UpdateHandler(store, TestChangeApprovals.On()).Handle(UpdateCommand(contract, Rule(NullSql, "nulls")), CancellationToken.None);
+        await UpdateHandler(store, TestChangeApprovals.On()).HandleAsync(UpdateCommand(contract, Rule(NullSql, "nulls")), CancellationToken.None);
         store.Commit();
 
         contract.Rules.Single().Should().BeEquivalentTo(new { Name = "nulls", ApprovedSqlHash = ChangeApprovalHashes.NothingApproved }, x => x.ExcludingMissingMembers());
@@ -184,7 +184,7 @@ public class CustomSqlRuleApprovalTests
         var store = new ChangeApprovalStore();
         var contract = store.AddContract(ChangeApprovalStore.CustomSql(CountSql, "counts", Hash(CountSql)), ChangeApprovalStore.CustomSql(NullSql, "nulls"));
 
-        await UpdateHandler(store, TestChangeApprovals.On()).Handle(UpdateCommand(contract, ChangeApprovalStore.Ledger, Rule(CountSql, "counts"), Rule(NullSql, "nulls")), CancellationToken.None);
+        await UpdateHandler(store, TestChangeApprovals.On()).HandleAsync(UpdateCommand(contract, ChangeApprovalStore.Ledger, Rule(CountSql, "counts"), Rule(NullSql, "nulls")), CancellationToken.None);
         store.Commit();
 
         contract.Rules.Should().OnlyContain(x => CustomSqlRuleDefinition.Awaits(x, ChangeApprovalStore.Ledger));
@@ -199,11 +199,11 @@ public class CustomSqlRuleApprovalTests
     {
         var store = new ChangeApprovalStore();
         var contract = store.AddContract(ChangeApprovalStore.CustomSql(CountSql, "counts", Hash(CountSql)));
-        await UpdateHandler(store, TestChangeApprovals.On()).Handle(UpdateCommand(contract, Rule(NullSql, "counts")), CancellationToken.None);
+        await UpdateHandler(store, TestChangeApprovals.On()).HandleAsync(UpdateCommand(contract, Rule(NullSql, "counts")), CancellationToken.None);
         store.Commit();
         var pending = store.Requests.Single();
 
-        await UpdateHandler(store, TestChangeApprovals.On()).Handle(UpdateCommand(contract, Rule(CountSql, "counts")), CancellationToken.None);
+        await UpdateHandler(store, TestChangeApprovals.On()).HandleAsync(UpdateCommand(contract, Rule(CountSql, "counts")), CancellationToken.None);
         store.Commit();
 
         contract.Rules.Single().ApprovedSqlHash.Should().Be(Hash(CountSql));
@@ -220,7 +220,7 @@ public class CustomSqlRuleApprovalTests
         var contract = store.AddContract(ChangeApprovalStore.CustomSql(CountSql, "counts", Hash(CountSql)), ChangeApprovalStore.CustomSql(NullSql, "nulls", ChangeApprovalHashes.NothingApproved));
         var pending = store.AddRequest(ChangeApprovalKind.CustomSqlRules, contract.Id, CustomSqlRuleDefinition.SetHash([Hash(NullSql)]), Ada);
 
-        await UpdateHandler(store, TestChangeApprovals.On()).Handle(UpdateCommand(contract, Rule(CountSql, "counts")), CancellationToken.None);
+        await UpdateHandler(store, TestChangeApprovals.On()).HandleAsync(UpdateCommand(contract, Rule(CountSql, "counts")), CancellationToken.None);
         store.Commit();
 
         pending.Status.Should().Be(ApprovalStatus.Superseded);
@@ -234,7 +234,7 @@ public class CustomSqlRuleApprovalTests
         var contract = store.AddContract(ChangeApprovalStore.CustomSql(NullSql, "nulls", ChangeApprovalHashes.NothingApproved));
         var pending = store.AddRequest(ChangeApprovalKind.CustomSqlRules, contract.Id, CustomSqlRuleDefinition.SetHash([Hash(NullSql)]), "ext-ben");
 
-        var act = () => UpdateHandler(store, TestChangeApprovals.On()).Handle(UpdateCommand(contract, Rule(CountSql, "nulls")), CancellationToken.None);
+        var act = () => UpdateHandler(store, TestChangeApprovals.On()).HandleAsync(UpdateCommand(contract, Rule(CountSql, "nulls")), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconConflictException>().WithMessage(ChangeApprovalSubmitter.OtherPendingMessage(ChangeApprovalKind.CustomSqlRules));
         pending.Status.Should().Be(ApprovalStatus.Pending);
@@ -249,7 +249,7 @@ public class CustomSqlRuleApprovalTests
         var contract = store.AddContract(ChangeApprovalStore.CustomSql(NullSql, "nulls", ChangeApprovalHashes.NothingApproved));
         var pending = store.AddRequest(ChangeApprovalKind.CustomSqlRules, contract.Id, CustomSqlRuleDefinition.SetHash([Hash(NullSql)]), "ext-ben");
 
-        await UpdateHandler(store, TestChangeApprovals.On()).Handle(UpdateCommand(contract, Rule(NullSql, "nulls")) with { CronExpression = "0 6 * * *" }, CancellationToken.None);
+        await UpdateHandler(store, TestChangeApprovals.On()).HandleAsync(UpdateCommand(contract, Rule(NullSql, "nulls")) with { CronExpression = "0 6 * * *" }, CancellationToken.None);
         store.Commit();
 
         pending.Status.Should().Be(ApprovalStatus.Pending);
@@ -263,7 +263,7 @@ public class CustomSqlRuleApprovalTests
         var store = new ChangeApprovalStore();
         var contract = store.AddContract(ChangeApprovalStore.CustomSql(CountSql, "counts", Hash(CountSql)));
 
-        await UpdateHandler(store, new BeaconConfiguration()).Handle(UpdateCommand(contract, Rule(CountSql, "counts"), Rule(NullSql, "nulls")), CancellationToken.None);
+        await UpdateHandler(store, new BeaconConfiguration()).HandleAsync(UpdateCommand(contract, Rule(CountSql, "counts"), Rule(NullSql, "nulls")), CancellationToken.None);
         store.Commit();
 
         contract.Rules.Select(x => (x.Name, x.ApprovedSqlHash)).Should().Equal(("counts", Hash(CountSql)), ("nulls", (string?)null));
@@ -278,10 +278,10 @@ public class CustomSqlRuleApprovalTests
             ChangeApprovalStore.CustomSql(CountSql, "counts", Hash(CountSql)),
             ChangeApprovalStore.CustomSql(NullSql, "nulls", ChangeApprovalHashes.NothingApproved));
         var request = store.AddRequest(ChangeApprovalKind.CustomSqlRules, contract.Id, CustomSqlRuleDefinition.SetHash([Hash(NullSql)]), "ext-ben");
-        var before = await DetailHandler(store).Handle(new GetDataContractDetailQuery(contract.Id), CancellationToken.None);
+        var before = await DetailHandler(store).HandleAsync(new GetDataContractDetailQuery(contract.Id), CancellationToken.None);
 
         await Approvals(store).ApproveAsync(request.Id, null, request.PayloadHash, CancellationToken.None);
-        var after = await DetailHandler(store).Handle(new GetDataContractDetailQuery(contract.Id), CancellationToken.None);
+        var after = await DetailHandler(store).HandleAsync(new GetDataContractDetailQuery(contract.Id), CancellationToken.None);
 
         contract.Rules.Select(x => x.ApprovedSqlHash).Should().Equal(Hash(CountSql), Hash(NullSql));
         before.Rules.Select(x => (x.Name, x.AwaitingApproval)).Should().Equal(("counts", false), ("nulls", true));

@@ -1,12 +1,12 @@
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Handlers.Metadata;
-using MediatR;
+using Warp.Core.Handlers;
 
 namespace Beacon.Api.Endpoints;
 
 /// <summary>
 /// REST surface for registered schema relationships and the schema-health report. One endpoint = one
-/// MediatR handler (§2.1.1); endpoints stay thin — resolve path/body, call <c>mediator.Send</c>, return
+/// request handler (§2.1.1); endpoints stay thin — resolve path/body, call <c>mediator.Send</c>, return
 /// the result. The group inherits the base authenticated <c>BeaconApi</c> policy; relationships are
 /// grounding metadata every authenticated user's questions depend on, not an admin-only governance
 /// surface like the glossary.

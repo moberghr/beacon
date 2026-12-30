@@ -9,6 +9,7 @@ using Beacon.Core.Data.Entities.Base;
 using Beacon.Core.Data.Entities.Projects;
 using Beacon.Core.Helpers;
 using Beacon.Core.HostDocs;
+using Beacon.Core.KnowledgeSources;
 
 namespace Beacon.AI.Services.Knowledge;
 
@@ -41,13 +42,19 @@ internal sealed class DocChunkIndexingService(
 
     // Kept identical to EmbeddingIndexingService so all vectors in the shared store share a model/version
     // and a model swap re-indexes everything consistently.
-    private const string EmbeddingModelName = "bge-small-en-v1.5";
-    private const int CurrentEmbeddingVersion = 1;
+    private const string EmbeddingModelName = CurrentEmbedding.Model;
+    private const int CurrentEmbeddingVersion = CurrentEmbedding.Version;
 
     // Contextual blurbs are one or two sentences (~80 tokens); a small ceiling keeps the per-chunk cost low.
     private const int BlurbMaxTokens = 128;
 
-    // Per-project lock for IndexProjectAsync; one semaphore per project ever indexed by this process.
+    // Vectors saved in one transaction: a knowledge source's row is held for one batch at a time.
+    private const int VectorSaveBatchSize = 500;
+
+    // Chunks one step of a pending pass reads, embeds and saves: what a stopped run loses, and how long it holds the lock.
+    internal const int PendingBatchSize = 200;
+
+    // Per-project lock for every indexing run; one semaphore per project ever indexed by this process.
     private static readonly ConcurrentDictionary<int, SemaphoreSlim> ProjectLocks = new();
 
     private const string BlurbSystemPrompt = """
@@ -89,9 +96,18 @@ internal sealed class DocChunkIndexingService(
                 .Distinct()
                 .ToListAsync(ct);
 
+            // A project whose last chunks are gone may still hold vectors a delete could not see; its pass removes them.
+            var embeddedProjectIds = await context.McpEmbeddings
+                .Where(x => x.OwnerType == McpEmbeddingOwnerType.DocChunk)
+                .Where(x => x.ProjectId != null)
+                .Select(x => x.ProjectId!.Value)
+                .Distinct()
+                .ToListAsync(ct);
+
             projectIds = docProjectIds
                 .Union(glossaryProjectIds)
                 .Union(importedProjectIds)
+                .Union(embeddedProjectIds)
                 .ToList();
         }
 
@@ -158,7 +174,118 @@ internal sealed class DocChunkIndexingService(
         await IndexProjectAsync(projectId, settings, ct);
     }
 
-    private async Task IndexProjectAsync(int projectId, McpSettingsData settings, CancellationToken ct)
+    public async Task ReindexImportedDocumentsAsync(int projectId, IReadOnlyCollection<int> documentIds, CancellationToken ct)
+    {
+        if (!embeddingService.IsAvailable)
+        {
+            return;
+        }
+
+        var settings = await settingsProvider.GetEffectiveSettingsAsync(projectId, ct);
+        if (!settings.EnableSemanticRetrieval)
+        {
+            return;
+        }
+
+        await RunLockedAsync(projectId, () => IndexImportedDocChunksAsync(projectId, documentIds, ct), ct);
+    }
+
+    public async Task<bool> IndexesProjectAsync(int projectId, CancellationToken ct)
+    {
+        if (!embeddingService.IsAvailable)
+        {
+            return false;
+        }
+
+        var settings = await settingsProvider.GetEffectiveSettingsAsync(projectId, ct);
+
+        return settings.EnableSemanticRetrieval;
+    }
+
+    public async Task IndexPendingImportedDocumentsAsync(int projectId, CancellationToken ct)
+    {
+        if (!await IndexesProjectAsync(projectId, ct))
+        {
+            return;
+        }
+
+        // The lock is held for one portion at a time, so a glossary edit does not wait for a bulk load. A portion starts
+        // after the last chunk of the one before it, so a chunk that got no vector is not read again in this run. A
+        // portion of which nothing could be embedded ends the run: the embedder is down, not a chunk bad.
+        var portion = new PendingPortion(0, 0, 0);
+        var failed = 0;
+        do
+        {
+            var afterChunkId = portion.LastChunkId;
+            await RunLockedAsync(projectId, async () => portion = await IndexPendingPortionAsync(projectId, afterChunkId, ct), ct);
+            failed += portion.Failed;
+        }
+        while (portion.Read == PendingBatchSize && portion.Failed < portion.Read);
+
+        if (failed > 0)
+        {
+            throw new InvalidOperationException($"{failed} imported-document chunk(s) of project {projectId} could not be embedded.");
+        }
+    }
+
+    private async Task<PendingPortion> IndexPendingPortionAsync(int projectId, int afterChunkId, CancellationToken ct)
+    {
+        await using var context = await contextFactory.CreateDbContextAsync(ct);
+        var pending = await BuildPendingChunksQuery(context, projectId, afterChunkId)
+            .ToListAsync(ct);
+        if (pending.Count == 0)
+        {
+            return new PendingPortion(0, afterChunkId, 0);
+        }
+
+        var embedded = new List<(ImportedChunkSource Chunk, float[] Vector)>();
+        await EmbedOrSplitAsync(projectId, pending, EmbeddingTextsOf(projectId, pending), embedded, ct);
+        await SaveVectorsAsync(projectId, embedded, pending.Count, ct);
+
+        return new PendingPortion(pending.Count, pending[^1].Id, pending.Count - embedded.Count);
+    }
+
+    // A chunk the embedder fails on must not keep the others from their vectors, in this run and every later one: a list
+    // that fails is embedded in halves, down to the chunk.
+    private async Task EmbedOrSplitAsync(
+        int projectId,
+        List<ImportedChunkSource> chunks,
+        List<string> texts,
+        List<(ImportedChunkSource Chunk, float[] Vector)> embedded,
+        CancellationToken ct)
+    {
+        try
+        {
+            var vectors = await embeddingService.EmbedBatchAsync(texts, ct);
+            embedded.AddRange(chunks.Select((x, i) => (x, vectors[i])));
+
+            return;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            if (chunks.Count == 1)
+            {
+                logger.LogWarning("Chunk {ChunkId} of project {ProjectId} could not be embedded ({Failure}).", chunks[0].Id, projectId, FailureCodes.Describe(ex));
+
+                return;
+            }
+        }
+
+        var half = chunks.Count / 2;
+        await EmbedOrSplitAsync(projectId, chunks[..half], texts[..half], embedded, ct);
+        await EmbedOrSplitAsync(projectId, chunks[half..], texts[half..], embedded, ct);
+    }
+
+    private Task IndexProjectAsync(int projectId, McpSettingsData settings, CancellationToken ct)
+    {
+        return RunLockedAsync(projectId, () => IndexProjectUnderLockAsync(projectId, settings, ct), ct);
+    }
+
+    private static async Task RunLockedAsync(int projectId, Func<Task> run, CancellationToken ct)
     {
         // One run per project at a time in this process: a write's re-index overlapping the recurring job (or another
         // write's) would otherwise read the same rows and insert the same chunks and vectors twice. Runs in other
@@ -167,7 +294,7 @@ internal sealed class DocChunkIndexingService(
         await projectLock.WaitAsync(ct);
         try
         {
-            await IndexProjectUnderLockAsync(projectId, settings, ct);
+            await run();
         }
         finally
         {
@@ -183,7 +310,7 @@ internal sealed class DocChunkIndexingService(
 
         // Imported-document chunks are owned by the host docs sync (it writes and prunes them); this pass only
         // embeds the ones without a current vector. Own unit of work, independent of generated documentation.
-        await IndexImportedDocChunksAsync(projectId, ct);
+        await IndexImportedDocumentsAsync(projectId, ct);
 
         await using var context = await contextFactory.CreateDbContextAsync(ct);
 
@@ -598,16 +725,50 @@ internal sealed class DocChunkIndexingService(
             projectId, terms.Count, newEmbeddings.Count, staleEmbeddings.Count);
     }
 
+    // The project-wide pass also removes vectors whose chunk is gone. A knowledge source's documents leave none
+    // (SaveImportedVectorsAsync); a host document archived while this pass embeds its chunks can. Such a vector is never
+    // served: search reads vectors of served chunks only.
+    private async Task IndexImportedDocumentsAsync(int projectId, CancellationToken ct)
+    {
+        await RemoveOrphanedVectorsAsync(projectId, ct);
+        await IndexImportedDocChunksAsync(projectId, null, ct);
+        await RemoveOrphanedVectorsAsync(projectId, ct);
+    }
+
+    private async Task RemoveOrphanedVectorsAsync(int projectId, CancellationToken ct)
+    {
+        await using var context = await contextFactory.CreateDbContextAsync(ct);
+
+        var removed = await BuildOrphanedVectorsQuery(context, projectId)
+            .ExecuteDeleteAsync(ct);
+        if (removed > 0)
+        {
+            logger.LogInformation(
+                "Doc-chunk re-index for project {ProjectId} removed {Removed} vector(s) whose chunk no longer exists.",
+                projectId, removed);
+        }
+    }
+
+    // Internal for translation tests. The project's document-chunk vectors whose chunk row is gone.
+    internal static IQueryable<McpEmbedding> BuildOrphanedVectorsQuery(BeaconContext context, int projectId)
+    {
+        return context.McpEmbeddings
+            .Where(x => x.ProjectId == projectId)
+            .Where(x => x.OwnerType == McpEmbeddingOwnerType.DocChunk)
+            .Where(x => !context.McpDocChunks.Any(y => y.Id == x.OwnerId));
+    }
+
     // Imported-document pass: embed "{title}\n\n{chunk}" (a knowledge source's chunk with its space and breadcrumb before
     // the title, ImportedEmbeddingText) for every imported chunk of the project whose vector is missing or was produced
     // by another model/version. The imported-document writer deletes a changed document's chunks and their vectors and
     // writes fresh chunk rows, so "missing" is exactly the changed documents. No contextual blurb: the document title
-    // already situates the chunk. One SaveChanges; the chunk ids already exist.
-    private async Task IndexImportedDocChunksAsync(int projectId, CancellationToken ct)
+    // already situates the chunk. With document ids only those documents'
+    // chunks and vectors are read (a write's own pass); without, the whole project's.
+    private async Task IndexImportedDocChunksAsync(int projectId, IReadOnlyCollection<int>? documentIds, CancellationToken ct)
     {
         await using var context = await contextFactory.CreateDbContextAsync(ct);
 
-        var chunks = await BuildImportedChunksQuery(context, projectId)
+        var chunks = await BuildImportedChunksQuery(context, projectId, documentIds)
             .ToListAsync(ct);
 
         if (chunks.Count == 0)
@@ -619,117 +780,224 @@ internal sealed class DocChunkIndexingService(
             .Select(x => x.Id)
             .ToList();
 
+        // The vectors themselves are not read: only which chunk has one, and from which model.
         var embeddings = await context.McpEmbeddings
             .Where(x => x.ProjectId == projectId)
             .Where(x => x.OwnerType == McpEmbeddingOwnerType.DocChunk)
             .Where(x => chunkIds.Contains(x.OwnerId))
+            .Select(x =>
+                new
+                {
+                    x.Id,
+                    x.OwnerId,
+                    x.Model,
+                    x.EmbeddingVersion
+                })
             .ToListAsync(ct);
 
-        // A vector an overlapping run inserted twice: keep the lowest id per chunk and remove the rest in this save.
-        var duplicateEmbeddings = ExtraRows(embeddings, x => x.OwnerId);
-        var duplicateEmbeddingIds = duplicateEmbeddings
-            .Select(x => x.Id)
-            .ToHashSet();
-
-        var embeddingByOwnerId = embeddings
-            .Where(x => !duplicateEmbeddingIds.Contains(x.Id))
+        // A vector an overlapping run inserted twice: the lowest id per chunk is kept and the rest are removed.
+        var kept = embeddings
+            .GroupBy(x => x.OwnerId)
+            .Select(x => x.MinBy(y => y.Id)!)
             .ToDictionary(x => x.OwnerId);
-        var pending = chunks
-            .Where(x => !embeddingByOwnerId.TryGetValue(x.Id, out var row) || row.Model != EmbeddingModelName || row.EmbeddingVersion != CurrentEmbeddingVersion)
+        var duplicateIds = embeddings
+            .Where(x => kept[x.OwnerId].Id != x.Id)
+            .Select(x => x.Id)
             .ToList();
+        if (duplicateIds.Count > 0)
+        {
+            await context.McpEmbeddings
+                .Where(x => duplicateIds.Contains(x.Id))
+                .ExecuteDeleteAsync(ct);
+            LogDuplicatesRemoved(projectId, duplicateIds.Count);
+        }
 
-        if (pending.Count == 0 && duplicateEmbeddings.Count == 0)
+        var pending = chunks
+            .Where(x => !kept.TryGetValue(x.Id, out var row) || row.Model != EmbeddingModelName || row.EmbeddingVersion != CurrentEmbeddingVersion)
+            .ToList();
+        if (pending.Count == 0)
         {
             return;
         }
 
-        var newEmbeddings = new List<McpEmbedding>();
-        var vectorWrites = new List<(McpEmbedding Row, float[] Vector)>();
-        if (pending.Count > 0)
+        // Embedded before any row is locked: a delete waits for a save below, never for the model.
+        var vectors = await embeddingService.EmbedBatchAsync(EmbeddingTextsOf(projectId, pending), ct);
+        await SaveVectorsAsync(projectId, pending.Select((x, i) => (x, vectors[i])).ToList(), pending.Count, ct);
+    }
+
+    private List<string> EmbeddingTextsOf(int projectId, List<ImportedChunkSource> pending)
+    {
+        var unreadablePlaces = 0;
+        var texts = new List<string>(pending.Count);
+        foreach (var chunk in pending)
         {
-            var unreadablePlaces = 0;
-            var texts = new List<string>(pending.Count);
-            foreach (var chunk in pending)
+            var place = chunk.KnowledgeSourceId == null ? null : KnowledgeSourcePagePlace.Read(chunk.FrontmatterJson);
+            if (chunk.KnowledgeSourceId != null && place == null)
             {
-                var place = chunk.KnowledgeSourceId == null ? null : KnowledgeSourcePagePlace.Read(chunk.FrontmatterJson);
-                if (chunk.KnowledgeSourceId != null && place == null)
-                {
-                    unreadablePlaces++;
-                }
-
-                texts.Add(ImportedEmbeddingText(chunk, place));
+                unreadablePlaces++;
             }
 
-            if (unreadablePlaces > 0)
+            texts.Add(ImportedEmbeddingText(chunk, place));
+        }
+
+        if (unreadablePlaces > 0)
+        {
+            logger.LogWarning(
+                "Imported-document chunk embedding for project {ProjectId}: the stored frontmatter of {Unreadable} knowledge-source chunk(s) could not be read; they were embedded with their title only.",
+                projectId, unreadablePlaces);
+        }
+
+        return texts;
+    }
+
+    private async Task SaveVectorsAsync(int projectId, List<(ImportedChunkSource Chunk, float[] Vector)> embedded, int pending, CancellationToken ct)
+    {
+        var saved = 0;
+        var bySource = embedded
+            .Select(x =>
+                new
+                {
+                    x.Chunk.KnowledgeSourceId,
+                    Vector = new ImportedChunkVector(x.Chunk.Id, x.Vector)
+                })
+            .GroupBy(x => x.KnowledgeSourceId, x => x.Vector);
+        foreach (var source in bySource)
+        {
+            foreach (var batch in source.Chunk(VectorSaveBatchSize))
             {
-                logger.LogWarning(
-                    "Imported-document chunk embedding for project {ProjectId}: the stored frontmatter of {Unreadable} knowledge-source chunk(s) could not be read; they were embedded with their title only.",
-                    projectId, unreadablePlaces);
+                saved += await SaveImportedVectorsAsync(projectId, source.Key, batch, ct);
+            }
+        }
+
+        logger.LogInformation(
+            "Imported-document chunk embedding for project {ProjectId}: {Saved} of {Pending} pending vector(s) saved.",
+            projectId, saved, pending);
+    }
+
+    // Saves vectors only for chunks that still exist. A knowledge source's row is taken first, in the save's own
+    // transaction, as every write, delete and removal of its documents takes it (KnowledgeSourceRemoval): a delete that
+    // committed before leaves no chunk to save a vector for, and one that comes later waits and then finds the vector. A
+    // host document has no such row; what a race leaves there is removed by the project-wide pass (RemoveOrphanedVectorsAsync).
+    // The transaction also keeps a row and its pgvector column together: a row without its vector would count as current.
+    private async Task<int> SaveImportedVectorsAsync(int projectId, int? knowledgeSourceId, IReadOnlyList<ImportedChunkVector> vectors, CancellationToken ct)
+    {
+        await using var context = await contextFactory.CreateDbContextAsync(ct);
+
+        var saved = 0;
+        var strategy = context.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
+        {
+            context.ChangeTracker.Clear();
+            saved = 0;
+            await using var transaction = await context.Database.BeginTransactionAsync(ct);
+            if (knowledgeSourceId != null && await KnowledgeSourceRemoval.TakeLiveAsync(context, [knowledgeSourceId.Value], projectId, ct) == 0)
+            {
+                return;
             }
 
-            var vectors = await embeddingService.EmbedBatchAsync(texts, ct);
-            var dimensions = embeddingService.Dimensions;
+            saved = await SaveVectorsOfLiveChunksAsync(context, projectId, vectors, ct);
+            await transaction.CommitAsync(ct);
+        });
 
-            for (var i = 0; i < pending.Count; i++)
+        return saved;
+    }
+
+    private async Task<int> SaveVectorsOfLiveChunksAsync(BeaconContext context, int projectId, IReadOnlyList<ImportedChunkVector> vectors, CancellationToken ct)
+    {
+        var chunkIds = vectors
+            .Select(x => x.ChunkId)
+            .ToList();
+        var liveIds = (await context.McpDocChunks
+            .Where(x => x.ProjectId == projectId)
+            .Where(x => chunkIds.Contains(x.Id))
+            .Select(x => x.Id)
+            .ToListAsync(ct))
+            .ToHashSet();
+        var rows = (await context.McpEmbeddings
+            .Where(x => x.ProjectId == projectId)
+            .Where(x => x.OwnerType == McpEmbeddingOwnerType.DocChunk)
+            .Where(x => chunkIds.Contains(x.OwnerId))
+            .ToListAsync(ct))
+            .GroupBy(x => x.OwnerId)
+            .ToDictionary(x => x.Key, x => x.MinBy(y => y.Id)!);
+
+        var added = new List<McpEmbedding>();
+        var writes = new List<(McpEmbedding Row, float[] Vector)>();
+        foreach (var vector in vectors.Where(x => liveIds.Contains(x.ChunkId)))
+        {
+            var bytes = EmbeddingCodec.ToBytes(vector.Vector);
+            if (rows.TryGetValue(vector.ChunkId, out var row))
             {
-                var bytes = EmbeddingCodec.ToBytes(vectors[i]);
-                if (embeddingByOwnerId.TryGetValue(pending[i].Id, out var row))
-                {
-                    row.EmbeddingBytes = bytes;
-                    row.Model = EmbeddingModelName;
-                    row.Dimensions = dimensions;
-                    row.EmbeddingVersion = CurrentEmbeddingVersion;
-                    vectorWrites.Add((row, vectors[i]));
-                    continue;
-                }
-
-                var newRow = new McpEmbedding
+                row.EmbeddingBytes = bytes;
+                row.Model = EmbeddingModelName;
+                row.Dimensions = embeddingService.Dimensions;
+                row.EmbeddingVersion = CurrentEmbeddingVersion;
+            }
+            else
+            {
+                row = new McpEmbedding
                 {
                     DataSourceId = null,
                     ProjectId = projectId,
                     OwnerType = McpEmbeddingOwnerType.DocChunk,
-                    OwnerId = pending[i].Id,
+                    OwnerId = vector.ChunkId,
                     EmbeddingBytes = bytes,
                     Model = EmbeddingModelName,
-                    Dimensions = dimensions,
+                    Dimensions = embeddingService.Dimensions,
                     EmbeddingVersion = CurrentEmbeddingVersion
                 };
-                newEmbeddings.Add(newRow);
-                vectorWrites.Add((newRow, vectors[i]));
+                added.Add(row);
             }
+
+            writes.Add((row, vector.Vector));
         }
 
-        if (newEmbeddings.Count > 0)
+        if (writes.Count == 0)
         {
-            await context.McpEmbeddings.AddRangeAsync(newEmbeddings, ct);
+            return 0;
         }
 
-        if (duplicateEmbeddings.Count > 0)
-        {
-            context.McpEmbeddings.RemoveRange(duplicateEmbeddings);
-        }
-
+        await context.McpEmbeddings.AddRangeAsync(added, ct);
         await context.SaveChangesAsync(ct);
 
-        LogDuplicatesRemoved(projectId, duplicateEmbeddings.Count);
-
+        // Populate the DB-managed pgvector column now that new rows have DB-assigned ids (PostgreSQL only).
         await vectorWriter.WriteAsync(
             context,
-            vectorWrites.Select(x => (x.Row.Id, x.Vector)).ToList(),
+            writes.Select(x => (x.Row.Id, x.Vector)).ToList(),
             ct);
 
-        logger.LogInformation(
-            "Imported-document chunk embedding for project {ProjectId}: {Embedded} of {Total} chunk(s) embedded ({New} new).",
-            projectId, pending.Count, chunks.Count, newEmbeddings.Count);
+        return writes.Count;
     }
 
     // Internal for translation tests (InternalsVisibleTo Beacon.Tests). The frontmatter is loaded for a knowledge source's
     // document only: a host document's is never part of its embedded text.
-    internal static IQueryable<ImportedChunkSource> BuildImportedChunksQuery(BeaconContext context, int projectId)
+    internal static IQueryable<ImportedChunkSource> BuildImportedChunksQuery(BeaconContext context, int projectId, IReadOnlyCollection<int>? documentIds = null)
     {
-        return context.McpDocChunks
+        var chunks = context.McpDocChunks
             .Where(x => x.ProjectId == projectId)
-            .Where(x => x.ImportedDocumentId != null)
+            .Where(x => x.ImportedDocumentId != null);
+        if (documentIds != null)
+        {
+            chunks = chunks.Where(x => documentIds.Contains(x.ImportedDocumentId!.Value));
+        }
+
+        return SourcesOf(chunks);
+    }
+
+    // Internal for translation tests. The next portion of the project's imported chunks without a current vector.
+    internal static IQueryable<ImportedChunkSource> BuildPendingChunksQuery(BeaconContext context, int projectId, int afterChunkId)
+    {
+        var chunks = ImportedDocumentIndexing.PendingChunksQuery(context, projectId)
+            .Where(x => x.Id > afterChunkId)
+            .OrderBy(x => x.Id)
+            .Take(PendingBatchSize);
+
+        return SourcesOf(chunks);
+    }
+
+    private static IQueryable<ImportedChunkSource> SourcesOf(IQueryable<McpDocChunk> chunks)
+    {
+        return chunks
             .OrderBy(x => x.Id)
             .Select(x =>
                 new ImportedChunkSource(
@@ -860,4 +1128,9 @@ internal sealed class DocChunkIndexingService(
     // Distinguishes a blurb that THREW (Failed=true — provider error, raw chunk embedded) from one that
     // legitimately returned blank (Failed=false, Blurb=null), so an all-failed project is surfaced as Error.
     private readonly record struct BlurbResult(string? Blurb, bool Failed);
+
+    // One step of a pending pass: how many chunks it read, the last one's id, and how many of them got no vector.
+    private readonly record struct PendingPortion(int Read, int LastChunkId, int Failed);
+
+    private sealed record ImportedChunkVector(int ChunkId, float[] Vector);
 }

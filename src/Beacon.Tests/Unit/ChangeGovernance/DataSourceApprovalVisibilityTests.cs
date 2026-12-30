@@ -113,7 +113,7 @@ public class DataSourceApprovalVisibilityTests
             actors,
             configuration ?? TestChangeApprovals.CoveringConnections());
 
-        await handler.Handle(new GetDataSourcesQuery(), CancellationToken.None);
+        await handler.HandleAsync(new GetDataSourcesQuery(), CancellationToken.None);
 
         return capture;
     }
@@ -135,7 +135,7 @@ public class DataSourceApprovalVisibilityTests
             actors,
             configuration ?? TestChangeApprovals.CoveringConnections());
 
-        var entry = await handler.Handle(new GetDataSourceQuery(10), CancellationToken.None);
+        var entry = await handler.HandleAsync(new GetDataSourceQuery(10), CancellationToken.None);
 
         entry.Should().BeNull("the capture holds no row");
 

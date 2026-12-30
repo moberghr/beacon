@@ -170,7 +170,7 @@ Details: [Data-source connections](/security/data-source-connections/).
 | `Beacon:Mcp:ForceReadOnly` | bool | `true` | `true`, `false` | Pins read-only enforcement on, and makes the gate enforce it whatever a caller asks. | requires `true` |
 | `Beacon:Mcp:ForcePiiDetection` | bool | `true` | `true`, `false` | Pins PII detection on everywhere. | requires `true` |
 | `Beacon:Mcp:ForceNoContentRetention` | bool | `false` | `true`, `false` | Pins `RetainQueryContent` to false; cannot be combined with `Audit:RequireContent`. | not judged |
-| `Beacon:Mcp:ForbidRowDataToLlm` | bool | `false` | `true`, `false` | Turns off sample values, value grounding and the eval judge, so no row value reaches the LLM provider. Also leaves chunks of the business-domain, data-model and glossary documentation sections out of the `ask` prompt (`EnableDocChunksInAsk`). | fills `true`; requires `true` |
+| `Beacon:Mcp:ForbidRowDataToLlm` | bool | `false` | `true`, `false` | Turns off sample values, value grounding and the eval judge, leaves documentation that can list discovered values out of prompts, and cuts database errors to their class and code. Does not cover stored SQL and learned patterns: see [What the lock does not cover](/security/llm-data-safety/#what-the-lock-does-not-cover). | fills `true`; requires `true` |
 | `Beacon:Mcp:DataNotice` | bool | `true` | `true`, `false` | Ends every successful tool result with a block saying its content is data, not instructions. | not judged |
 | `Beacon:Mcp:Audit:Required` | bool | `false` | `true`, `false` | Withholds a tool result whose audit row could not be written. | fills `true`; requires `true` |
 | `Beacon:Mcp:Audit:RetentionDays` | int | unset (keep forever) | 0 or more; 0 keeps forever | Days MCP audit rows are kept. | not judged (but `Retention:Locked` requires it above 0) |
@@ -192,11 +192,22 @@ The keys marked "unset (no ceiling)" are ceilings only when set. Under the regul
 
 ### MCP callers
 
-These keys map Entra tokens to Beacon callers. They require bearer JWT authentication with issuer and audience validation (see [Settings set in code](#settings-set-in-code)).
+These keys map tokens of Microsoft Entra ID, or of another OpenID Connect provider (`Oidc`), to Beacon callers. They require bearer JWT authentication with issuer and audience validation (see [Settings set in code](#settings-set-in-code)).
 
 | Key | Type | Default | Allowed | Effect | Regulated profile |
 |---|---|---|---|---|---|
-| `Beacon:Mcp:Callers:AllowedTenants` | list of string | empty | Tenant ids; required and non-empty when callers are configured | Tenants whose tokens may be mapped to a caller. | not judged |
+| `Beacon:Mcp:Callers:AllowedTenants` | list of string | empty | Tenant ids; required and non-empty when callers are configured, unless `Oidc` is set | Tenants whose tokens may be mapped to a caller. | not judged |
+| `Beacon:Mcp:Callers:Oidc:Authority` | string | unset | https issuer URL, not Microsoft Entra ID | The OpenID Connect provider whose users are the callers, in place of `AllowedTenants` and `Systems`; needs `AddMcpOidcCallers()` and `Beacon:PublicBaseUrl`. | not judged |
+| `Beacon:Mcp:Callers:Oidc:Audience` | string | unset | Required with `Oidc` | The audience tokens must name. | not judged |
+| `Beacon:Mcp:Callers:Oidc:RequiredScopes` | list of string | empty | At least one with `Oidc` | Scopes a token must carry, all of them. | not judged |
+| `Beacon:Mcp:Callers:Oidc:AllowedClientIds` | list of string | empty | Required with `Oidc` unless `AllowAnyClient` | Clients whose tokens are accepted. | not judged |
+| `Beacon:Mcp:Callers:Oidc:AllowAnyClient` | bool | `false` | `true` only without `AllowedClientIds` | Accepts tokens issued to any client of the provider. | not judged |
+| `Beacon:Mcp:Callers:Oidc:AccessTokenClaim` | string | unset | Not an ID-token claim | Claim that marks an access token without `typ: at+jwt`. | not judged |
+| `Beacon:Mcp:Callers:Oidc:JwksEndpoint` | string | unset | https URL | Signing keys, for a provider without a discovery document. | not judged |
+| `Beacon:Mcp:Callers:Oidc:SubjectClaim` | string | `sub` | A stable id; no e-mail or name claim | Claim that identifies the person. | not judged |
+| `Beacon:Mcp:Callers:Oidc:ClientIdClaim` | string | unset | Claim name | Claim that names the client; unset reads `client_id` and `azp`. | not judged |
+| `Beacon:Mcp:Callers:Oidc:RolesClaim` | string | unset | Claim name | Claim that lists roles; unset reads none. | not judged |
+| `Beacon:Mcp:Callers:Oidc:GroupsClaim` | string | unset | Claim name | Claim that lists groups; unset reads none. | not judged |
 | `Beacon:Mcp:Callers:Users:Enabled` | bool | `false` | `true`, `false` | Turns on user mode: delegated Entra user tokens. | not judged |
 | `Beacon:Mcp:Callers:Users:RequiredRoles` | list of string | empty | Role values | App roles a user must hold. | not judged |
 | `Beacon:Mcp:Callers:Users:RequiredGroups` | list of string | empty | Group ids | Groups a user must belong to. | not judged |
@@ -207,16 +218,17 @@ These keys map Entra tokens to Beacon callers. They require bearer JWT authentic
 | `Beacon:Mcp:Callers:Users:ManageMembership` | enum | `Off` | `Off`, `Additive`, `Managed`; any value but `Off` needs `AutoProvision` while `Users:Enabled` | Whether `AccessMappings` write Beacon roles and project memberships from the caller's Entra app roles and groups. `Managed` also removes what a mapping created. | not judged |
 | `Beacon:Mcp:Callers:Users:AccessMappings` | map of app role or group to `GlobalRole` and `Projects` | empty | Keys without `:`, not repeated in another case; `GlobalRole` `Viewer` or `Editor`; `Projects` positive project id to `Viewer` or `Editor`; an entry must grant something | The Beacon role and project memberships a user caller holding that app role or group gets. Never Admin, a functional role or `ProjectAdmin`. | not judged |
 | `Beacon:Mcp:Callers:Users:Scope` | enum | `Execute` | `Read`, `Execute` | The API scope user callers get. | not judged |
+| `Beacon:Mcp:Callers:Users:MaxDocumentAudience` | enum | `Project` | `Project`, `SignedIn`, `Public` | The highest document audience Entra users are served, on MCP and with a bearer token on the REST API. Anything but `Project` serves imported documents only. | not judged |
 | `Beacon:Mcp:Callers:Users:AutoProvision` | bool | `true` | `true`, `false` | Creates a Beacon user on a caller's first call. | not judged |
 | `Beacon:Mcp:Callers:Users:DefaultRoleName` | string | `Viewer` | Not Admin and not a functional role; required while `AutoProvision` is on | The role a provisioned caller gets. | not judged |
-| `Beacon:Mcp:Callers:Systems` | list of objects | empty | Each with `Name` (unique) and exactly one of `ClientId` or `ObjectId`, plus `ProjectIds`, `Scope` (default `Execute`) and `HostClaims` | App-only or service-user callers. | not judged |
+| `Beacon:Mcp:Callers:Systems` | list of objects | empty | Each with `Name` (unique) and exactly one of `ClientId` or `ObjectId`, plus `ProjectIds`, `Scope` (default `Execute`), `MaxDocumentAudience` (default `Project`) and `HostClaims` | App-only or service-user callers. | not judged |
 | `Beacon:Mcp:ProtectedResource:AuthorizationServers` | list of string | empty | Issuer identifiers | Authorization servers published in the discovery document. | not judged |
 | `Beacon:Mcp:ProtectedResource:DeriveAuthorizationServerFromJwtIssuer` | bool | `false` | `true`, `false` | Publishes the bearer JWT issuer when `AuthorizationServers` is empty. | not judged |
 | `Beacon:Mcp:ProtectedResource:ScopesSupported` | list of string | empty | Scope names | Scopes published in the discovery document. | not judged |
 | `Beacon:Mcp:ProtectedResource:ResourceName` | string | unset | Any | Display name in the discovery document. | not judged |
 | `Beacon:Mcp:ProtectedResource:ResourceDocumentation` | string | unset | URL | Documentation link in the discovery document. | not judged |
 
-Details: [Deployment locks](/security/deployment-locks/) for the locks and ceilings, and [Entra callers](/mcp/entra-callers/) for the callers.
+Details: [Deployment locks](/security/deployment-locks/) for the locks and ceilings, [Entra callers](/mcp/entra-callers/) and [OpenID Connect callers](/mcp/oidc-callers/) for the callers.
 
 ## Deployment locks for optional surfaces
 
@@ -250,10 +262,29 @@ Off by default. `Beacon:KnowledgeSources:Enabled` is a deployment lock: while of
 | Key | Type | Default | Allowed | Effect | Regulated profile |
 |---|---|---|---|---|---|
 | `Beacon:KnowledgeSources:Enabled` | bool | `false` | `true`, `false` | Maps the knowledge-source routes and allows sources to connect and sync. | not judged on its own |
-| `Beacon:KnowledgeSources:AllowedHosts` | list of string | empty (unrestricted) | Host names or `*.example.com` (at least two labels after `*.`), ASCII only, without scheme, port, path or IP address; an invalid entry fails startup | The hosts a source's site URL may name. While `Enabled` is `true` and the list is empty, startup logs one Warning (event 9125). | requires at least one entry while `Enabled` is `true` |
+| `Beacon:KnowledgeSources:AllowedHosts` | list of string | empty (unrestricted) | Host names or `*.example.com` (at least two labels after `*.`), ASCII only, without scheme, port, path or IP address; an invalid entry fails startup | The hosts a source's site URL may name. Shared by Confluence and website sources. While `Enabled` or `Website:Enabled` is `true` and the list is empty, startup logs one Warning (event 9125). | requires at least one entry while `Enabled` or `Website:Enabled` is `true` |
 | `Beacon:KnowledgeSources:MaxPagesPerSync` | int | `5000` | 1 to 100000 | The most pages one sync reads, pages re-imported by the full pass included. A larger scope is read over several syncs. | not judged |
+| `Beacon:KnowledgeSources:Website:Enabled` | bool | `false` | `true`, `false` | Deployment lock of its own: maps the website routes and allows public websites to be read. Independent of `Beacon:KnowledgeSources:Enabled`. | not judged on its own |
+| `Beacon:KnowledgeSources:Website:RequestIntervalMilliseconds` | int | `500` | 100 to 60000 | The time between two requests to one host, shared by all website sources of a process. A longer `Crawl-delay` in the site's `robots.txt` wins. | not judged |
+| `Beacon:KnowledgeSources:Push:Enabled` | bool | `false` | `true`, `false` | Deployment lock of its own: maps the document push routes. Independent of `Beacon:KnowledgeSources:Enabled`. | not judged |
+| `Beacon:KnowledgeSources:Push:MaxDocumentBytes` | int | `524288` | 1 to 1048576 | The largest content of one pushed document, in UTF-8 bytes. | not judged |
+| `Beacon:KnowledgeSources:Push:MaxChunksPerDocument` | int | `2000` | 1 to 50000 | The most search chunks one pushed document or question-and-answer pair may make. | not judged |
+| `Beacon:KnowledgeSources:Push:MaxDocumentsPerSource` | int | `2000` | 1 to 100000 | The most live documents one push source holds. | not judged |
+| `Beacon:KnowledgeSources:Push:MaxSourceBytes` | long | `52428800` | 1 to 1073741824 | The most live content one push source holds, in UTF-8 bytes. | not judged |
+| `Beacon:KnowledgeSources:QuestionAnswers:Enabled` | bool | `false` | `true`, `false` | Deployment lock of its own: maps the question-and-answer routes. Independent of the two locks above. | not judged |
+| `Beacon:KnowledgeSources:QuestionAnswers:MaxAnswerLength` | int | `8000` | 1 to 100000 | The longest answer, in characters. | not judged |
+| `Beacon:KnowledgeSources:QuestionAnswers:MaxPairsPerProject` | int | `1000` | 1 to 10000 | The most live pairs one project holds. | not judged |
+| `Beacon:KnowledgeSources:Suggestions:Enabled` | bool | `false` | `true`, `false` | Deployment lock of its own: maps the routes for reported gaps and suggested pairs. Needs `QuestionAnswers:Enabled`, or startup fails. | not judged |
+| `Beacon:KnowledgeSources:Suggestions:MaxWaitingPerProject` | int | `500` | 1 to 2000 | The most gaps and suggested pairs waiting in one project. | not judged |
+| `Beacon:KnowledgeSources:Suggestions:MaxPerMinute` | int | `30` | 1 to 1000 | The most submissions one caller may send in a minute. | not judged |
+| `Beacon:KnowledgeSources:Upload:Enabled` | bool | `false` | `true`, `false` | Deployment lock of its own: maps the document upload routes. Independent of the locks above. | not judged |
+| `Beacon:KnowledgeSources:Upload:MaxFileBytes` | int | `10485760` | 1 to 20971520 | The largest uploaded file, in bytes. Raises the request size limit of the upload route only. | not judged |
+| `Beacon:KnowledgeSources:Upload:MaxDocumentBytes` | int | `524288` | 1 to 4194304 | The most text read from one file, in UTF-8 bytes. | not judged |
+| `Beacon:KnowledgeSources:Upload:MaxChunksPerDocument` | int | `2000` | 1 to 50000 | The most search chunks one uploaded document may make. | not judged |
+| `Beacon:KnowledgeSources:Upload:MaxDocumentsPerSource` | int | `2000` | 1 to 100000 | The most live documents one upload source holds. | not judged |
+| `Beacon:KnowledgeSources:Upload:MaxSourceBytes` | long | `52428800` | 1 to 1073741824 | The most live text one upload source holds, in UTF-8 bytes. | not judged |
 
-Details: [Confluence knowledge sources](/mcp/confluence/) and [Deployment locks](/security/deployment-locks/).
+Details: [Confluence knowledge sources](/mcp/confluence/), [Website knowledge sources](/mcp/website/), [Document push API](/mcp/push-api/), [Document Uploads](/mcp/document-uploads/), [Questions and Answers](/mcp/questions-and-answers/) and [Deployment locks](/security/deployment-locks/).
 
 ## Audit
 
@@ -394,6 +425,16 @@ options.UserManagement.RequirePasswordComplexity = true;
 | `UserManagement.RequirePasswordComplexity` | bool | `true` | Enforces complexity rules wherever a password is set. | not judged |
 | `UserManagement.MinimumPasswordLength` | int | `8` | The code value; the key `Beacon:UserManagement:MinimumPasswordLength` can only raise it. | requires at least 12 (the profile also fills the key) |
 | `UserManagement.SetupToken` | string | unset | The first-run setup token; the configuration key of the same name is read when this is unset. | not judged |
+
+### Host user resolver
+
+Set with `AddHostUserResolver<T>(x => …)` on the `BeaconBuilder`, and off without it. There is no configuration key for it. Details: [Keep users in step from host code](/security/user-management/#keep-users-in-step-from-host-code).
+
+| Option | Type | Default | Effect | Regulated profile |
+|---|---|---|---|---|
+| `CacheDuration` | TimeSpan | 2 minutes | How long the resolver's answer is kept per person, in each process. Zero to 15 minutes. | not judged |
+| `AllowAdminRole` | bool | `false` | Lets the resolver give the Admin role, except while the approval workflow reviews its grants. | not judged |
+| `AllowFunctionalRoles` | bool | `false` | Lets the resolver give the functional roles. | not judged |
 
 ### JWT bearer authentication
 

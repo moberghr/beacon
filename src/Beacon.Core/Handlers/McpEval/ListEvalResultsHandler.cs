@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Authorization;
 using Beacon.Core.Data;
@@ -10,7 +10,7 @@ namespace Beacon.Core.Handlers.McpEval;
 internal sealed class ListEvalResultsHandler(IDbContextFactory<BeaconContext> contextFactory)
     : IRequestHandler<ListEvalResultsQuery, PagedList<EvalResultItem>>
 {
-    public async Task<PagedList<EvalResultItem>> Handle(ListEvalResultsQuery request, CancellationToken cancellationToken)
+    public async Task<PagedList<EvalResultItem>> HandleAsync(ListEvalResultsQuery request, CancellationToken cancellationToken)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 

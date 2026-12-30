@@ -120,7 +120,7 @@ public class ApiExceptionMappingTests
         status.Should().Be(StatusCodes.Status500InternalServerError);
         var entry = log.Entries.Should().ContainSingle().Which;
         entry.Level.Should().Be(LogLevel.Error);
-        entry.Message.Should().Contain("Unhandled exception in PUT /beacon/api/mcp/settings (IOException (error code none")
+        entry.Message.Should().Contain("Unhandled exception in PUT /beacon/api/mcp/... (IOException (error code none")
             .And.Contain("stack: IOException at ApiExceptionMappingTests.FailInternally, ");
         log.Contains("db-internal-7").Should().BeFalse();
         entry.Exception.Should().BeNull();

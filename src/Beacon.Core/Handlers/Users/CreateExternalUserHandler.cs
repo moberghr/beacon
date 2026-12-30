@@ -1,6 +1,6 @@
 using Beacon.Core.Models.UserManagement;
 using Beacon.Core.Services;
-using MediatR;
+using Warp.Core.Handlers;
 using Beacon.Core.Authorization;
 
 namespace Beacon.Core.Handlers.Users;
@@ -9,9 +9,9 @@ internal sealed class CreateExternalUserHandler(
     IUserManagementService userService,
     UserAdministrationRules rules,
     IBeaconActorAccessor actorAccessor)
-    : IRequestHandler<CreateExternalUserCommand>
+    : IRequestHandler<CreateExternalUserCommand, Unit>
 {
-    public async Task Handle(CreateExternalUserCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(CreateExternalUserCommand request, CancellationToken cancellationToken)
     {
         // Stored, and looked up to log the creation, trimmed.
         request = request with { UserName = UserAccountFields.Trimmed(request.UserName), Email = UserAccountFields.TrimmedEmail(request.Email) };
@@ -40,6 +40,8 @@ internal sealed class CreateExternalUserHandler(
         }
 
         await rules.LogCreatedAsync(request.UserName, false, cancellationToken);
+
+        return Unit.Value;
     }
 }
 
@@ -56,4 +58,4 @@ public record CreateExternalUserCommand(
     string UserName,
     string? Email,
     string? DisplayName,
-    int[] RoleIds) : IRequest;
+    int[] RoleIds) : IRequest<Unit>;

@@ -1,5 +1,5 @@
 using Beacon.Core.Services.Metadata;
-using MediatR;
+using Warp.Core.Handlers;
 using Beacon.Core.Authorization;
 
 namespace Beacon.Core.Handlers.Metadata;
@@ -12,7 +12,7 @@ namespace Beacon.Core.Handlers.Metadata;
 internal sealed class GetSchemaHealthHandler(ISchemaGraphService schemaGraphService)
     : IRequestHandler<GetSchemaHealthQuery, GetSchemaHealthResult>
 {
-    public async Task<GetSchemaHealthResult> Handle(GetSchemaHealthQuery request, CancellationToken cancellationToken)
+    public async Task<GetSchemaHealthResult> HandleAsync(GetSchemaHealthQuery request, CancellationToken cancellationToken)
     {
         if (request.DataSourceId <= 0)
         {

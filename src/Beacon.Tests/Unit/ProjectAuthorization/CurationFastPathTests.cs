@@ -131,8 +131,8 @@ public class CurationFastPathTests
 
         var editorScope = await TestProjectAccess.RealEvaluator(User(EditorUserId), byEditor.Factory).GetScopeAsync(CancellationToken.None);
         await Authorizer(editorScope, byEditor).DemandAsync(((IProjectAuthorizedRequest)command).ProjectChecks, CancellationToken.None);
-        var editor = () => DeleteHandler(byEditor, User(EditorUserId)).Handle(command, CancellationToken.None);
-        await DeleteHandler(byProjectAdmin, User(ProjectAdminUserId)).Handle(command, CancellationToken.None);
+        var editor = () => DeleteHandler(byEditor, User(EditorUserId)).HandleAsync(command, CancellationToken.None);
+        await DeleteHandler(byProjectAdmin, User(ProjectAdminUserId)).HandleAsync(command, CancellationToken.None);
 
         (await editor.Should().ThrowAsync<BeaconForbiddenException>()).Which.Message.Should().Be(DeleteSchemaRelationshipHandler.VerifiedNeedsCuratorMessage);
         byEditor.Relationships.Should().ContainSingle().Which.ArchivedTime.Should().BeNull();

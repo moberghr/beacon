@@ -19,7 +19,7 @@ jobs:
     name: "Build and test"
     runs-on: ubuntu-latest
 
-    # Only the "OpenAPI snapshot" step uses it. A throwaway database inside the job: no password, no data, gone with
+    # Only the "OpenAPI snapshot and narrow search" step uses it. A throwaway database inside the job: no password, no data, gone with
     # the runner.
     services:
       postgres:
@@ -87,15 +87,15 @@ jobs:
     - name: Run tests
       run: dotnet test --configuration Release --no-build --verbosity normal
 
-    # openapi.json must equal the document the API serves. The test needs a running host, so it is skipped above
-    # (no database there) and required here: with BEACON_REQUIRE_HOST_TESTS a host that cannot start fails the step.
-    - name: OpenAPI snapshot
+    # The tests that need the database, skipped above and required here (BEACON_REQUIRE_HOST_TESTS): openapi.json must
+    # equal the document the API serves, and a search for a narrow audience must find its documents among near copies.
+    - name: OpenAPI snapshot and narrow search
       env:
         BEACON_TEST_CONNECTION_STRING: Host=localhost;Port=5432;Database=beacon_test;Username=postgres
         BEACON_REQUIRE_HOST_TESTS: '1'
       run: >-
         dotnet test src/Beacon.Tests/Beacon.Tests.csproj --configuration Release --no-build --framework net10.0
-        --filter "FullyQualifiedName~OpenApiSnapshotTests"
+        --filter "FullyQualifiedName~OpenApiSnapshotTests|FullyQualifiedName~NarrowSearchPostgresTests"
 
   # Packs every packable project from a clean checkout, the way the release build does, and checks the packages. A
   # packing regression (static web assets, a stale obj/) otherwise shows up only at release time. Version is a

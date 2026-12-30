@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Authorization;
 using Beacon.Core.Data;
@@ -17,7 +17,7 @@ namespace Beacon.Core.Handlers.McpEval;
 internal sealed class GetQueryFeedbackHandler(IDbContextFactory<BeaconContext> contextFactory)
     : IRequestHandler<GetQueryFeedbackQuery, PagedList<QueryFeedbackItem>>
 {
-    public async Task<PagedList<QueryFeedbackItem>> Handle(GetQueryFeedbackQuery request, CancellationToken cancellationToken)
+    public async Task<PagedList<QueryFeedbackItem>> HandleAsync(GetQueryFeedbackQuery request, CancellationToken cancellationToken)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 

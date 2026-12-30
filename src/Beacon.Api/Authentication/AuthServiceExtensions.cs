@@ -18,6 +18,7 @@ using Beacon.Core.Authentication.Providers;
 using Beacon.Core.Authorization;
 using Beacon.Core.Configuration;
 using Beacon.Core.Http;
+using Beacon.Core.Worker.Hosting;
 
 namespace Beacon.Api.Authentication;
 
@@ -37,6 +38,8 @@ public static class AuthServiceExtensions
     /// </summary>
     public static IServiceCollection AddBeaconCookieAuthentication(this IServiceCollection services, string basePath = "/")
     {
+        BeaconWorkerHost.Refuse(services, "Beacon's cookie sign-in (AddCookieAuth, AddBeaconCookieAuthentication)");
+
         services.AddHttpContextAccessor();
 
         // Register user context. AddBeaconApiServices registers the same pair independently, so
@@ -120,6 +123,9 @@ public static class AuthServiceExtensions
         // The API-key and bearer schemes and the "Beacon" policy scheme that picks between them and the cookie.
         AddBeaconAuthenticationSchemes(services);
 
+        // The host's own sign-in schemes, when it names them (Authentication.HostSchemes).
+        services.AddBeaconHostSchemes();
+
         // Data Protection, which protects the session cookie, is the host's: Beacon sets no application name and no key
         // storage here (AddBeaconDataProtection is Beacon's default, for a host that asks for it). Outside Development the
         // host fails to start when it persists the key ring without key encryption, keys stored without encryption are
@@ -136,6 +142,8 @@ public static class AuthServiceExtensions
         this IServiceCollection services,
         IConfiguration configuration)
     {
+        BeaconWorkerHost.Refuse(services, "Single sign-on (AddOidc, AddBeaconOidcAuthentication)");
+
         var options = OidcAuthenticationOptions.FromConfiguration(configuration);
 
         services.Configure<OidcAuthenticationOptions>(configuration.GetSection(OidcAuthenticationOptions.SectionName));
@@ -215,6 +223,8 @@ public static class AuthServiceExtensions
         this IServiceCollection services,
         Action<JwtAuthenticationOptions> configure)
     {
+        BeaconWorkerHost.Refuse(services, "AddBeaconJwtAuthentication");
+
         var options = new JwtAuthenticationOptions();
         configure(options);
 
@@ -319,6 +329,59 @@ public static class AuthServiceExtensions
         });
     }
 
+    /// <summary>
+    /// Accepts people's access tokens of the OpenID Connect provider in <c>Beacon:Mcp:Callers:Oidc</c> on
+    /// <c>/beacon/mcp</c> (<see cref="AddBeaconMcpOidcCallers"/>). Registers nothing unless the section is there and
+    /// <c>Beacon:Mcp:Callers:Users:Enabled</c> is on.
+    /// </summary>
+    public static BeaconBuilder AddMcpOidcCallers(this BeaconBuilder builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+
+        builder.Services.AddBeaconMcpOidcCallers(builder.Configuration);
+
+        return builder;
+    }
+
+    /// <summary>
+    /// Sets up what <c>Beacon:Mcp:Callers:Oidc</c> (<see cref="McpOidcOptions"/>) needs, while it is configured and
+    /// <c>Beacon:Mcp:Callers:Users:Enabled</c> is on: bearer validation with the provider's published keys, issuer and
+    /// audience, for <c>/beacon/mcp</c> only (<see cref="JwtAuthenticationOptions.RestrictToMcp"/>: such a token opens no
+    /// session on the REST API), and the discovery document that sends MCP clients to the provider, for each setting
+    /// <c>Beacon:Mcp:ProtectedResource</c> leaves unset. Which people become callers, and with which projects, is decided by
+    /// <c>Beacon:Mcp:Callers:Users</c>. A host has one bearer JWT set-up: this refuses to replace another.
+    /// </summary>
+    public static IServiceCollection AddBeaconMcpOidcCallers(this IServiceCollection services, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+        BeaconWorkerHost.Refuse(services, "MCP callers of another provider (AddMcpOidcCallers, AddBeaconMcpOidcCallers)");
+
+        var callers = configuration.GetSection(McpCallerOptions.SectionName).Get<McpCallerOptions>();
+        if (callers is not { Users.Enabled: true, Oidc: { } oidc })
+        {
+            return services;
+        }
+
+        var failures = oidc.Failures(McpOidcOptions.SectionName);
+        if (failures.Count > 0)
+        {
+            throw new InvalidOperationException(string.Join(" ", failures));
+        }
+
+        if (services.Any(x => x.ServiceType == typeof(JwtAuthenticationOptions)))
+        {
+            throw new InvalidOperationException(
+                $"{McpOidcOptions.SectionName} is configured, but bearer JWT authentication is already set up (AddBeaconJwtAuthentication, or " +
+                "Beacon:Authentication:Oidc:McpJwksEndpoint through AddOidc). Beacon validates the tokens of one provider: remove one of them.");
+        }
+
+        services.AddBeaconJwtAuthentication(oidc.ApplyTo);
+        services.PostConfigure<McpProtectedResourceOptions>(oidc.ApplyTo);
+
+        return services;
+    }
+
     public static IApplicationBuilder UseBeaconJwtBearerAuthentication(this IApplicationBuilder app)
     {
         var options = app.ApplicationServices.GetService<JwtAuthenticationOptions>();
@@ -344,10 +407,21 @@ public static class AuthServiceExtensions
         return app;
     }
 
+    // The host user resolver's step, only while the host registered one (AddHostUserResolver).
+    private static void UseBeaconHostUserResolver(this IApplicationBuilder app)
+    {
+        if (app.ApplicationServices.GetService<HostUserResolverRegistration>() is { } registration)
+        {
+            app.UseMiddleware<HostUserResolverMiddleware>();
+            registration.InPipeline = true;
+        }
+    }
+
     /// <summary>
     /// Beacon's authentication in the order it needs (§1.9): the host's <c>UseAuthentication</c>, then one Beacon step —
     /// a presented API key or bearer JWT (when enabled), which decides whatever the host's schemes read, else the
-    /// <c>Beacon.Auth</c> cookie (<see cref="BeaconAuthenticationDefaults"/>), recorded as the request's authentication
+    /// <c>Beacon.Auth</c> cookie (<see cref="BeaconAuthenticationDefaults"/>), else the host's schemes in
+    /// <c>Authentication.HostSchemes</c>, recorded as the request's authentication
     /// result — then the embed routes' own credentials (when embedding is on), so nothing before it leaves a caller on an
     /// embed path, followed by the Host and Origin check (<c>Beacon:Security</c>). Before them come the security response
     /// headers, unless the host added them earlier with <c>UseBeaconSecurityHeaders</c>, and the request limits. Call it in
@@ -361,6 +435,7 @@ public static class AuthServiceExtensions
         app.UseMiddleware<BeaconRequestLimitsMiddleware>();
         app.UseAuthentication();
         app.UseMiddleware<BeaconAuthenticationMiddleware>();
+        app.UseBeaconHostUserResolver();
         app.UseBeaconEmbedAuthentication();
 
         // After authentication: a remote sign-in callback (an OIDC form post from the identity provider) is answered by
@@ -418,28 +493,30 @@ public static class AuthServiceExtensions
 
     // Beacon's schemes never take "the only scheme is the default" from the host: when the host has one scheme of its own
     // and names no default, that scheme stays its default, as it was before Beacon's schemes were added.
+    internal static void KeepHostDefaultScheme(Microsoft.AspNetCore.Authentication.AuthenticationOptions options)
+    {
+        if (options.DefaultScheme != null
+            || (AppContext.TryGetSwitch(SuppressAutoDefaultSchemeSwitch, out var suppressed) && suppressed))
+        {
+            return;
+        }
+
+        var hostSchemes = options.Schemes
+            .Where(x => !BeaconAuthenticationDefaults.RegisteredSchemes.Contains(x.Name))
+            .ToList();
+        if (hostSchemes.Count == 1)
+        {
+            options.DefaultScheme = hostSchemes[0].Name;
+        }
+    }
+
     private static void AddBeaconAuthenticationSchemes(IServiceCollection services)
     {
         services.AddAuthentication()
             .AddScheme<AuthenticationSchemeOptions, ApiKeyAuthenticationHandler>(BeaconAuthenticationDefaults.ApiKeyScheme, null)
             .AddScheme<AuthenticationSchemeOptions, BeaconJwtAuthenticationHandler>(BeaconAuthenticationDefaults.BearerScheme, null)
             .AddPolicyScheme(BeaconAuthenticationDefaults.AuthenticationScheme, null, x => x.ForwardDefaultSelector = BeaconAuthenticationDefaults.SelectScheme);
-        services.PostConfigure<Microsoft.AspNetCore.Authentication.AuthenticationOptions>(options =>
-        {
-            if (options.DefaultScheme != null
-                || (AppContext.TryGetSwitch(SuppressAutoDefaultSchemeSwitch, out var suppressed) && suppressed))
-            {
-                return;
-            }
-
-            var hostSchemes = options.Schemes
-                .Where(x => !BeaconAuthenticationDefaults.RegisteredSchemes.Contains(x.Name))
-                .ToList();
-            if (hostSchemes.Count == 1)
-            {
-                options.DefaultScheme = hostSchemes[0].Name;
-            }
-        });
+        services.PostConfigure<Microsoft.AspNetCore.Authentication.AuthenticationOptions>(KeepHostDefaultScheme);
     }
 
     private static JwtExternalApiAuthenticationProvider CreateJwtProvider(IServiceProvider services)

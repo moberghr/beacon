@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Beacon.Core.Configuration;
 using Beacon.Core.Models;
 using Beacon.Core.Services;
@@ -9,7 +9,7 @@ namespace Beacon.Core.Handlers.McpSettings;
 internal sealed class GetMcpSettingsHandler(IMcpSettingsProvider settingsProvider)
     : IRequestHandler<GetMcpSettingsQuery, McpSettingsData>
 {
-    public async Task<McpSettingsData> Handle(GetMcpSettingsQuery request, CancellationToken cancellationToken)
+    public async Task<McpSettingsData> HandleAsync(GetMcpSettingsQuery request, CancellationToken cancellationToken)
     {
         var detail = await settingsProvider.GetEffectiveSettingsDetailAsync(0, cancellationToken);
         var result = new GetMcpSettingsResult

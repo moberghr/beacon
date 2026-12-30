@@ -7,6 +7,10 @@ using Microsoft.Extensions.Options;
 using Beacon.Core.Authentication;
 using Beacon.Core.Authentication.Providers;
 using Beacon.Core.Authorization;
+using Beacon.Core.Configuration;
+using Beacon.Core.Data.Enums;
+using Beacon.Core.Helpers;
+using Beacon.Core.HostDocs;
 using Beacon.Core.Mcp;
 using Beacon.Core.Models.UserManagement;
 using Beacon.Core.Services;
@@ -28,11 +32,14 @@ namespace Beacon.Api.Authentication;
 /// is also kept on the request as <see cref="McpCallerAuthenticationFeature"/>.
 /// </para>
 /// <para>
-/// On every other Beacon route the token must be an access token (positive evidence, never inferred from <c>roles</c>), must
+/// On every other Beacon route every token is refused while <see cref="JwtAuthenticationOptions.RestrictToMcp"/> is on;
+/// otherwise the token must be an access token (positive evidence, never inferred from <c>roles</c>), must
 /// pass the SSO admission rules when the SSO authority issued it, and must name an existing, enabled, non-archived
 /// external Beacon user — the same screen and binding as the login-form JWT flow
 /// (<see cref="BearerUserBinding.ScreenAndBindAsync"/>); the principal is that user, with that user's Beacon roles,
-/// and carries <c>auth_method=jwt</c>. Any other token is a failure: an API request is answered with a generic 401
+/// and carries <c>auth_method=jwt</c>. The mapper is asked there only for the token's highest document audience
+/// (<see cref="IMcpCallerMapper.GetMaxDocumentAudienceAsync"/>), which can only narrow the session. Any other
+/// token is a failure: an API request is answered with a generic 401
 /// (<c>WWW-Authenticate: Bearer error="invalid_token"</c>), another continues anonymously. Refusals are logged with a
 /// reason code, the tenant, the issuer and a subject hash — at Warning at most once a minute, otherwise at Debug.
 /// </para>
@@ -51,6 +58,7 @@ internal sealed class BeaconJwtAuthenticator(JwtAuthenticationOptions options, I
 
     private int _warnedNoUserStore;
     private long _nextRefusalWarningAt;
+    private long _nextAudienceWarningAt;
 
     public bool Enabled => options.EnableBearerAuthentication;
 
@@ -97,6 +105,12 @@ internal sealed class BeaconJwtAuthenticator(JwtAuthenticationOptions options, I
 
         if (!context.Request.Path.StartsWithSegments(McpDiscoveryPaths.McpPath))
         {
+            if (options.RestrictToMcp)
+            {
+                LogRefusal(BearerRefusal.McpOnly, result.TokenPrincipal, detail: null);
+                return Reject(context);
+            }
+
             var binding = await BindBeaconUserAsync(context, result.TokenPrincipal, result.TokenType);
             if (binding.User == null)
             {
@@ -106,6 +120,11 @@ internal sealed class BeaconJwtAuthenticator(JwtAuthenticationOptions options, I
 
             var userClaims = BearerUserBinding.ToAuthenticatedUser(binding.User).ToClaims();
             userClaims.Add(new Claim(McpCallerClaimTypes.AuthMethod, McpCallerClaimTypes.JwtAuthMethod));
+
+            // The highest audience of the token holds on every route, or the token that is limited on /beacon/mcp would
+            // read everything here.
+            var audience = await RestAudienceAsync(context, callerMapper, result.TokenPrincipal);
+            userClaims.Add(new Claim(McpCallerClaimTypes.MaxDocumentAudience, audience.ToString()));
 
             logger.LogDebug("JWT bearer authentication successful for Beacon user {UserId}", binding.User.Id);
 
@@ -132,6 +151,12 @@ internal sealed class BeaconJwtAuthenticator(JwtAuthenticationOptions options, I
 
         if (caller != null)
         {
+            // Whatever the mapper decided (a host's own and the gateway's know nothing of the setting), a user is served no
+            // more than what is configured for all Entra users. A value that is no audience is the narrowest, never the setting.
+            var mapped = DocumentAudienceScope.Of(caller.MaxDocumentAudience).Audience;
+            var narrowed = caller.Kind == McpCallerKind.User ? NarrowerOf(UsersAudience(context), mapped) : mapped;
+            caller = caller with { MaxDocumentAudience = narrowed };
+
             AddCallerClaims(claims, caller);
             context.Items[typeof(McpCaller)] = caller;
 
@@ -153,6 +178,65 @@ internal sealed class BeaconJwtAuthenticator(JwtAuthenticationOptions options, I
         context.Features.Set(new McpCallerAuthenticationFeature(principal));
 
         return Success(principal);
+    }
+
+    private static DocumentAudience UsersAudience(HttpContext context)
+    {
+        return context.RequestServices.GetService<IOptions<McpCallerOptions>>()?.Value.Users.MaxDocumentAudience ?? DocumentAudience.Project;
+    }
+
+    // The narrowest of the configured audience and the mapper's. MapAsync is never called here: it may provision a user or
+    // change roles.
+    private async Task<DocumentAudience> RestAudienceAsync(HttpContext context, IMcpCallerMapper callerMapper, ClaimsPrincipal token)
+    {
+        var configured = ConfiguredRestAudience(context, token);
+
+        return NarrowerOf(configured, await MapperAudienceAsync(context, callerMapper, token));
+    }
+
+    // Fails closed: a mapper that throws or answers no audience leaves the caller the public documents.
+    private async Task<DocumentAudience> MapperAudienceAsync(HttpContext context, IMcpCallerMapper callerMapper, ClaimsPrincipal token)
+    {
+        try
+        {
+            var audience = await callerMapper.GetMaxDocumentAudienceAsync(token, context.RequestAborted);
+            if (Enum.IsDefined(audience))
+            {
+                return audience;
+            }
+
+            LogAudienceFallback("it answered a value that is no audience");
+        }
+        catch (Exception ex) when (!context.RequestAborted.IsCancellationRequested)
+        {
+            LogAudienceFallback(FailureCodes.Describe(ex));
+        }
+
+        return DocumentAudience.Public;
+    }
+
+    private void LogAudienceFallback(string reason)
+    {
+        logger.Log(
+            TryClaimWarning(ref _nextAudienceWarningAt) ? LogLevel.Warning : LogLevel.Debug,
+            "The MCP caller mapper gave no document audience for a bearer token on the REST API ({Reason}): the request is served public documents only. Further ones within a minute are logged at Debug.",
+            reason);
+    }
+
+    private static DocumentAudience NarrowerOf(DocumentAudience first, DocumentAudience second)
+    {
+        return DocumentAudienceScope.Of(first).Allows(second) ? second : first;
+    }
+
+    // The users' audience, or that of the Systems entry the token belongs to (a service user with a Beacon account) when it
+    // is narrower.
+    private static DocumentAudience ConfiguredRestAudience(HttpContext context, ClaimsPrincipal token)
+    {
+        var users = UsersAudience(context);
+        var systems = context.RequestServices.GetService<IOptions<McpCallerOptions>>()?.Value.Systems ?? [];
+        var system = ConfiguredMcpCallerMapper.SystemOf(token, systems);
+
+        return system == null ? users : NarrowerOf(users, system.MaxDocumentAudience);
     }
 
     private static AuthenticateResult Success(ClaimsPrincipal principal)
@@ -202,7 +286,7 @@ internal sealed class BeaconJwtAuthenticator(JwtAuthenticationOptions options, I
     // Reason code, tenant, issuer and a subject hash: never the token, the raw subject, an e-mail or other claim values.
     private void LogRefusal(BearerRefusal reason, ClaimsPrincipal? tokenPrincipal, string? detail)
     {
-        var level = TryClaimRefusalWarning() ? LogLevel.Warning : LogLevel.Debug;
+        var level = TryClaimWarning(ref _nextRefusalWarningAt) ? LogLevel.Warning : LogLevel.Debug;
         if (!logger.IsEnabled(level))
         {
             return;
@@ -222,14 +306,14 @@ internal sealed class BeaconJwtAuthenticator(JwtAuthenticationOptions options, I
             SubjectFingerprint.Of(subject));
     }
 
-    // At most one Warning per interval across all requests; the rest are logged at Debug.
-    private bool TryClaimRefusalWarning()
+    // At most one Warning of a kind per interval across all requests; the rest are logged at Debug.
+    private static bool TryClaimWarning(ref long nextWarningAt)
     {
         var now = Environment.TickCount64;
-        var next = Interlocked.Read(ref _nextRefusalWarningAt);
+        var next = Interlocked.Read(ref nextWarningAt);
 
         return now >= next
-            && Interlocked.CompareExchange(ref _nextRefusalWarningAt, now + RefusalWarningIntervalMs, next) == next;
+            && Interlocked.CompareExchange(ref nextWarningAt, now + RefusalWarningIntervalMs, next) == next;
     }
 
     private static void AddCallerClaims(List<Claim> claims, McpCaller caller)
@@ -243,6 +327,7 @@ internal sealed class BeaconJwtAuthenticator(JwtAuthenticationOptions options, I
         claims.Add(new Claim(McpCallerClaimTypes.Scope, caller.Scope.ToString()));
         claims.Add(new Claim(McpCallerClaimTypes.CallerKind, caller.Kind.ToString()));
         claims.Add(new Claim(McpCallerClaimTypes.CallerHash, caller.SubjectHash));
+        claims.Add(new Claim(McpCallerClaimTypes.MaxDocumentAudience, caller.MaxDocumentAudience.ToString()));
 
         // A system's configured name, for the audit; a user caller's name may be a person's and is never minted.
         if (caller.Kind == McpCallerKind.System && !string.IsNullOrEmpty(caller.Name))

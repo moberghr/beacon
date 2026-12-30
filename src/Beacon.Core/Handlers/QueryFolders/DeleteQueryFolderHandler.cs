@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Beacon.Core.Data;
@@ -19,7 +19,7 @@ internal sealed class DeleteQueryFolderHandler(
     ILogger<DeleteQueryFolderHandler> logger)
     : IRequestHandler<DeleteQueryFolderCommand, Unit>
 {
-    public async Task<Unit> Handle(DeleteQueryFolderCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(DeleteQueryFolderCommand request, CancellationToken cancellationToken)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 

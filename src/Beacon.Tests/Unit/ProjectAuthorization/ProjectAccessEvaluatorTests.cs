@@ -498,6 +498,17 @@ public class ProjectAccessEvaluatorTests
     }
 
     [Test]
+    public async Task AnExecuteKeyOfAnEditorWhoIsOnlyAViewerMember_ReadsTheRestrictedProject_AndDoesNotWriteInIt()
+    {
+        _members.Add(Member(RestrictedProject, ProjectRole.Viewer));
+
+        var scope = await Evaluate(Key(projects: [RestrictedProject]));
+
+        scope.Allows(RestrictedProject, ProjectAction.Read).Should().BeTrue();
+        scope.Allows(RestrictedProject, ProjectAction.Write).Should().BeFalse("pushing a document asks for Write");
+    }
+
+    [Test]
     public async Task AReadScopedKey_OnlyReads()
     {
         var scope = await Evaluate(Key(projects: [OpenProject], keyScope: McpCallerScope.Read));

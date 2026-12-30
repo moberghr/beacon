@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Data;
 using Beacon.Core.Helpers;
@@ -12,7 +12,7 @@ internal sealed class GetDataContractsHandler(
     IDbContextFactory<BeaconContext> contextFactory,
     IProjectAccessEvaluator projectAccess) : IRequestHandler<GetDataContractsQuery, PagedList<DataContractData>>
 {
-    public async Task<PagedList<DataContractData>> Handle(GetDataContractsQuery request, CancellationToken cancellationToken)
+    public async Task<PagedList<DataContractData>> HandleAsync(GetDataContractsQuery request, CancellationToken cancellationToken)
     {
         var readable = (await projectAccess.GetScopeAsync(cancellationToken)).For(ProjectAction.Read);
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);

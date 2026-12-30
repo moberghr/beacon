@@ -4,7 +4,7 @@ using Beacon.Core.Data;
 using Beacon.Core.Data.Entities;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Models;
-using MediatR;
+using Warp.Core.Handlers;
 
 namespace Beacon.Core.Handlers.Tasks;
 
@@ -13,7 +13,7 @@ internal sealed class AddTaskCommentHandler(
     IBeaconUserContext userContext)
     : IRequestHandler<AddTaskCommentCommand, AddTaskCommentResult>
 {
-    public async Task<AddTaskCommentResult> Handle(AddTaskCommentCommand request, CancellationToken cancellationToken)
+    public async Task<AddTaskCommentResult> HandleAsync(AddTaskCommentCommand request, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(request.Content))
         {

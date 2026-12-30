@@ -123,7 +123,7 @@ export function DocumentationToolbar({ projectId, latestId, canGenerate }: Props
       <ConfirmDialog
         open={confirming}
         title="Regenerate documentation?"
-        message="A new version is generated from the project's current metadata and code. It becomes the documentation every caller's prompts are grounded on; the earlier versions stay in the history, but sections you edited by hand are not carried over."
+        message="A new version is generated from the project's current metadata and code. It becomes the documentation every caller's prompts are grounded on; the earlier versions stay stored. Sections edited by hand are kept, unless they may list data values and Beacon:Mcp:ForbidRowDataToLlm is on."
         confirmLabel="Regenerate"
         onConfirm={() => void generate()}
         onCancel={() => setConfirming(false)}

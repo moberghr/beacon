@@ -313,6 +313,209 @@
         }
       }
     },
+    "/beacon/api/projects/{projectId}/website-sources": {
+      "post": {
+        "tags": [
+          "KnowledgeSources"
+        ],
+        "operationId": "CreateWebsiteSource",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebsiteSourceBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateWebsiteSourceResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/beacon/api/projects/{projectId}/push-sources": {
+      "post": {
+        "tags": [
+          "KnowledgeSources"
+        ],
+        "operationId": "CreatePushSource",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePushSourceBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatePushSourceResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/beacon/api/push-sources/{id}": {
+      "put": {
+        "tags": [
+          "KnowledgeSources"
+        ],
+        "operationId": "UpdatePushSource",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePushSourceBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdatePushSourceResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/beacon/api/projects/{projectId}/knowledge-gaps": {
+      "post": {
+        "tags": [
+          "KnowledgeSources"
+        ],
+        "operationId": "ReportKnowledgeGap",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KnowledgeGapBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/beacon/api/projects/{projectId}/upload-sources": {
+      "post": {
+        "tags": [
+          "KnowledgeSources"
+        ],
+        "operationId": "CreateUploadSource",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateUploadSourceBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateUploadSourceResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/beacon/api/home/trends": {
       "get": {
         "tags": [
@@ -6261,6 +6464,37 @@
               ],
               "format": "int32"
             }
+          },
+          {
+            "name": "Page",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "PageSize",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "Sort",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -6317,71 +6551,6 @@
         }
       }
     },
-    "/beacon/api/knowledge-sources/{id}": {
-      "put": {
-        "tags": [
-          "KnowledgeSources"
-        ],
-        "operationId": "UpdateKnowledgeSource",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/KnowledgeSourceBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UpdateKnowledgeSourceResult"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "KnowledgeSources"
-        ],
-        "operationId": "RemoveKnowledgeSource",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          }
-        }
-      }
-    },
     "/beacon/api/knowledge-sources/{id}/enabled": {
       "put": {
         "tags": [
@@ -6417,6 +6586,113 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SetKnowledgeSourceStateResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/beacon/api/knowledge-sources/{id}/audience": {
+      "put": {
+        "tags": [
+          "KnowledgeSources"
+        ],
+        "operationId": "SetKnowledgeSourceAudience",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetKnowledgeSourceAudienceBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetKnowledgeSourceAudienceResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/beacon/api/knowledge-sources/{id}": {
+      "delete": {
+        "tags": [
+          "KnowledgeSources"
+        ],
+        "operationId": "RemoveKnowledgeSource",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "KnowledgeSources"
+        ],
+        "operationId": "UpdateKnowledgeSource",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KnowledgeSourceBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateKnowledgeSourceResult"
                 }
               }
             }
@@ -6539,6 +6815,809 @@
           },
           "404": {
             "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/beacon/api/website-sources/{id}": {
+      "put": {
+        "tags": [
+          "KnowledgeSources"
+        ],
+        "operationId": "UpdateWebsiteSource",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebsiteSourceBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateWebsiteSourceResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/beacon/api/website-sources/{id}/test": {
+      "post": {
+        "tags": [
+          "KnowledgeSources"
+        ],
+        "operationId": "TestWebsiteSource",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestWebsiteSourceBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestKnowledgeSourceResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/beacon/api/projects/{projectId}/documents/{sourceKey}/{path}": {
+      "put": {
+        "tags": [
+          "KnowledgeSources"
+        ],
+        "operationId": "PushDocument",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "sourceKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushDocumentBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushDocumentResult"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "KnowledgeSources"
+        ],
+        "operationId": "ArchivePushedDocument",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "sourceKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/beacon/api/projects/{projectId}/question-answers": {
+      "get": {
+        "tags": [
+          "KnowledgeSources"
+        ],
+        "operationId": "GetQuestionAnswers",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "Search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Page",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "PageSize",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "Sort",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedListOfQuestionAnswerItem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "KnowledgeSources"
+        ],
+        "operationId": "CreateQuestionAnswer",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuestionAnswerBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionAnswerSaved"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/beacon/api/projects/{projectId}/question-answers/{documentId}": {
+      "put": {
+        "tags": [
+          "KnowledgeSources"
+        ],
+        "operationId": "UpdateQuestionAnswer",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "documentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuestionAnswerBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionAnswerSaved"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "KnowledgeSources"
+        ],
+        "operationId": "DeleteQuestionAnswer",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "documentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/beacon/api/projects/{projectId}/knowledge-suggestions": {
+      "post": {
+        "tags": [
+          "KnowledgeSources"
+        ],
+        "operationId": "SuggestQuestionAnswer",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuestionAnswerBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "KnowledgeSources"
+        ],
+        "operationId": "GetKnowledgeSuggestions",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "Kind",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/KnowledgeSuggestionKind"
+            }
+          },
+          {
+            "name": "Page",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "PageSize",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "Sort",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedListOfKnowledgeSuggestionItem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/beacon/api/projects/{projectId}/knowledge-suggestions/{suggestionId}": {
+      "put": {
+        "tags": [
+          "KnowledgeSources"
+        ],
+        "operationId": "UpdateKnowledgeSuggestion",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "suggestionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KnowledgeSuggestionBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "KnowledgeSources"
+        ],
+        "operationId": "DismissKnowledgeSuggestion",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "suggestionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/beacon/api/projects/{projectId}/knowledge-suggestions/{suggestionId}/accept": {
+      "post": {
+        "tags": [
+          "KnowledgeSources"
+        ],
+        "operationId": "AcceptKnowledgeSuggestion",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "suggestionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuestionAnswerBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionAnswerSaved"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/beacon/api/upload-sources/{id}/uploads": {
+      "post": {
+        "tags": [
+          "KnowledgeSources"
+        ],
+        "operationId": "UploadDocument",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentUploadForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackgroundTaskTicket"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/beacon/api/upload-sources/{id}/uploads/{taskId}": {
+      "get": {
+        "tags": [
+          "KnowledgeSources"
+        ],
+        "operationId": "GetDocumentUpload",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackgroundTaskStatus"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/beacon/api/upload-sources/{knowledgeSourceId}/documents": {
+      "get": {
+        "tags": [
+          "KnowledgeSources"
+        ],
+        "operationId": "GetUploadedDocuments",
+        "parameters": [
+          {
+            "name": "knowledgeSourceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "Page",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "PageSize",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "Sort",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedListOfUploadedDocumentItem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/beacon/api/upload-sources/{id}/documents/{documentId}": {
+      "delete": {
+        "tags": [
+          "KnowledgeSources"
+        ],
+        "operationId": "DeleteUploadedDocument",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "documentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
           }
         }
       }
@@ -9369,6 +10448,9 @@
           },
           "canRevoke": {
             "type": "boolean"
+          },
+          "maxDocumentAudience": {
+            "$ref": "#/components/schemas/DocumentAudience"
           }
         }
       },
@@ -10034,6 +11116,9 @@
               ],
               "format": "int32"
             }
+          },
+          "maxDocumentAudience": {
+            "$ref": "#/components/schemas/DocumentAudience"
           }
         }
       },
@@ -11572,6 +12657,9 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "maxDocumentAudience": {
+            "$ref": "#/components/schemas/DocumentAudience"
           }
         }
       },
@@ -12292,6 +13380,51 @@
           }
         }
       },
+      "CreatePushSourceBody": {
+        "required": [
+          "name",
+          "key"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "apiKeyIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        }
+      },
+      "CreatePushSourceResult": {
+        "required": [
+          "knowledgeSourceId"
+        ],
+        "type": "object",
+        "properties": {
+          "knowledgeSourceId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "CreateQueryBody": {
         "required": [
           "name",
@@ -12729,6 +13862,49 @@
           }
         }
       },
+      "CreateUploadSourceBody": {
+        "required": [
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "CreateUploadSourceResult": {
+        "required": [
+          "knowledgeSourceId"
+        ],
+        "type": "object",
+        "properties": {
+          "knowledgeSourceId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "CreateWebsiteSourceResult": {
+        "required": [
+          "knowledgeSourceId"
+        ],
+        "type": "object",
+        "properties": {
+          "knowledgeSourceId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "CurrentPermissionsResponse": {
         "required": [
           "canRead",
@@ -12778,6 +13954,26 @@
                 "$ref": "#/components/schemas/BuildInfoResponse"
               }
             ]
+          },
+          "pushSourcesEnabled": {
+            "type": "boolean",
+            "default": false
+          },
+          "questionAnswersEnabled": {
+            "type": "boolean",
+            "default": false
+          },
+          "uploadSourcesEnabled": {
+            "type": "boolean",
+            "default": false
+          },
+          "knowledgeSuggestionsEnabled": {
+            "type": "boolean",
+            "default": false
+          },
+          "websiteSourcesEnabled": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -13958,6 +15154,60 @@
           }
         }
       },
+      "DocumentAudience": {
+        "enum": [
+          0,
+          1,
+          2
+        ],
+        "type": "integer",
+        "default": 0,
+        "x-enumNames": [
+          "Project",
+          "SignedIn",
+          "Public"
+        ]
+      },
+      "DocumentIndexingState": {
+        "enum": [
+          0,
+          1,
+          2
+        ],
+        "type": "integer",
+        "x-enumNames": [
+          "KeywordOnly",
+          "Pending",
+          "Indexed"
+        ]
+      },
+      "DocumentUploadForm": {
+        "required": [
+          "file"
+        ],
+        "type": "object",
+        "properties": {
+          "file": {
+            "$ref": "#/components/schemas/IFormFile"
+          },
+          "replace": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "expectedAudience": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DocumentAudience"
+              }
+            ]
+          }
+        }
+      },
       "EmbedGrantListItem": {
         "type": "object",
         "properties": {
@@ -14523,6 +15773,12 @@
           },
           "returnUrlParameter": {
             "type": "string"
+          },
+          "logoutUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -15394,6 +16650,16 @@
             "items": {
               "type": "string"
             }
+          },
+          "oidc": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/McpOidcCallerConfiguration"
+              }
+            ]
           },
           "users": {
             "$ref": "#/components/schemas/McpUserCallerConfiguration"
@@ -16620,6 +17886,10 @@
           }
         }
       },
+      "IFormFile": {
+        "type": "string",
+        "format": "binary"
+      },
       "ImportedDocumentContent": {
         "required": [
           "id",
@@ -16689,6 +17959,16 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "indexing": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DocumentIndexingState"
+              }
+            ]
           }
         }
       },
@@ -16750,6 +18030,16 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "indexing": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DocumentIndexingState"
+              }
+            ]
           }
         }
       },
@@ -16828,6 +18118,17 @@
           }
         }
       },
+      "KnowledgeGapBody": {
+        "required": [
+          "question"
+        ],
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string"
+          }
+        }
+      },
       "KnowledgeSourceBody": {
         "required": [
           "name",
@@ -16882,9 +18183,10 @@
           "id",
           "type",
           "name",
-          "baseUrl",
           "spaceKeys",
           "labelFilter",
+          "apiKeyIds",
+          "audience",
           "createdTime",
           "documentCount"
         ],
@@ -16905,7 +18207,20 @@
             "type": "string"
           },
           "baseUrl": {
-            "type": "string"
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "websiteMode": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WebsiteReadMode"
+              }
+            ]
           },
           "spaceKeys": {
             "type": "array",
@@ -16924,6 +18239,23 @@
               "null",
               "string"
             ]
+          },
+          "pushKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "apiKeyIds": {
+            "type": "array",
+            "items": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
           },
           "lastSyncedTime": {
             "type": [
@@ -16945,6 +18277,9 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "audience": {
+            "$ref": "#/components/schemas/DocumentAudience"
           },
           "createdTime": {
             "type": "string",
@@ -17017,11 +18352,100 @@
       },
       "KnowledgeSourceType": {
         "enum": [
-          1
+          1,
+          2,
+          3,
+          4,
+          5
         ],
         "type": "integer",
         "x-enumNames": [
-          "Confluence"
+          "Confluence",
+          "Push",
+          "QuestionAnswers",
+          "Upload",
+          "Website"
+        ]
+      },
+      "KnowledgeSuggestionBody": {
+        "required": [
+          "question"
+        ],
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string"
+          },
+          "answer": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "link": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "KnowledgeSuggestionItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/KnowledgeSuggestionKind"
+          },
+          "question": {
+            "type": "string"
+          },
+          "answer": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "link": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reportCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "createdTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastReportedTime": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "KnowledgeSuggestionKind": {
+        "enum": [
+          1,
+          2
+        ],
+        "type": "integer",
+        "x-enumNames": [
+          "Gap",
+          "Pair"
         ]
       },
       "LearnedPatternEntry": {
@@ -17902,6 +19326,44 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "McpOidcCallerConfiguration": {
+        "type": "object",
+        "properties": {
+          "authority": {
+            "type": "string"
+          },
+          "requiredScopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "allowedClientIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "allowAnyClient": {
+            "type": "boolean"
+          },
+          "subjectClaim": {
+            "type": "string"
+          },
+          "rolesClaim": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "groupsClaim": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -19902,6 +21364,38 @@
           }
         }
       },
+      "PagedListOfKnowledgeSuggestionItem": {
+        "required": [
+          "items",
+          "totalCount",
+          "pageCount"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeSuggestionItem"
+            }
+          },
+          "totalCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "pageCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "PagedListOfLearnedPatternEntry": {
         "required": [
           "items",
@@ -20318,6 +21812,38 @@
           }
         }
       },
+      "PagedListOfQuestionAnswerItem": {
+        "required": [
+          "items",
+          "totalCount",
+          "pageCount"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuestionAnswerItem"
+            }
+          },
+          "totalCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "pageCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "PagedListOfRecipientEntry": {
         "required": [
           "items",
@@ -20458,6 +21984,38 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/TaskEntry"
+            }
+          },
+          "totalCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "pageCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "PagedListOfUploadedDocumentItem": {
+        "required": [
+          "items",
+          "totalCount",
+          "pageCount"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UploadedDocumentItem"
             }
           },
           "totalCount": {
@@ -21451,6 +23009,55 @@
               "string"
             ],
             "format": "double"
+          }
+        }
+      },
+      "PushDocumentBody": {
+        "required": [
+          "title",
+          "content"
+        ],
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "link": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PushDocumentResult": {
+        "required": [
+          "documentId",
+          "outcome",
+          "reindexFailed",
+          "indexingPending"
+        ],
+        "type": "object",
+        "properties": {
+          "documentId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "reindexFailed": {
+            "type": "boolean"
+          },
+          "indexingPending": {
+            "type": "boolean"
           }
         }
       },
@@ -22785,6 +24392,87 @@
           }
         }
       },
+      "QuestionAnswerBody": {
+        "required": [
+          "question",
+          "answer"
+        ],
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string"
+          },
+          "answer": {
+            "type": "string"
+          },
+          "link": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "QuestionAnswerItem": {
+        "required": [
+          "id",
+          "question",
+          "answer",
+          "link",
+          "updatedTime"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "question": {
+            "type": "string"
+          },
+          "answer": {
+            "type": "string"
+          },
+          "link": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "updatedTime": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "QuestionAnswerSaved": {
+        "required": [
+          "documentId",
+          "reindexFailed",
+          "indexingPending"
+        ],
+        "type": "object",
+        "properties": {
+          "documentId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "reindexFailed": {
+            "type": "boolean"
+          },
+          "indexingPending": {
+            "type": "boolean"
+          }
+        }
+      },
       "RecheckGroundingResult": {
         "type": "object",
         "properties": {
@@ -23781,6 +25469,55 @@
           "force": {
             "type": "boolean",
             "default": false
+          }
+        }
+      },
+      "SetKnowledgeSourceAudienceBody": {
+        "required": [
+          "audience",
+          "expectedAudience"
+        ],
+        "type": "object",
+        "properties": {
+          "audience": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DocumentAudience"
+              }
+            ]
+          },
+          "expectedAudience": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DocumentAudience"
+              }
+            ]
+          }
+        }
+      },
+      "SetKnowledgeSourceAudienceResult": {
+        "required": [
+          "knowledgeSourceId",
+          "audience"
+        ],
+        "type": "object",
+        "properties": {
+          "knowledgeSourceId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "audience": {
+            "$ref": "#/components/schemas/DocumentAudience"
           }
         }
       },
@@ -25403,6 +27140,27 @@
           }
         }
       },
+      "TestWebsiteSourceBody": {
+        "type": "object",
+        "properties": {
+          "baseUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "mode": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WebsiteReadMode"
+              }
+            ]
+          }
+        }
+      },
       "ToggleQueryLockRequest": {
         "required": [
           "lock"
@@ -25976,6 +27734,49 @@
           }
         }
       },
+      "UpdatePushSourceBody": {
+        "required": [
+          "name",
+          "apiKeyIds"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "apiKeyIds": {
+            "type": "array",
+            "items": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        }
+      },
+      "UpdatePushSourceResult": {
+        "required": [
+          "knowledgeSourceId",
+          "changed"
+        ],
+        "type": "object",
+        "properties": {
+          "knowledgeSourceId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "changed": {
+            "type": "boolean"
+          }
+        }
+      },
       "UpdateQueryFolderRequest": {
         "required": [
           "name",
@@ -26140,6 +27941,64 @@
           }
         }
       },
+      "UpdateWebsiteSourceResult": {
+        "required": [
+          "knowledgeSourceId",
+          "changed"
+        ],
+        "type": "object",
+        "properties": {
+          "knowledgeSourceId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "changed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "UploadedDocumentItem": {
+        "required": [
+          "id",
+          "fileName",
+          "title",
+          "uploadedTime"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "contentBytes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "uploadedTime": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "UserEntry": {
         "type": "object",
         "properties": {
@@ -26226,6 +28085,10 @@
             "default": true
           },
           "canForceRemove": {
+            "type": "boolean",
+            "default": false
+          },
+          "fromHost": {
             "type": "boolean",
             "default": false
           }
@@ -26407,6 +28270,36 @@
             }
           }
         }
+      },
+      "WebsiteReadMode": {
+        "enum": [
+          1,
+          2
+        ],
+        "type": "integer",
+        "x-enumNames": [
+          "StartUrl",
+          "Sitemap"
+        ]
+      },
+      "WebsiteSourceBody": {
+        "required": [
+          "name",
+          "baseUrl",
+          "mode"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "baseUrl": {
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/WebsiteReadMode"
+          }
+        }
       }
     }
   },
@@ -26425,6 +28318,9 @@
     },
     {
       "name": "QueryVersions"
+    },
+    {
+      "name": "KnowledgeSources"
     },
     {
       "name": "Home"
@@ -26470,9 +28366,6 @@
     },
     {
       "name": "Embed grants"
-    },
-    {
-      "name": "KnowledgeSources"
     },
     {
       "name": "Recipients"

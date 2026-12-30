@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Beacon.Core.Data.Enums;
 
 namespace Beacon.Core.Mcp;
 
@@ -42,6 +43,12 @@ public sealed record McpCaller(
     /// Beacon user, or one never signed out everywhere): the bearer authentication refuses a token issued before it.
     /// </summary>
     public DateTime? TokensValidAfter { get; init; }
+
+    /// <summary>
+    /// The highest audience the caller may be served (<see cref="DocumentAudience"/>): <c>Project</c>, the default, reads
+    /// everything its projects allow; a narrower one is served imported documents of that audience and nothing else.
+    /// </summary>
+    public DocumentAudience MaxDocumentAudience { get; init; }
 }
 
 /// <summary>
@@ -61,6 +68,12 @@ public static class McpCallerClaimTypes
     /// <see cref="McpCallerKind.System"/> only: never for a user caller, whose name may be a person's.
     /// </summary>
     public const string CallerName = "caller_name";
+
+    /// <summary>
+    /// The highest document audience the credential may be served, by its <c>DocumentAudience</c> name. Minted for every API
+    /// key and mapped MCP caller; a scoped principal without it, or with a value that is not a name, is served the narrowest.
+    /// </summary>
+    public const string MaxDocumentAudience = "max_document_audience";
 
     public const string ApiKeyId = "api_key_id";
     public const string ApiKeyName = "api_key_name";
@@ -112,6 +125,7 @@ public static class McpCallerClaimTypes
         CallerKind,
         CallerHash,
         CallerName,
+        MaxDocumentAudience,
         ApiKeyId,
         ApiKeyName,
         EmbedGrantId

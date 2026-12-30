@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Entities;
@@ -42,7 +42,7 @@ internal sealed class ApplyDocumentationPatchHandler(
     IDbContextFactory<BeaconContext> contextFactory,
     ISecurityAuditRecorder securityAudit,
     ICatalogSnapshotCache? catalogSnapshots = null)
-    : IRequestHandler<ApplyDocumentationPatchCommand>
+    : IRequestHandler<ApplyDocumentationPatchCommand, Unit>
 {
     internal const string TargetChangedMessage =
         "The target changed since the patch was proposed: reject the patch and let it be proposed again.";
@@ -50,7 +50,7 @@ internal sealed class ApplyDocumentationPatchHandler(
     internal const string SourcePatternFailedMessage =
         "The learned pattern this patch was proposed from failed its replay, was rejected or is no longer approved: reject the patch.";
 
-    public async Task Handle(ApplyDocumentationPatchCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(ApplyDocumentationPatchCommand request, CancellationToken cancellationToken)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
         var patch = await context.McpDocumentationPatches.FindAsync([request.PatchId], cancellationToken)
@@ -84,7 +84,7 @@ internal sealed class ApplyDocumentationPatchHandler(
         {
             await ApplyToSectionAsync(context, patch, request, cancellationToken);
 
-            return;
+            return Unit.Value;
         }
 
         // A target that can't be located leaves the patch in Proposed, so it stays retryable rather than silently
@@ -140,6 +140,8 @@ internal sealed class ApplyDocumentationPatchHandler(
 
         // The description is part of the stored catalog the ask path reads.
         catalogSnapshots?.Invalidate(patch.DataSourceId);
+
+        return Unit.Value;
     }
 
     // Runs the apply and saves it with its event. An item the apply added is inserted by that save (a retried attempt clears
@@ -354,7 +356,7 @@ internal sealed class ApplyDocumentationPatchHandler(
     private sealed record DescriptionTarget(int Id, string? Content, int TableId, string SchemaName, string TableName, string ColumnName);
 }
 
-public record ApplyDocumentationPatchCommand : IRequest, IProjectAuthorizedRequest
+public record ApplyDocumentationPatchCommand : IRequest<Unit>, IProjectAuthorizedRequest
 {
     public required int PatchId { get; init; }
     [ProjectScopeExempt("the caller, set by the endpoint; not a project resource")]

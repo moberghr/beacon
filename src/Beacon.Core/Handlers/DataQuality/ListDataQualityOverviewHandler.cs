@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Authorization;
 using Beacon.Core.Authorization.ProjectAccess;
@@ -23,7 +23,7 @@ internal sealed class ListDataQualityOverviewHandler(
 
     private const double HealthyScore = 80;
 
-    public async Task<PagedList<DataQualityOverviewData>> Handle(ListDataQualityOverviewQuery request, CancellationToken cancellationToken)
+    public async Task<PagedList<DataQualityOverviewData>> HandleAsync(ListDataQualityOverviewQuery request, CancellationToken cancellationToken)
     {
         var readable = (await projectAccess.GetScopeAsync(cancellationToken)).For(ProjectAction.Read);
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);

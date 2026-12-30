@@ -145,7 +145,7 @@ public class GitHubScannerBoundsTests
         var audit = new RecordingSecurityAudit(new BeaconActor("ext-ada", false) { Kind = BeaconPrincipalKind.User, BeaconUserId = 3, IsActiveUser = true });
 
         var result = await new ScanAllRepositoriesHandler(factory.Object, scanner, TestProjectAccess.Actors(), audit, NullLogger<ScanAllRepositoriesHandler>.Instance)
-            .Handle(new ScanAllRepositoriesCommand(ProjectId), CancellationToken.None);
+            .HandleAsync(new ScanAllRepositoriesCommand(ProjectId), CancellationToken.None);
 
         result.ScannedCount.Should().Be(1);
         result.Errors.Should().BeEmpty();

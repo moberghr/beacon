@@ -46,6 +46,24 @@ describe('Dialog', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it('closes in no way while it may not be closed', () => {
+    const onClose = vi.fn();
+    render(
+      <Dialog open onClose={onClose} title="Upload" closable={false}>
+        <button>Inside</button>
+      </Dialog>,
+    );
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveAttribute('closedby', 'none');
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Inside' }), { key: 'Escape' });
+    dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+    fireEvent.pointerDown(dialog);
+    fireEvent.click(dialog);
+    expect(screen.getByRole('button', { name: 'Close dialog' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it('closes on a close request that is not a key', () => {
     const onClose = vi.fn();
     render(

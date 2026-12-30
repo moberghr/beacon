@@ -132,6 +132,10 @@ public abstract partial class BeaconContext : DbContext, IDataProtectionKeyConte
 
     public DbSet<ProjectImportedDocument> ProjectImportedDocuments => Set<ProjectImportedDocument>();
     public DbSet<ProjectKnowledgeSource> ProjectKnowledgeSources => Set<ProjectKnowledgeSource>();
+    public DbSet<ProjectKnowledgeSourceApiKey> ProjectKnowledgeSourceApiKeys => Set<ProjectKnowledgeSourceApiKey>();
+    public DbSet<ProjectDocumentUpload> ProjectDocumentUploads => Set<ProjectDocumentUpload>();
+
+    public DbSet<ProjectKnowledgeSuggestion> ProjectKnowledgeSuggestions => Set<ProjectKnowledgeSuggestion>();
 
     // API Keys & MCP
     public DbSet<ApiKeyCredential> ApiKeyCredentials => Set<ApiKeyCredential>();
@@ -183,6 +187,7 @@ public abstract partial class BeaconContext : DbContext, IDataProtectionKeyConte
         }
 
         UtcBuckets.Register(modelBuilder, Database.ProviderName);
+        StoredText.Register(modelBuilder);
         SetSoftDeleteQueryFilter(modelBuilder);
         ConfigureMigrationEntities(modelBuilder);
         ConfigureMetadataEntities(modelBuilder);

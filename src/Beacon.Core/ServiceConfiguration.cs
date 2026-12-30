@@ -23,8 +23,10 @@ using Beacon.Core.Services.Shared;
 using Beacon.Core.Services.Validation;
 using Microsoft.Extensions.Options;
 using Beacon.Core.Worker;
+using Beacon.Core.Worker.Hosting;
 using Beacon.Core.Worker.Services;
 using Beacon.Core.SavedQueries;
+using Warp.Core.Handlers;
 
 namespace Beacon.Core;
 
@@ -95,6 +97,41 @@ public static class ServiceConfiguration
     }
 
     /// <summary>
+    /// Adds Beacon to a process that only runs its jobs: Core's services without the web host's. It needs neither
+    /// Beacon.Api nor an <see cref="IBeaconScheduler"/> (without one, a call that would schedule a job is refused), and it
+    /// serves none of Beacon's routes: <c>.AddApi()</c>, <c>.AddMcp()</c> and the sign-in steps throw. Continue with the
+    /// connectors and <c>.AddAI()</c>, and end with the database provider, as after <see cref="AddBeacon"/>.
+    /// <para>
+    /// Give it the web host's configuration and code options. User management must be on, unless
+    /// <c>Beacon:Worker:AllowWithoutUserManagement</c> says the web host runs without it too, and the start fails when the
+    /// encryption key reads none of the stored values. The job runner still marks each job's scope
+    /// (<see cref="ISystemWorkScope"/>): an unmarked one gets no access here either.
+    /// </para>
+    /// </summary>
+    public static BeaconBuilder AddBeaconWorker(this IServiceCollection services, IConfiguration configuration, Action<BeaconConfiguration> configure)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        BeaconWorkerHost.RefuseBesideAnotherHost(services);
+
+        var builder = services.AddBeacon(configuration, x =>
+        {
+            configure(x);
+            x.BeaconScheduler ??= typeof(WorkerBeaconScheduler);
+            if (!x.UserManagement.Enabled && !configuration.GetValue<bool>(BeaconWorkerHost.AllowWithoutUserManagementKey))
+            {
+                throw new InvalidOperationException(
+                    "AddBeaconWorker needs user management, as the web host has it: call options.EnableUserManagement(). "
+                    + $"Without it, work whose owner is no stored user runs as the system. Set {BeaconWorkerHost.AllowWithoutUserManagementKey} to true only if the web host runs without it too.");
+            }
+        });
+        BeaconWorkerHost.Mark(services);
+        services.TryAddScoped<IBeaconUserContext, WorkerUserContext>();
+        services.AddHostedService<BeaconWorkerStartup>();
+
+        return builder;
+    }
+
+    /// <summary>
     /// Adds core Beacon services (without UI components).
     /// Chain with .UsePostgreSql() or .UseSqlServer() to configure the database provider.
     /// </summary>
@@ -109,6 +146,8 @@ public static class ServiceConfiguration
 
     internal static BeaconBuilder AddBeaconCore(this IServiceCollection services, IConfiguration configuration, Action<BeaconConfiguration> beaconConfiguration)
     {
+        BeaconWorkerHost.Refuse(services, "Registering Beacon a second time");
+
         var configurationOptions = new BeaconConfiguration();
         beaconConfiguration(configurationOptions);
         configurationOptions.ValidateCore();
@@ -123,7 +162,7 @@ public static class ServiceConfiguration
         services.AddBeaconOutboundHttpClients();
         services.AddMemoryCache();
 
-        // Note: IBeaconUserContext is registered by the UI layer; Core provides the interfaces and implementations.
+        // Note: IBeaconUserContext is registered by the web layer, or by AddBeaconWorker in a process without one.
 
         // Auth providers are TryAdd registrations, so the first one wins: an explicitly configured provider type
         // here, then the database-backed providers when user management is on (below), and only then the
@@ -142,14 +181,14 @@ public static class ServiceConfiguration
                 configurationOptions.Authentication.ProviderType);
         }
 
-        // MediatR for CQRS pattern
+        // Warp's in-memory mediator for the CQRS pattern: this assembly's handlers, found by its source generator.
         // Project authorization runs before the handler of every request that declares ProjectChecks; the behaviour
-        // is registered once and applies to every handler assembly.
-        services.AddMediatR(cfg =>
-        {
-            cfg.RegisterServicesFromAssembly(typeof(ServiceConfiguration).Assembly);
-            cfg.AddOpenBehavior(typeof(Authorization.ProjectAccess.ProjectAuthorizationBehavior<,>));
-        });
+        // is registered once and applies to every handler assembly. It is internal, so the generator leaves it out, and
+        // behaviours run in the order they are registered.
+        services.AddWarpMediator(null, typeof(ServiceConfiguration).Assembly);
+        services.TryAddEnumerable(ServiceDescriptor.Transient(
+            typeof(IPipelineBehavior<,>),
+            typeof(Authorization.ProjectAccess.ProjectAuthorizationBehavior<,>)));
 
         // Encryption service for sensitive data (e.g., connection strings). The key must be strong in every environment
         // (base64 of at least 32 bytes, never a published or placeholder value); the message never contains it. Values
@@ -377,6 +416,8 @@ public static class ServiceConfiguration
         // indexer the writer uses is optional (registered by AddBeaconAI) and only adds embeddings on top of keyword search.
         // The imported-document writer is shared with the knowledge source sync.
         services.TryAddTransient<HostDocs.IImportedDocumentWriter, HostDocs.ImportedDocumentWriter>();
+        services.TryAddTransient<HostDocs.IKnowledgeDocumentWriter, HostDocs.ImportedDocumentWriter>();
+        services.TryAddTransient<HostDocs.IImportedDocumentIndexer, HostDocs.ImportedDocumentIndexer>();
         services.TryAddTransient(x => new HostDocs.HostDocsSynchronizer(
             x.GetRequiredService<IDbContextFactory<BeaconContext>>(),
             x.GetRequiredService<HostData.IHostProjectResolver>(),
@@ -470,7 +511,13 @@ public static class ServiceConfiguration
         services.TryAddSingleton<KnowledgeSources.IKnowledgeSourceHostPolicy, KnowledgeSources.KnowledgeSourceHostPolicy>();
         services.TryAddTransient<KnowledgeSources.IConfluenceClient, KnowledgeSources.ConfluenceClient>();
         services.TryAddTransient<KnowledgeSources.IKnowledgeSourceSyncService, KnowledgeSources.KnowledgeSourceSyncService>();
+        services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton<KnowledgeSources.Websites.WebsiteRequestPacer>();
+        services.TryAddTransient<KnowledgeSources.Websites.IWebsiteClient, KnowledgeSources.Websites.WebsiteClient>();
+        services.TryAddTransient<KnowledgeSources.Websites.IWebsiteReader, KnowledgeSources.Websites.WebsiteReader>();
+        services.TryAddTransient<KnowledgeSources.Websites.IWebsiteSyncService, KnowledgeSources.Websites.WebsiteSyncService>();
         services.TryAddTransient<KnowledgeSources.IKnowledgeSourceScheduledSync, KnowledgeSources.KnowledgeSourceScheduledSync>();
+        services.TryAddTransient<KnowledgeSources.Suggestions.IKnowledgeSuggestionService, KnowledgeSources.Suggestions.KnowledgeSuggestionService>();
 
         // Request bounds on Beacon's own routes (Beacon:RequestLimits). ValidateOnStart so a negative value fails the host at boot.
         services.AddOptions<Configuration.RequestLimitsOptions>()
@@ -498,6 +545,7 @@ public static class ServiceConfiguration
         services.TryAddEnumerable(ServiceDescriptor.Transient<BackgroundTasks.IBackgroundTaskExecutor, Services.Metadata.MetadataRefreshTaskExecutor>());
         services.TryAddEnumerable(ServiceDescriptor.Transient<BackgroundTasks.IBackgroundTaskExecutor, Handlers.DataMigration.MigrationRunTaskExecutor>());
         services.TryAddEnumerable(ServiceDescriptor.Transient<BackgroundTasks.IBackgroundTaskExecutor, KnowledgeSources.KnowledgeSourceSyncTaskExecutor>());
+        services.TryAddEnumerable(ServiceDescriptor.Transient<BackgroundTasks.IBackgroundTaskExecutor, KnowledgeSources.Uploads.DocumentUploadTaskExecutor>());
         services.TryAddScoped<BackgroundTasks.BackgroundTaskRequesterPermissions>();
         services.TryAddTransient<BackgroundTasks.IBackgroundTaskHeartbeat, BackgroundTasks.BackgroundTaskHeartbeat>();
 
@@ -677,6 +725,7 @@ public static class ServiceConfiguration
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRetentionTarget, MigrationRunsRetentionTarget>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRetentionTarget, McpEvalRunsRetentionTarget>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRetentionTarget, ExecutionLogRetentionTarget>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IRetentionTarget, KnowledgeSuggestionsRetentionTarget>());
         services.TryAddTransient<IDataRetentionService, DataRetentionService>();
 
         // Under the retention lock (also the regulated profile's default) the learning-signal window Admins edit at runtime
@@ -716,6 +765,9 @@ public static class ServiceConfiguration
         // request through IBeaconRequestPrincipal — in a scope without a request, the run-as owner, the system or nobody).
         // TryAdd so a host can supply its own.
         services.TryAddScoped<IBeaconActorAccessor, BeaconActorAccessor>();
+        // The highest document audience of the request's caller, and the refusal of everything but documents to a narrower one.
+        services.TryAddSingleton<HostDocs.IDocumentAudienceResolver, HostDocs.DocumentAudienceResolver>();
+        services.TryAddScoped<HostDocs.DocumentAudienceRefusals>();
         services.TryAddScoped<ISystemWorkScope, Authorization.ProjectAccess.SystemWorkScope>();
         services.TryAddScoped<IRunAsScope, Authorization.ProjectAccess.RunAsScope>();
         services.TryAddSingleton<Authorization.ProjectAccess.UnmarkedSystemWorkLog>();
@@ -733,6 +785,7 @@ public static class ServiceConfiguration
         services.TryAddScoped<IProjectAccessEvaluator, Authorization.ProjectAccess.ProjectAccessEvaluator>();
         services.TryAddScoped<Authorization.ProjectAccess.IProjectResourceResolver, Authorization.ProjectAccess.ProjectResourceResolver>();
         services.TryAddScoped<Authorization.ProjectAccess.ProjectRequestAuthorizer>();
+        services.TryAddScoped<Handlers.KnowledgeSources.UploadRequestCheck>();
         services.TryAddScoped<IExecutionAccessCheck, Authorization.ProjectAccess.ExecutionAccessCheck>();
 
         // Row-level security (Beacon:RowSecurity): the lock is off by default, and ValidateOnStart refuses it while row
@@ -766,9 +819,17 @@ public static class ServiceConfiguration
         return new BeaconBuilder(services, configuration, configurationOptions);
     }
 
+    /// <summary>
+    /// Applies Beacon's pending migrations (creating the schema first with <paramref name="createSchema"/>), then adds the
+    /// system roles that are missing, so they exist before the first request on every host. Idempotent; instances that add the
+    /// roles at the same time add each once. An invalid role mapping (<c>Beacon:Authorization</c>) throws before the database
+    /// is touched.
+    /// </summary>
     public static void UseBeacon(IServiceProvider serviceProvider, bool createSchema = false)
     {
         using var scope = serviceProvider.CreateScope();
+        var roleMapping = scope.ServiceProvider.GetRequiredService<IOptions<Configuration.RoleMappingOptions>>().Value;
+        var logger = scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>().CreateLogger(typeof(SystemRoleSeeder).FullName!);
         var contextFactory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<BeaconContext>>();
         using var context = contextFactory.CreateDbContext();
 
@@ -788,6 +849,9 @@ public static class ServiceConfiguration
         }
 
         context.Database.Migrate();
+
+        // Whether or not Beacon manages users here: the store is the same one a host turns user management on over later.
+        SystemRoleSeeder.Seed(contextFactory.CreateDbContext, roleMapping, logger);
 
         // Settings hydration is intentionally not performed here — handlers
         // resolve IAppSettingsService on demand. Hydrating at startup would

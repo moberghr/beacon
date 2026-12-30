@@ -57,7 +57,7 @@ public class RepositoryPartialScanTests
             SettingsProviderMock.Create().Object,
             Options.Create(new ProjectAuthorizationOptions()));
 
-        var detail = (await handler.Handle(new GetProjectDetailQuery(ProjectId), CancellationToken.None)).Project!;
+        var detail = (await handler.HandleAsync(new GetProjectDetailQuery(ProjectId), CancellationToken.None)).Project!;
 
         var ledger = detail.Repositories.Single(x => x.Id == 10);
         ledger.ScanStatus.Should().Be("Completed");

@@ -22,7 +22,7 @@
         <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
         <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
         <PackageReference Include="EFCore.NamingConventions" />
-        <PackageReference Include="MediatR" />
+        <PackageReference Include="Moberg.Warp.Mediator" />
         <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" />
         <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     </ItemGroup>
@@ -33,6 +33,7 @@
         <None Include="Unit\AskSchemaContextGolden\*.txt" CopyToOutputDirectory="PreserveNewest" />
         <None Include="Unit\SchemaPromptGolden\*.txt" CopyToOutputDirectory="PreserveNewest" />
         <None Include="Unit\LlmProviders\WireGolden\*.json" CopyToOutputDirectory="PreserveNewest" />
+        <None Include="Unit\KnowledgeSources\WordFiles\*.docx" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
 
     <ItemGroup>

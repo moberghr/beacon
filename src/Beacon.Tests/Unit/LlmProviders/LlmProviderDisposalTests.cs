@@ -104,6 +104,24 @@ public class LlmProviderDisposalTests
     }
 
     [Test]
+    public async Task Delegating_AProviderReplacedWhileAStreamWaited_StreamsOnceFromTheNewProvider()
+    {
+        var registration = new RetiringRegistration();
+        var manager = Manager(registration);
+        ILlmProvider delegating = new DelegatingLlmProvider(manager, new LlmRequestQueue(Host.Limits));
+        var replaced = (RetiringProvider)manager.CurrentProvider!;
+        registration.BeforeFirstCall = () => manager.UpdateConfiguration(
+            new AppSettingsData { LlmProvider = AiProvider.OpenAI, LlmApiKey = "stored-key", LlmModel = "model-b", LlmFastModel = "model-b-mini" });
+
+        var updates = await LlmProviderStreamTests.ReadAsync(delegating);
+
+        updates.Select(x => x.Delta).Should().Equal("OK", string.Empty);
+        updates[^1].Completion!.Content.Should().Be("OK");
+        replaced.Calls.Should().Be(1);
+        ((RetiringProvider)manager.CurrentProvider!).Calls.Should().Be(1);
+    }
+
+    [Test]
     public async Task Delegating_TheActiveProviderRetired_PassesTheRefusalOn()
     {
         var registration = new RetiringRegistration();

@@ -3,7 +3,7 @@ using Beacon.Core.Authorization;
 using Beacon.Core.Handlers.Approvals;
 using Beacon.Core.Models.Approvals;
 using Beacon.Core.Models.Queries;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 

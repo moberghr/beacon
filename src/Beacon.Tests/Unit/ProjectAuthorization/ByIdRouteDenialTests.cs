@@ -6,13 +6,16 @@ using System.Text.RegularExpressions;
 using Beacon.Api.Endpoints;
 using Beacon.Core.Authorization;
 using Beacon.Core.Authorization.ProjectAccess;
+using Beacon.Core.Configuration;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Entities;
 using Beacon.Core.Data.Entities.Projects;
 using Beacon.Core.Data.Enums;
+using Beacon.Core.Handlers.KnowledgeSources;
 using Beacon.Tests.Common;
+using Beacon.Tests.Unit.HostDocs;
 using FluentAssertions;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -27,7 +30,7 @@ namespace Beacon.Tests.Unit.ProjectAuthorization;
 
 /// <summary>
 /// Every by-id route that runs a project check refuses a caller before the handler, over HTTP and through the real
-/// MediatR pipeline: 404 when the resource lies in a project the caller cannot read, 403 when it can read it but the
+/// mediator pipeline: 404 when the resource lies in a project the caller cannot read, 403 when it can read it but the
 /// route's action is refused. The handlers' own dependencies are not registered, so a request that reached its handler
 /// would fail with a server error instead.
 /// </summary>
@@ -116,9 +119,25 @@ public class ByIdRouteDenialTests
             "CreateKnowledgeSource",
             "UpdateKnowledgeSource",
             "SetKnowledgeSourceState",
+            "SetKnowledgeSourceAudience",
             "RemoveKnowledgeSource",
             "TestKnowledgeSource",
-            "StartKnowledgeSourceSync");
+            "StartKnowledgeSourceSync",
+            "CreatePushSource",
+            "UpdatePushSource",
+            "CreateQuestionAnswer",
+            "UpdateQuestionAnswer",
+            "DeleteQuestionAnswer",
+            "GetKnowledgeSuggestions",
+            "UpdateKnowledgeSuggestion",
+            "AcceptKnowledgeSuggestion",
+            "DismissKnowledgeSuggestion",
+            "CreateUploadSource",
+            "UploadDocument",
+            "DeleteUploadedDocument",
+            "CreateWebsiteSource",
+            "UpdateWebsiteSource",
+            "TestWebsiteSource");
 
         await using var asEditor = await StartAsync(ResolvedProjectResource.InProject(ReadOnlyProject), Editor);
         var failures = new List<string>();
@@ -135,8 +154,8 @@ public class ByIdRouteDenialTests
     }
 
     // The scopes the real evaluator gives on an all-open deployment where user 7 is project 1's ProjectAdmin: the
-    // ProjectAdmin passes every curation route's check (the request reaches its handler, whose dependencies are not
-    // registered); the ProjectAdmin's own API key keeps the role's other actions and is refused every curation (403).
+    // ProjectAdmin passes every curation route's check (the request reaches its handler, a stand-in
+    // that says so); the ProjectAdmin's own API key keeps the role's other actions and is refused every curation (403).
     [Test]
     public async Task EveryCurationRoute_PassesAProjectAdmin_AndRefusesItsApiKey()
     {
@@ -174,7 +193,7 @@ public class ByIdRouteDenialTests
             }
         }
 
-        curationRoutes.Should().HaveCount(14);
+        curationRoutes.Should().HaveCount(30);
         failures.Should().BeEmpty();
     }
 
@@ -189,8 +208,7 @@ public class ByIdRouteDenialTests
         return ((IProjectAuthorizedRequest)RuntimeHelpers.GetUninitializedObject(request)).ProjectChecks.ToList();
     }
 
-    // A request that passes the route's checks reaches its handler, whose dependencies are not registered: the test server
-    // rethrows the handler's activation failure.
+    // A request that passes the route's checks reaches its handler: the test server rethrows what the stand-in throws.
     private static async Task<bool> ReachesHandlerAsync(WebApplication app, BeaconApiRoute route)
     {
         try
@@ -199,7 +217,7 @@ public class ByIdRouteDenialTests
 
             return status is not (HttpStatusCode.Forbidden or HttpStatusCode.NotFound);
         }
-        catch (InvalidOperationException ex) when (ex.Message.StartsWith("Unable to resolve service", StringComparison.Ordinal))
+        catch (HandlerReachedException)
         {
             return true;
         }
@@ -212,7 +230,9 @@ public class ByIdRouteDenialTests
         using var message = new HttpRequestMessage(new HttpMethod(route.Method), path);
         if (route.Method is "POST" or "PUT")
         {
-            message.Content = new StringContent(Body(route), Encoding.UTF8, "application/json");
+            message.Content = route.Name == "UploadDocument"
+                ? new MultipartFormDataContent { { new StringContent("# t"), "file", "a.md" } }
+                : new StringContent(Body(route), Encoding.UTF8, "application/json");
         }
 
         using var response = await app.GetTestClient().SendAsync(message);
@@ -244,6 +264,14 @@ public class ByIdRouteDenialTests
             "RequestPlanRevision" => """{"feedback":"f"}""",
             "CreateSchemaRelationship" => """{"sourceSchema":"s","sourceTable":"t","sourceColumn":"c","targetSchema":"s","targetTable":"u","targetColumn":"d","cardinality":1}""",
             "CreateKnowledgeSource" or "UpdateKnowledgeSource" => """{"name":"n","baseUrl":"https://example.atlassian.net","spaceKeys":["K"]}""",
+            "CreateUploadSource" => """{"name":"n"}""",
+            "CreateWebsiteSource" or "UpdateWebsiteSource" => """{"name":"n","baseUrl":"https://docs.example.com","mode":1}""",
+            "CreatePushSource" => """{"name":"n","key":"k"}""",
+            "UpdatePushSource" => """{"name":"n","apiKeyIds":[]}""",
+            "CreateQuestionAnswer" or "UpdateQuestionAnswer" or "SuggestQuestionAnswer" or "UpdateKnowledgeSuggestion" or "AcceptKnowledgeSuggestion" => """{"question":"q","answer":"a"}""",
+            "ReportKnowledgeGap" => """{"question":"q"}""",
+            "PushDocument" => """{"title":"t","content":"c"}""",
+            "SetKnowledgeSourceAudience" => """{"audience":2,"expectedAudience":0}""",
             "SetKnowledgeSourceState" => """{"enabled":false}""",
             _ => "{}"
         };
@@ -257,14 +285,19 @@ public class ByIdRouteDenialTests
         builder.Services.AddRouting();
         builder.Services.AddBeaconApiAuthorization();
         builder.Services.AddWebRequestPrincipal();
-        builder.Services.AddMediatR(x =>
-        {
-            x.RegisterServicesFromAssemblies(
-                typeof(Beacon.Core.Handlers.Projects.GetProjectsQuery).Assembly,
-                typeof(Beacon.AI.ServiceConfiguration).Assembly);
-            x.AddOpenBehavior(typeof(ProjectAuthorizationBehavior<,>));
-        });
+        builder.Services.AddWarpMediator(
+            null,
+            typeof(Beacon.Core.Handlers.Projects.GetProjectsQuery).Assembly,
+            typeof(Beacon.AI.ServiceConfiguration).Assembly);
+        builder.Services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ProjectAuthorizationBehavior<,>));
+        ReplaceHandlers(builder.Services);
         builder.Services.AddScoped(_ => TestProjectAccess.Authorizer(scope ?? Viewer, new FixedResolver(resolved), new SqlCapture().Factory()));
+
+        // The upload route also looks for its source before it reads the file: a live one, so only the project check refuses.
+        var uploads = new DocsStore();
+        uploads.ListFor<ProjectKnowledgeSource>().Add(new ProjectKnowledgeSource { Id = 5, ProjectId = ReadOnlyProject, Type = KnowledgeSourceType.Upload, Name = "Files" });
+        builder.Services.AddScoped(x => new UploadRequestCheck(x.GetRequiredService<ProjectRequestAuthorizer>(), uploads.Factory().Object));
+        builder.Services.AddSingleton(TestAudiences.Project);
         builder.Services.AddSingleton(Mock.Of<IActorUserResolver>());
         builder.Services.AddSingleton(Mock.Of<IBeaconUserContext>());
         var app = builder.Build();
@@ -294,7 +327,7 @@ public class ByIdRouteDenialTests
         api.MapSchemaRelationshipsEndpoints();
         api.MapTasksEndpoints();
         api.MapEvalEndpoints();
-        api.MapKnowledgeSourcesEndpoints();
+        api.MapKnowledgeSourcesEndpoints(new KnowledgeSourceOptions { Enabled = true, Push = { Enabled = true }, QuestionAnswers = { Enabled = true }, Suggestions = { Enabled = true }, Upload = { Enabled = true }, Website = { Enabled = true } });
         await app.StartAsync();
 
         return app;
@@ -324,6 +357,28 @@ public class ByIdRouteDenialTests
                 []));
 
         return factory.Object;
+    }
+
+    // The mediator constructs a request's handler before the pipeline runs, so every real handler, whose dependencies are not
+    // registered here, gives way to one that only tells it was reached.
+    private static void ReplaceHandlers(IServiceCollection services)
+    {
+        for (var i = 0; i < services.Count; i++)
+        {
+            var type = services[i].ServiceType;
+            if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IRequestHandler<,>))
+            {
+                services[i] = ServiceDescriptor.Transient(type, typeof(ReachedHandler<,>).MakeGenericType(type.GetGenericArguments()));
+            }
+        }
+    }
+
+    private sealed class HandlerReachedException : Exception;
+
+    private sealed class ReachedHandler<TRequest, TResponse> : IRequestHandler<TRequest, TResponse>
+        where TRequest : IRequest<TResponse>
+    {
+        public Task<TResponse> HandleAsync(TRequest request, CancellationToken cancellationToken) => throw new HandlerReachedException();
     }
 
     private sealed class FixedResolver(ResolvedProjectResource resolved) : IProjectResourceResolver

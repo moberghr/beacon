@@ -149,7 +149,7 @@ public class GroundingCurationAccessTests
         store.Patterns.Add(Pattern(22, 2));
 
         var page = await new GetLearnedPatternsHandler(store.Factory, TestProjectAccess.Evaluator(AdminOfOne))
-            .Handle(new GetLearnedPatternsQuery(), CancellationToken.None);
+            .HandleAsync(new GetLearnedPatternsQuery(), CancellationToken.None);
 
         page.Items.ToDictionary(x => x.Id, x => x.CanCurate).Should().BeEquivalentTo(new Dictionary<int, bool> { [21] = true, [22] = false });
     }
@@ -164,9 +164,9 @@ public class GroundingCurationAccessTests
         store.Patches.Add(Patch(34, 1, OwnSource, McpDocPatchTarget.TableDescription));
 
         var asAdminOfOne = await new GetDocumentationPatchesHandler(store.Factory, TestProjectAccess.Evaluator(AdminOfOne), TestPermissions.None)
-            .Handle(new GetDocumentationPatchesQuery(), CancellationToken.None);
+            .HandleAsync(new GetDocumentationPatchesQuery(), CancellationToken.None);
         var asDataSourceAdmin = await new GetDocumentationPatchesHandler(store.Factory, TestProjectAccess.Evaluator(EditorOfBoth), TestPermissions.Holding(BeaconPermissions.DataSourceAdmin))
-            .Handle(new GetDocumentationPatchesQuery(), CancellationToken.None);
+            .HandleAsync(new GetDocumentationPatchesQuery(), CancellationToken.None);
 
         asAdminOfOne.Items.ToDictionary(x => x.Id, x => x.CanCurate).Should().BeEquivalentTo(
             new Dictionary<int, bool> { [31] = true, [32] = false, [33] = false, [34] = true });
@@ -194,9 +194,9 @@ public class GroundingCurationAccessTests
         store.Users.Add(new BeaconUser { Id = 6, ExternalId = "ext-6", UserName = "ben" });
 
         var patterns = await new GetLearnedPatternsHandler(store.Factory, TestProjectAccess.Evaluator(AdminOfOne))
-            .Handle(new GetLearnedPatternsQuery(), CancellationToken.None);
+            .HandleAsync(new GetLearnedPatternsQuery(), CancellationToken.None);
         var patches = await new GetDocumentationPatchesHandler(store.Factory, TestProjectAccess.Evaluator(AdminOfOne), TestPermissions.None)
-            .Handle(new GetDocumentationPatchesQuery(), CancellationToken.None);
+            .HandleAsync(new GetDocumentationPatchesQuery(), CancellationToken.None);
 
         patterns.Items.Should().BeEquivalentTo(
             new[]
@@ -221,8 +221,8 @@ public class GroundingCurationAccessTests
         var store = new Store();
         store.Relationships.Add(Relationship(SharedSource, isVerified: false));
 
-        var adminOfBoth = await RelationshipsHandler(store, AdminOfBoth).Handle(new GetSchemaRelationshipsQuery { DataSourceId = SharedSource }, CancellationToken.None);
-        var adminOfOne = await RelationshipsHandler(store, AdminOfOne).Handle(new GetSchemaRelationshipsQuery { DataSourceId = SharedSource }, CancellationToken.None);
+        var adminOfBoth = await RelationshipsHandler(store, AdminOfBoth).HandleAsync(new GetSchemaRelationshipsQuery { DataSourceId = SharedSource }, CancellationToken.None);
+        var adminOfOne = await RelationshipsHandler(store, AdminOfOne).HandleAsync(new GetSchemaRelationshipsQuery { DataSourceId = SharedSource }, CancellationToken.None);
 
         adminOfBoth.Items.Should().ContainSingle().Which.CanCurate.Should().BeTrue();
         adminOfOne.Items.Should().ContainSingle().Which.CanCurate.Should().BeFalse();
@@ -237,7 +237,7 @@ public class GroundingCurationAccessTests
         store.Relationships.Add(Relationship(SharedSource, isVerified: false));
 
         var page = await new GetSchemaRelationshipsHandler(store.Factory, TestProjectAccess.Evaluator(Viewer), TestPermissions.Holding(BeaconPermissions.DataSourceAdmin))
-            .Handle(new GetSchemaRelationshipsQuery { DataSourceId = SharedSource }, CancellationToken.None);
+            .HandleAsync(new GetSchemaRelationshipsQuery { DataSourceId = SharedSource }, CancellationToken.None);
 
         page.Items.Should().ContainSingle().Which.CanCurate.Should().BeFalse();
     }
@@ -248,9 +248,9 @@ public class GroundingCurationAccessTests
         var store = new Store();
 
         var own = await new GetProjectDocumentationHandler(store.Factory, TestProjectAccess.Evaluator(AdminOfOne))
-            .Handle(new GetProjectDocumentationQuery(1), CancellationToken.None);
+            .HandleAsync(new GetProjectDocumentationQuery(1), CancellationToken.None);
         var other = await new GetProjectDocumentationHandler(store.Factory, TestProjectAccess.Evaluator(AdminOfOne))
-            .Handle(new GetProjectDocumentationQuery(2), CancellationToken.None);
+            .HandleAsync(new GetProjectDocumentationQuery(2), CancellationToken.None);
 
         own.CanCurate.Should().BeTrue();
         other.CanCurate.Should().BeFalse();
@@ -263,9 +263,9 @@ public class GroundingCurationAccessTests
         var byCurator = new Store();
         var byDataSourceAdmin = new Store();
 
-        var editor = await CreateHandler(byEditor, EditorOfBoth, TestPermissions.None).Handle(NewRelationship(), CancellationToken.None);
-        var curator = await CreateHandler(byCurator, AdminOfBoth, TestPermissions.None).Handle(NewRelationship(), CancellationToken.None);
-        var dataSourceAdmin = await CreateHandler(byDataSourceAdmin, EditorOfBoth, TestPermissions.Holding(BeaconPermissions.DataSourceAdmin)).Handle(NewRelationship(), CancellationToken.None);
+        var editor = await CreateHandler(byEditor, EditorOfBoth, TestPermissions.None).HandleAsync(NewRelationship(), CancellationToken.None);
+        var curator = await CreateHandler(byCurator, AdminOfBoth, TestPermissions.None).HandleAsync(NewRelationship(), CancellationToken.None);
+        var dataSourceAdmin = await CreateHandler(byDataSourceAdmin, EditorOfBoth, TestPermissions.Holding(BeaconPermissions.DataSourceAdmin)).HandleAsync(NewRelationship(), CancellationToken.None);
 
         editor.IsVerified.Should().BeFalse();
         byEditor.Saved.OfType<SchemaRelationship>().Should().ContainSingle().Which.Should().BeEquivalentTo(
@@ -282,7 +282,7 @@ public class GroundingCurationAccessTests
         var store = new Store();
         var before = DateTime.UtcNow;
 
-        var result = await CreateHandler(store, TestProjectAccess.Unrestricted, TestPermissions.None).Handle(NewRelationship(), CancellationToken.None);
+        var result = await CreateHandler(store, TestProjectAccess.Unrestricted, TestPermissions.None).HandleAsync(NewRelationship(), CancellationToken.None);
 
         result.IsVerified.Should().BeTrue();
         var created = store.Saved.OfType<SchemaRelationship>().Should().ContainSingle().Subject;
@@ -296,7 +296,7 @@ public class GroundingCurationAccessTests
         var store = new Store();
         var audit = new RecordingSecurityAudit(RecordingSecurityAudit.User(42, "ext-curator"));
 
-        var result = await CreateHandler(store, TestProjectAccess.Unrestricted, TestPermissions.None, audit).Handle(NewRelationship(), CancellationToken.None);
+        var result = await CreateHandler(store, TestProjectAccess.Unrestricted, TestPermissions.None, audit).HandleAsync(NewRelationship(), CancellationToken.None);
 
         var created = audit.Single("orders", "customer");
         created.Should().BeEquivalentTo(
@@ -316,7 +316,7 @@ public class GroundingCurationAccessTests
         store.Relationships.Add(Relationship(SharedSource, isVerified: true));
         var edit = Relabel(label) with { Cardinality = cardinality };
 
-        var result = await UpdateHandler(store, EditorOfBoth).Handle(edit, CancellationToken.None);
+        var result = await UpdateHandler(store, EditorOfBoth).HandleAsync(edit, CancellationToken.None);
 
         result.IsVerified.Should().BeFalse();
         store.Relationships.Should().ContainSingle().Which.Should().BeEquivalentTo(
@@ -330,7 +330,7 @@ public class GroundingCurationAccessTests
         var store = new Store();
         store.Relationships.Add(Relationship(SharedSource, isVerified: true));
 
-        await VerifyHandler(store).Handle(new VerifySchemaRelationshipCommand(SharedSource, 41, false), CancellationToken.None);
+        await VerifyHandler(store).HandleAsync(new VerifySchemaRelationshipCommand(SharedSource, 41, false), CancellationToken.None);
 
         store.Relationships.Should().ContainSingle().Which.Should().BeEquivalentTo(
             new { IsVerified = false, VerifiedByUserId = (int?)null, VerifiedTime = (DateTime?)null },
@@ -345,7 +345,7 @@ public class GroundingCurationAccessTests
         var store = new Store();
         store.Relationships.Add(Relationship(SharedSource, isVerified: !isVerified));
 
-        var act = () => VerifyHandler(store).Handle(Reviewed(new VerifySchemaRelationshipCommand(OwnSource, 41, isVerified)), CancellationToken.None);
+        var act = () => VerifyHandler(store).HandleAsync(Reviewed(new VerifySchemaRelationshipCommand(OwnSource, 41, isVerified)), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconNotFoundException>().WithMessage("Schema relationship 41 not found.");
         store.Relationships.Should().ContainSingle().Which.IsVerified.Should().Be(!isVerified);
@@ -364,9 +364,9 @@ public class GroundingCurationAccessTests
         unchanged.Relationships.Add(Relationship(SharedSource, isVerified: true));
         var before = DateTime.UtcNow;
 
-        var editorResult = await UpdateHandler(byEditor, EditorOfBoth).Handle(Relabel("buyer"), CancellationToken.None);
-        var curatorResult = await UpdateHandler(byCurator, AdminOfBoth).Handle(Relabel("buyer"), CancellationToken.None);
-        var unchangedResult = await UpdateHandler(unchanged, EditorOfBoth).Handle(Relabel("customer"), CancellationToken.None);
+        var editorResult = await UpdateHandler(byEditor, EditorOfBoth).HandleAsync(Relabel("buyer"), CancellationToken.None);
+        var curatorResult = await UpdateHandler(byCurator, AdminOfBoth).HandleAsync(Relabel("buyer"), CancellationToken.None);
+        var unchangedResult = await UpdateHandler(unchanged, EditorOfBoth).HandleAsync(Relabel("customer"), CancellationToken.None);
 
         editorResult.IsVerified.Should().BeFalse();
         byEditor.Relationships.Should().ContainSingle().Which.Should().BeEquivalentTo(
@@ -413,9 +413,9 @@ public class GroundingCurationAccessTests
         var unverifiedByEditor = new Store();
         unverifiedByEditor.Relationships.Add(Relationship(SharedSource, isVerified: false));
 
-        var editor = () => DeleteHandler(verifiedByEditor, EditorOfBoth, TestPermissions.None).Handle(new DeleteSchemaRelationshipCommand(SharedSource, 41), CancellationToken.None);
-        await DeleteHandler(verifiedByCurator, AdminOfBoth, TestPermissions.None).Handle(new DeleteSchemaRelationshipCommand(SharedSource, 41), CancellationToken.None);
-        await DeleteHandler(unverifiedByEditor, EditorOfBoth, TestPermissions.None).Handle(new DeleteSchemaRelationshipCommand(SharedSource, 41), CancellationToken.None);
+        var editor = () => DeleteHandler(verifiedByEditor, EditorOfBoth, TestPermissions.None).HandleAsync(new DeleteSchemaRelationshipCommand(SharedSource, 41), CancellationToken.None);
+        await DeleteHandler(verifiedByCurator, AdminOfBoth, TestPermissions.None).HandleAsync(new DeleteSchemaRelationshipCommand(SharedSource, 41), CancellationToken.None);
+        await DeleteHandler(unverifiedByEditor, EditorOfBoth, TestPermissions.None).HandleAsync(new DeleteSchemaRelationshipCommand(SharedSource, 41), CancellationToken.None);
 
         (await editor.Should().ThrowAsync<BeaconForbiddenException>()).Which.Message.Should().Be(DeleteSchemaRelationshipHandler.VerifiedNeedsCuratorMessage);
         verifiedByEditor.Relationships.Should().ContainSingle().Which.ArchivedTime.Should().BeNull();
@@ -430,7 +430,7 @@ public class GroundingCurationAccessTests
         store.Relationships.Add(Relationship(SharedSource, isVerified: true));
 
         await DeleteHandler(store, EditorOfBoth, TestPermissions.Holding(BeaconPermissions.DataSourceAdmin))
-            .Handle(new DeleteSchemaRelationshipCommand(SharedSource, 41), CancellationToken.None);
+            .HandleAsync(new DeleteSchemaRelationshipCommand(SharedSource, 41), CancellationToken.None);
 
         store.Relationships.Should().ContainSingle().Which.ArchivedTime.Should().NotBeNull();
     }
@@ -447,12 +447,12 @@ public class GroundingCurationAccessTests
             .ReturnsAsync(new BeaconActor(null, true) { Kind = BeaconPrincipalKind.User, BeaconUserId = null });
 
         var withoutUser = () => new VerifySchemaRelationshipHandler(store.Factory, Mock.Of<ISchemaGraphService>(), anonymous.Object, new RecordingSecurityAudit(), Microsoft.Extensions.Logging.Abstractions.NullLogger<VerifySchemaRelationshipHandler>.Instance)
-            .Handle(Reviewed(new VerifySchemaRelationshipCommand(SharedSource, 41, true)), CancellationToken.None);
+            .HandleAsync(Reviewed(new VerifySchemaRelationshipCommand(SharedSource, 41, true)), CancellationToken.None);
         (await withoutUser.Should().ThrowAsync<BeaconForbiddenException>()).Which.Message.Should().Be(VerifySchemaRelationshipHandler.UnidentifiedVerifierMessage);
         store.Relationships.Single().IsVerified.Should().BeFalse();
 
         await new VerifySchemaRelationshipHandler(store.Factory, Mock.Of<ISchemaGraphService>(), TestProjectAccess.Actors(beaconUserId: CuratorUserId), new RecordingSecurityAudit(), Microsoft.Extensions.Logging.Abstractions.NullLogger<VerifySchemaRelationshipHandler>.Instance)
-            .Handle(Reviewed(new VerifySchemaRelationshipCommand(SharedSource, 41, true)), CancellationToken.None);
+            .HandleAsync(Reviewed(new VerifySchemaRelationshipCommand(SharedSource, 41, true)), CancellationToken.None);
 
         store.Relationships.Single().Should().BeEquivalentTo(new { IsVerified = true, VerifiedByUserId = (int?)CuratorUserId }, x => x.ExcludingMissingMembers());
     }
@@ -464,16 +464,16 @@ public class GroundingCurationAccessTests
         var store = new Store();
         store.Relationships.Add(Relationship(SharedSource, isVerified: false));
 
-        var stale = () => VerifyHandler(store, audit).Handle(
+        var stale = () => VerifyHandler(store, audit).HandleAsync(
             new VerifySchemaRelationshipCommand(SharedSource, 41, true) { ReviewedLabel = "someone else's label", ReviewedCardinality = SchemaRelationshipCardinality.OneToMany },
             CancellationToken.None);
         await stale.Should().ThrowAsync<BeaconConflictException>();
         audit.Events.Should().BeEmpty();
 
-        await VerifyHandler(store, audit).Handle(Reviewed(new VerifySchemaRelationshipCommand(SharedSource, 41, true)), CancellationToken.None);
-        await VerifyHandler(store, audit).Handle(new VerifySchemaRelationshipCommand(SharedSource, 41, false), CancellationToken.None);
-        await UpdateHandler(store, EditorOfBoth, audit).Handle(Relabel("buyer"), CancellationToken.None);
-        await DeleteHandler(store, EditorOfBoth, TestPermissions.None, audit).Handle(new DeleteSchemaRelationshipCommand(SharedSource, 41), CancellationToken.None);
+        await VerifyHandler(store, audit).HandleAsync(Reviewed(new VerifySchemaRelationshipCommand(SharedSource, 41, true)), CancellationToken.None);
+        await VerifyHandler(store, audit).HandleAsync(new VerifySchemaRelationshipCommand(SharedSource, 41, false), CancellationToken.None);
+        await UpdateHandler(store, EditorOfBoth, audit).HandleAsync(Relabel("buyer"), CancellationToken.None);
+        await DeleteHandler(store, EditorOfBoth, TestPermissions.None, audit).HandleAsync(new DeleteSchemaRelationshipCommand(SharedSource, 41), CancellationToken.None);
 
         audit.Events.Select(x => x.Action).Should().Equal(
             SecurityAuditActions.RelationshipVerified,

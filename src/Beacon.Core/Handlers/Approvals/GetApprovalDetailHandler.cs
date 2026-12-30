@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Beacon.Core.Models.Queries;
 using Beacon.Core.Services;
 using Beacon.Core.Authorization;
@@ -8,7 +8,7 @@ namespace Beacon.Core.Handlers.Approvals;
 internal sealed class GetApprovalDetailHandler(IQueryApprovalService approvalService)
     : IRequestHandler<GetApprovalDetailQuery, ApprovalRequestDetail?>
 {
-    public async Task<ApprovalRequestDetail?> Handle(GetApprovalDetailQuery request, CancellationToken cancellationToken)
+    public async Task<ApprovalRequestDetail?> HandleAsync(GetApprovalDetailQuery request, CancellationToken cancellationToken)
     {
         return await approvalService.GetApprovalDetailAsync(request.RequestId, cancellationToken);
     }

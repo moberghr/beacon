@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Beacon.Core;
 using Beacon.Core.Data;
 using Beacon.Core.PostgreSql;
@@ -100,11 +101,12 @@ public class PostgreSqlHostDataSourceMigrationTests
         var services = new ServiceCollection();
         services.AddSingleton(hostDataSource);
 
-        // A throwaway key: AddBeaconServices refuses to start without one (§1.1). Never a real secret (§1.2).
+        // A key made for this run: AddBeaconServices refuses to start without one, and refuses one that is not random
+        // (§1.1). Never a real secret (§1.2).
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["Beacon:EncryptionKey"] = Convert.ToBase64String(new byte[32])
+                ["Beacon:EncryptionKey"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
             })
             .Build();
 

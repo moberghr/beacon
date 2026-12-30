@@ -106,7 +106,7 @@ public class CreateSubscriptionHandlerTests
             .ReturnsAsync(new BaseResponse { Success = true, Message = "Subscription created successfully" });
         var handler = new CreateSubscriptionHandler(service.Object);
 
-        await handler.Handle(command, CancellationToken.None);
+        await handler.HandleAsync(command, CancellationToken.None);
 
         captured.Should().NotBeNull();
         return captured!;

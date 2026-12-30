@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Authorization;
 using Beacon.Core.Data;
@@ -15,7 +15,7 @@ namespace Beacon.Core.Handlers.McpEval;
 internal sealed class ListGoldenCasesHandler(IDbContextFactory<BeaconContext> contextFactory)
     : IRequestHandler<ListGoldenCasesQuery, PagedList<GoldenCaseItem>>
 {
-    public async Task<PagedList<GoldenCaseItem>> Handle(ListGoldenCasesQuery request, CancellationToken cancellationToken)
+    public async Task<PagedList<GoldenCaseItem>> HandleAsync(ListGoldenCasesQuery request, CancellationToken cancellationToken)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 

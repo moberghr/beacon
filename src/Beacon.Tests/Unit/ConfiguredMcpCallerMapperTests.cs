@@ -1,3 +1,4 @@
+using Beacon.Core.Data.Enums;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
@@ -74,6 +75,28 @@ public class ConfiguredMcpCallerMapperTests
         caller.Scope.Should().Be(McpCallerScope.Read);
         caller.BeaconUserId.Should().BeNull("AutoProvision is off in this test");
         caller.HostClaims.Should().BeEmpty();
+    }
+
+    [TestCase(DocumentAudience.Project, true)]
+    [TestCase(DocumentAudience.SignedIn, true)]
+    [TestCase(DocumentAudience.Public, true)]
+    [TestCase((DocumentAudience)3, false)]
+    [TestCase((DocumentAudience)(-1), false)]
+    public void AHighestAudienceThatIsNotDefined_FailsStartup(DocumentAudience audience, bool accepted)
+    {
+        var users = UsersEnabled(x => x.MaxDocumentAudience = audience);
+        var systems = new McpCallerOptions
+        {
+            AllowedTenants = [TenantId],
+            Systems = [new McpSystemCallerOptions { Name = "site", ClientId = AiProxyClientId, ProjectIds = [7], MaxDocumentAudience = audience }]
+        };
+
+        foreach (var options in new[] { users, systems })
+        {
+            var failures = new McpCallerOptionsValidator().Validate(null, options).Failures ?? [];
+
+            failures.Any(x => x.Contains("MaxDocumentAudience", StringComparison.Ordinal)).Should().Be(!accepted);
+        }
     }
 
     [Test]

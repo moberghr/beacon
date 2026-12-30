@@ -3,7 +3,7 @@ using Beacon.Core.ChangeApprovals;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Helpers;
 using Beacon.Core.Models.Approvals;
-using MediatR;
+using Warp.Core.Handlers;
 
 namespace Beacon.Core.Handlers.Approvals;
 
@@ -13,7 +13,7 @@ internal sealed class GetChangeApprovalsHandler(
     IBeaconPermissionAccessor permissionAccessor)
     : IRequestHandler<GetChangeApprovalsQuery, PagedList<ChangeApprovalSummary>>
 {
-    public async Task<PagedList<ChangeApprovalSummary>> Handle(GetChangeApprovalsQuery request, CancellationToken cancellationToken)
+    public async Task<PagedList<ChangeApprovalSummary>> HandleAsync(GetChangeApprovalsQuery request, CancellationToken cancellationToken)
     {
         var scope = await ChangeApprovalScopes.OfCallerAsync(projectAccess, permissionAccessor, cancellationToken);
 

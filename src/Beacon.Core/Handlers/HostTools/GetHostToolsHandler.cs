@@ -1,13 +1,13 @@
 using Beacon.Core.Authorization;
 using Beacon.Core.HostEndpoints;
-using MediatR;
+using Warp.Core.Handlers;
 
 namespace Beacon.Core.Handlers.HostTools;
 
 internal sealed class GetHostToolsHandler(IHostEndpointToolInventory? inventory = null)
     : IRequestHandler<GetHostToolsQuery, GetHostToolsResult>
 {
-    public Task<GetHostToolsResult> Handle(GetHostToolsQuery request, CancellationToken cancellationToken)
+    public Task<GetHostToolsResult> HandleAsync(GetHostToolsQuery request, CancellationToken cancellationToken)
     {
         // No inventory: the host did not call AddHostEndpointTools, or serves the API without the MCP server.
         var result = inventory == null

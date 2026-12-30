@@ -7,7 +7,6 @@
   "package_manager": "nuget",
   "deployment": ["self-hosted", "nuget", "github-pages"],
   "additional": [
-    "mediatr",
     "moberg-warp",
     "modelcontextprotocol-aspnetcore",
     "signalr",

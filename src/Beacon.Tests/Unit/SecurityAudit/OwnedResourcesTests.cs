@@ -42,7 +42,7 @@ public class OwnedResourcesTests
             .AnsweringCountsWithOne();
 
         await Handler(capture.Factory(), new RecordingSecurityAudit(), TestPermissions.Holding(BeaconPermissions.Auditor))
-            .Handle(new GetUserOwnedResourcesQuery { Id = 3, Kind = kind }, CancellationToken.None);
+            .HandleAsync(new GetUserOwnedResourcesQuery { Id = 3, Kind = kind }, CancellationToken.None);
 
         capture.Commands.Should().HaveCount(3, "the user, a count, then the page");
         capture.Commands[0].Should().Contain(sqlServer ? "[beacon].[Users]" : "beacon.users").And.NotContain("archived_time IS NULL").And.NotContain("[ArchivedTime] IS NULL");
@@ -80,7 +80,7 @@ public class OwnedResourcesTests
             .AnsweringCountsWithOne();
 
         await Handler(capture.Factory(), new RecordingSecurityAudit(), TestPermissions.Holding(BeaconPermissions.Auditor))
-            .Handle(new GetUserOwnedResourcesQuery { Id = 3, Kind = kind }, CancellationToken.None);
+            .HandleAsync(new GetUserOwnedResourcesQuery { Id = 3, Kind = kind }, CancellationToken.None);
 
         foreach (var sql in capture.Commands.Skip(1))
         {
@@ -102,7 +102,7 @@ public class OwnedResourcesTests
         ]);
 
         var page = await Handler(store.Factory, new RecordingSecurityAudit(), TestPermissions.Holding(BeaconPermissions.Auditor))
-            .Handle(new GetUserOwnedResourcesQuery { Id = 3, Kind = OwnedResourceKind.DataContract }, CancellationToken.None);
+            .HandleAsync(new GetUserOwnedResourcesQuery { Id = 3, Kind = OwnedResourceKind.DataContract }, CancellationToken.None);
 
         page.TotalCount.Should().Be(4, "a contract the user neither owns, created nor changed last is not theirs to hand over");
         page.Items.Should().BeEquivalentTo(
@@ -121,7 +121,7 @@ public class OwnedResourcesTests
         var capture = new SqlCapture().ThenNoRows();
 
         var act = () => Handler(capture.Factory(), new RecordingSecurityAudit(), TestPermissions.Holding(BeaconPermissions.Auditor))
-            .Handle(new GetUserOwnedResourcesQuery { Id = 404, Kind = OwnedResourceKind.Query }, CancellationToken.None);
+            .HandleAsync(new GetUserOwnedResourcesQuery { Id = 404, Kind = OwnedResourceKind.Query }, CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconNotFoundException>().WithMessage("User 404 not found.");
         capture.Commands.Should().ContainSingle();
@@ -134,7 +134,7 @@ public class OwnedResourcesTests
         var audit = new RecordingSecurityAudit(RecordingSecurityAudit.User(9, "ext-admin"));
 
         var page = await Handler(store.Factory, audit, TestPermissions.Holding(BeaconPermissions.UserAdmin), TestProjectAccess.ReadableIn(1))
-            .Handle(new GetUserOwnedResourcesQuery { Id = 3, Kind = OwnedResourceKind.DataContract }, CancellationToken.None);
+            .HandleAsync(new GetUserOwnedResourcesQuery { Id = 3, Kind = OwnedResourceKind.DataContract }, CancellationToken.None);
 
         page.Items.Should().BeEquivalentTo(
             [
@@ -157,7 +157,7 @@ public class OwnedResourcesTests
         var store = new Store();
 
         var page = await Handler(store.Factory, new RecordingSecurityAudit(), TestPermissions.Holding(BeaconPermissions.Auditor), TestProjectAccess.ReadableIn(1))
-            .Handle(new GetUserOwnedResourcesQuery { Id = 3, Kind = OwnedResourceKind.DataContract }, CancellationToken.None);
+            .HandleAsync(new GetUserOwnedResourcesQuery { Id = 3, Kind = OwnedResourceKind.DataContract }, CancellationToken.None);
 
         page.Items.Select(x => x.Name).Should().Equal("Orders contract", "Payments contract");
         page.Items.Should().OnlyContain(x => !x.NameWithheld);
@@ -173,7 +173,7 @@ public class OwnedResourcesTests
             .ThrowsAsync(new InvalidOperationException("the database is down"));
 
         var act = () => Handler(store.Factory, audit.Object, TestPermissions.Holding(BeaconPermissions.Auditor))
-            .Handle(new GetUserOwnedResourcesQuery { Id = 3, Kind = OwnedResourceKind.DataContract }, CancellationToken.None);
+            .HandleAsync(new GetUserOwnedResourcesQuery { Id = 3, Kind = OwnedResourceKind.DataContract }, CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>();
     }

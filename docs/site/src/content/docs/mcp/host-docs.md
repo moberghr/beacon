@@ -101,6 +101,7 @@ The part of the resource name after the prefix is the document path (backslashes
 | `FromDirectory(path, params globs)` | Files under `path` (relative to the content root, or absolute) matching the globs. Default glob `**/*.md`. |
 | `FromEmbeddedResources(assembly, prefix)` | Manifest resources whose name starts with `prefix`. |
 | `Exclude(params globs)` | Skips documents whose relative path matches (applies to every source of this call). |
+| `Audience` | Who the documents of this call are for: `DocumentAudience.Project` (default), `SignedIn` or `Public`. See [Audience](#audience). |
 | `MaxDocumentBytes` | Per-document cap, default 512 KB. Larger files are skipped with a warning that names only the path. |
 
 `ExposeDocs` may be called more than once, for several folders or for several projects. Only `.md`,
@@ -108,6 +109,42 @@ The part of the resource name after the prefix is the document path (backslashes
 `..`; a file that resolves outside the configured directory, and any symbolic link inside it (file or folder), is
 rejected. A configured directory that does not exist fails startup, so a broken deployment cannot silently archive
 every imported document.
+
+## Audience
+
+By default the documents are for callers who can read the project. To hand some to an assistant on your website, whose
+[API key](/security/api-keys/#keys-that-are-served-documents-only) is limited to public documents, register them in a call
+of their own:
+
+```csharp
+beacon.ExposeDocs(o =>
+{
+    o.ProjectName = "HostContext";
+    o.Audience = DocumentAudience.Public;      // Beacon.Core.Data.Enums
+    o.FromDirectory("docs/help");
+});
+
+beacon.ExposeDocs(o =>
+{
+    o.ProjectName = "HostContext";
+    o.FromDirectory("docs/wiki");              // stays Project
+});
+```
+
+The audience is one per call and takes effect with the next `SyncBeaconHostAsync`, also for documents whose text did not
+change. A folder inside another is imported once for each call that matches it, so exclude it from the outer one
+(`FromDirectory("docs").Exclude("help/**")`).
+
+:::caution[Before you remove a project's last `ExposeDocs` call]
+Set its `Audience` back to `Project` and start the host once, then remove the call. The sync only visits projects that
+have a registration, so the documents of a project without one stay stored and are served with their last audience: public
+ones stay public.
+
+When that has happened, every `SyncBeaconHostAsync` logs one Warning (event 9134, `HostDocsOpenDocumentsLeft`) with the
+number of such documents and projects and the ids of up to 20 projects. Beacon changes nothing itself. To close them,
+register the project again with `Audience` `Project`, start once and remove the call. If another host that shares
+Beacon's database registers the project, its documents are counted here too, and there is nothing to do.
+:::
 
 ## What the sync does
 
@@ -120,30 +157,42 @@ Each document is stored as a `ProjectImportedDocument`, keyed by project, source
 - **Idempotent**: a document whose content hash is unchanged is left alone; nothing is written when nothing
   changed. A changed document is updated in place, a removed file is archived, and a file that comes back is
   un-archived.
+- **Only its own sources**: a source you no longer register is archived in a project that still has a registration. The
+  sync touches only source keys that start with `docs:dir:` or `docs:res:`, so documents your code writes through
+  [`IImportedDocumentWriter`](/integrate/host-services/#importing-documents) under a key of its own stay. The writer
+  refuses those two prefixes.
+- **Audited**: a sync that changes a project's documents records one `knowledge_sources.documents_imported` event with
+  counts, by the system.
 - **Case-insensitive paths**: source and path are matched ignoring letter case, as SQL Server's unique index
   compares them. Renaming `Guide.md` to `guide.md` updates the existing row (it takes the new casing). Two files
   whose paths differ only by case (possible on a case-sensitive file system or in embedded resources) cannot both be
   stored: the first is imported and the other is skipped with a warning that names its path.
 - **Chunked for search**: new and changed documents are split into sentence-window chunks (the same chunker and
   `DocChunkWindowSentences` / `DocChunkOverlapSentences` settings as generated documentation). Keyword search
-  works on them immediately. When the local embedder and semantic retrieval are enabled, the sync then embeds the
-  new chunks through the doc-chunk re-index, and the recurring `mcp-docchunk-reindex` job keeps them current. An
-  embedding failure is logged and does not fail startup.
+  works on them immediately. When the local embedder and semantic retrieval are enabled, the new
+  chunks are then embedded, by a background job where the host's scheduler
+  [runs one](/integrate/background-jobs/#the-contract), else before the sync ends, and the recurring
+  `mcp-docchunk-reindex` job keeps them current. An embedding failure is logged and does not fail startup.
+- **Chunk limit**: a new or changed document that would make more than 20,000 chunks, or whose chunks would hold more
+  than 32 MiB of characters together, is skipped: it is counted with the skipped files, Beacon logs a warning with the
+  count, and the other documents are imported. A version of it that is already stored stays as it is. Under the default
+  chunk settings the first limit is about 80,000 sentences. Split such a document, or lower the chunk overlap.
 
-The documents belong to one project and are only ever visible to callers authorized for that project.
+The documents belong to one project and are only ever visible to callers authorized for that project, whatever their
+audience.
 
 ## On the MCP surface
 
 - **`get_documentation`**: the project-level response (no arguments) ends with an *Imported documents* listing
-  (title + path). `document: "<path>"` (or an exact title) returns one document in full; a title shared by several
-  documents is an error that names their paths.
+  (title + [name](#document-names)). `document: "<name>"` returns one document in full. Its path or exact title works
+  too while no other document of the project shares it.
 - **`search`**: imported documents match on title, path or chunk text (any word of the query; the documents holding
   the most words first) and appear as
-  `- **[IMPORTED_DOC]** \`path\` (title)`, followed by ` -- snippet` when there is one, with or without embeddings.
+  `- **[IMPORTED_DOC]** \`name\` (title)`, followed by ` -- snippet` when there is one, with or without embeddings.
 - **`get_context` with `format: "agents_md"`**: a deterministic *project brief* in markdown to drop into an agent
   workspace's `AGENTS.md`: the project description, data sources (host-managed ones marked read-only), up to 30 key
   tables (best-described and most-related first), masked columns, up to 30 glossary terms, the imported document
-  titles, and how to use Beacon's tools (`get_query_context` → `dry_run` → `query`, read-only, masked columns stay
+  titles and names, and how to use Beacon's tools (`get_query_context` → `dry_run` → `query`, read-only, masked columns stay
   masked; a project without data sources is pointed at `search` and `get_documentation` instead). Built from the
   catalog only, with no LLM call, and audited like every tool call. The brief opens with a notice that catalog text
   is untrusted data, prints the project description as one truncated code-span line, and renders every other
@@ -152,6 +201,26 @@ The documents belong to one project and are only ever visible to callers authori
   delimiters escaped. It states the read-only and PII-detection guarantees from the project's effective MCP settings
   (it says so when either is switched off); the masked columns it lists are a host-managed source's host-policy
   masked columns, which stay masked whatever the PII detection setting.
+
+### Document names
+
+A path is unique only within its source, so two sources of one project can both hold a `readme.md`. The tools therefore
+show a document by its **name**: the source key, `#` and the path.
+
+| Source | Example name |
+|---|---|
+| A directory registered with `FromDirectory` | `docs:dir:docs/wiki#readme.md` |
+| A [push source](/mcp/push-api/) | `push:13#readme.md` |
+| A [Confluence source](/mcp/confluence/) | `confluence:12#123456` |
+| A [website source](/mcp/website/) | `website:16#www.example.com/help/refunds` |
+
+In the source key, `#` is written `%23` and `%` is written `%25`; the path is written as it is.
+
+`get_documentation` looks for the text of `document` as a name first, then as a path, then as a title, each time the
+exact text before one that differs only in upper and lower case. When several documents match equally well, the answer is
+an error that lists their names (at most ten) instead of one of the documents. A path that is also another document's
+title returns the document with that path; read the other one by its name. Only documents the call may read are matched or
+listed.
 
 The REST API exposes the same documents: `GET /beacon/api/projects/{id}/imported-documents` (listing) and
 `GET /beacon/api/projects/{id}/imported-documents/{documentId}` (one document with its content). Both need Read in

@@ -49,9 +49,9 @@ internal static class AuthEndpoints
     }
 
     // RealtimeEnabled is per caller once signed in: true only where the hub would admit them (BeaconHubAccess), so the
-    // shell never opens a connection the hub refuses. SignOutEverywhereEnabled: the caller is a signed-in session (no API
-    // key, no MCP caller) on a host whose sessions are checked against Beacon's user store (user management on), so
-    // "sign out everywhere" can end their other sessions. GatewayMode is reported signed out too, so the shell never shows
+    // shell never opens a connection the hub refuses. SignOutEverywhereEnabled: the caller's session is one Beacon's own
+    // sign-in issued (it carries Beacon's session stamp) on a host that checks it against the user store (user management
+    // on), so a new stamp ends sessions like it. A host's own session, an API key and an MCP caller carry no stamp. GatewayMode is reported signed out too, so the shell never shows
     // a signed-out visitor of the MCP gateway a page the gateway does not serve (first-run setup).
     internal static async Task<CurrentUserResponse> GetCurrentUser(
         IBeaconUserContext userContext,
@@ -62,7 +62,8 @@ internal static class AuthEndpoints
         var externalLogin = ExternalLoginResponse.From(apiOptions?.ExternalLogin);
         var gatewayMode = apiOptions?.GatewayMode ?? false;
 
-        if (!userContext.IsAuthenticated)
+        // A caller served imported documents only learns nothing about the key's owner.
+        if (!userContext.IsAuthenticated || DocumentAudienceEndpointFilter.IsDocumentsOnly(httpContext))
         {
             return CurrentUserResponse.Anonymous(realtime, externalLogin, gatewayMode);
         }
@@ -91,9 +92,7 @@ internal static class AuthEndpoints
         var userManagement = httpContext.RequestServices?.GetService<BeaconConfiguration>()?.UserManagement.Enabled == true;
 
         return userManagement
-            && !BeaconUserLookup.IsApiKey(httpContext.User)
-            && !BeaconUserLookup.IsMcpCaller(httpContext.User)
-            && !string.IsNullOrEmpty(httpContext.User.FindFirst(ClaimTypes.NameIdentifier)?.Value);
+            && httpContext.User.HasClaim(x => x.Type == BeaconClaims.SessionStamp && x.Issuer == BeaconClaims.Issuer);
     }
 
     private static async Task<CurrentPermissionsResponse> GetCurrentPermissions(
@@ -103,7 +102,7 @@ internal static class AuthEndpoints
     {
         var migrationsEnabled = httpContext.RequestServices.GetService<IOptions<MigrationOptions>>()?.Value.Enabled == true;
         var embedEnabled = BeaconEmbedPaths.IsEnabled(httpContext.RequestServices);
-        var knowledgeSourcesEnabled = httpContext.RequestServices.GetService<IOptions<KnowledgeSourceOptions>>()?.Value.Enabled == true;
+        var knowledgeSources = httpContext.RequestServices.GetService<IOptions<KnowledgeSourceOptions>>()?.Value;
         var canRead = await authorization.HasReadPermissionAsync(cancellationToken);
         var canWrite = await authorization.HasWritePermissionAsync(cancellationToken);
         var accessor = httpContext.RequestServices.GetService<IBeaconPermissionAccessor>();
@@ -121,8 +120,13 @@ internal static class AuthEndpoints
             migrationsEnabled,
             httpContext.RequestServices.GetService<BeaconApiOptions>()?.GatewayMode == true,
             embedEnabled,
-            knowledgeSourcesEnabled,
-            BuildInfoResponse.Current);
+            knowledgeSources?.Enabled == true,
+            BuildInfoResponse.Current,
+            knowledgeSources?.Push.Enabled == true,
+            knowledgeSources?.QuestionAnswers.Enabled == true,
+            knowledgeSources?.Upload.Enabled == true,
+            knowledgeSources?.Suggestions.Enabled == true,
+            knowledgeSources?.Website.Enabled == true);
     }
 }
 
@@ -148,18 +152,21 @@ internal sealed record CurrentUserResponse(
         new(null, null, null, null, false, Array.Empty<string>(), realtimeEnabled, externalLogin, GatewayMode: gatewayMode);
 }
 
-internal sealed record ExternalLoginResponse(string LoginUrl, string ReturnUrlParameter)
+internal sealed record ExternalLoginResponse(string LoginUrl, string ReturnUrlParameter, string? LogoutUrl = null)
 {
     public static ExternalLoginResponse? From(ExternalLoginOptions? options) =>
-        options == null ? null : new ExternalLoginResponse(options.LoginUrl, options.ReturnUrlParameter);
+        options == null ? null : new ExternalLoginResponse(options.LoginUrl, options.ReturnUrlParameter, options.LogoutUrl);
 }
 
 /// <summary>
 /// What the caller may do now: read and write (its global role), whether it is an Admin, the functional permissions it
 /// holds (<see cref="BeaconPermissions"/>; an Admin holds every one), and whether this deployment runs data migrations
 /// (<c>Beacon:Migrations:Enabled</c>; the shell hides the feature when it does not), whether it imports knowledge sources
-/// (<c>Beacon:KnowledgeSources:Enabled</c>; the shell shows a project's Knowledge tab only then), and the running build
-/// (<see cref="BuildInfoResponse"/>), which is served to signed-in callers only.
+/// (<c>Beacon:KnowledgeSources:Enabled</c>), takes pushed documents (<c>Beacon:KnowledgeSources:Push:Enabled</c>),
+/// holds question-and-answer pairs (<c>Beacon:KnowledgeSources:QuestionAnswers:Enabled</c>), takes uploaded files
+/// (<c>Beacon:KnowledgeSources:Upload:Enabled</c>) or reads websites (<c>Beacon:KnowledgeSources:Website:Enabled</c>; the
+/// shell shows a project's Knowledge tab only while one of them is on), whether it takes knowledge suggestions
+/// (<c>Beacon:KnowledgeSources:Suggestions:Enabled</c>), and the running build (<see cref="BuildInfoResponse"/>), which is served to signed-in callers only.
 /// </summary>
 internal sealed record CurrentPermissionsResponse(
     bool CanRead,
@@ -170,7 +177,12 @@ internal sealed record CurrentPermissionsResponse(
     bool GatewayMode = false,
     bool EmbedEnabled = false,
     bool KnowledgeSourcesEnabled = false,
-    BuildInfoResponse? Build = null);
+    BuildInfoResponse? Build = null,
+    bool PushSourcesEnabled = false,
+    bool QuestionAnswersEnabled = false,
+    bool UploadSourcesEnabled = false,
+    bool KnowledgeSuggestionsEnabled = false,
+    bool WebsiteSourcesEnabled = false);
 
 /// <summary>
 /// The running build: the Beacon.Api assembly's informational version split into the release version and the source

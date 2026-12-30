@@ -43,7 +43,7 @@ public class RecordQueryFeedbackHandlerTests
         var editor = TestProjectAccess.Scope(new Dictionary<int, ProjectRole> { [ProjectId] = ProjectRole.Editor }, includesOpen: false, notOpen: []);
         var handler = Handler(store, TestGroundingSqlChecks.Real(), access: editor);
 
-        await handler.Handle(
+        await handler.HandleAsync(
             new RecordQueryFeedbackCommand(1, McpUserVerdict.Correct, "SELECT id, status FROM orders -- a remark for the model"),
             CancellationToken.None);
 
@@ -64,7 +64,7 @@ public class RecordQueryFeedbackHandlerTests
         signal.CandidateSqlHash = GroundingContentHash.OfSql("SELECT id FROM orders");
         var store = new Store(signal);
 
-        await Handler(store, TestGroundingSqlChecks.Real()).Handle(new RecordQueryFeedbackCommand(1, McpUserVerdict.Correct, correctedSql), CancellationToken.None);
+        await Handler(store, TestGroundingSqlChecks.Real()).HandleAsync(new RecordQueryFeedbackCommand(1, McpUserVerdict.Correct, correctedSql), CancellationToken.None);
 
         signal.CandidateSqlHash.Should().Be(GroundingContentHash.OfSql(digested));
     }
@@ -78,7 +78,7 @@ public class RecordQueryFeedbackHandlerTests
         signal.CandidateSqlHash = GroundingContentHash.OfSql("SELECT status FROM orders");
         var store = new Store(signal);
 
-        await Handler(store, TestGroundingSqlChecks.Real()).Handle(new RecordQueryFeedbackCommand(1, McpUserVerdict.Incorrect), CancellationToken.None);
+        await Handler(store, TestGroundingSqlChecks.Real()).HandleAsync(new RecordQueryFeedbackCommand(1, McpUserVerdict.Incorrect), CancellationToken.None);
 
         signal.UserCorrectedSql.Should().BeNull();
         signal.CandidateSqlHash.Should().Be(GroundingContentHash.OfSql("SELECT id FROM orders"));
@@ -92,7 +92,7 @@ public class RecordQueryFeedbackHandlerTests
         var tooLong = new string('x', InputLimits.FeedbackCorrectedSqlMaxLength + 1);
 
         var act = () => Handler(store, TestGroundingSqlChecks.Real())
-            .Handle(new RecordQueryFeedbackCommand(1, McpUserVerdict.Correct, tooLong), CancellationToken.None);
+            .HandleAsync(new RecordQueryFeedbackCommand(1, McpUserVerdict.Correct, tooLong), CancellationToken.None);
 
         (await act.Should().ThrowAsync<BeaconValidationException>())
             .WithMessage($"*{InputLimits.FeedbackCorrectedSqlMaxLength}*");
@@ -107,7 +107,7 @@ public class RecordQueryFeedbackHandlerTests
         var tooLong = new string('n', InputLimits.FeedbackNoteMaxLength + 1);
 
         var act = () => Handler(store, TestGroundingSqlChecks.Real())
-            .Handle(new RecordQueryFeedbackCommand(1, McpUserVerdict.Correct, null, tooLong), CancellationToken.None);
+            .HandleAsync(new RecordQueryFeedbackCommand(1, McpUserVerdict.Correct, null, tooLong), CancellationToken.None);
 
         (await act.Should().ThrowAsync<BeaconValidationException>())
             .WithMessage($"*{InputLimits.FeedbackNoteMaxLength}*");
@@ -122,7 +122,7 @@ public class RecordQueryFeedbackHandlerTests
         var note = new string('n', InputLimits.FeedbackNoteMaxLength);
 
         await Handler(store, TestGroundingSqlChecks.Real())
-            .Handle(new RecordQueryFeedbackCommand(1, McpUserVerdict.Correct, null, note), CancellationToken.None);
+            .HandleAsync(new RecordQueryFeedbackCommand(1, McpUserVerdict.Correct, null, note), CancellationToken.None);
 
         signal.UserVerdict.Should().Be(McpUserVerdict.Correct);
     }
@@ -135,7 +135,7 @@ public class RecordQueryFeedbackHandlerTests
         var store = new Store(signal, promoted);
         var check = TestGroundingSqlChecks.PassThrough();
 
-        var result = await Handler(store, check.Object).Handle(
+        var result = await Handler(store, check.Object).HandleAsync(
             new RecordQueryFeedbackCommand(1, McpUserVerdict.Correct, CorrectedSql: "SELECT status FROM orders", Note: "human fix"),
             CancellationToken.None);
 
@@ -153,7 +153,7 @@ public class RecordQueryFeedbackHandlerTests
         var signal = NewSignal(1, ProjectId, DataSourceId, generatedSql: "SELECT id FROM orders");
         var store = new Store(signal);
 
-        var result = await Handler(store, TestGroundingSqlChecks.PassThrough().Object).Handle(
+        var result = await Handler(store, TestGroundingSqlChecks.PassThrough().Object).HandleAsync(
             new RecordQueryFeedbackCommand(1, McpUserVerdict.Incorrect, Note: "wrong join"),
             CancellationToken.None);
 
@@ -171,7 +171,7 @@ public class RecordQueryFeedbackHandlerTests
         var signal = NewSignal(1, ProjectId, DataSourceId, generatedSql: "SELECT id FROM orders");
         var store = new Store(signal);
 
-        await Handler(store, TestGroundingSqlChecks.PassThrough().Object).Handle(
+        await Handler(store, TestGroundingSqlChecks.PassThrough().Object).HandleAsync(
             new RecordQueryFeedbackCommand(1, McpUserVerdict.Incorrect, Reason: McpFeedbackReason.WrongJoin),
             CancellationToken.None);
 
@@ -186,7 +186,7 @@ public class RecordQueryFeedbackHandlerTests
         var signal = NewSignal(1, ProjectId, DataSourceId, generatedSql: "SELECT id FROM orders");
         var store = new Store(signal);
 
-        var act = () => Handler(store, TestGroundingSqlChecks.PassThrough().Object).Handle(
+        var act = () => Handler(store, TestGroundingSqlChecks.PassThrough().Object).HandleAsync(
             new RecordQueryFeedbackCommand(1, McpUserVerdict.Incorrect, Reason: (McpFeedbackReason)99),
             CancellationToken.None);
 
@@ -204,7 +204,7 @@ public class RecordQueryFeedbackHandlerTests
         signal.FeedbackReason = McpFeedbackReason.WrongTable;
         var store = new Store(signal);
 
-        await Handler(store, TestGroundingSqlChecks.PassThrough().Object).Handle(
+        await Handler(store, TestGroundingSqlChecks.PassThrough().Object).HandleAsync(
             new RecordQueryFeedbackCommand(1, McpUserVerdict.Correct),
             CancellationToken.None);
 
@@ -221,7 +221,7 @@ public class RecordQueryFeedbackHandlerTests
         var signal = NewSignal(1, ProjectId, DataSourceId, generatedSql: "SELECT id FROM orders");
         var store = new Store(signal);
 
-        await Handler(store, TestGroundingSqlChecks.PassThrough().Object).Handle(
+        await Handler(store, TestGroundingSqlChecks.PassThrough().Object).HandleAsync(
             new RecordQueryFeedbackCommand(1, verdict, Reason: McpFeedbackReason.WrongFilter),
             CancellationToken.None);
 
@@ -238,7 +238,7 @@ public class RecordQueryFeedbackHandlerTests
         signal.FeedbackReason = McpFeedbackReason.WrongTable;
         var store = new Store(signal);
 
-        await Handler(store, TestGroundingSqlChecks.PassThrough().Object).Handle(
+        await Handler(store, TestGroundingSqlChecks.PassThrough().Object).HandleAsync(
             new RecordQueryFeedbackCommand(1, McpUserVerdict.Incorrect),
             CancellationToken.None);
 
@@ -251,7 +251,7 @@ public class RecordQueryFeedbackHandlerTests
     {
         var store = new Store();
 
-        var act = async () => await Handler(store, TestGroundingSqlChecks.PassThrough().Object).Handle(
+        var act = async () => await Handler(store, TestGroundingSqlChecks.PassThrough().Object).HandleAsync(
             new RecordQueryFeedbackCommand(404, McpUserVerdict.Correct),
             CancellationToken.None);
 
@@ -267,7 +267,7 @@ public class RecordQueryFeedbackHandlerTests
         signal.UserCorrectedSql = "SELECT id FROM orders -- an earlier fix";
         var store = new Store(signal);
 
-        var result = await Handler(store, TestGroundingSqlChecks.Real()).Handle(
+        var result = await Handler(store, TestGroundingSqlChecks.Real()).HandleAsync(
             new RecordQueryFeedbackCommand(1, McpUserVerdict.Correct, CorrectedSql: "DELETE FROM orders", Note: "human fix"),
             CancellationToken.None);
 
@@ -286,7 +286,7 @@ public class RecordQueryFeedbackHandlerTests
         var signal = NewSignal(1, ProjectId, DataSourceId, generatedSql: "SELECT id FROM orders");
         var store = new Store(signal);
 
-        var result = await Handler(store, TestGroundingSqlChecks.Real()).Handle(
+        var result = await Handler(store, TestGroundingSqlChecks.Real()).HandleAsync(
             new RecordQueryFeedbackCommand(1, McpUserVerdict.Correct, CorrectedSql: "SELECT id FROM orders /* never closed"),
             CancellationToken.None);
 
@@ -303,7 +303,7 @@ public class RecordQueryFeedbackHandlerTests
         var signal = NewSignal(1, ProjectId, DataSourceId, generatedSql: "SELECT id FROM orders");
         var store = new Store(signal);
 
-        var result = await Handler(store, TestGroundingSqlChecks.Real()).Handle(
+        var result = await Handler(store, TestGroundingSqlChecks.Real()).HandleAsync(
             new RecordQueryFeedbackCommand(1, McpUserVerdict.Correct, CorrectedSql: "SELECT id FROM orders WHERE status = 'x--y' -- the fix"),
             CancellationToken.None);
 
@@ -319,7 +319,7 @@ public class RecordQueryFeedbackHandlerTests
         var store = new Store(signal);
         var check = TestGroundingSqlChecks.Refusing();
 
-        var result = await Handler(store, check.Object).Handle(
+        var result = await Handler(store, check.Object).HandleAsync(
             new RecordQueryFeedbackCommand(1, McpUserVerdict.Correct, CorrectedSql: "SELECT 2", Note: "right, across both sources"),
             CancellationToken.None);
 
@@ -338,7 +338,7 @@ public class RecordQueryFeedbackHandlerTests
         var store = new Store(signal);
         var check = TestGroundingSqlChecks.Refusing();
 
-        var result = await Handler(store, check.Object, BuildPolicy(retainQueryContent: true, allowExplicitFeedbackContent: false)).Handle(
+        var result = await Handler(store, check.Object, BuildPolicy(retainQueryContent: true, allowExplicitFeedbackContent: false)).HandleAsync(
             new RecordQueryFeedbackCommand(1, McpUserVerdict.Correct, CorrectedSql: "SELECT 2", Note: "human fix"),
             CancellationToken.None);
 
@@ -355,7 +355,7 @@ public class RecordQueryFeedbackHandlerTests
         var signal = NewSignal(1, ProjectId, DataSourceId, generatedSql: "SELECT 1");
         var store = new Store(signal);
 
-        await Handler(store, TestGroundingSqlChecks.PassThrough().Object, BuildPolicy(retainQueryContent: false, allowExplicitFeedbackContent: false)).Handle(
+        await Handler(store, TestGroundingSqlChecks.PassThrough().Object, BuildPolicy(retainQueryContent: false, allowExplicitFeedbackContent: false)).HandleAsync(
             new RecordQueryFeedbackCommand(1, McpUserVerdict.Correct, CorrectedSql: "SELECT 2", Note: "human fix"),
             CancellationToken.None);
 
@@ -377,7 +377,7 @@ public class RecordQueryFeedbackHandlerTests
             .Setup(x => x.ResolveAsync(It.IsAny<int?>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("settings unavailable"));
 
-        var act = () => Handler(store, TestGroundingSqlChecks.PassThrough().Object, policy).Handle(
+        var act = () => Handler(store, TestGroundingSqlChecks.PassThrough().Object, policy).HandleAsync(
             new RecordQueryFeedbackCommand(1, McpUserVerdict.Correct, CorrectedSql: "SELECT 2", Note: "human fix"),
             CancellationToken.None);
 
@@ -402,7 +402,7 @@ public class RecordQueryFeedbackHandlerTests
         var check = TestGroundingSqlChecks.PassThrough();
         var handler = Handler(store, check.Object, access: scope);
 
-        var act = () => handler.Handle(new RecordQueryFeedbackCommand(1, McpUserVerdict.Incorrect, CorrectedSql: "SELECT 2"), CancellationToken.None);
+        var act = () => handler.HandleAsync(new RecordQueryFeedbackCommand(1, McpUserVerdict.Incorrect, CorrectedSql: "SELECT 2"), CancellationToken.None);
 
         if (recorded)
         {

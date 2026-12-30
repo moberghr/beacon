@@ -3,7 +3,7 @@ using Beacon.Core.Data;
 using Beacon.Core.Data.Entities;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Notifications;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Authorization;
 using Beacon.Core.SecurityAudit;
@@ -24,7 +24,7 @@ internal sealed class CreateRecipientHandler(
     ISecurityAuditRecorder securityAudit)
     : IRequestHandler<CreateRecipientCommand, CreateRecipientResult>
 {
-    public async Task<CreateRecipientResult> Handle(CreateRecipientCommand request, CancellationToken cancellationToken)
+    public async Task<CreateRecipientResult> HandleAsync(CreateRecipientCommand request, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(request.Name))
         {

@@ -43,7 +43,8 @@ public class BeaconUserRole : BaseEntity
 
     /// <summary>
     /// Where the grant came from. An <see cref="RoleGrantSource.IdentityProvider"/> row was written by the
-    /// identity-provider access mappings and is the only kind they remove.
+    /// identity-provider access mappings and is the only kind they remove; a <see cref="RoleGrantSource.Host"/> row by the
+    /// host user resolver, likewise.
     /// </summary>
     public RoleGrantSource Source { get; set; }
 }

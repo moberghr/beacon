@@ -1,17 +1,19 @@
 using Beacon.Core.Authorization;
 using Beacon.Core.ChangeApprovals;
-using MediatR;
+using Warp.Core.Handlers;
 
 namespace Beacon.Core.Handlers.Approvals;
 
 internal sealed class ApproveChangeHandler(IChangeApprovalService changeApprovals)
-    : IRequestHandler<ApproveChangeCommand>
+    : IRequestHandler<ApproveChangeCommand, Unit>
 {
-    public async Task Handle(ApproveChangeCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(ApproveChangeCommand request, CancellationToken cancellationToken)
     {
         // The reviewer is the request's caller, never an id the request carries; the decision names people by ids that
         // are not returned to the caller.
         await changeApprovals.ApproveAsync(request.RequestId, request.Comment, request.ExpectedPayloadHash, cancellationToken);
+
+        return Unit.Value;
     }
 }
 
@@ -24,7 +26,7 @@ internal sealed class ApproveChangeHandler(IChangeApprovalService changeApproval
 /// server is checked against its declared engine first (409, the request stays pending).
 /// </summary>
 [ProjectScopeExempt("gated by the Approver permission: approving a change is an approval decision, and an Approver reads every change request but the LLM-connection and Admin-grant ones, which only a live Admin reads", Policy = BeaconPermissions.ApproverPolicy)]
-public record ApproveChangeCommand : IRequest
+public record ApproveChangeCommand : IRequest<Unit>
 {
     public required int RequestId { get; init; }
 

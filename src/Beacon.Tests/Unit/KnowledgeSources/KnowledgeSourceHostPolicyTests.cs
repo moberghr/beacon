@@ -215,12 +215,110 @@ public class KnowledgeSourceHostPolicyTests
     }
 
     [Test]
-    public void TheRegulatedProfile_RequiresAHostList_WhileKnowledgeSourcesAreOn()
+    public void QuestionAnswers_AreOffByDefault_AndTheirLimitsAreRefusedOutOfRange()
     {
-        var findings = RegulatedProfile.Assess(Settings(new Dictionary<string, string?> { ["Beacon:KnowledgeSources:Enabled"] = "true" }));
+        new KnowledgeSourceOptions().QuestionAnswers.Enabled.Should().BeFalse();
+
+        var result = new KnowledgeSourceOptionsValidator().Validate(null, new KnowledgeSourceOptions
+        {
+            QuestionAnswers = { MaxAnswerLength = 0, MaxPairsPerProject = 10_001 }
+        });
+
+        result.Failed.Should().BeTrue();
+        result.FailureMessage.Should().Contain("Beacon:KnowledgeSources:QuestionAnswers:MaxAnswerLength")
+            .And.Contain("Beacon:KnowledgeSources:QuestionAnswers:MaxPairsPerProject");
+    }
+
+    [Test]
+    public void Suggestions_AreOffByDefault_NeedQuestionAnswers_AndTheirLimitsAreRefusedOutOfRange()
+    {
+        new KnowledgeSourceOptions().Suggestions.Enabled.Should().BeFalse();
+        var validator = new KnowledgeSourceOptionsValidator();
+
+        var limits = validator.Validate(null, new KnowledgeSourceOptions { Suggestions = { MaxWaitingPerProject = 2_001, MaxPerMinute = 0 } });
+        var alone = validator.Validate(null, new KnowledgeSourceOptions { Suggestions = { Enabled = true } });
+        var both = validator.Validate(null, new KnowledgeSourceOptions { QuestionAnswers = { Enabled = true }, Suggestions = { Enabled = true } });
+
+        limits.FailureMessage.Should().Contain("Beacon:KnowledgeSources:Suggestions:MaxWaitingPerProject must be between 1 and 2000")
+            .And.Contain("Beacon:KnowledgeSources:Suggestions:MaxPerMinute must be between 1 and 1000");
+        alone.FailureMessage.Should().Contain("Beacon:KnowledgeSources:Suggestions:Enabled needs Beacon:KnowledgeSources:QuestionAnswers:Enabled");
+        both.Succeeded.Should().BeTrue();
+    }
+
+    [Test]
+    public void Uploads_AreOffByDefault_AndTheirLimitsAreRefusedOutOfRange()
+    {
+        new KnowledgeSourceOptions().Upload.Enabled.Should().BeFalse();
+
+        var result = new KnowledgeSourceOptionsValidator().Validate(null, new KnowledgeSourceOptions
+        {
+            Upload = { MaxFileBytes = 21 * 1024 * 1024, MaxDocumentBytes = 0, MaxChunksPerDocument = 50_001, MaxDocumentsPerSource = 0, MaxSourceBytes = 0 }
+        });
+
+        result.Failed.Should().BeTrue();
+        foreach (var key in new[] { "MaxFileBytes", "MaxDocumentBytes", "MaxChunksPerDocument", "MaxDocumentsPerSource", "MaxSourceBytes" })
+        {
+            result.FailureMessage.Should().Contain($"Beacon:KnowledgeSources:Upload:{key}");
+        }
+    }
+
+    [Test]
+    public void Websites_AreOffByDefault_AndTheirPaceIsRefusedOutOfRange()
+    {
+        var defaults = new KnowledgeSourceOptions();
+        defaults.Website.Enabled.Should().BeFalse();
+        defaults.ReachesSites.Should().BeFalse();
+
+        foreach (var interval in new[] { 0, 99, 60_001 })
+        {
+            var result = new KnowledgeSourceOptionsValidator().Validate(null, new KnowledgeSourceOptions { Website = { RequestIntervalMilliseconds = interval } });
+
+            result.Failed.Should().BeTrue();
+            result.FailureMessage.Should().Contain("Beacon:KnowledgeSources:Website:RequestIntervalMilliseconds");
+        }
+    }
+
+    // Each kind of site has its own lock: neither lets the other's address through.
+    [Test]
+    public void AWebsiteAddress_PassesOnlyItsOwnLock_AndKeepsItsTrailingSlash()
+    {
+        var websites = new KnowledgeSourceHostPolicy(Options.Create(new KnowledgeSourceOptions { AllowedHosts = [ListedHost], Website = { Enabled = true } }));
+        var confluence = new KnowledgeSourceHostPolicy(Options.Create(new KnowledgeSourceOptions { AllowedHosts = [ListedHost], Enabled = true }));
+
+        websites.EnsureWebsiteAllowed($"https://{ListedHost}/guide/").AbsoluteUri.Should().Be($"https://{ListedHost}/guide/");
+        ((Action)(() => websites.EnsureAllowed($"https://{ListedHost}/wiki"))).Should().Throw<KnowledgeSourceRefusedException>().WithMessage(KnowledgeSourceHostPolicy.DisabledMessage);
+        ((Action)(() => confluence.EnsureWebsiteAllowed($"https://{ListedHost}/"))).Should().Throw<KnowledgeSourceRefusedException>().WithMessage(KnowledgeSourceHostPolicy.WebsiteDisabledMessage);
+        ((Action)(() => websites.EnsureWebsiteAllowed("https://other.example.com/"))).Should().Throw<KnowledgeSourceRefusedException>().WithMessage(KnowledgeSourceHostPolicy.NotListedMessage);
+    }
+
+    [Test]
+    public void ThePushApi_IsOffByDefault_AndItsLimitsAreRefusedOutOfRange()
+    {
+        var defaults = new KnowledgeSourceOptions();
+        defaults.Push.Enabled.Should().BeFalse();
+        defaults.AnyEnabled.Should().BeFalse();
+        new KnowledgeSourceOptionsValidator().Validate(null, defaults).Succeeded.Should().BeTrue();
+
+        var result = new KnowledgeSourceOptionsValidator().Validate(null, new KnowledgeSourceOptions
+        {
+            Push = { MaxDocumentBytes = 0, MaxChunksPerDocument = 50_001, MaxDocumentsPerSource = 100_001, MaxSourceBytes = long.MaxValue }
+        });
+
+        result.Failed.Should().BeTrue();
+        result.FailureMessage.Should().Contain("Beacon:KnowledgeSources:Push:MaxDocumentBytes")
+            .And.Contain("Beacon:KnowledgeSources:Push:MaxChunksPerDocument")
+            .And.Contain("Beacon:KnowledgeSources:Push:MaxDocumentsPerSource")
+            .And.Contain("Beacon:KnowledgeSources:Push:MaxSourceBytes");
+    }
+
+    [TestCase("Beacon:KnowledgeSources:Enabled")]
+    [TestCase("Beacon:KnowledgeSources:Website:Enabled")]
+    public void TheRegulatedProfile_RequiresAHostList_WhileKnowledgeSourcesAreOn(string key)
+    {
+        var findings = RegulatedProfile.Assess(Settings(new Dictionary<string, string?> { [key] = "true" }));
 
         findings.Should().ContainSingle(x => x.Setting == "Beacon:KnowledgeSources:AllowedHosts")
-            .Which.Requirement.Should().StartWith("must list the sites knowledge sources may reach while Beacon:KnowledgeSources:Enabled is true");
+            .Which.Requirement.Should().StartWith("must list the sites knowledge sources may reach while Beacon:KnowledgeSources:Enabled or Website:Enabled is true");
     }
 
     [Test]

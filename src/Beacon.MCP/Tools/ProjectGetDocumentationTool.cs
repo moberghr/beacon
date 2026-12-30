@@ -8,6 +8,7 @@ using Beacon.AI.Services.Documentation;
 using Beacon.AI.Services.Knowledge;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Enums;
+using Beacon.Core.Helpers;
 using Beacon.Core.HostDocs;
 using Beacon.Core.Services;
 using Beacon.MCP.Services;
@@ -20,11 +21,15 @@ internal sealed class ProjectGetDocumentationTool(
     IProjectDocumentationService documentationService,
     IDbContextFactory<BeaconContext> contextFactory,
     IProjectContext projectContext,
+    IDocumentAudienceResolver audiences,
     IMcpSettingsProvider settingsProvider,
     McpToolCallRecorder recorder)
 {
     internal const int ConciseCharBudget = 8000;
     internal const int MaxListedImportedDocuments = 500;
+
+    // How many documents an ambiguous path or title is answered with.
+    private const int MaxNamedCandidates = 10;
 
     /// <summary>The label of the data block a knowledge source's page body is rendered in (§1.17).</summary>
     internal const string KnowledgeSourcePageLabel = "knowledge source page";
@@ -36,8 +41,9 @@ internal sealed class ProjectGetDocumentationTool(
 
     private const string PageTextDoesNotFitNotice = "_The page text does not fit the result size limit._\n";
 
+    [ServesImportedDocuments]
     [McpServerTool(Name = "get_documentation", Title = "Get Documentation", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false)]
-    [Description("Get documentation for the project, a specific data source, a specific table/endpoint, or a host-imported document. Includes schema details, relationships, code references, quality scores, and lineage. The project-level response also lists the documents the host application ships (title + path); pass document=<path> to read one.")]
+    [Description("Get documentation for the project, a specific data source, a specific table/endpoint, or a host-imported document. Includes schema details, relationships, code references, quality scores, and lineage. The project-level response also lists the documents the host application ships (title + name); pass document=<name> to read one.")]
     public async Task<CallToolResult> ExecuteAsync(
         [Description("Optional. Specify project if your API key has access to multiple projects.")]
         int? project_id = null,
@@ -49,8 +55,10 @@ internal sealed class ProjectGetDocumentationTool(
         string? schema_name = null,
         [Description("'concise' (summary sections) or 'detailed' (everything). Project-level export defaults to concise; table-level and document-level default to detailed.")]
         string? response_format = null,
-        [Description("Optional. Path (or exact title) of a host-imported document, as listed by the project-level response or returned by search. Returns that document in full.")]
+        [Description("Optional. Name of an imported document (source key#path), as listed by the project-level response or returned by search. Its path or exact title works too while no other document shares it; otherwise the answer is an error naming the candidates. Returns that document in full.")]
         string? document = null,
+        [Description(ToolHelper.AudienceDescription)]
+        string? audience = null,
         CancellationToken cancellationToken = default)
     {
         // Written by McpAuditCallToolFilter after the tool returns or throws (§1.7).
@@ -77,6 +85,22 @@ internal sealed class ProjectGetDocumentationTool(
 
         recorder.WithProject(projectId);
 
+        var audienceError = ToolHelper.ResolveAudience(audiences, audience, out var served);
+        if (audienceError != null)
+        {
+            recorder.Fail(audienceError);
+            return ToolHelper.Error(audienceError);
+        }
+
+        // An audience served imported documents only reads one of them or their list: not generated documentation, and not
+        // whether there is any.
+        if (served.DocumentsOnly
+            && (!string.IsNullOrEmpty(datasource_name) || !string.IsNullOrEmpty(table_name) || !string.IsNullOrEmpty(schema_name)))
+        {
+            recorder.Fail(ToolHelper.DocumentsOnlyMessage);
+            return ToolHelper.Error(ToolHelper.DocumentsOnlyMessage);
+        }
+
         var maxResultBytes = (await settingsProvider.GetEffectiveSettingsAsync(projectId, cancellationToken)).MaxResultBytes;
 
         // No McpSignalService call here (audit-only) — see GetContextTool for the full rationale.
@@ -89,7 +113,7 @@ internal sealed class ProjectGetDocumentationTool(
                 return ToolHelper.Error(conflict);
             }
 
-            var (documentText, documentError) = await GetImportedDocumentAsync(projectId, document, (format ?? "detailed") == "concise", maxResultBytes, cancellationToken);
+            var (documentText, documentError) = await GetImportedDocumentAsync(projectId, document, served, (format ?? "detailed") == "concise", maxResultBytes, cancellationToken);
             recorder.WithParameters(document);
             if (documentError != null)
             {
@@ -106,7 +130,9 @@ internal sealed class ProjectGetDocumentationTool(
         {
             // The full project export can be very large — concise is the project-level default.
             var concise = (format ?? "concise") == "concise";
-            var docResult = await GetProjectDocumentationAsync(projectId, concise, cancellationToken);
+            var docResult = served.DocumentsOnly
+                ? await GetDocumentListingAsync(projectId, served, cancellationToken)
+                : await GetProjectDocumentationAsync(projectId, concise, served, cancellationToken);
             recorder.WithParameters(null).Succeed();
             return ToolHelper.Success(ToolHelper.WithinByteBudget(docResult, maxResultBytes));
         }
@@ -201,12 +227,12 @@ internal sealed class ProjectGetDocumentationTool(
         return (schema, isApi);
     }
 
-    private async Task<string> GetProjectDocumentationAsync(int projectId, bool concise, CancellationToken ct)
+    private async Task<string> GetProjectDocumentationAsync(int projectId, bool concise, DocumentAudienceScope served, CancellationToken ct)
     {
         var markdown = await documentationService.ExportLatestToMarkdownAsync(projectId, ct);
 
         await using var context = await contextFactory.CreateDbContextAsync(ct);
-        var imported = await ImportedDocumentQueries.ListForProject(context, projectId)
+        var imported = await ImportedDocumentQueries.ListForProject(context, projectId, served)
             .Take(MaxListedImportedDocuments + 1)
             .ToListAsync(ct);
 
@@ -222,8 +248,20 @@ internal sealed class ProjectGetDocumentationTool(
         return imported.Count == 0 ? export : export.TrimEnd('\n') + "\n\n" + FormatImportedDocumentListing(imported);
     }
 
+    private async Task<string> GetDocumentListingAsync(int projectId, DocumentAudienceScope served, CancellationToken ct)
+    {
+        await using var context = await contextFactory.CreateDbContextAsync(ct);
+        var imported = await ImportedDocumentQueries.ListForProject(context, projectId, served)
+            .Take(MaxListedImportedDocuments + 1)
+            .ToListAsync(ct);
+
+        return imported.Count == 0
+            ? "This project has no imported documents for this audience."
+            : FormatImportedDocumentListing(imported);
+    }
+
     /// <summary>
-    /// The "Imported documents" block appended to the project-level response: one line per document (title + path, and
+    /// The "Imported documents" block appended to the project-level response: one line per document (title + name, and
     /// a knowledge source's page link), capped at <see cref="MaxListedImportedDocuments"/>. Internal for unit tests.
     /// </summary>
     internal static string FormatImportedDocumentListing(IReadOnlyList<ImportedDocumentSummary> documents)
@@ -233,7 +271,7 @@ internal sealed class ProjectGetDocumentationTool(
             .ToList();
 
         var text = "## Imported documents\n\n";
-        text += "Documents shipped by the host application. Read one with get_documentation and `document: \"<path>\"`.\n\n";
+        text += "Documents shipped by the host application. Read one with get_documentation and `document: \"<name>\"`.\n\n";
         foreach (var item in shown)
         {
             text += ImportedDocumentListingLine(item);
@@ -248,51 +286,94 @@ internal sealed class ProjectGetDocumentationTool(
     }
 
     /// <summary>
-    /// One document's line in an imported-documents listing (this tool's and <c>get_context</c>'s): a host document's line
-    /// is as it always was; a knowledge source's document is external text, so its title and path are rendered on one
-    /// line, followed by its page link when that is an https one.
+    /// One document's line in an imported-documents listing (this tool's and <c>get_context</c>'s): its title and its name
+    /// (<see cref="ImportedDocumentName"/>). A knowledge source's document is external text, so its title is rendered on one
+    /// line too, followed by its page link when that is an https one.
     /// </summary>
     internal static string ImportedDocumentListingLine(ImportedDocumentSummary document)
     {
+        var name = ShownName(document.SourceKey, document.Path);
         if (document.KnowledgeSourceId == null)
         {
-            return $"- {document.Title} — `{document.Path}`\n";
+            return $"- {document.Title} — {name}\n";
         }
 
         var link = ImportedDocumentSource.LinkOf(document.SourceUrl);
         var source = link == null ? "" : $" — source: {PromptData.OneLine(link)}";
 
-        return $"- {PromptData.OneLine(document.Title)} — `{PromptData.OneLine(document.Path)}`{source}\n";
+        return $"- {PromptData.OneLine(document.Title)} — {name}{source}\n";
     }
 
-    // Resolves by exact path first, then by exact title; several documents sharing a title is an error naming
-    // their paths so the caller can disambiguate. Project-scoped: another project's documents never match.
-    private async Task<(string? Text, string? Error)> GetImportedDocumentAsync(int projectId, string pathOrTitle, bool concise, int maxResultBytes, CancellationToken ct)
+    // Resolves by name first, then by path, then by title, each exactly before ignoring case. A path is unique only within
+    // its source, so what several documents share is an error naming them, never a guess. Project-scoped: another
+    // project's documents never match, and are never named.
+    private async Task<(string? Text, string? Error)> GetImportedDocumentAsync(int projectId, string document, DocumentAudienceScope served, bool concise, int maxResultBytes, CancellationToken ct)
     {
         await using var context = await contextFactory.CreateDbContextAsync(ct);
-        var matches = await ImportedDocumentQueries.ByPathOrTitle(context, projectId, pathOrTitle)
-            .Take(10)
+        var matches = await ImportedDocumentQueries.ByPathOrTitle(context, projectId, document, served)
+            .Take(MaxNamedCandidates + 1)
             .ToListAsync(ct);
 
-        var lower = pathOrTitle.Trim().ToLowerInvariant();
-        var match = matches
-            .Where(x => x.Path.ToLowerInvariant() == lower)
-            .FirstOrDefault();
-
-        if (match == null && matches.Count > 1)
+        if (matches.Count == 0)
         {
-            var paths = string.Join(", ", matches.Select(x => $"`{x.Path}`"));
-            return (null, $"Several imported documents are titled '{pathOrTitle}': {paths}. Pass the path instead.");
+            return (null, $"No imported document with path or title '{PromptData.OneLine(document)}' in this project. Call get_documentation without arguments to list them.");
         }
 
-        match ??= matches.FirstOrDefault();
-        if (match == null)
+        var candidates = BestMatches(matches, document.Trim());
+        if (candidates.Count > 1)
         {
-            return (null, $"No imported document with path or title '{pathOrTitle}' in this project. Call get_documentation without arguments to list them.");
+            // A pushed document's path and title are external text (§1.17), and an error answer carries no data notice.
+            var names = string.Join(", ", candidates
+                .Take(MaxNamedCandidates)
+                .Select(x => ShownName(x.SourceKey, x.Path)));
+            var more = candidates.Count > MaxNamedCandidates ? " and more" : "";
+
+            return (null, $"Several imported documents match '{PromptData.OneLine(document)}': {names}{more}. Pass one of these names as document instead.");
         }
 
-        return (FormatImportedDocument(match, concise, maxResultBytes), null);
+        return (FormatImportedDocument(candidates[0], concise, maxResultBytes), null);
     }
+
+    // The matches of the strongest kind: by name, by path, else by title.
+    private static List<ImportedDocumentContent> BestMatches(List<ImportedDocumentContent> matches, string document)
+    {
+        var name = ImportedDocumentName.Parse(document);
+
+        return matches
+            .GroupBy(x => MatchKind(x, document, name))
+            .OrderBy(x => x.Key)
+            .First()
+            .ToList();
+    }
+
+    private static int MatchKind(ImportedDocumentContent match, string document, (string SourceKey, string Path)? name)
+    {
+        if (name is var (sourceKey, path))
+        {
+            if (match.SourceKey == sourceKey && match.Path == path)
+            {
+                return 0;
+            }
+
+            if (SameText(match.SourceKey, sourceKey) && SameText(match.Path, path))
+            {
+                return 1;
+            }
+        }
+
+        if (match.Path == document)
+        {
+            return 2;
+        }
+
+        return SameText(match.Path, document) ? 3 : 4;
+    }
+
+    private static bool SameText(string left, string right) => left.ToLowerInvariant() == right.ToLowerInvariant();
+
+    // What get_documentation reads the document by, as one line of data in a code span.
+    private static string ShownName(string sourceKey, string path) =>
+        MarkdownCode.Span(PromptData.OneLine(ImportedDocumentName.Of(sourceKey, path)));
 
     /// <summary>
     /// One imported document in full. A host document is rendered as it always was. A knowledge source's document is text
@@ -543,7 +624,7 @@ internal sealed class ProjectGetDocumentationTool(
     private static string FormatKnowledgeSourceDocument(ImportedDocumentContent document, bool concise, int maxBytes)
     {
         var header = $"# {PromptData.OneLine(document.Title)}\n\n"
-            + $"**Imported document:** `{PromptData.OneLine(document.Path)}` (source: {PromptData.OneLine(document.SourceKey)}, imported {document.ImportedTime:yyyy-MM-dd HH:mm} UTC)\n"
+            + $"**Imported document:** {MarkdownCode.Span(PromptData.OneLine(document.Path))} (source: {PromptData.OneLine(document.SourceKey)}, imported {document.ImportedTime:yyyy-MM-dd HH:mm} UTC)\n"
             + SourceLine(document)
             + "\n";
         var fenceOverhead = PromptData.Fence(KnowledgeSourcePageLabel, "").Length;

@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Beacon.Core.Data;
@@ -33,7 +33,7 @@ internal sealed class GetMcpAuditLogsHandler(
 
     private readonly ILogger _auditLogger = loggerFactory.CreateLogger(BeaconTelemetry.AuditLogCategory);
 
-    public async Task<GetMcpAuditLogsResult> Handle(GetMcpAuditLogsQuery query, CancellationToken cancellationToken)
+    public async Task<GetMcpAuditLogsResult> HandleAsync(GetMcpAuditLogsQuery query, CancellationToken cancellationToken)
     {
         // Npgsql's timestamptz rejects Kind=Unspecified, which is what an offset-less 'from'/'to' binds to; the
         // stored CreatedTime is UTC, so normalise first and validate the normalised range.

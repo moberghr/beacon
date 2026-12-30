@@ -1,5 +1,5 @@
 using System.Text.Json;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Beacon.Core;
@@ -33,7 +33,7 @@ internal sealed class GetAiActorPlanHandler(
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase
     };
 
-    public async Task<GetAiActorPlanResult?> Handle(
+    public async Task<GetAiActorPlanResult?> HandleAsync(
         GetAiActorPlanQuery request,
         CancellationToken cancellationToken)
     {

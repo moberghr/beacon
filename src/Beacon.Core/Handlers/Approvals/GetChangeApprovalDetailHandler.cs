@@ -1,7 +1,7 @@
 using Beacon.Core.Authorization;
 using Beacon.Core.ChangeApprovals;
 using Beacon.Core.Models.Approvals;
-using MediatR;
+using Warp.Core.Handlers;
 
 namespace Beacon.Core.Handlers.Approvals;
 
@@ -11,7 +11,7 @@ internal sealed class GetChangeApprovalDetailHandler(
     IBeaconPermissionAccessor permissionAccessor)
     : IRequestHandler<GetChangeApprovalDetailQuery, ChangeApprovalDetail?>
 {
-    public async Task<ChangeApprovalDetail?> Handle(GetChangeApprovalDetailQuery request, CancellationToken cancellationToken)
+    public async Task<ChangeApprovalDetail?> HandleAsync(GetChangeApprovalDetailQuery request, CancellationToken cancellationToken)
     {
         var scope = await ChangeApprovalScopes.OfCallerAsync(projectAccess, permissionAccessor, cancellationToken);
 

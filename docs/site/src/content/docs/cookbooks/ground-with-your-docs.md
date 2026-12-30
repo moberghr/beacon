@@ -123,9 +123,9 @@ contain `password`, `secret`, `token` and similar words are excluded whatever yo
 
 | Tool | What the agent gets from your material |
 |---|---|
-| `search` | Documents as `[IMPORTED_DOC]` hits with their path and title, found by keyword, and by meaning when embeddings are enabled. Tables and columns too, in full Beacon. |
-| `get_documentation` | The project-level answer ends with a list of your documents. `document` takes a path or an exact title and returns that document in full. `datasource_name`, `table_name` and `schema_name` narrow to the data model. |
-| `get_context` | `format: "agents_md"` returns a project brief: data sources, key tables, glossary terms, document titles and how to use the tools. Built from the catalog, with no LLM call. |
+| `search` | Documents as `[IMPORTED_DOC]` hits with their [name](/mcp/host-docs/#document-names) and title, found by keyword, and by meaning when embeddings are enabled. Tables and columns too, in full Beacon. |
+| `get_documentation` | The project-level answer ends with a list of your documents. `document` takes a name from that list (or a path or exact title no other document shares) and returns that document in full. `datasource_name`, `table_name` and `schema_name` narrow to the data model. |
+| `get_context` | `format: "agents_md"` returns a project brief: data sources, key tables, glossary terms, document titles and names, and how to use the tools. Built from the catalog, with no LLM call. |
 | `ask` (full Beacon) | A conceptual question is answered from project documentation, including your documents; a data question is grounded in the schema, sample values, glossary and verified examples. |
 | `get_query_context` (full Beacon) | The same grounding context `ask` would use, so an agent can write its own SQL. |
 
@@ -156,7 +156,7 @@ Then read the best match in full with get_documentation.
 ```
 
 - [ ] `search` answers with an `[IMPORTED_DOC]` line for your page, and `get_documentation` with `document` set to its
-      path returns the text.
+      name returns the text.
 - [ ] Full Beacon only: `get_documentation` with `table_name` returns the descriptions you wrote, and masked columns are
       flagged as masked.
 - [ ] Change one sentence in a document, redeploy, and the new text comes back from `get_documentation`.

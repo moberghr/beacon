@@ -12,7 +12,7 @@ using Beacon.Core.Models;
 using Beacon.Core.SecurityAudit;
 using Beacon.Core.Services;
 using Beacon.Core.Services.Security;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -75,7 +75,7 @@ internal sealed class DescribeTableColumnsHandler(
         + "that is not listed.\n\n"
         + PromptData.Rule;
 
-    public async Task<DescribeTableColumnsResult> Handle(DescribeTableColumnsCommand request, CancellationToken cancellationToken)
+    public async Task<DescribeTableColumnsResult> HandleAsync(DescribeTableColumnsCommand request, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(request.SchemaName) || string.IsNullOrWhiteSpace(request.TableName))
         {

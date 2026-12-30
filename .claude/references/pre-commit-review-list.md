@@ -1,6 +1,6 @@
 # Pre-Commit Review List — Beacon
 
-> Fast checklist for `/mtk review before commit`. Stack: dotnet (EF Core + MediatR). Ranked by likelihood of violation in this repo.
+> Fast checklist for `/mtk review before commit`. Stack: dotnet (EF Core + Warp's mediator). Ranked by likelihood of violation in this repo.
 
 1. **`AsNoTracking()` on read queries.** Every read-only EF query that doesn't feed a write must add `AsNoTracking()` when it loads entities; a `.Select(new ...)` projection tracks nothing and needs none. Tracking on read paths is a perf trap.
 

@@ -35,7 +35,7 @@ public class DocumentationGenerationTaskTests
             .ReturnsAsync(ticket);
 
         var started = await new StartProjectDocumentationGenerationHandler(tasks.Object)
-            .Handle(new StartProjectDocumentationGenerationCommand(ProjectId), CancellationToken.None);
+            .HandleAsync(new StartProjectDocumentationGenerationCommand(ProjectId), CancellationToken.None);
 
         started.Should().Be(ticket);
     }
@@ -49,7 +49,7 @@ public class DocumentationGenerationTaskTests
             .ReturnsAsync((BackgroundTaskTicket?)null);
 
         var start = () => new StartProjectDocumentationGenerationHandler(tasks.Object)
-            .Handle(new StartProjectDocumentationGenerationCommand(ProjectId), CancellationToken.None);
+            .HandleAsync(new StartProjectDocumentationGenerationCommand(ProjectId), CancellationToken.None);
 
         await start.Should().ThrowAsync<BeaconRateLimitedException>();
     }
@@ -66,9 +66,9 @@ public class DocumentationGenerationTaskTests
             .ReturnsAsync(ticket);
 
         await new StartProjectDocumentationGenerationHandler(tasks.Object)
-            .Handle(new StartProjectDocumentationGenerationCommand(ProjectId), CancellationToken.None);
+            .HandleAsync(new StartProjectDocumentationGenerationCommand(ProjectId), CancellationToken.None);
         await new Beacon.AI.Handlers.Projects.GenerateProjectDocumentationHandler(tasks.Object)
-            .Handle(new GenerateProjectDocumentationCommand(ProjectId, UserId), CancellationToken.None);
+            .HandleAsync(new GenerateProjectDocumentationCommand(ProjectId, UserId), CancellationToken.None);
 
         events.Should().HaveCount(2);
         foreach (var entry in events)
@@ -102,7 +102,7 @@ public class DocumentationGenerationTaskTests
             .ReturnsAsync(status);
 
         var read = await new GetProjectDocumentationGenerationHandler(tasks.Object)
-            .Handle(new GetProjectDocumentationGenerationQuery(ProjectId, TaskId), CancellationToken.None);
+            .HandleAsync(new GetProjectDocumentationGenerationQuery(ProjectId, TaskId), CancellationToken.None);
 
         read.Should().BeSameAs(status);
     }

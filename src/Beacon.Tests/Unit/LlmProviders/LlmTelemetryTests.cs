@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
+using System.Runtime.CompilerServices;
 using Beacon.AI.Models.Configuration;
 using Beacon.AI.Services.Knowledge;
 using Beacon.AI.Services.LlmProviders;
@@ -147,6 +148,54 @@ public class LlmTelemetryTests
         span.GetTagItem(BeaconTelemetry.OutcomeTag).Should().Be(BeaconTelemetry.OutcomeSuccess);
         span.Status.Should().Be(ActivityStatusCode.Unset);
         AssertNoContent(span);
+    }
+
+    [Test]
+    public async Task AStream_EmitsOneSpanAndOneCall_WithItsTokensAndNoContent()
+    {
+        var delegating = Delegating(new StreamingProvider());
+
+        using var parent = TestSource.StartActivity("test");
+        var updates = new List<LlmStreamUpdate>();
+        await foreach (var update in delegating.StreamAsync(MarkedRequest()))
+        {
+            Activity.Current.Should().BeSameAs(parent, "the reader's own work is not part of the completion's span");
+            updates.Add(update);
+        }
+
+        Activity.Current.Should().BeSameAs(parent);
+        updates.Should().HaveCount(3);
+        var span = CompletionSpan();
+        span.GetTagItem(BeaconTelemetry.LlmInputTokensTag).Should().Be(120);
+        span.GetTagItem(BeaconTelemetry.LlmOutputTokensTag).Should().Be(30);
+        span.GetTagItem(BeaconTelemetry.OutcomeTag).Should().Be(BeaconTelemetry.OutcomeSuccess);
+        AssertNoContent(span);
+        CallMeasurement().Tags[BeaconTelemetry.OutcomeTag].Should().Be(BeaconTelemetry.OutcomeSuccess);
+    }
+
+    [Test]
+    public async Task AnAbandonedStream_IsTaggedCancelled_NotAnError()
+    {
+        await foreach (var _ in Delegating(new StreamingProvider()).StreamAsync(MarkedRequest()))
+        {
+            break;
+        }
+
+        CompletionSpan().GetTagItem(BeaconTelemetry.OutcomeTag).Should().Be(BeaconTelemetry.OutcomeCancelled);
+        CompletionSpan().Status.Should().Be(ActivityStatusCode.Unset);
+        CallMeasurement().Tags[BeaconTelemetry.OutcomeTag].Should().Be(BeaconTelemetry.OutcomeCancelled);
+    }
+
+    [Test]
+    public async Task AStreamThatFailsPartWay_IsTaggedAsAnError_ByTypeOnly()
+    {
+        var delegating = Delegating(new StreamingProvider { Fails = true });
+
+        await FluentActions.Awaiting(() => LlmProviderStreamTests.ReadAsync(delegating, request: MarkedRequest())).Should().ThrowAsync<AiServiceException>();
+
+        CompletionSpan().GetTagItem(BeaconTelemetry.OutcomeTag).Should().Be(BeaconTelemetry.OutcomeError);
+        AssertNoContent(CompletionSpan());
+        CallMeasurement().Tags[BeaconTelemetry.ErrorTypeTag].Should().Be(nameof(AiServiceException));
     }
 
     [Test]
@@ -750,6 +799,39 @@ public class LlmTelemetryTests
         var manager = new LlmProviderManager(config, factory, NullLogger<LlmProviderManager>.Instance);
 
         return new DelegatingLlmProvider(manager, new LlmRequestQueue(1, 1));
+    }
+
+    private sealed class StreamingProvider : ILlmProvider
+    {
+        public bool Fails { get; init; }
+
+        public Task<LlmResponse> CompleteAsync(LlmRequest request, CancellationToken cancellationToken = default)
+        {
+            throw new InvalidOperationException("A streamed request must not be completed whole.");
+        }
+
+        public async IAsyncEnumerable<LlmStreamUpdate> StreamAsync(
+            LlmRequest request,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            yield return new LlmStreamUpdate { Delta = CompletionMarker };
+            await Task.Yield();
+            if (Fails)
+            {
+                throw new AiServiceException(CompletionMarker);
+            }
+
+            yield return new LlmStreamUpdate { Delta = CompletionMarker };
+            yield return new LlmStreamUpdate
+            {
+                Completion = new LlmResponse { Content = CompletionMarker, Model = Model, InputTokens = 120, OutputTokens = 30 }
+            };
+        }
+
+        public Task<TokenCount> CountTokensAsync(string text, CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(new TokenCount(0));
+        }
     }
 
     private sealed class FixedRegistration(ILlmProvider provider, ILlmProvider? fastProvider = null) : ILlmProviderRegistration

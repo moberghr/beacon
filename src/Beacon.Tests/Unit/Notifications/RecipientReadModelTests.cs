@@ -56,7 +56,7 @@ public class RecipientReadModelTests
         var database = new CommandCapture();
         var handler = new GetDataContractDetailHandler(database.NpgsqlFactory(), new BeaconConfiguration());
 
-        var act = () => handler.Handle(new GetDataContractDetailQuery(3), CancellationToken.None);
+        var act = () => handler.HandleAsync(new GetDataContractDetailQuery(3), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconException>("the fake database returns no row");
         NotSelectingSecretColumns(database.Commands.Should().ContainSingle().Subject.Text);
@@ -83,7 +83,7 @@ public class RecipientReadModelTests
                 Parameters = [],
             });
 
-        var result = await new GetSubscriptionDetailHandler(service.Object, TestChangeApprovals.Deliveries()).Handle(new GetSubscriptionDetailQuery(5), CancellationToken.None);
+        var result = await new GetSubscriptionDetailHandler(service.Object, TestChangeApprovals.Deliveries()).HandleAsync(new GetSubscriptionDetailQuery(5), CancellationToken.None);
 
         result.Detail.Recipients.Should().ContainSingle().Which.Destination.Should().BeNull();
         JsonSerializer.Serialize(result).Should().NotContain("PATHSECRET");

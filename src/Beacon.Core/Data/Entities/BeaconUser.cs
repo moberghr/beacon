@@ -95,6 +95,13 @@ public class BeaconUser : ArchivableBaseEntity
     public DateTime? ExternalAccessTokenIssuedAt { get; set; }
 
     /// <summary>
+    /// When (UTC) the host user resolver (<see cref="Authentication.IBeaconHostUserResolver"/>) disabled this user, because
+    /// the host said they may not use Beacon. Only a user it disabled is enabled again by it. Null for a user it did not
+    /// disable, and once a person changes the enabled state in Beacon.
+    /// </summary>
+    public DateTime? HostDisabledTime { get; set; }
+
+    /// <summary>
     /// The user must choose a new password before they can sign in: set when an administrator chooses their password (a
     /// new internal user, a password reset), cleared when the user sets their own. False for every user that existed
     /// before the flag.

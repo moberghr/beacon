@@ -3,7 +3,7 @@ using Beacon.Core.Authorization.ProjectAccess;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Notifications;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 
 namespace Beacon.Core.Handlers.Home;
@@ -13,7 +13,7 @@ internal sealed class GetHomeActivityHandler(
     IProjectAccessEvaluator projectAccess)
     : IRequestHandler<GetHomeActivityQuery, GetHomeActivityResult>
 {
-    public async Task<GetHomeActivityResult> Handle(GetHomeActivityQuery request, CancellationToken cancellationToken)
+    public async Task<GetHomeActivityResult> HandleAsync(GetHomeActivityQuery request, CancellationToken cancellationToken)
     {
         var limit = Math.Max(1, Math.Min(request.Limit, 50));
 

@@ -149,6 +149,31 @@ internal sealed class SqlCapture
         return this;
     }
 
+    /// <summary>
+    /// Answers the next command with <paramref name="rows"/> under their real column names: a <c>FromSql</c> query reads its
+    /// columns by name and refuses a result without one of the entity's mapped columns, as it does on a database.
+    /// </summary>
+    public SqlCapture ThenNamedRows(string[] columns, params object[][] rows)
+    {
+        _answers.Enqueue((() =>
+        {
+            var table = new DataTable();
+            for (var i = 0; i < columns.Length; i++)
+            {
+                table.Columns.Add(columns[i], ColumnTypeOf(rows[0][i]));
+            }
+
+            foreach (var row in rows)
+            {
+                table.Rows.Add(row);
+            }
+
+            return table.CreateDataReader();
+        }, rows.Length));
+
+        return this;
+    }
+
     /// <summary>Answers the next command, a write such as <c>ExecuteUpdateAsync</c>, as having changed <paramref name="rows"/> rows.</summary>
     public SqlCapture ThenRowsAffected(int rows)
     {

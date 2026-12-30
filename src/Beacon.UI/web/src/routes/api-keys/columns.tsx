@@ -1,4 +1,5 @@
 import { Pill } from '@/components/beacon';
+import { DocumentAudience } from '@/lib/enums';
 import { formatDateTime } from '@/lib/format';
 
 function scopeTone(scope: string): 'warn' | 'info' | 'neutral' {
@@ -17,8 +18,18 @@ export function ScopePills({ scopes }: { scopes: string[] }) {
   );
 }
 
-/** The projects a key is restricted to; a dash when it is not restricted. */
-export function ProjectsCell({ ids }: { ids: number[] | null }) {
+/**
+ * The projects a key is restricted to (a dash when it is not restricted) and, when it is served documents only, whose.
+ */
+export function ProjectsCell({ ids, audience }: { ids: number[] | null; audience?: DocumentAudience }) {
+  if (audience === DocumentAudience.SignedIn || audience === DocumentAudience.Public) {
+    return (
+      <span className="inline-flex flex-wrap items-center gap-1">
+        <ProjectsCell ids={ids} />
+        <Pill>{audience === DocumentAudience.Public ? 'Public documents' : 'Signed-in documents'}</Pill>
+      </span>
+    );
+  }
   if (ids == null) return <span className="text-text-muted">—</span>;
   if (ids.length === 0) return <span className="text-text-muted">None</span>;
   return <span className="mono text-xs">{ids.map(x => `#${x}`).join(', ')}</span>;

@@ -51,6 +51,7 @@ public class KnowledgeSourceJobTests
         _world.FunctionalUser(EditorId, "ext-editor", RoleService.RoleLevels.Editor, BeaconPermissions.DataSourceAdmin);
         _sources = [];
         _world.Serve(_sources);
+        _world.Serve(new List<ProjectDocumentUpload>());
         _starts = new TaskStarts();
         _options = new KnowledgeSourceOptions { Enabled = true };
         _logs = new LogRecorder();
@@ -72,18 +73,20 @@ public class KnowledgeSourceJobTests
     }
 
     [Test]
-    public async Task LockOff_TheJobReadsAndStartsNothing()
+    public async Task LockOff_TheJobStartsNothing_AndOnlyDeletesLeftUploads()
     {
         _options.Enabled = false;
         _sources.Add(Source(1, ProjectId, "ext-curator"));
-        var factory = new Mock<IDbContextFactory<BeaconContext>>(MockBehavior.Strict);
-        var handler = new SyncKnowledgeSourcesJobHandler(Service(factory.Object));
+        var capture = new SqlCapture().ThenRowsAffected(1);
+        var handler = new SyncKnowledgeSourcesJobHandler(Service(capture.Factory()));
 
         await handler.HandleAsync(new SyncKnowledgeSourcesJob(), CancellationToken.None);
 
         _starts.Calls.Should().BeEmpty();
         _world.Audit.Events.Should().BeEmpty();
-        factory.Verify(x => x.CreateDbContextAsync(It.IsAny<CancellationToken>()), Times.Never);
+        capture.Commands.Should().ContainSingle().Which.Should().StartWith("DELETE").And.Contain("project_document_uploads").And.Contain("created_time <");
+        capture.CommandParameters[0].Values.OfType<DateTime>().Should().ContainSingle()
+            .Which.Should().BeCloseTo(DateTime.UtcNow - KnowledgeSourceScheduledSync.UploadKeptFor, TimeSpan.FromMinutes(1));
     }
 
     [Test]
@@ -111,6 +114,22 @@ public class KnowledgeSourceJobTests
         requested[1].ActorUserId.Should().Be(EditorId);
     }
 
+    [TestCase(true, false, 1)]
+    [TestCase(false, true, 2)]
+    public async Task OnlySourcesWhoseOwnLockIsOn_AreStarted(bool confluence, bool website, int started)
+    {
+        _options.Enabled = confluence;
+        _options.Website.Enabled = website;
+        _sources.Add(Source(1, ProjectId, "ext-curator"));
+        var site = Source(2, ProjectId, "ext-curator");
+        site.Type = KnowledgeSourceType.Website;
+        _sources.Add(site);
+
+        await Service().RunAsync(CancellationToken.None);
+
+        _starts.Calls.Select(x => x.SubjectId).Should().Equal(started);
+    }
+
     [Test]
     public async Task DisabledSources_AreLeftOut()
     {
@@ -124,18 +143,38 @@ public class KnowledgeSourceJobTests
         _starts.Calls.Select(x => x.SubjectId).Should().Equal(1, 3);
     }
 
+    [Test]
+    public async Task PushSources_AreNeverSynced()
+    {
+        _sources.Add(Source(1, ProjectId, "ext-curator"));
+        _sources.Add(new ProjectKnowledgeSource
+        {
+            Id = 2,
+            ProjectId = ProjectId,
+            Type = KnowledgeSourceType.Push,
+            Name = "CRM",
+            PushKey = "crm",
+            CreatedByUserId = "ext-curator"
+        });
+
+        var result = await Service().RunAsync(CancellationToken.None);
+
+        result.Should().Be(new KnowledgeSourceScheduledSyncResult(1, 0, 0, 0));
+        _starts.Calls.Select(x => x.SubjectId).Should().Equal(1);
+    }
+
     // The world's sets apply no global query filter, so the archived rules (the source's and its project's, both global
     // filters) are checked on the SQL each provider sends.
     [TestCase(false)]
     [TestCase(true)]
     public async Task LiveSourceQuery_Translates(bool sqlServer)
     {
-        var capture = (sqlServer ? SqlCapture.OnSqlServer() : new SqlCapture()).ThenNoRows();
+        var capture = (sqlServer ? SqlCapture.OnSqlServer() : new SqlCapture()).ThenRowsAffected(0).ThenNoRows();
 
         var result = await Service(capture.Factory()).RunAsync(CancellationToken.None);
 
         result.Should().Be(KnowledgeSourceScheduledSyncResult.None);
-        var sql = capture.Commands.Should().ContainSingle().Subject;
+        var sql = capture.Commands.Should().HaveCount(2, "the left uploads are deleted first").And.Subject.Last();
         var (sourceArchived, sourceDisabled, projectArchived) = sqlServer
             ? ("[p].[ArchivedTime] IS NULL", "[p].[DisabledTime] IS NULL", "[p0].[ArchivedTime] IS NULL")
             : ("p.archived_time IS NULL", "p.disabled_time IS NULL", "p0.archived_time IS NULL");
@@ -278,11 +317,20 @@ public class KnowledgeSourceJobTests
             CancellationToken cancellationToken)
             => StartAsync(kind, subjectId, auditEvent, null, cancellationToken);
 
+        public Task<BackgroundTaskTicket?> StartAsync(
+            BackgroundTaskKind kind,
+            int subjectId,
+            Func<int, SecurityAuditEntry>? auditEvent,
+            BackgroundTaskGrant? grant,
+            CancellationToken cancellationToken)
+            => StartAsync(kind, subjectId, auditEvent, grant, null, cancellationToken);
+
         public async Task<BackgroundTaskTicket?> StartAsync(
             BackgroundTaskKind kind,
             int subjectId,
             Func<int, SecurityAuditEntry>? auditEvent,
             BackgroundTaskGrant? grant,
+            Func<BeaconContext, int, CancellationToken, Task>? bind,
             CancellationToken cancellationToken)
         {
             var requester = await actors.GetCurrentAsync(cancellationToken);

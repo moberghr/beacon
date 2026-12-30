@@ -1,3 +1,4 @@
+using Beacon.Core.Data;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.SecurityAudit;
 
@@ -41,6 +42,24 @@ public interface IBackgroundTaskService
         Func<int, SecurityAuditEntry>? auditEvent,
         BackgroundTaskGrant? grant,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// <see cref="StartAsync(BackgroundTaskKind, int, Func{int, SecurityAuditEntry}?, BackgroundTaskGrant?, CancellationToken)"/>
+    /// for a kind that left something for its task to pick up: <paramref name="bind"/> marks it with the new task's id, in
+    /// the transaction that records the task, so the job never runs without it and never takes another task's. It writes
+    /// through the context it is given and may run again when the transaction is retried; what it throws starts nothing.
+    /// The default, for an implementation that cannot bind, starts nothing and throws when there is something to bind.
+    /// </summary>
+    Task<BackgroundTaskTicket?> StartAsync(
+        BackgroundTaskKind kind,
+        int subjectId,
+        Func<int, SecurityAuditEntry>? auditEvent,
+        BackgroundTaskGrant? grant,
+        Func<BeaconContext, int, CancellationToken, Task>? bind,
+        CancellationToken cancellationToken)
+        => bind == null
+            ? StartAsync(kind, subjectId, auditEvent, grant, cancellationToken)
+            : throw new NotSupportedException($"This {nameof(IBackgroundTaskService)} cannot start a {kind} task: it does not implement the {nameof(StartAsync)} that binds what the task picks up.");
 
     /// <summary>
     /// Runs a queued task: called by the host's job. A task that is no longer queued (finished, given up as abandoned, or

@@ -1,7 +1,7 @@
 using Beacon.Api.Authentication;
 using Beacon.Core.Authorization;
 using Beacon.Core.Handlers.Recipients;
-using MediatR;
+using Warp.Core.Handlers;
 
 namespace Beacon.Api.Endpoints;
 

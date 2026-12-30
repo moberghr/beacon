@@ -4,7 +4,7 @@ using Beacon.Core.Data;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Models.DataSources;
 using Beacon.Core.Services;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -19,7 +19,7 @@ internal sealed class CreateDataSourceHandler(
     ILogger<CreateDataSourceHandler> logger)
     : IRequestHandler<CreateDataSourceCommand, CreateDataSourceResult>
 {
-    public async Task<CreateDataSourceResult> Handle(CreateDataSourceCommand request, CancellationToken cancellationToken)
+    public async Task<CreateDataSourceResult> HandleAsync(CreateDataSourceCommand request, CancellationToken cancellationToken)
     {
         var projectIds = (request.ProjectIds ?? [])
             .Distinct()

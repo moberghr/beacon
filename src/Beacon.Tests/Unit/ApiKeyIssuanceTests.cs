@@ -7,6 +7,7 @@ using Beacon.Core.Authorization;
 using Beacon.Core.Configuration;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Entities;
+using Beacon.Core.Data.Enums;
 using Beacon.Core.Handlers.ApiKeys;
 using Beacon.Core.Mcp;
 using Beacon.Core.Models;
@@ -17,7 +18,7 @@ using Beacon.Core.Services.Security;
 using Beacon.Core.Worker;
 using Beacon.Tests.Common;
 using FluentAssertions;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -190,12 +191,12 @@ public class ApiKeyIssuanceTests
         var apiKeys = ApiKeyServiceMock();
         var handler = BuildHandler(apiKeys, roleLevel: roleLevel);
 
-        var act = () => handler.Handle(new CreateApiKeyCommand("ci", [scope], [1], null), CancellationToken.None);
+        var act = () => handler.HandleAsync(new CreateApiKeyCommand("ci", [scope], [1], null), CancellationToken.None);
 
         if (issued)
         {
             (await act()).PlainTextKey.Should().Be("sk-sem_issued");
-            apiKeys.Verify(x => x.GenerateApiKeyAsync(3, "ci", It.Is<string[]>(y => y.SequenceEqual(new[] { scope })), It.Is<int[]?>(y => y != null && y.SequenceEqual(new[] { 1 })), null, 0, It.IsAny<CancellationToken>()), Times.Once);
+            apiKeys.Verify(x => x.GenerateApiKeyAsync(3, "ci", It.Is<string[]>(y => y.SequenceEqual(new[] { scope })), It.Is<int[]?>(y => y != null && y.SequenceEqual(new[] { 1 })), null, 0, It.IsAny<DocumentAudience>(), It.IsAny<CancellationToken>()), Times.Once);
         }
         else
         {
@@ -210,9 +211,9 @@ public class ApiKeyIssuanceTests
         var apiKeys = ApiKeyServiceMock();
         var handler = BuildHandler(apiKeys, roleLevel: null, isSuperAdmin: true);
 
-        await handler.Handle(new CreateApiKeyCommand("ci", ["Execute"], [1], null), CancellationToken.None);
+        await handler.HandleAsync(new CreateApiKeyCommand("ci", ["Execute"], [1], null), CancellationToken.None);
 
-        apiKeys.Verify(x => x.GenerateApiKeyAsync(3, "ci", It.IsAny<string[]>(), It.Is<int[]?>(y => y != null && y.SequenceEqual(new[] { 1 })), null, 0, It.IsAny<CancellationToken>()), Times.Once);
+        apiKeys.Verify(x => x.GenerateApiKeyAsync(3, "ci", It.IsAny<string[]>(), It.Is<int[]?>(y => y != null && y.SequenceEqual(new[] { 1 })), null, 0, It.IsAny<DocumentAudience>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Test]
@@ -221,7 +222,7 @@ public class ApiKeyIssuanceTests
         var apiKeys = ApiKeyServiceMock();
         var handler = BuildHandler(apiKeys, roleLevel: RoleService.RoleLevels.Editor, providerCanWrite: false);
 
-        var act = () => handler.Handle(new CreateApiKeyCommand("ci", ["Execute"], [1], null), CancellationToken.None);
+        var act = () => handler.HandleAsync(new CreateApiKeyCommand("ci", ["Execute"], [1], null), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>().WithMessage("*write permission*");
         apiKeys.VerifyNoOtherCalls();
@@ -233,7 +234,7 @@ public class ApiKeyIssuanceTests
         var apiKeys = ApiKeyServiceMock();
         var handler = BuildHandler(apiKeys, roleLevel: RoleService.RoleLevels.Viewer, providerCanWrite: true);
 
-        var act = () => handler.Handle(new CreateApiKeyCommand("ci", ["Execute"], [1], null), CancellationToken.None);
+        var act = () => handler.HandleAsync(new CreateApiKeyCommand("ci", ["Execute"], [1], null), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>().WithMessage("*write permission*");
         apiKeys.VerifyNoOtherCalls();
@@ -250,11 +251,11 @@ public class ApiKeyIssuanceTests
         var principal = SessionPrincipal(new Claim(BeaconClaims.UserId, "ext-bob"));
         var handler = new CreateApiKeyHandler(apiKeys.Object, users.Object, Authorization(canWrite: true), TestProjectAccess.Actors(), TestProjectAccess.Evaluator(TestProjectAccess.ReadableIn(1, 4, 5)), requestPrincipal: Principal(principal));
 
-        await handler.Handle(new CreateApiKeyCommand("ci", ["Execute"], [1], null), CancellationToken.None);
+        await handler.HandleAsync(new CreateApiKeyCommand("ci", ["Execute"], [1], null), CancellationToken.None);
 
         users.Verify(x => x.GetUserByExternalIdAsync("ext-ada", It.IsAny<CancellationToken>()), Times.Once);
         users.VerifyNoOtherCalls();
-        apiKeys.Verify(x => x.GenerateApiKeyAsync(3, "ci", It.IsAny<string[]>(), It.Is<int[]?>(y => y != null && y.SequenceEqual(new[] { 1 })), null, 0, It.IsAny<CancellationToken>()), Times.Once);
+        apiKeys.Verify(x => x.GenerateApiKeyAsync(3, "ci", It.IsAny<string[]>(), It.Is<int[]?>(y => y != null && y.SequenceEqual(new[] { 1 })), null, 0, It.IsAny<DocumentAudience>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Test]
@@ -264,7 +265,7 @@ public class ApiKeyIssuanceTests
         var handler = BuildHandler(apiKeys, roleLevel: RoleService.RoleLevels.Editor);
         var expiresAt = Now.UtcDateTime.AddDays(10);
 
-        await handler.Handle(new CreateApiKeyCommand("ci", ["read"], [4, 5], expiresAt), CancellationToken.None);
+        await handler.HandleAsync(new CreateApiKeyCommand("ci", ["read"], [4, 5], expiresAt), CancellationToken.None);
 
         apiKeys.Verify(
             x => x.GenerateApiKeyAsync(
@@ -273,7 +274,7 @@ public class ApiKeyIssuanceTests
                 It.Is<string[]>(y => y.SequenceEqual(new[] { "Read" })),
                 It.Is<int[]?>(y => y != null && y.SequenceEqual(new[] { 4, 5 })),
                 expiresAt,
-                0,
+                0, It.IsAny<DocumentAudience>(),
                 It.IsAny<CancellationToken>()),
             Times.Once);
     }
@@ -286,9 +287,43 @@ public class ApiKeyIssuanceTests
         owner.ApiKeyGeneration = 4;
         var handler = new CreateApiKeyHandler(apiKeys.Object, Users(owner).Object, Authorization(canWrite: true), TestProjectAccess.Actors(), TestProjectAccess.Evaluator(TestProjectAccess.ReadableIn(1, 4, 5)), requestPrincipal: Principal(SessionPrincipal()));
 
-        await handler.Handle(new CreateApiKeyCommand("ci", ["Execute"], [1], null), CancellationToken.None);
+        await handler.HandleAsync(new CreateApiKeyCommand("ci", ["Execute"], [1], null), CancellationToken.None);
 
-        apiKeys.Verify(x => x.GenerateApiKeyAsync(3, "ci", It.IsAny<string[]>(), It.Is<int[]?>(y => y != null && y.SequenceEqual(new[] { 1 })), null, 4, It.IsAny<CancellationToken>()), Times.Once);
+        apiKeys.Verify(x => x.GenerateApiKeyAsync(3, "ci", It.IsAny<string[]>(), It.Is<int[]?>(y => y != null && y.SequenceEqual(new[] { 1 })), null, 4, It.IsAny<DocumentAudience>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public async Task Handler_IssuesTheKeyWithTheRequestedHighestAudience([Values] DocumentAudience audience)
+    {
+        var apiKeys = ApiKeyServiceMock();
+        var handler = BuildHandler(apiKeys, roleLevel: RoleService.RoleLevels.Editor);
+
+        await handler.HandleAsync(new CreateApiKeyCommand("ci", ["Execute"], [1], null, audience), CancellationToken.None);
+
+        apiKeys.Verify(x => x.GenerateApiKeyAsync(3, "ci", It.IsAny<string[]>(), It.IsAny<int[]?>(), null, 0, audience, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public async Task Handler_RefusesAnUndefinedAudience()
+    {
+        var apiKeys = ApiKeyServiceMock();
+        var handler = BuildHandler(apiKeys, roleLevel: RoleService.RoleLevels.Editor);
+
+        var act = () => handler.HandleAsync(new CreateApiKeyCommand("ci", ["Execute"], [1], null, (DocumentAudience)3), CancellationToken.None);
+
+        await act.Should().ThrowAsync<BeaconValidationException>();
+        apiKeys.VerifyNoOtherCalls();
+    }
+
+    [Test]
+    public async Task GeneratedKey_StoresItsHighestAudience_AndTheProjectByDefault()
+    {
+        var (service, added) = BuildService();
+
+        await service.GenerateApiKeyAsync(7, "site", ["Execute"], maxDocumentAudience: DocumentAudience.Public);
+        await service.GenerateApiKeyAsync(7, "ci", ["Execute"]);
+
+        added.Select(x => x.MaxDocumentAudience).Should().Equal(DocumentAudience.Public, DocumentAudience.Project);
     }
 
     [Test]
@@ -308,7 +343,7 @@ public class ApiKeyIssuanceTests
         var apiKeys = ApiKeyServiceMock();
         var handler = BuildHandler(apiKeys, enabled: false);
 
-        var act = () => handler.Handle(new CreateApiKeyCommand("ci", ["Read"], [1], null), CancellationToken.None);
+        var act = () => handler.HandleAsync(new CreateApiKeyCommand("ci", ["Read"], [1], null), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>().WithMessage("*disabled*");
         apiKeys.VerifyNoOtherCalls();
@@ -320,7 +355,7 @@ public class ApiKeyIssuanceTests
         var apiKeys = ApiKeyServiceMock();
         var handler = BuildHandler(apiKeys, found: false);
 
-        var act = () => handler.Handle(new CreateApiKeyCommand("ci", ["Read"], [1], null), CancellationToken.None);
+        var act = () => handler.HandleAsync(new CreateApiKeyCommand("ci", ["Read"], [1], null), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*not found*");
         apiKeys.VerifyNoOtherCalls();
@@ -335,7 +370,7 @@ public class ApiKeyIssuanceTests
         var apiKeys = ApiKeyServiceMock();
         var handler = BuildHandler(apiKeys, roleLevel: RoleService.RoleLevels.Editor, authMethod: authMethod);
 
-        var act = () => handler.Handle(new CreateApiKeyCommand("ci", ["Read"], [1], null), CancellationToken.None);
+        var act = () => handler.HandleAsync(new CreateApiKeyCommand("ci", ["Read"], [1], null), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>().WithMessage("*signed-in session*");
         apiKeys.VerifyNoOtherCalls();
@@ -348,7 +383,7 @@ public class ApiKeyIssuanceTests
         var anonymous = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, "ext-ada")]));
         var handler = new CreateApiKeyHandler(apiKeys.Object, Users(User(RoleService.RoleLevels.Editor)).Object, Authorization(canWrite: true), TestProjectAccess.Actors(), TestProjectAccess.Evaluator(TestProjectAccess.ReadableIn(1, 4, 5)), requestPrincipal: Principal(anonymous));
 
-        var act = () => handler.Handle(new CreateApiKeyCommand("ci", ["Read"], [1], null), CancellationToken.None);
+        var act = () => handler.HandleAsync(new CreateApiKeyCommand("ci", ["Read"], [1], null), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>().WithMessage("*signed-in session*");
         apiKeys.VerifyNoOtherCalls();
@@ -361,7 +396,7 @@ public class ApiKeyIssuanceTests
         var apiKeys = ApiKeyServiceMock();
         var handler = BuildHandler(apiKeys, roleLevel: RoleService.RoleLevels.Editor);
 
-        var act = () => handler.Handle(new CreateApiKeyCommand("ci", ["Read"], projects, null), CancellationToken.None);
+        var act = () => handler.HandleAsync(new CreateApiKeyCommand("ci", ["Read"], projects, null), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*at least one project*");
         apiKeys.VerifyNoOtherCalls();
@@ -373,7 +408,7 @@ public class ApiKeyIssuanceTests
         var apiKeys = ApiKeyServiceMock();
         var handler = BuildHandler(apiKeys, roleLevel: RoleService.RoleLevels.Editor);
 
-        var act = () => handler.Handle(new CreateApiKeyCommand("ci", ["Read"], [1, 9], null), CancellationToken.None);
+        var act = () => handler.HandleAsync(new CreateApiKeyCommand("ci", ["Read"], [1, 9], null), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconNotFoundException>();
         apiKeys.VerifyNoOtherCalls();
@@ -395,7 +430,7 @@ public class ApiKeyIssuanceTests
             evaluator.Object,
             requestPrincipal: Principal(SessionPrincipal()));
 
-        await handler.Handle(new CreateApiKeyCommand("ci", ["Execute"], [1, 1], null), CancellationToken.None);
+        await handler.HandleAsync(new CreateApiKeyCommand("ci", ["Execute"], [1, 1], null), CancellationToken.None);
 
         evaluator.Verify(
             x => x.GetScopeAsync(
@@ -403,7 +438,7 @@ public class ApiKeyIssuanceTests
                 It.IsAny<CancellationToken>()),
             Times.Once);
         evaluator.Verify(x => x.GetScopeAsync(It.IsAny<CancellationToken>()), Times.Never);
-        apiKeys.Verify(x => x.GenerateApiKeyAsync(3, "ci", It.IsAny<string[]>(), It.Is<int[]?>(y => y != null && y.SequenceEqual(new[] { 1 })), null, 0, It.IsAny<CancellationToken>()), Times.Once);
+        apiKeys.Verify(x => x.GenerateApiKeyAsync(3, "ci", It.IsAny<string[]>(), It.Is<int[]?>(y => y != null && y.SequenceEqual(new[] { 1 })), null, 0, It.IsAny<DocumentAudience>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Test]
@@ -412,7 +447,7 @@ public class ApiKeyIssuanceTests
         var apiKeys = ApiKeyServiceMock();
         var handler = BuildHandler(apiKeys, roleLevel: RoleService.RoleLevels.Editor);
 
-        var act = () => handler.Handle(new CreateApiKeyCommand("ci", ["Execute", "Admin"], [1], null), CancellationToken.None);
+        var act = () => handler.HandleAsync(new CreateApiKeyCommand("ci", ["Execute", "Admin"], [1], null), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*Admin scope*");
         apiKeys.VerifyNoOtherCalls();
@@ -568,7 +603,7 @@ public class ApiKeyIssuanceTests
     {
         var apiKeys = new Mock<IApiKeyService>();
         apiKeys
-            .Setup(x => x.GenerateApiKeyAsync(It.IsAny<int>(), It.IsAny<string>(), It.IsAny<string[]>(), It.IsAny<int[]?>(), It.IsAny<DateTime?>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .Setup(x => x.GenerateApiKeyAsync(It.IsAny<int>(), It.IsAny<string>(), It.IsAny<string[]>(), It.IsAny<int[]?>(), It.IsAny<DateTime?>(), It.IsAny<int>(), It.IsAny<DocumentAudience>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((new ApiKeyCredential { Name = "ci", KeyHash = "h", KeyPrefix = "p" }, "sk-sem_issued"));
         return apiKeys;
     }

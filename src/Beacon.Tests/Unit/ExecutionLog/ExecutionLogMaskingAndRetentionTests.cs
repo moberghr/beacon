@@ -2,8 +2,10 @@ using Beacon.Core.Configuration;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Services.Retention;
 using Beacon.Core.Services.Validation;
+using Beacon.Core.Telemetry;
 using Beacon.Tests.Common;
 using FluentAssertions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
@@ -87,7 +89,8 @@ public class ExecutionLogMaskingAndRetentionTests
     public async Task ThePurge_RemovesTheRowsOlderThanTheWindow()
     {
         var capture = new SqlCapture().ThenRowsAffected(3);
-        var service = Purge(capture, retentionDays: 30);
+        var logs = new LogRecorder();
+        var service = Purge(capture, retentionDays: 30, logs);
 
         var deleted = await service.PurgeExpiredAsync(CancellationToken.None);
 
@@ -95,6 +98,11 @@ public class ExecutionLogMaskingAndRetentionTests
         capture.Commands.Should().ContainSingle()
             .Which.Should().Contain("DELETE FROM beacon.manual_query_execution_logs").And.Contain("created_time <");
         capture.CommandParameters.Single().Values.Should().Contain(new DateTime(2026, 9, 9, 12, 0, 0, DateTimeKind.Utc));
+
+        var purged = logs.Entries.Should().ContainSingle().Subject;
+        purged.Category.Should().Be(BeaconTelemetry.AuditLogCategory);
+        purged.EventId.Id.Should().Be(9117);
+        purged.EventId.Name.Should().Be("ExecutionLogPurged");
     }
 
     [TestCase(0)]
@@ -107,10 +115,10 @@ public class ExecutionLogMaskingAndRetentionTests
         result.FailureMessage.Should().Contain("Beacon:Audit:ExecutionLog:RetentionDays");
     }
 
-    private static ExecutionLogRetentionService Purge(SqlCapture capture, int? retentionDays) =>
+    private static ExecutionLogRetentionService Purge(SqlCapture capture, int? retentionDays, LogRecorder? logs = null) =>
         new(
             capture.Factory(),
             Options.Create(new SecurityAuditOptions { ExecutionLog = new ExecutionLogOptions { RetentionDays = retentionDays } }),
             new FakeTimeProvider(new DateTimeOffset(2026, 10, 9, 12, 0, 0, TimeSpan.Zero)),
-            NullLoggerFactory.Instance);
+            logs == null ? NullLoggerFactory.Instance : LoggerFactory.Create(x => x.AddProvider(logs)));
 }

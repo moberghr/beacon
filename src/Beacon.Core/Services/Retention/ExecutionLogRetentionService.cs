@@ -25,7 +25,7 @@ internal sealed class ExecutionLogRetentionService(
     TimeProvider timeProvider,
     ILoggerFactory loggerFactory) : IExecutionLogRetentionService
 {
-    internal static readonly EventId ExecutionLogPurgedEvent = new(9111, "ExecutionLogPurged");
+    internal static readonly EventId ExecutionLogPurgedEvent = new(9117, "ExecutionLogPurged");
 
     private readonly ILogger _auditLogger = loggerFactory.CreateLogger(BeaconTelemetry.AuditLogCategory);
 

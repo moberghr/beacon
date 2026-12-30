@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Enums;
@@ -22,7 +22,7 @@ internal sealed class GetAiActorDetailsHandler : IRequestHandler<GetAiActorDetai
         _contextFactory = contextFactory;
     }
 
-    public async Task<GetAiActorDetailsResult?> Handle(
+    public async Task<GetAiActorDetailsResult?> HandleAsync(
         GetAiActorDetailsQuery request,
         CancellationToken cancellationToken)
     {

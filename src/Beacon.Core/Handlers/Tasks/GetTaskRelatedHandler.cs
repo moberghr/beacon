@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Data;
 using Beacon.Core.DTOs;
-using MediatR;
+using Warp.Core.Handlers;
 using Beacon.Core.Authorization;
 
 namespace Beacon.Core.Handlers.Tasks;
@@ -9,7 +9,7 @@ namespace Beacon.Core.Handlers.Tasks;
 internal sealed class GetTaskRelatedHandler(IDbContextFactory<BeaconContext> contextFactory)
     : IRequestHandler<GetTaskRelatedQuery, TaskRelatedResult>
 {
-    public async Task<TaskRelatedResult> Handle(GetTaskRelatedQuery request, CancellationToken cancellationToken)
+    public async Task<TaskRelatedResult> HandleAsync(GetTaskRelatedQuery request, CancellationToken cancellationToken)
     {
         var related = await Read(request.TaskId, cancellationToken);
 

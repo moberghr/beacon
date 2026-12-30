@@ -215,7 +215,7 @@ public class McpToolActionTests
             .Setup(x => x.GetProjectDataSourcesAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([]);
         knowledgeGraph
-            .Setup(x => x.SearchProjectAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .Setup(x => x.SearchProjectAsync(It.IsAny<string>(), It.IsAny<int>(), DocumentAudienceScope.Project, It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([]);
 
         return await HostEndpointTestHost.StartAsync(

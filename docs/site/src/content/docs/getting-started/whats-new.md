@@ -349,6 +349,206 @@ When you upgrade:
       `BeaconAuthenticationDefaults.OidcScheme` instead.
 - [ ] A sign-in started before the upgrade and finished after it fails once; the user signs in again.
 
+### Websites as a knowledge source
+
+A project can import the public pages of one website, from its sitemap or from a start address, next to Confluence pages.
+Beacon follows the site's `robots.txt`, signs in nowhere and runs no JavaScript. Off by default, with a lock of its own
+(`Beacon:KnowledgeSources:Website:Enabled`) and the host list knowledge sources share. See
+[Website knowledge sources](/mcp/website/). The migration `AddWebsiteKnowledgeSources` adds one nullable column, in both
+providers.
+
+### Writes to imported documents no longer read their whole source
+
+A pushed document, an upload, a question-and-answer pair or a delete now reads only the documents it names and lets the
+database count what the source holds, so archived documents no longer slow later writes. The migration
+`AddDocumentCanonicalPath` adds one nullable column and two indexes to the imported documents, in both providers, and fills
+the column for paths of plain ASCII characters. Rows with other characters in their path are filled by the next writes to their source, at
+most 500 per write; nothing to do for you.
+
+### Written documents are embedded in the background
+
+A write of imported documents can now answer once the documents are stored: a background job, one per project at a time,
+embeds them, so loading many documents no longer runs one embedding pass after another. Until then a document is found by
+keyword. The list of imported documents says which are pending (`indexing`), and the project's **Documentation** tab marks
+them. The migration `AddDocumentIndexingQueue` adds one nullable column to the projects, in both providers.
+
+- [ ] **Your own `IBeaconScheduler`:** nothing to change; writes embed in their request, as before. To move it to a job,
+      return `true` from `IndexesDocumentsInBackground` and implement `EnqueueDocumentIndexing`.
+      → [Background jobs](/integrate/background-jobs/#the-contract)
+- [ ] **Clients of the push and question-and-answer routes:** the answer has a new field, `indexingPending`. On a host with
+      the job, `reindexFailed` is `false` for a document whose embedding the job has not done yet.
+- [ ] **Code that calls `IImportedDocumentWriter`:** `ImportedDocumentWriteResult.IndexingPending` is new.
+
+### Name your own sign-in scheme
+
+`options.Authentication.HostSchemes` names the authentication schemes of your application whose signed-in user Beacon
+accepts on its own routes and on the realtime hub. Until now Beacon looked for a scheme named `Cookies` only. Empty by
+default, and nothing changes until you set it. → [Name your sign-in scheme](/integrate/authentication/#name-your-sign-in-scheme)
+
+- [ ] **You named your cookie scheme `Cookies` for Beacon, or turned realtime off:** you can give the scheme its own name
+      and list it in `HostSchemes`.
+
+### Sign out when your app owns sign-in
+
+`ExternalLoginOptions.LogoutUrl` names your app's sign-out page: the UI then shows **Sign out** and opens it. Unset by
+default, and then no **Sign out** is shown, as before. **Sign out everywhere** is no longer offered to someone signed in
+with your app's session, for themselves or for other users: it never ended such a session.
+→ [Ending your app's session](/integrate/authentication/#ending-your-apps-session)
+
+### Beacon's requests run on Warp's mediator, not MediatR
+
+Beacon's packages no longer reference MediatR. Their in-memory requests run on the mediator of
+[Moberg Warp](https://moberghr.github.io/warp/), the small package `Moberg.Warp.Mediator`: no database and no job runner.
+The REST API, the MCP tools and the database do not change. If your host sends none of Beacon's requests itself and uses
+neither MediatR nor Warp, there is nothing to do.
+
+- [ ] **Code that sends Beacon's requests through `IMediator`:** replace `using MediatR;` with `using Warp.Core.Handlers;`.
+      `Send(request, cancellationToken)` stays; `Send(object)` does not exist. A request without a result is now
+      `IRequest<Unit>`, with `Unit` from `Warp.Core.Handlers`.
+- [ ] **A host that uses MediatR for its own code:** add the `MediatR` package reference to your project; Beacon no longer
+      brings it. The two run side by side, but `IMediator` names a type in each, so a file that needs both spells one out.
+- [ ] **MediatR behaviours that also ran around Beacon's requests** (logging, metrics): write them as Warp's
+      `IPipelineBehavior<TRequest, TResponse>`, whose method is `HandleAsync` and whose `next` takes the request and the token.
+- [ ] **A host on Warp:** move every `Moberg.Warp.*` package to 11.0 or later first, and apply Warp's schema migrations
+      ([Warp's release notes](https://moberghr.github.io/warp/docs/releases)). Earlier versions declare the mediator's types
+      themselves, so the same names would exist twice.
+- [ ] **Your own `SystemWorkBehavior`, and any other Warp behaviour meant for jobs:** constrain it,
+      `where TRequest : IJob, IRequest<TResponse>`. Warp runs one pipeline for jobs and requests, so an unconstrained one now
+      runs around Beacon's requests too, and one your code sends with no signed-in caller would count as system work, with
+      access to every project. → [Background jobs](/integrate/background-jobs/#reference-implementation-moberg-warp)
+- [ ] **Your own Warp requests and jobs** now also pass Beacon's project authorization check. It acts on a request that
+      implements `IProjectAuthorizedRequest`, and on a caller who may be served imported documents only, who is refused.
+- [ ] **`ScopePerSend` in Warp's mediator options:** turn it off in the process that serves Beacon. The start fails while it
+      is on, because Beacon's handlers belong to the request's scope.
+- [ ] **Tests that start several hosts in one process**, one with `AddBeaconAI` and one without: the mediator registers the
+      handlers of every assembly whose code has run, so `ValidateOnBuild` (on by default in Development) can fail in the
+      host without AI. Turn it off there, or run the two in separate processes.
+
+### Document retrieval states an audience
+
+Imported documents now have an audience: `Project` (the default), `SignedIn` or `Public`. A knowledge source has one for
+all its documents, a host document has its own. Everything stored keeps `Project`, and Beacon's own tools and API serve
+what they served before. A DataSourceAdmin who is a project admin changes a source's on the project's **Knowledge** tab
+([Audience](/mcp/confluence/#audience)); a host sets `ExposeDocs(o => o.Audience = …)`
+([Audience](/mcp/host-docs/#audience)). The migration `AddDocumentAudience` adds
+three columns, in both providers, and rewrites no row.
+
+A credential can be limited to an audience: an [API key](/security/api-keys/#keys-that-are-served-documents-only) when it
+is issued, and [Entra callers](/mcp/entra-callers/#callers-that-are-served-documents-only) in configuration. One narrower
+than `Project` is served imported documents and nothing else, on MCP and REST. `search`, `get_documentation` and
+`get_context` also take an `audience` argument, to ask for less than the credential allows; asking for more is refused.
+
+When you upgrade:
+
+- [ ] **Code that calls or implements Beacon's retrieval:** these members take a `DocumentAudienceScope`
+      (`Beacon.Core.HostDocs`), which is part of the search itself. Pass `DocumentAudienceScope.Project` to keep today's
+      results.
+  - `IKnowledgeGraphService.SearchProjectAsync(query, projectId, audience, maxResults, ct)`
+  - `IKnowledgeGraphService.GetRelevantDocChunksAsync(projectId, question, audience, topK, ct)`
+  - `ImportedDocumentServing.WhereServed(audience)`, for documents and for chunks
+  - `ImportedDocumentQueries.ListForProject`, `ById` and `ByPathOrTitle`, as the last argument
+- [ ] **Code that calls or implements `IApiKeyService`:** `GenerateApiKeyAsync` has a new parameter,
+      `maxDocumentAudience`, before the cancellation token. Name the token (`ct:`) or pass
+      `DocumentAudience.Project` before it.
+- [ ] **Code that mints Beacon's scoped principals itself** (`auth_method` `api_key` or `mcp_caller`): add the claim
+      `max_document_audience` with the value `Project`. A scoped caller without it is served public documents only.
+- [ ] **A custom `IMcpCallerMapper`:** nothing to change; `McpCaller.MaxDocumentAudience` is `Project` unless you set it.
+      If you set it, implement `GetMaxDocumentAudienceAsync` as well, which limits the same caller on `/beacon/api`.
+      → [Limiting the audience in your own mapper](/mcp/entra-callers/#limiting-the-audience-in-your-own-mapper)
+- [ ] **A custom `IImportedDocumentWriter`:** store `ImportedDocumentInput.HostAudience` on
+      `ProjectImportedDocument.HostAudience`, also for a document whose content did not change. A writer that does not
+      leaves a document's audience as it was.
+
+### Imported documents are shown by a name that is unique in the project
+
+Two sources of one project can hold the same path, and `get_documentation` used to return the oldest of them. The MCP
+tools now show an imported document by its [name](/mcp/host-docs/#document-names), the source key, `#` and the path
+(`push:13#readme.md`), and `get_documentation` reads a document by it.
+
+- [ ] **MCP clients and prompts that parse tool output:** `search`, `get_context` (also `format: "agents_md"`) and the
+      listing of `get_documentation` show `docs:dir:docs#readme.md` where they showed `readme.md`. Pass the shown text as
+      `document`, unchanged. The answer's `Imported document` line still shows the path and the source key apart.
+- [ ] **Stored paths and titles** (an `AGENTS.md` generated before, a saved prompt) keep working while one document
+      matches. A path several sources use is now an error that lists the names, as a shared title already was; its text
+      changed to `Several imported documents match …`.
+- [ ] **Your own rendering of `IKnowledgeGraphService.SearchProjectAsync`:** `ImportedDocumentSearchResult` has a new
+      `SourceKey`.
+
+### In-process document imports are audited and keep to their own keys
+
+A write through `IImportedDocumentWriter` that changes something now records one `knowledge_sources.documents_imported`
+event, ids and counts only, in the same transaction. That covers your own code, the `ExposeDocs` sync, and the Confluence
+and website syncs, next to their `source_synced` event. Source keys that start with `docs:dir:` or `docs:res:` belong to
+`ExposeDocs`. → [Importing documents](/integrate/host-services/#importing-documents)
+
+- [ ] **Code that writes under a key starting with `docs:dir:` or `docs:res:`:** the write now throws `ArgumentException`.
+      Use a key of your own. In a project with an `ExposeDocs` registration the next start archives the documents under the
+      old key; in another project they stay and are served until you register one there and start once.
+- [ ] **Code that writes into a project `ExposeDocs` uses:** the sync no longer archives documents under your own keys at
+      startup. If you relied on that to clean up, archive them yourself with an empty `CompleteSet`.
+- [ ] **A singleton that injects `IImportedDocumentWriter`:** resolve it from a scope instead. The writer now uses a scoped
+      service, and the container refuses it in a singleton where scopes are validated (in Development by default).
+- [ ] **A job that writes documents:** call `IRunAsScope.RunAs` or `ISystemWorkScope.MarkAsSystemWork` before the write, so
+      the event names who acted. `RunAs` after the write in the same scope throws.
+
+### The saved-query executor is internal
+
+**This is a breaking change for a host that used `ISavedQueryToolExecutor`.** The interface was public only because
+Beacon's packages share it. It trusts its caller to pass an approved definition and writes no MCP audit row, so host code
+could run a saved query without either. Saved query tools and embedding work as before.
+
+- [ ] **Code that injects, calls or replaces `ISavedQueryToolExecutor`:** it no longer compiles. Run saved queries as
+      [saved query tools](/mcp/saved-query-tools/) over MCP, or through [embedding](/integrate/embedding/).
+
+### Migration adds the system roles
+
+`UseBeacon` and the standalone migrators now add the system roles that are missing (Admin, Editor, Viewer and the
+functional roles) right after the migrations, so they exist before the first request on every host.
+→ [System roles](/integrate/database/#system-roles)
+
+- [ ] **Code that calls `IRoleService.SeedSystemRolesAsync()` before it creates users:** no longer needed on a host that
+      migrates this way. It keeps working. A schema applied from a SQL script or with `dotnet ef` still needs it.
+- [ ] **A standalone migrator on a host that renames functional roles** (`Beacon:Authorization:Roles`): pass
+      `BeaconPostgreSqlMigrator.MigrateAsync` or `BeaconSqlServerMigrator.MigrateAsync` your `RoleMappingOptions`. Without
+      it they also add the default names, as roles that grant nothing.
+- [ ] **An invalid `Beacon:Authorization` mapping:** `UseBeacon` now throws before it touches the database. Before, it
+      migrated and the host failed at startup.
+
+### A registration for processes that only run jobs
+
+`AddBeaconWorker` registers a process that runs Beacon's jobs and serves none of its routes. It needs neither
+`Moberg.Beacon.Api` nor an `IBeaconScheduler`, and it does not start with an encryption key that reads none of the stored
+values. → [Worker process](/integrate/worker/)
+
+- [ ] **A worker you registered with `AddBeacon` or `AddBeaconServices`:** it keeps working. To switch, change the call and
+      remove your own `IBeaconUserContext` and the scheduler that does nothing. User management must be on, as in the web
+      host.
+
+### A host that owns sign-in can keep Beacon's users in step
+
+Register an `IBeaconHostUserResolver` with `AddHostUserResolver<T>()` and your application decides who may use Beacon
+and with which roles, for the sessions it signs in: Beacon creates and updates the user, and disables one your resolver
+refuses. It replaces calls to `GetOrCreateExternalUserAsync` and the obsolete `AssignRoleAsync` / `RemoveRoleAsync`
+from host code. Nothing changes without a resolver.
+
+- **Apply the new migration.** `AddUserHostDisabledTime` adds one nullable column to `users`, on PostgreSQL and on SQL
+  Server.
+- **Users you created earlier are taken over**, unless you stored them with an identity provider that is an `http(s)` address
+  or starts with `entra:`. Those are refused.
+- **Roles you gave earlier stay.** The resolver takes away only roles it gave itself; remove others on the Users page.
+
+→ [Keep users in step from host code](/security/user-management/#keep-users-in-step-from-host-code)
+
+### The execution log purge logs event 9117
+
+The execution log's retention purge (`ExecutionLogPurged`, category `Beacon.Audit`, Information) now logs event id 9117.
+It used 9111, the id of `McpAuditVerificationFailed` (Error), so the two could not be told apart by number. 9111 now
+means failed MCP audit verification only.
+→ [Shipping to a SIEM](/security/audit-trail/#shipping-to-a-siem)
+
+- [ ] **Log filters, alerts or dashboards that read the execution log purge by event id:** change 9111 to 9117. Alerts on
+      failed MCP audit verification keep 9111.
+
 ## Release notes
 
 The full list of changes is on the [5.0.0.0 release](https://github.com/moberghr/beacon/releases/tag/5.0.0.0).

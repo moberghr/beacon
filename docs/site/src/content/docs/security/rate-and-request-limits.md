@@ -55,6 +55,7 @@ A client should wait `Retry-After` seconds and retry. The `ask` tool answers in 
 | `Beacon:RateLimits:Mcp:PermitLimit` | int | `60` | 0 to 100000 | Every request to `/beacon/mcp`, per API key or mapped caller. |
 | `Beacon:RateLimits:Ask:PermitLimit` | int | `10` | 0 to 100000 | The `ask` tool (MCP and the playground), per caller. |
 | `Beacon:RateLimits:Feedback:PermitLimit` | int | `30` | 0 to 100000 | The `feedback` tool (MCP and the playground), per caller. |
+| `Beacon:KnowledgeSources:Suggestions:MaxPerMinute` | int | `30` | 1 to 1000 | Reported gaps and suggested pairs, per caller, in a fixed minute. See [Questions and Answers](/mcp/questions-and-answers/#report-a-gap-or-suggest-an-answer). |
 | `Beacon:RateLimits:<Limit>:WindowSeconds` | int | `60` | 1 to 3600 | Length of the window for that limit. |
 | `Beacon:RateLimits:MaxPartitions` | int | `10000` | 100 to 1000000 | Partitions each limit keeps in memory. |
 

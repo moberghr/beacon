@@ -38,7 +38,7 @@ public class UpdateMcpSettingsHandlerTests
             CustomPiiPatterns = [badPattern],
         });
 
-        var act = async () => await handler.Handle(command, CancellationToken.None);
+        var act = async () => await handler.HandleAsync(command, CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>()
             .WithMessage("*valid regular expression*");
@@ -54,7 +54,7 @@ public class UpdateMcpSettingsHandlerTests
     {
         var (handler, saves) = CreateHandlerWithRow(new McpSettings(), Unlocked());
 
-        var act = () => handler.Handle(new UpdateMcpSettingsCommand(new McpSettingsData { CustomPiiPatterns = ["iban", pattern] }), CancellationToken.None);
+        var act = () => handler.HandleAsync(new UpdateMcpSettingsCommand(new McpSettingsData { CustomPiiPatterns = ["iban", pattern] }), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>()
             .WithMessage("Custom PII patterns cannot use lookarounds, backreferences or atomic groups.");
@@ -66,12 +66,12 @@ public class UpdateMcpSettingsHandlerTests
     {
         var (handler, saves) = CreateHandlerWithRow(new McpSettings(), Unlocked());
 
-        var tooLong = () => handler.Handle(new UpdateMcpSettingsCommand(new McpSettingsData { CustomPiiPatterns = [new string('a', 501)] }), CancellationToken.None);
+        var tooLong = () => handler.HandleAsync(new UpdateMcpSettingsCommand(new McpSettingsData { CustomPiiPatterns = [new string('a', 501)] }), CancellationToken.None);
 
         await tooLong.Should().ThrowAsync<InvalidOperationException>().WithMessage("Custom PII patterns must be at most 500 characters.");
         saves().Should().Be(0);
 
-        await handler.Handle(new UpdateMcpSettingsCommand(new McpSettingsData { CustomPiiPatterns = [new string('a', 500)] }), CancellationToken.None);
+        await handler.HandleAsync(new UpdateMcpSettingsCommand(new McpSettingsData { CustomPiiPatterns = [new string('a', 500)] }), CancellationToken.None);
 
         saves().Should().Be(1);
     }
@@ -84,7 +84,7 @@ public class UpdateMcpSettingsHandlerTests
         var stored = new McpSettings { MaxRowLimit = 1000, CustomPiiPatterns = "[\"(?=x)secret\"]" };
         var (handler, saves) = CreateHandlerWithRow(stored, Unlocked());
 
-        await handler.Handle(
+        await handler.HandleAsync(
             new UpdateMcpSettingsCommand(new McpSettingsData { MaxRowLimit = 200, CustomPiiPatterns = ["(?=x)secret"] }),
             CancellationToken.None);
 
@@ -127,7 +127,7 @@ public class UpdateMcpSettingsHandlerTests
     [TestCase(-1)]
     public async Task Handle_MaxRowLimitBelowOne_Throws_AndWritesNothing(int maxRowLimit)
     {
-        var act = async () => await CreateHandler().Handle(
+        var act = async () => await CreateHandler().HandleAsync(
             new UpdateMcpSettingsCommand(new McpSettingsData { MaxRowLimit = maxRowLimit }),
             CancellationToken.None);
 
@@ -140,7 +140,7 @@ public class UpdateMcpSettingsHandlerTests
     [TestCase(-1)]
     public async Task Handle_LearningSignalRetentionDaysBelowOne_Throws_AndWritesNothing(int retentionDays)
     {
-        var act = async () => await CreateHandler().Handle(
+        var act = async () => await CreateHandler().HandleAsync(
             new UpdateMcpSettingsCommand(new McpSettingsData { LearningSignalRetentionDays = retentionDays }),
             CancellationToken.None);
 
@@ -156,7 +156,7 @@ public class UpdateMcpSettingsHandlerTests
         var data = new McpSettingsData();
         set(data);
 
-        var act = async () => await CreateHandler(Unlocked()).Handle(new UpdateMcpSettingsCommand(data), CancellationToken.None);
+        var act = async () => await CreateHandler(Unlocked()).HandleAsync(new UpdateMcpSettingsCommand(data), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage($"{field} must be {range}.");
     }
@@ -166,7 +166,7 @@ public class UpdateMcpSettingsHandlerTests
     [Test]
     public async Task Handle_AGlobalInstructionOverItsLength_IsRefusedBeforeAnyWrite()
     {
-        var act = async () => await CreateHandler(Unlocked()).Handle(
+        var act = async () => await CreateHandler(Unlocked()).HandleAsync(
             new UpdateMcpSettingsCommand(new McpSettingsData { GlobalInstruction = new string('a', 4001) }),
             CancellationToken.None);
 
@@ -180,7 +180,7 @@ public class UpdateMcpSettingsHandlerTests
         var (handler, saves) = CreateHandlerWithRow(stored, Unlocked());
         var instruction = new string('a', 4000);
 
-        await handler.Handle(new UpdateMcpSettingsCommand(new McpSettingsData { GlobalInstruction = instruction }), CancellationToken.None);
+        await handler.HandleAsync(new UpdateMcpSettingsCommand(new McpSettingsData { GlobalInstruction = instruction }), CancellationToken.None);
 
         stored.GlobalInstruction.Should().Be(instruction);
         saves().Should().Be(1);
@@ -192,7 +192,7 @@ public class UpdateMcpSettingsHandlerTests
         var stored = new McpSettings();
         var (handler, saves) = CreateHandlerWithRow(stored, Unlocked());
 
-        await handler.Handle(
+        await handler.HandleAsync(
             new UpdateMcpSettingsCommand(new McpSettingsData
             {
                 MaxRowLimit = 10_000_000,
@@ -224,13 +224,79 @@ public class UpdateMcpSettingsHandlerTests
         stored.MaxExplainCost.Should().Be(0);
     }
 
+    // The document chunk settings have a maximum. A value above it is refused once the stored row is read (it passes only
+    // as the stored value sent back), and nothing is written.
+    [TestCase(nameof(McpSettingsData.DocChunkWindowSentences), 51, "between 1 and 50")]
+    [TestCase(nameof(McpSettingsData.DocChunkOverlapSentences), 50, "between 0 and 49")]
+    [TestCase(nameof(McpSettingsData.DocChunkTopK), 51, "between 1 and 50")]
+    [TestCase(nameof(McpSettingsData.DocChunkWindowSentences), int.MaxValue, "between 1 and 50")]
+    public async Task Handle_ADocumentChunkSettingAboveItsMaximum_IsRefused_AndWritesNothing(string field, int value, string range)
+    {
+        var stored = new McpSettings();
+        var (handler, saves) = CreateHandlerWithRow(stored, Unlocked());
+        var data = new McpSettingsData();
+        typeof(McpSettingsData).GetProperty(field)!.SetValue(data, value);
+
+        var act = async () => await handler.HandleAsync(new UpdateMcpSettingsCommand(data), CancellationToken.None);
+
+        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage($"{field} must be {range}.");
+        saves().Should().Be(0);
+        stored.DocChunkWindowSentences.Should().Be(5);
+        stored.DocChunkOverlapSentences.Should().Be(1);
+        stored.DocChunkTopK.Should().Be(6);
+    }
+
+    [Test]
+    public async Task Handle_TheDocumentChunkSettingsAtTheirMaximum_AreWritten()
+    {
+        var stored = new McpSettings();
+        var (handler, saves) = CreateHandlerWithRow(stored, Unlocked());
+
+        await handler.HandleAsync(
+            new UpdateMcpSettingsCommand(new McpSettingsData { DocChunkWindowSentences = 50, DocChunkOverlapSentences = 49, DocChunkTopK = 50 }),
+            CancellationToken.None);
+
+        saves().Should().Be(1);
+        stored.DocChunkWindowSentences.Should().Be(50);
+        stored.DocChunkOverlapSentences.Should().Be(49);
+        stored.DocChunkTopK.Should().Be(50);
+    }
+
+    // The page sends every stored value back, also the ones it does not show: a document chunk setting stored above its
+    // maximum before the maximum existed does not block a save of another setting, and stays as stored. Changing it to
+    // another value above the maximum is refused.
+    [Test]
+    public async Task Handle_ADocumentChunkSettingStoredAboveItsMaximum_DoesNotBlockAnUnrelatedSave_AndCannotBeChangedToAnotherSuchValue()
+    {
+        var stored = new McpSettings { MaxRowLimit = 1000, DocChunkWindowSentences = 1000, DocChunkOverlapSentences = 999, DocChunkTopK = 400 };
+        var (handler, saves) = CreateHandlerWithRow(stored, Unlocked());
+
+        await handler.HandleAsync(
+            new UpdateMcpSettingsCommand(new McpSettingsData { MaxRowLimit = 200, DocChunkWindowSentences = 1000, DocChunkOverlapSentences = 999, DocChunkTopK = 400 }),
+            CancellationToken.None);
+
+        saves().Should().Be(1);
+        stored.MaxRowLimit.Should().Be(200);
+        stored.DocChunkWindowSentences.Should().Be(1000);
+        stored.DocChunkOverlapSentences.Should().Be(999);
+        stored.DocChunkTopK.Should().Be(400);
+
+        var act = async () => await handler.HandleAsync(
+            new UpdateMcpSettingsCommand(new McpSettingsData { MaxRowLimit = 200, DocChunkWindowSentences = 900, DocChunkOverlapSentences = 999, DocChunkTopK = 400 }),
+            CancellationToken.None);
+
+        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("DocChunkWindowSentences must be between 1 and 50.");
+        saves().Should().Be(1);
+        stored.DocChunkWindowSentences.Should().Be(1000);
+    }
+
     [Test]
     public async Task Handle_OneRowAndOneDay_AreWritten()
     {
         var stored = new McpSettings { MaxRowLimit = 1000, LearningSignalRetentionDays = 90 };
         var (handler, saves) = CreateHandlerWithRow(stored, Unlocked());
 
-        await handler.Handle(
+        await handler.HandleAsync(
             new UpdateMcpSettingsCommand(new McpSettingsData { MaxRowLimit = 1, LearningSignalRetentionDays = 1 }),
             CancellationToken.None);
 
@@ -247,7 +313,7 @@ public class UpdateMcpSettingsHandlerTests
     {
         var handler = CreateHandler(new McpDeploymentOptions { ForceReadOnly = true });
 
-        var act = () => handler.Handle(
+        var act = () => handler.HandleAsync(
             new UpdateMcpSettingsCommand(new McpSettingsData { EnforceReadOnly = false }),
             CancellationToken.None);
 
@@ -261,7 +327,7 @@ public class UpdateMcpSettingsHandlerTests
     {
         var handler = CreateHandler(new McpDeploymentOptions { ForceNoContentRetention = true });
 
-        var act = () => handler.Handle(
+        var act = () => handler.HandleAsync(
             new UpdateMcpSettingsCommand(new McpSettingsData { RetainQueryContent = true }),
             CancellationToken.None);
 
@@ -284,7 +350,7 @@ public class UpdateMcpSettingsHandlerTests
             });
 
         // The page showed the stored 9000 / 120 / no limit; the admin keeps the row cap and sets the others to the ceiling.
-        await handler.Handle(
+        await handler.HandleAsync(
             new UpdateMcpSettingsCommand(new McpSettingsData { MaxRowLimit = 9000, StatementTimeoutSeconds = 60, MaxExplainCost = 50m }),
             CancellationToken.None);
 
@@ -302,7 +368,7 @@ public class UpdateMcpSettingsHandlerTests
         var stored = new McpSettings { EnableSampleValueCollection = true, EnableValueGrounding = true, EnableEvalJudge = true, MaxRowLimit = 1000 };
         var (handler, saves) = CreateHandlerWithRow(stored, new McpDeploymentOptions { ForbidRowDataToLlm = true });
 
-        await handler.Handle(
+        await handler.HandleAsync(
             new UpdateMcpSettingsCommand(new McpSettingsData { EnableSampleValueCollection = false, EnableValueGrounding = false, EnableEvalJudge = false, MaxRowLimit = 250 }),
             CancellationToken.None);
 
@@ -320,7 +386,7 @@ public class UpdateMcpSettingsHandlerTests
         var stored = new McpSettings { EnableSampleValueCollection = true, EnableValueGrounding = true, EnableEvalJudge = true };
         var (handler, _) = CreateHandlerWithRow(stored, new McpDeploymentOptions());
 
-        await handler.Handle(
+        await handler.HandleAsync(
             new UpdateMcpSettingsCommand(new McpSettingsData { EnableSampleValueCollection = false, EnableValueGrounding = false, EnableEvalJudge = false }),
             CancellationToken.None);
 
@@ -338,7 +404,7 @@ public class UpdateMcpSettingsHandlerTests
             new McpDeploymentOptions { ForceReadOnly = true, ForceNoContentRetention = true });
 
         // Under both locks the page can only send the pinned values (anything else is refused with 409).
-        await handler.Handle(
+        await handler.HandleAsync(
             new UpdateMcpSettingsCommand(new McpSettingsData { EnforceReadOnly = true, RetainQueryContent = false, MaxRowLimit = 5 }),
             CancellationToken.None);
 
@@ -353,7 +419,7 @@ public class UpdateMcpSettingsHandlerTests
         var stored = new McpSettings { MaxRowLimit = 9000, EnforceReadOnly = false };
         var (handler, _) = CreateHandlerWithRow(stored, Unlocked());
 
-        await handler.Handle(
+        await handler.HandleAsync(
             new UpdateMcpSettingsCommand(new McpSettingsData { MaxRowLimit = 1000, EnforceReadOnly = true }),
             CancellationToken.None);
 
@@ -368,7 +434,7 @@ public class UpdateMcpSettingsHandlerTests
         var stored = new McpSettings { EnforceReadOnly = true, EnablePiiDetection = true, MaxRowLimit = 100 };
         var (handler, saves) = CreateHandlerWithRow(stored, Unlocked(), TestPermissions.Holding(BeaconPermissions.SecurityAdmin));
 
-        var act = () => handler.Handle(
+        var act = () => handler.HandleAsync(
             new UpdateMcpSettingsCommand(new McpSettingsData { EnforceReadOnly = !readOnlyOff, EnablePiiDetection = !piiOff, MaxRowLimit = 5 }),
             CancellationToken.None);
 
@@ -385,7 +451,7 @@ public class UpdateMcpSettingsHandlerTests
         var stored = new McpSettings { EnforceReadOnly = false, EnablePiiDetection = false };
         var (handler, _) = CreateHandlerWithRow(stored, Unlocked(), TestPermissions.Holding(BeaconPermissions.SecurityAdmin));
 
-        await handler.Handle(
+        await handler.HandleAsync(
             new UpdateMcpSettingsCommand(new McpSettingsData { EnforceReadOnly = true, EnablePiiDetection = true, MaxRowLimit = 5 }),
             CancellationToken.None);
 
@@ -400,7 +466,7 @@ public class UpdateMcpSettingsHandlerTests
         var stored = new McpSettings { EnforceReadOnly = true, EnablePiiDetection = true };
         var (handler, _) = CreateHandlerWithRow(stored, Unlocked());
 
-        await handler.Handle(
+        await handler.HandleAsync(
             new UpdateMcpSettingsCommand(new McpSettingsData { EnforceReadOnly = false, EnablePiiDetection = false }),
             CancellationToken.None);
 
@@ -417,7 +483,7 @@ public class UpdateMcpSettingsHandlerTests
         var stored = new McpSettings { EnforceReadOnly = true, EnablePiiDetection = true, MaxRowLimit = 100 };
         var (handler, saves) = CreateHandlerWithRow(stored, new McpDeploymentOptions(), TestPermissions.Admin);
 
-        var act = () => handler.Handle(
+        var act = () => handler.HandleAsync(
             new UpdateMcpSettingsCommand(new McpSettingsData { EnforceReadOnly = readOnly, EnablePiiDetection = pii, MaxRowLimit = 5 }),
             CancellationToken.None);
 
@@ -435,7 +501,7 @@ public class UpdateMcpSettingsHandlerTests
         var history = new List<AppSettingHistory>();
         var (handler, saves) = CreateHandlerWithRow(stored, Unlocked(), history: history);
 
-        await handler.Handle(
+        await handler.HandleAsync(
             new UpdateMcpSettingsCommand(new McpSettingsData { EnforceReadOnly = false, EnablePiiDetection = true, MaxRowLimit = 250, AskSystemPrompt = "Be brief." }),
             CancellationToken.None);
 
@@ -456,7 +522,7 @@ public class UpdateMcpSettingsHandlerTests
         var history = new List<AppSettingHistory>();
         var (handler, _) = CreateHandlerWithRow(stored, new McpDeploymentOptions(), history: history);
 
-        await handler.Handle(new UpdateMcpSettingsCommand(new McpSettingsData { MaxRowLimit = 100 }), CancellationToken.None);
+        await handler.HandleAsync(new UpdateMcpSettingsCommand(new McpSettingsData { MaxRowLimit = 100 }), CancellationToken.None);
 
         history.Should().BeEmpty();
     }
@@ -472,10 +538,10 @@ public class UpdateMcpSettingsHandlerTests
         yield return Case("SelfConsistencyCandidateCount", x => x.SelfConsistencyCandidateCount = 0, "at least 1");
         yield return Case("ExemplarTopK", x => x.ExemplarTopK = 0, "at least 1");
         yield return Case("LearningReplayMinFlips", x => x.LearningReplayMinFlips = 0, "at least 1");
-        yield return Case("DocChunkWindowSentences", x => x.DocChunkWindowSentences = 0, "at least 1");
-        yield return Case("DocChunkOverlapSentences", x => x.DocChunkOverlapSentences = -1, "at least 0");
+        yield return Case("DocChunkWindowSentences", x => x.DocChunkWindowSentences = 0, "between 1 and 50");
+        yield return Case("DocChunkOverlapSentences", x => x.DocChunkOverlapSentences = -1, "between 0 and 49");
         yield return Case("GlossaryTopK", x => x.GlossaryTopK = 0, "at least 1");
-        yield return Case("DocChunkTopK", x => x.DocChunkTopK = 0, "at least 1");
+        yield return Case("DocChunkTopK", x => x.DocChunkTopK = 0, "between 1 and 50");
         yield return Case("GoldenExemplarTopK", x => x.GoldenExemplarTopK = 0, "at least 1");
         yield return Case("GoldenExemplarBudgetChars", x => x.GoldenExemplarBudgetChars = -1, "at least 0");
         yield return Case("ValueGroundingMaxProbes", x => x.ValueGroundingMaxProbes = -1, "at least 0");

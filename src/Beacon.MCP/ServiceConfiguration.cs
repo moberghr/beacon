@@ -17,6 +17,7 @@ using Beacon.MCP.DynamicTools;
 using Beacon.MCP.SavedQueries;
 using Beacon.MCP.Services;
 using Beacon.MCP.Tools;
+using Beacon.Core.Worker.Hosting;
 
 namespace Beacon.MCP;
 
@@ -80,6 +81,8 @@ public static class ServiceConfiguration
 
     internal static IServiceCollection AddBeaconMcpServices(this IServiceCollection services, Action<BeaconMcpOptions> configure)
     {
+        BeaconWorkerHost.Refuse(services, "Beacon's MCP server (AddMcp, AddBeaconMcp)");
+
         var mcpOptions = new BeaconMcpOptions();
         configure(mcpOptions);
         mcpOptions.Validate();
@@ -91,6 +94,8 @@ public static class ServiceConfiguration
         services.AddHttpContextAccessor();
         // Core reads the request's caller through it; replaces only Core's off-request default, so a host principal stays.
         services.TryUseRequestPrincipal<Beacon.Shared.Http.HttpContextRequestPrincipal>();
+        // The highest document audience of the call's caller (Beacon.Core registers the same).
+        services.TryAddSingleton<Beacon.Core.HostDocs.IDocumentAudienceResolver, Beacon.Core.HostDocs.DocumentAudienceResolver>();
 
         // Register tool classes directly for playground access
         services.AddScoped<GetContextTool>();
@@ -153,7 +158,7 @@ public static class ServiceConfiguration
                     "5. query — run the validated read-only SQL (SELECT/WITH only); results are row-capped and PII-masked (when PII detection is enabled).\n" +
                     "Or let Beacon do it: ask — natural-language question; Beacon routes to the right source(s), generates schema-grounded SQL, executes, and appends a _signal_id: N_ marker.\n" +
                     "Close the loop: feedback — after you verify an ask answer, report verdict 'correct' or 'incorrect' with that signal_id; verdicts are recorded for an Admin to review, and an Admin may promote a correct answer to a verified example that improves future generation.\n" +
-                    "get_documentation gives deeper schema/lineage detail for a data source, table, or API endpoint, and lists/reads the documents the host application ships (document=<path>).\n" +
+                    "get_documentation gives deeper schema/lineage detail for a data source, table, or API endpoint, and lists/reads the documents the host application ships (document=<name>, as get_context and search show it).\n" +
                     "get_context with format='agents_md' returns a deterministic project brief for an agent workspace's AGENTS.md.\n" +
                     "Approved saved queries appear as q_<name> tools (or, for many, search_saved_queries to find one and run_saved_query to run it): reviewed, versioned, parameterized read-only SQL — prefer one over hand-written SQL when it answers the question.\n" +
                     "When the host application exposes some of its read-only endpoints, they appear as api_<name> tools (or, for many endpoints, search_api to find one and call_api to run it); they run as your host identity, and the host decides what each may do.\n" +
@@ -184,6 +189,9 @@ public static class ServiceConfiguration
             });
         services.TryAddSingleton<McpInitializeLimiter>();
 
+        // Bounds what refused requests write to the security audit trail (McpScopeMessageFilter).
+        services.TryAddSingleton<McpScopeRefusalAuditLimiter>();
+
         // Clients are told at initialize the name the discovery documents publish: the host's ResourceName when set.
         services.AddOptions<McpServerOptions>()
             .Configure<IServiceProvider>((options, provider) =>
@@ -209,12 +217,16 @@ public static class ServiceConfiguration
             // determined is answered (and audited) innermost, after the scope check, before any tool. The data notice is
             // outermost: it marks the successful result that leaves Beacon as data.
             .WithMessageFilters(x => x.AddIncomingFilter(McpScopeMessageFilter.Create()))
+            // A caller served imported documents only sees and calls the tools that serve them: the list is narrowed last, over
+            // every tool any source added, and a call is refused right after the scope check.
             .WithRequestFilters(x => x
+                .AddListToolsFilter(McpDocumentAudienceFilter.CreateListToolsFilter())
                 .AddListToolsFilter(McpProjectContextFilter.CreateListToolsFilter())
                 .AddListToolsFilter(McpToolDescriptionOverrides.CreateListToolsFilter())
                 .AddCallToolFilter(McpDataNoticeCallToolFilter.Create())
                 .AddCallToolFilter(McpProjectContextFilter.CreateCallToolFilter())
                 .AddCallToolFilter(McpScopeCallToolFilter.Create())
+                .AddCallToolFilter(McpDocumentAudienceFilter.CreateCallToolFilter())
                 .AddCallToolFilter(McpAuditCallToolFilter.Create())
                 .AddCallToolFilter(McpProjectContextFilter.CreateUndeterminedAccessCallToolFilter()));
 

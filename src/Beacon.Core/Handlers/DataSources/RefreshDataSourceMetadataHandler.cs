@@ -2,7 +2,7 @@ using Beacon.Core.Configuration;
 using Beacon.Core.Models;
 using Beacon.Core.Models.Metadata;
 using Beacon.Core.Services.Metadata;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.Extensions.Options;
 using Beacon.Core.Authorization;
 using Beacon.Core.SecurityAudit;
@@ -18,7 +18,7 @@ internal sealed class RefreshDataSourceMetadataHandler(
     ISecurityAuditRecorder securityAudit)
     : IRequestHandler<RefreshDataSourceMetadataCommand, DatabaseMetadataSnapshot>
 {
-    public async Task<DatabaseMetadataSnapshot> Handle(RefreshDataSourceMetadataCommand request, CancellationToken cancellationToken)
+    public async Task<DatabaseMetadataSnapshot> HandleAsync(RefreshDataSourceMetadataCommand request, CancellationToken cancellationToken)
     {
         if (request.DataSourceId <= 0)
         {

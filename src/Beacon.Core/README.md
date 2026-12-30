@@ -1,6 +1,6 @@
 # Moberg.Beacon.Core
 
-The core of Beacon: the domain model, the MediatR handlers, the services and the EF Core model for Beacon's own
+The core of Beacon: the domain model, the request handlers, the services and the EF Core model for Beacon's own
 metadata database. Every other Beacon package depends on it.
 
 Core does not choose a database. Add one provider package to store Beacon's data:
@@ -46,6 +46,9 @@ var app = builder.Build();
 // Beacon does not migrate itself. Create the beacon schema if needed and apply pending migrations.
 Beacon.Core.ServiceConfiguration.UseBeacon(app.Services, createSchema: true);
 ```
+
+A process that only runs Beacon's jobs calls `AddBeaconWorker` instead: no `Moberg.Beacon.Api`, no scheduler required.
+See [Worker process](https://moberghr.github.io/beacon/integrate/worker/).
 
 `AddBeaconServices` throws when no scheduler is set, or when `Beacon:EncryptionKey` is missing or weak. The key is
 base64 of at least 32 random bytes (for example `openssl rand -base64 32`). Keep it in user secrets, an

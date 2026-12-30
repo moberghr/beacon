@@ -8,6 +8,8 @@ using Microsoft.EntityFrameworkCore;
 using ModelContextProtocol.Protocol;
 using Beacon.Core.Authorization;
 using Beacon.Core.Data;
+using Beacon.Core.Data.Enums;
+using Beacon.Core.HostDocs;
 using Beacon.Core.Mcp;
 using Beacon.Core.Models;
 using Beacon.Core.Services;
@@ -173,6 +175,66 @@ internal static class ToolHelper
         var textBudget = maxResultBytes - SerializedByteCount(structured) - Encoding.UTF8.GetByteCount(textPrefix);
 
         return (textPrefix + FormatResultsAsMarkdownInternal(rows, maxRows, textBudget), structured);
+    }
+
+    /// <summary>The description of the <c>audience</c> argument of the tools that serve imported documents.</summary>
+    public const string AudienceDescription =
+        "Optional. Whom the answer is for: 'project', 'signed_in' or 'public'. 'signed_in' and 'public' return only the imported documents that audience may read. Omit it for the widest audience your credential allows; a wider one is refused.";
+
+    /// <summary>What a tool answers when a call served documents only asks it for anything else.</summary>
+    public const string DocumentsOnlyMessage = "This audience is served imported documents only: this option is not available for it.";
+
+    /// <summary>What a tool answers when the host's resolver gave a wider audience than the call named.</summary>
+    public const string WiderThanRequestedMessage =
+        "The server resolved a wider audience than this call asked for, so nothing was returned. Ask your Beacon administrator.";
+
+    /// <summary>
+    /// The audience a call serves: the one it names, or the caller's highest when it names none. Returns the error of an
+    /// unknown name or of an audience wider than the caller may have (refused, never lowered), and the scope otherwise.
+    /// </summary>
+    public static string? ResolveAudience(IDocumentAudienceResolver audiences, string? audience, out DocumentAudienceScope served)
+    {
+        // Until resolved: the narrowest, so a caller that ignored the error would serve the least.
+        served = DocumentAudienceScope.Public;
+        DocumentAudience? requested = null;
+        if (!string.IsNullOrWhiteSpace(audience))
+        {
+            requested = audience.Trim().ToLowerInvariant() switch
+            {
+                "project" => DocumentAudience.Project,
+                "signed_in" => DocumentAudience.SignedIn,
+                "public" => DocumentAudience.Public,
+                _ => null
+            };
+            if (requested == null)
+            {
+                return "audience must be 'project', 'signed_in' or 'public'.";
+            }
+        }
+
+        try
+        {
+            // A host's own resolver may narrow, never widen: McpDocumentAudienceFilter compared its highest audience with the
+            // credential, so nothing wider than that, and nothing wider than the audience the answer is asked for.
+            var resolved = audiences.Resolve(requested);
+            if (!audiences.Highest.Allows(resolved.Audience))
+            {
+                return DocumentAudienceResolver.WiderThanAllowedMessage;
+            }
+
+            if (requested != null && !DocumentAudienceScope.Of(requested.Value).Allows(resolved.Audience))
+            {
+                return WiderThanRequestedMessage;
+            }
+
+            served = resolved;
+
+            return null;
+        }
+        catch (BeaconForbiddenException ex)
+        {
+            return ex.Message;
+        }
     }
 
     /// <summary>

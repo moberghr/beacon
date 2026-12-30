@@ -14,12 +14,12 @@
 ## API keys
 
 - §1.3 **API keys are SHA256-hashed before storage.** The raw key is shown to the user exactly once at creation and never persisted in plaintext. Never log or echo the raw key.
-- §1.4 **Scoped keys only.** API keys carry scopes (`Read`, `Execute`, `Admin`) and optional project restrictions — enforce both on every request, not just the scope.
+- §1.4 **Scoped keys only.** API keys carry scopes (`Read`, `Execute`, `Admin`) and optional project restrictions — enforce both on every request, not just the scope. A key also carries `MaxDocumentAudience`, the highest document audience it may be served, set at creation (`CreateApiKeyCommand`), never changed and part of the `ApiKeyCreated` event; anything narrower than `Project` limits the key to imported documents (§1.18).
 
 ## Project access and data
 
 - §1.13 **Project access has one decider: `IProjectAccessEvaluator`.** Never re-derive it in a handler from `allowed_projects`, roles or membership rows.
-  - Every MediatR request is exactly one of `IProjectAuthorizedRequest`, `IProjectFilteredRequest` or `[ProjectScopeExempt("reason")]`. Refuse with `BeaconForbiddenException` (403) or `BeaconNotFoundException` (404), never `UnauthorizedAccessException`.
+  - Every mediator request is exactly one of `IProjectAuthorizedRequest`, `IProjectFilteredRequest` or `[ProjectScopeExempt("reason")]`. Refuse with `BeaconForbiddenException` (403) or `BeaconNotFoundException` (404), never `UnauthorizedAccessException`.
   - Off-request code marks its scope through `ISystemWorkScope` or runs as its owner through `IRunAsScope`; an unmarked scope gets nothing.
 - §1.12 **Grounding retrieval is project-scoped, and scoping is authorization.** Glossary terms, golden exemplars, learned patterns, and replay eval cases are filtered by the caller's authorized `projectId` — NOT by data source. A data source shared across projects must never leak one project's questions, SQL, or definitions into another's prompt.
 - §1.14 **Data migration is the only write path, and it is segregated.** Off by default; Beacon never reads a write target.
@@ -39,16 +39,17 @@
   - Every security-relevant action records one event through `ISecurityAuditRecorder`, staged in the same unit of work as the change.
   - Events never carry PII or secrets — ids, counts, flags and codes only via `SecurityAuditDetails` (no names, e-mails, external ids, typed sign-in names, IPs, user agents, SQL, questions, comments, tokens, destinations); people go in as `Users.Id`.
   - Never update or delete event rows (the interceptor refuses it; only the retention purge deletes).
-- §1.11 **No PII in logs.** User-supplied query text, connection strings, full row payloads, and auth tokens NEVER reach `ILogger`. Log identifiers and counts only.
+- §1.11 **No PII in logs.** User-supplied query text, connection strings, full row payloads, and auth tokens NEVER reach `ILogger`. Log identifiers and counts only. A request is logged by its route pattern (`RequestLogText.Path`; one that matched no route only up to its third segment, `/beacon/api/projects/...`) and a route value only when the route constrains it to an int: other segments can be text a caller wrote; HTTP tracing leaves the pushed-document routes out (`PushedDocumentRequests.IsPushedDocumentRequest`, in the sample's filter and every tracing recipe).
   - A failure is logged as `FailureCodes.Describe(ex)`, never as the exception object (exception argument, template argument or `[LoggerMessage]` parameter), pinned by `ExceptionLogConventionTests`; an unhandled 500 under `/beacon/api` also logs `FailureCodes.StackOf(ex)` (each exception's type and its frames' type and method names, at most 40 frames, never a message or file path).
 - §1.17 **Prompt context is data.** Context (schema, values, documentation, stored examples, results) goes into `PromptData.Fence` blocks, a request's own text through `PromptData.Neutralise`. Never put context into a system prompt.
 
 ## Sign-in and hosting
 
 - §1.8 **Cookie config.** Never weaken the `Beacon.Auth` cookie flags (`HttpOnly`, `SameSite`, `SecurePolicy`), and keep every sign-in path going through the cookie scheme.
-- §1.9 **Middleware order is load-bearing:** `UseAuthentication` → `BeaconAuthenticationMiddleware` → `UseAuthorization` → `LoginFormAuthMiddleware`. A Beacon credential never authenticates a host route.
+- §1.9 **Middleware order is load-bearing:** `UseAuthentication` → `BeaconAuthenticationMiddleware` → (`HostUserResolverMiddleware`, only with a host user resolver, §1.13) → `UseAuthorization` → `LoginFormAuthMiddleware`. A Beacon credential never authenticates a host route.
 - §1.19 **The embed surface is anonymous by design, narrow, and off by default.** Never add a route to its anonymous set, and never return a refusal reason.
 - §1.18 **Knowledge sources are off by default, narrow, read-only towards the site, and run as a person.**
+  - Every imported document has an audience, and a caller limited to a narrower one than `Project` reaches imported documents and nothing else. A new MCP tool, route or request is refused to such a caller until it is on the allow lists and filters by the resolved audience (`security-document-audience.md`).
 
 ## Where the detail is
 
@@ -67,7 +68,8 @@
 | §1.13 | Identity-provider access mappings and stored grants | `security-external-access.md` |
 | §1.14 | Data migration writes | `security-migration-writes.md` |
 | §1.16 | Retention and the content lock | `security-retention.md` |
-| §1.18 | Knowledge sources (Confluence) | `security-knowledge-sources.md` |
+| §1.18 | Knowledge sources (Confluence, websites, pushed and uploaded documents) | `security-knowledge-sources.md` |
+| §1.18, §1.4 | Audience of imported documents and of a caller | `security-document-audience.md` |
 | §1.19 | Embed surface | `security-embed.md` |
 
 §1.2, §1.3, §1.4 and §1.10 are complete above.

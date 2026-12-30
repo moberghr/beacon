@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.Extensions.Logging;
 using Beacon.Core.Data;
 using Beacon.Core.Models;
@@ -20,7 +20,7 @@ internal sealed class CreateSuperAdminHandler(
 {
     private const string AlreadyCompleted = "Setup has already been completed.";
 
-    public async Task<CreateSuperAdminResult> Handle(CreateSuperAdminCommand request, CancellationToken cancellationToken)
+    public async Task<CreateSuperAdminResult> HandleAsync(CreateSuperAdminCommand request, CancellationToken cancellationToken)
     {
         var isFirstRun = await userService.IsFirstRunAsync(cancellationToken);
         if (!isFirstRun)

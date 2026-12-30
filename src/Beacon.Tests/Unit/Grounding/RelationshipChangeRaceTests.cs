@@ -46,7 +46,7 @@ public class RelationshipChangeRaceTests
         var row = Relationship(isVerified: false);
         var store = new Store(row, between: () => VerifyAsTheCurator(row));
 
-        var act = () => UpdateHandler(store, EditorOfBoth, EditorUserId).Handle(Relabel("buyer"), CancellationToken.None);
+        var act = () => UpdateHandler(store, EditorOfBoth, EditorUserId).HandleAsync(Relabel("buyer"), CancellationToken.None);
 
         (await act.Should().ThrowAsync<BeaconConflictException>()).Which.Message.Should().Be(UpdateSchemaRelationshipHandler.ChangedSinceLoadedMessage);
         row.Should().BeEquivalentTo(
@@ -63,7 +63,7 @@ public class RelationshipChangeRaceTests
         var row = Relationship(isVerified: true);
         var store = new Store(row, between: () => Unverify(row));
 
-        var act = () => UpdateHandler(store, TestProjectAccess.Unrestricted, CuratorUserId).Handle(Relabel("buyer"), CancellationToken.None);
+        var act = () => UpdateHandler(store, TestProjectAccess.Unrestricted, CuratorUserId).HandleAsync(Relabel("buyer"), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconConflictException>();
         row.Should().BeEquivalentTo(
@@ -77,7 +77,7 @@ public class RelationshipChangeRaceTests
         var row = Relationship(isVerified: false);
         var store = new Store(row);
 
-        var result = await UpdateHandler(store, EditorOfBoth, EditorUserId).Handle(Relabel("buyer") with { Cardinality = SchemaRelationshipCardinality.OneToOne }, CancellationToken.None);
+        var result = await UpdateHandler(store, EditorOfBoth, EditorUserId).HandleAsync(Relabel("buyer") with { Cardinality = SchemaRelationshipCardinality.OneToOne }, CancellationToken.None);
 
         result.IsVerified.Should().BeFalse();
         row.Should().BeEquivalentTo(
@@ -94,7 +94,7 @@ public class RelationshipChangeRaceTests
         var row = Relationship(isVerified: false);
         var store = new Store(row, between: () => VerifyAsTheCurator(row));
 
-        var act = () => DeleteHandler(store, EditorOfBoth).Handle(new DeleteSchemaRelationshipCommand(DataSourceId, RelationshipId), CancellationToken.None);
+        var act = () => DeleteHandler(store, EditorOfBoth).HandleAsync(new DeleteSchemaRelationshipCommand(DataSourceId, RelationshipId), CancellationToken.None);
 
         (await act.Should().ThrowAsync<BeaconConflictException>()).Which.Message.Should().Be(UpdateSchemaRelationshipHandler.ChangedSinceLoadedMessage);
         row.ArchivedTime.Should().BeNull();
@@ -107,7 +107,7 @@ public class RelationshipChangeRaceTests
         var row = Relationship(isVerified: false);
         var store = new Store(row, between: () => row.Label = "buyer");
 
-        var act = () => DeleteHandler(store, EditorOfBoth).Handle(new DeleteSchemaRelationshipCommand(DataSourceId, RelationshipId), CancellationToken.None);
+        var act = () => DeleteHandler(store, EditorOfBoth).HandleAsync(new DeleteSchemaRelationshipCommand(DataSourceId, RelationshipId), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconConflictException>();
         row.ArchivedTime.Should().BeNull();
@@ -119,7 +119,7 @@ public class RelationshipChangeRaceTests
         var row = Relationship(isVerified: false);
         var store = new Store(row);
 
-        await DeleteHandler(store, EditorOfBoth).Handle(new DeleteSchemaRelationshipCommand(DataSourceId, RelationshipId), CancellationToken.None);
+        await DeleteHandler(store, EditorOfBoth).HandleAsync(new DeleteSchemaRelationshipCommand(DataSourceId, RelationshipId), CancellationToken.None);
 
         row.ArchivedTime.Should().NotBeNull();
         store.Graph.Verify(x => x.Invalidate(DataSourceId), Times.Once);
@@ -132,7 +132,7 @@ public class RelationshipChangeRaceTests
         var row = Relationship(isVerified: false);
         var store = new Store(row, between: () => row.Label = "buyer");
 
-        var act = () => VerifyHandler(store).Handle(Verify("customer", SchemaRelationshipCardinality.OneToMany), CancellationToken.None);
+        var act = () => VerifyHandler(store).HandleAsync(Verify("customer", SchemaRelationshipCardinality.OneToMany), CancellationToken.None);
 
         (await act.Should().ThrowAsync<BeaconConflictException>()).Which.Message.Should().Be(UpdateSchemaRelationshipHandler.ChangedSinceLoadedMessage);
         row.Should().BeEquivalentTo(new { Label = "buyer", IsVerified = false, VerifiedByUserId = (int?)null }, x => x.ExcludingMissingMembers());
@@ -150,7 +150,7 @@ public class RelationshipChangeRaceTests
         row.Cardinality = cardinality;
         var store = new Store(row);
 
-        var act = () => VerifyHandler(store).Handle(Verify("customer", SchemaRelationshipCardinality.OneToMany), CancellationToken.None);
+        var act = () => VerifyHandler(store).HandleAsync(Verify("customer", SchemaRelationshipCardinality.OneToMany), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconConflictException>();
         row.IsVerified.Should().BeFalse();
@@ -163,7 +163,7 @@ public class RelationshipChangeRaceTests
         var row = Relationship(isVerified: false);
         var store = new Store(row);
 
-        await VerifyHandler(store).Handle(Verify("customer", SchemaRelationshipCardinality.OneToMany), CancellationToken.None);
+        await VerifyHandler(store).HandleAsync(Verify("customer", SchemaRelationshipCardinality.OneToMany), CancellationToken.None);
 
         row.Should().BeEquivalentTo(new { IsVerified = true, VerifiedByUserId = (int?)CuratorUserId }, x => x.ExcludingMissingMembers());
         row.VerifiedTime.Should().NotBeNull();
@@ -176,9 +176,9 @@ public class RelationshipChangeRaceTests
         var unverified = Relationship(isVerified: false);
         var verified = Relationship(isVerified: true);
 
-        var withoutLabel = () => VerifyHandler(new Store(unverified)).Handle(new VerifySchemaRelationshipCommand(DataSourceId, RelationshipId, true) { ReviewedCardinality = SchemaRelationshipCardinality.OneToMany }, CancellationToken.None);
-        var withoutCardinality = () => VerifyHandler(new Store(unverified)).Handle(new VerifySchemaRelationshipCommand(DataSourceId, RelationshipId, true) { ReviewedLabel = "customer" }, CancellationToken.None);
-        await VerifyHandler(new Store(verified)).Handle(new VerifySchemaRelationshipCommand(DataSourceId, RelationshipId, false), CancellationToken.None);
+        var withoutLabel = () => VerifyHandler(new Store(unverified)).HandleAsync(new VerifySchemaRelationshipCommand(DataSourceId, RelationshipId, true) { ReviewedCardinality = SchemaRelationshipCardinality.OneToMany }, CancellationToken.None);
+        var withoutCardinality = () => VerifyHandler(new Store(unverified)).HandleAsync(new VerifySchemaRelationshipCommand(DataSourceId, RelationshipId, true) { ReviewedLabel = "customer" }, CancellationToken.None);
+        await VerifyHandler(new Store(verified)).HandleAsync(new VerifySchemaRelationshipCommand(DataSourceId, RelationshipId, false), CancellationToken.None);
 
         (await withoutLabel.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should().Be(VerifySchemaRelationshipHandler.ReviewedContentRequiredMessage);
         await withoutCardinality.Should().ThrowAsync<InvalidOperationException>();

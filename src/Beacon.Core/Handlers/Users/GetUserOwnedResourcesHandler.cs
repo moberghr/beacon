@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Authorization;
 using Beacon.Core.Authorization.ProjectAccess;
@@ -26,7 +26,7 @@ internal sealed class GetUserOwnedResourcesHandler(
     SecurityAuditReads reads)
     : IRequestHandler<GetUserOwnedResourcesQuery, PagedList<OwnedResourceItem>>
 {
-    public async Task<PagedList<OwnedResourceItem>> Handle(GetUserOwnedResourcesQuery request, CancellationToken cancellationToken)
+    public async Task<PagedList<OwnedResourceItem>> HandleAsync(GetUserOwnedResourcesQuery request, CancellationToken cancellationToken)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 

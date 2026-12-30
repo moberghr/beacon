@@ -38,7 +38,7 @@
   - [Avoid using `else`](#avoid-using-else)
   - [Indentation](#indentation)
   - [Create variables when you need them](#create-variables-when-you-need-them)
-- [MediatR conventions](#mediatr-conventions)
+- [Mediator conventions](#mediator-conventions)
   - [Use only one `SaveChanges` in handler](#use-only-one-savechanges-in-handler)
   - [Always validate request](#always-validate-request)
   - [Place `Handler`, `Request` and `Response` in the same file](#place-handler-request-and-response-in-the-same-file)
@@ -632,7 +632,7 @@ var blogsWithSameName = blogs
     .ToList();
 ```
 
-## MediatR conventions
+## Mediator conventions
 
 ### CommandQuery naming
 

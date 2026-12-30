@@ -33,6 +33,9 @@
 	<ItemGroup>
 		<!-- Document generation packages -->
 		<PackageReference Include="Markdig" />
+		<!-- Referenced here too: the package's source generator registers this assembly's handlers, and an analyzer does
+		     not reach a project through a project reference. -->
+		<PackageReference Include="Moberg.Warp.Mediator" />
 	</ItemGroup>
 
 </Project>

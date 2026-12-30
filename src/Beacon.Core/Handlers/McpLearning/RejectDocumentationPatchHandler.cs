@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Enums;
@@ -8,9 +8,9 @@ using Beacon.Core.SecurityAudit;
 namespace Beacon.Core.Handlers.McpLearning;
 
 internal sealed class RejectDocumentationPatchHandler(IDbContextFactory<BeaconContext> contextFactory, ISecurityAuditRecorder securityAudit)
-    : IRequestHandler<RejectDocumentationPatchCommand>
+    : IRequestHandler<RejectDocumentationPatchCommand, Unit>
 {
-    public async Task Handle(RejectDocumentationPatchCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(RejectDocumentationPatchCommand request, CancellationToken cancellationToken)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
         var patch = await context.McpDocumentationPatches.FindAsync([request.PatchId], cancellationToken)
@@ -25,10 +25,12 @@ internal sealed class RejectDocumentationPatchHandler(IDbContextFactory<BeaconCo
 
         await securityAudit.StageAsync(context, DocumentationPatchAudit.Decided(SecurityAuditActions.DocumentationPatchRejected, patch), cancellationToken);
         await context.SaveChangesAsync(cancellationToken);
+
+        return Unit.Value;
     }
 }
 
-public record RejectDocumentationPatchCommand : IRequest, IProjectAuthorizedRequest
+public record RejectDocumentationPatchCommand : IRequest<Unit>, IProjectAuthorizedRequest
 {
     public required int PatchId { get; init; }
     [ProjectScopeExempt("the caller, set by the endpoint; not a project resource")]

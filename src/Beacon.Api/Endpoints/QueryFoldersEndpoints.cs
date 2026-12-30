@@ -1,5 +1,5 @@
 using Beacon.Core.Handlers.QueryFolders;
-using MediatR;
+using Warp.Core.Handlers;
 
 namespace Beacon.Api.Endpoints;
 

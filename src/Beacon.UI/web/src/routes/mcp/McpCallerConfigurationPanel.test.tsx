@@ -13,6 +13,7 @@ const CONFIGURED = {
   issuers: [`https://login.microsoftonline.com/${TENANT}/v2.0`],
   audiences: ['api://beacon'],
   allowedTenants: [TENANT],
+  oidc: null,
   users: {
     enabled: true,
     requiredRoles: ['Mcp.Analyst'],
@@ -82,6 +83,33 @@ describe('McpCallerConfigurationPanel', () => {
 
     expect(await screen.findByText('No tenant is allowed')).toBeInTheDocument();
     expect(screen.getByText('None: every token is refused')).toBeInTheDocument();
+  });
+
+  it('shows the OpenID Connect provider in place of the tenants, without the tenant warning', async () => {
+    serve({
+      ...CONFIGURED,
+      allowedTenants: [],
+      systems: [],
+      oidc: {
+        authority: 'https://id.example.test/realms/main',
+        requiredScopes: ['mcp'],
+        allowedClientIds: ['mcp-client'],
+        allowAnyClient: false,
+        subjectClaim: 'sub',
+        rolesClaim: 'app_roles',
+        groupsClaim: null,
+      },
+    });
+    renderWithProviders(<McpCallerConfigurationPanel />);
+
+    const provider = within(await screen.findByRole('region', { name: 'OpenID Connect provider' }));
+    expect(provider.getByText('https://id.example.test/realms/main')).toBeInTheDocument();
+    expect(provider.getByText('mcp-client')).toBeInTheDocument();
+    expect(provider.getByText('app_roles')).toBeInTheDocument();
+    expect(provider.getByText('None: no group is read')).toBeInTheDocument();
+    expect(screen.getByText('Any user of the provider')).toBeInTheDocument();
+    expect(screen.queryByText('Allowed tenants')).not.toBeInTheDocument();
+    expect(screen.queryByText('No tenant is allowed')).not.toBeInTheDocument();
   });
 
   it('says so when the mappings are configured but not applied', async () => {

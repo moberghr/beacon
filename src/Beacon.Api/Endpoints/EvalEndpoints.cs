@@ -2,13 +2,13 @@ using Beacon.Api.Authentication;
 using Beacon.Core.Authorization;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Handlers.McpEval;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Beacon.Api.Endpoints;
 
 /// <summary>
-/// REST surface for the MCP text-to-SQL eval harness (§ Architecture ①). One endpoint = one MediatR
+/// REST surface for the MCP text-to-SQL eval harness (§ Architecture ①). One endpoint = one request
 /// handler (§2.1.1); endpoints stay thin — resolve path/body, call <c>mediator.Send</c>, return the
 /// result. The run trigger resolves the acting user for the run's audit column via
 /// <see cref="IActorUserResolver"/>.

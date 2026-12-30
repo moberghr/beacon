@@ -10,7 +10,7 @@ using Beacon.Core.Handlers.DataQuality.GetEvaluationHistory;
 using Beacon.Core.Handlers.DataQuality.SetDataContractOwner;
 using Beacon.Core.Handlers.DataQuality.UpdateDataContract;
 using Beacon.Core.Models.DataQuality;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Beacon.Api.Endpoints;

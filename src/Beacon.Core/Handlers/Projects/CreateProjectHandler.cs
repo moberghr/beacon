@@ -1,5 +1,5 @@
 using System.Data;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -26,7 +26,7 @@ internal sealed class CreateProjectHandler(
     ILogger<CreateProjectHandler> logger)
     : IRequestHandler<CreateProjectCommand, CreateProjectResult>
 {
-    public async Task<CreateProjectResult> Handle(
+    public async Task<CreateProjectResult> HandleAsync(
         CreateProjectCommand request,
         CancellationToken cancellationToken)
     {

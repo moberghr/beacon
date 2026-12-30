@@ -49,7 +49,7 @@ public class ChangeApprovalOutcomeTests
         var first = store.AddRecipient(Destination);
         var second = store.AddRecipient(Moved, ChangeApprovalStore.HookHash(Moved));
 
-        var created = await CreateHandler(store, trackContracts: true).Handle(CreateCommand([first.Id, second.Id], Rule(CountSql)), CancellationToken.None);
+        var created = await CreateHandler(store, trackContracts: true).HandleAsync(CreateCommand([first.Id, second.Id], Rule(CountSql)), CancellationToken.None);
 
         created.AwaitingApproval.Should().BeTrue();
         store.Saved.OfType<Recipient>().Should().BeEmpty("the recipients are linked, not inserted or rewritten");
@@ -69,7 +69,7 @@ public class ChangeApprovalOutcomeTests
         var notifier = new Mock<IApprovalNotifier>();
 
         await RecipientUpdateHandler(store, new BeaconConfiguration(), notifier.Object)
-            .Handle(new UpdateRecipientCommand(recipient.Id, recipient.Name, null, "https://third.example.net/in", (int)NotificationType.Webhook, null, null), CancellationToken.None);
+            .HandleAsync(new UpdateRecipientCommand(recipient.Id, recipient.Name, null, "https://third.example.net/in", (int)NotificationType.Webhook, null, null), CancellationToken.None);
 
         recipient.ApprovedDestinationHash.Should().BeNull();
         pending.Status.Should().Be(ApprovalStatus.Superseded);
@@ -87,7 +87,7 @@ public class ChangeApprovalOutcomeTests
         var pending = store.AddRequest(ChangeApprovalKind.CustomSqlRules, contract.Id, CustomSqlRuleDefinition.SetHash([SqlHash(CountSql)]), "ext-ben");
 
         await ContractUpdateHandler(store, new BeaconConfiguration())
-            .Handle(UpdateCommand(contract, Rule(changeTheWaitingRule ? CountSql + " WHERE 1 = 1" : CountSql), Volume()), CancellationToken.None);
+            .HandleAsync(UpdateCommand(contract, Rule(changeTheWaitingRule ? CountSql + " WHERE 1 = 1" : CountSql), Volume()), CancellationToken.None);
 
         pending.Status.Should().Be(expected);
     }
@@ -107,7 +107,7 @@ public class ChangeApprovalOutcomeTests
         store.RuleReads = new ReadsInTheTransactionSee(store.Rules.ToList(), gained, () => store.Offline.Timeline.Contains(SqlCapture.TransactionBegun));
         contract.Rules = gained;
 
-        var act = () => ContractUpdateHandler(store, TestChangeApprovals.On()).Handle(UpdateCommand(contract, Volume()), CancellationToken.None);
+        var act = () => ContractUpdateHandler(store, TestChangeApprovals.On()).HandleAsync(UpdateCommand(contract, Volume()), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconConflictException>().WithMessage(UpdateDataContractHandler.RulesChangedMessage);
         store.Offline.Commits.Should().Be(0);
@@ -135,8 +135,8 @@ public class ChangeApprovalOutcomeTests
                 TestChangeApprovals.Deliveries(store.Factory(), store.Protector, TestChangeApprovals.On()),
                 store.Protector,
                 TestChangeApprovals.Hasher)
-            .Handle(new GetRecipientsQuery(), CancellationToken.None);
-        var detail = await new GetDataContractDetailHandler(store.Factory(), TestChangeApprovals.On()).Handle(new GetDataContractDetailQuery(contract.Id), CancellationToken.None);
+            .HandleAsync(new GetRecipientsQuery(), CancellationToken.None);
+        var detail = await new GetDataContractDetailHandler(store.Factory(), TestChangeApprovals.On()).HandleAsync(new GetDataContractDetailQuery(contract.Id), CancellationToken.None);
 
         jobs[job.Id].Should().BeEquivalentTo(new { PendingRequestId = (int?)null, LastDecision = new { Status = ApprovalStatus.Rejected, Comment = "Copy from the replica instead." } });
         recipients.Items.Single().Should().BeEquivalentTo(

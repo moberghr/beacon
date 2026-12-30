@@ -9,6 +9,7 @@ using Beacon.AI.Services.Embeddings;
 using Beacon.AI.Services.GitHub;
 using Beacon.AI.Services.Knowledge;
 using Beacon.AI.Services.LlmProviders;
+using Warp.Core.Handlers;
 
 using Beacon.AI.Services.Mcp;
 using Beacon.Core;
@@ -93,8 +94,8 @@ public static class ServiceConfiguration
         // Bootstrap configuration — manager owns the live snapshot after construction.
         services.AddSingleton(llmConfig);
 
-        // MediatR for AI handlers
-        services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(ServiceConfiguration).Assembly));
+        // The AI request handlers
+        services.AddWarpMediator(null, typeof(ServiceConfiguration).Assembly);
 
         // Request queue for rate limiting — registered BEFORE the delegating provider so
         // DelegatingLlmProvider can resolve it. Built from the bootstrap config: its queue-wait limits stay those, while

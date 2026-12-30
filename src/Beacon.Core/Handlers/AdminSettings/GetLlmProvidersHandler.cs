@@ -1,13 +1,13 @@
 using Beacon.Core.Authorization;
 using Beacon.Core.Services;
-using MediatR;
+using Warp.Core.Handlers;
 
 namespace Beacon.Core.Handlers.AdminSettings;
 
 internal sealed class GetLlmProvidersHandler(ILlmProviderCatalog catalog)
     : IRequestHandler<GetLlmProvidersQuery, GetLlmProvidersResult>
 {
-    public Task<GetLlmProvidersResult> Handle(GetLlmProvidersQuery request, CancellationToken cancellationToken)
+    public Task<GetLlmProvidersResult> HandleAsync(GetLlmProvidersQuery request, CancellationToken cancellationToken)
     {
         return Task.FromResult(new GetLlmProvidersResult(catalog.AiEnabled, catalog.Registered));
     }

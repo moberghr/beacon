@@ -48,7 +48,7 @@ public class RecipientApprovalTests
     {
         var store = new ChangeApprovalStore();
 
-        var created = await CreateHandler(store, TestChangeApprovals.On()).Handle(Create(Destination), CancellationToken.None);
+        var created = await CreateHandler(store, TestChangeApprovals.On()).HandleAsync(Create(Destination), CancellationToken.None);
         store.Commit();
 
         var recipient = store.Recipients.Should().ContainSingle().Subject;
@@ -77,7 +77,7 @@ public class RecipientApprovalTests
         var store = new ChangeApprovalStore();
         var configuration = new BeaconConfiguration { ApprovalWorkflow = new ApprovalWorkflowOptions { Enabled = enabled, CoversRecipientDestinations = covers } };
 
-        await CreateHandler(store, configuration).Handle(Create(Destination), CancellationToken.None);
+        await CreateHandler(store, configuration).HandleAsync(Create(Destination), CancellationToken.None);
         store.Commit();
 
         store.Recipients.Should().ContainSingle().Which.ApprovedDestinationHash.Should().BeNull();
@@ -93,7 +93,7 @@ public class RecipientApprovalTests
         var store = new ChangeApprovalStore();
         var recipient = store.AddRecipient(Destination);
 
-        await UpdateHandler(store, TestChangeApprovals.On()).Handle(Update(recipient, Moved), CancellationToken.None);
+        await UpdateHandler(store, TestChangeApprovals.On()).HandleAsync(Update(recipient, Moved), CancellationToken.None);
         store.Commit();
 
         recipient.ApprovedDestinationHash.Should().Be(ChangeApprovalStore.HookHash(Destination));
@@ -113,8 +113,8 @@ public class RecipientApprovalTests
         var grandfathered = store.AddRecipient(Destination);
         var approved = store.AddRecipient(Destination, ChangeApprovalStore.HookHash(Destination));
 
-        await UpdateHandler(store, TestChangeApprovals.On()).Handle(Update(grandfathered, null, "renamed"), CancellationToken.None);
-        await UpdateHandler(store, TestChangeApprovals.On()).Handle(Update(approved, null, "renamed too"), CancellationToken.None);
+        await UpdateHandler(store, TestChangeApprovals.On()).HandleAsync(Update(grandfathered, null, "renamed"), CancellationToken.None);
+        await UpdateHandler(store, TestChangeApprovals.On()).HandleAsync(Update(approved, null, "renamed too"), CancellationToken.None);
         store.Commit();
 
         grandfathered.Name.Should().Be("renamed");
@@ -132,7 +132,7 @@ public class RecipientApprovalTests
         var pending = store.AddRequest(ChangeApprovalKind.RecipientDestination, recipient.Id, ChangeApprovalStore.HookHash(Moved), Ada);
         var notifier = new Mock<IApprovalNotifier>();
 
-        await UpdateHandler(store, TestChangeApprovals.On(), notifier.Object).Handle(Update(recipient, Destination), CancellationToken.None);
+        await UpdateHandler(store, TestChangeApprovals.On(), notifier.Object).HandleAsync(Update(recipient, Destination), CancellationToken.None);
         store.Commit();
 
         pending.Status.Should().Be(ApprovalStatus.Superseded);
@@ -149,7 +149,7 @@ public class RecipientApprovalTests
         var pending = store.AddRequest(ChangeApprovalKind.RecipientDestination, recipient.Id, ChangeApprovalStore.HookHash(Moved), Ada);
         const string third = "https://hooks.example.com/services/third";
 
-        await UpdateHandler(store, TestChangeApprovals.On()).Handle(Update(recipient, third), CancellationToken.None);
+        await UpdateHandler(store, TestChangeApprovals.On()).HandleAsync(Update(recipient, third), CancellationToken.None);
         store.Commit();
 
         pending.Status.Should().Be(ApprovalStatus.Superseded);
@@ -165,7 +165,7 @@ public class RecipientApprovalTests
         var recipient = store.AddRecipient(Moved, ChangeApprovalStore.HookHash(Destination));
         var pending = store.AddRequest(ChangeApprovalKind.RecipientDestination, recipient.Id, ChangeApprovalStore.HookHash(Moved), "ext-ben");
 
-        var act = () => UpdateHandler(store, TestChangeApprovals.On()).Handle(Update(recipient, Destination), CancellationToken.None);
+        var act = () => UpdateHandler(store, TestChangeApprovals.On()).HandleAsync(Update(recipient, Destination), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconConflictException>().WithMessage(ChangeApprovalSubmitter.OtherPendingMessage(ChangeApprovalKind.RecipientDestination));
         pending.Status.Should().Be(ApprovalStatus.Pending);
@@ -180,7 +180,7 @@ public class RecipientApprovalTests
         var recipient = store.AddRecipient(Moved, ChangeApprovalStore.HookHash(Destination));
         store.AddRequest(ChangeApprovalKind.RecipientDestination, recipient.Id, ChangeApprovalStore.HookHash(Moved), Ada, ApprovalStatus.Rejected);
 
-        await UpdateHandler(store, TestChangeApprovals.On()).Handle(Update(recipient, null), CancellationToken.None);
+        await UpdateHandler(store, TestChangeApprovals.On()).HandleAsync(Update(recipient, null), CancellationToken.None);
         store.Commit();
 
         store.Requests.Should().ContainSingle(x => x.Status == ApprovalStatus.Pending)
@@ -194,7 +194,7 @@ public class RecipientApprovalTests
         var store = new ChangeApprovalStore();
         var recipient = store.AddRecipient(Destination, ChangeApprovalStore.HookHash(Destination));
 
-        await UpdateHandler(store, new BeaconConfiguration()).Handle(Update(recipient, Moved), CancellationToken.None);
+        await UpdateHandler(store, new BeaconConfiguration()).HandleAsync(Update(recipient, Moved), CancellationToken.None);
 
         recipient.ApprovedDestinationHash.Should().BeNull();
         store.Requests.Should().BeEmpty();
@@ -208,7 +208,7 @@ public class RecipientApprovalTests
         var store = new ChangeApprovalStore();
         var recipient = store.AddRecipient(Destination);
 
-        var act = () => UpdateHandler(store, TestChangeApprovals.On(), caller: TestChangeApprovals.Caller(null)).Handle(Update(recipient, Moved), CancellationToken.None);
+        var act = () => UpdateHandler(store, TestChangeApprovals.On(), caller: TestChangeApprovals.Caller(null)).HandleAsync(Update(recipient, Moved), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>().WithMessage(ChangeApprovalSubmitter.UnidentifiedRequesterMessage);
         store.Protector.Unprotect(recipient.Destination).Should().Be(Destination);
@@ -227,7 +227,7 @@ public class RecipientApprovalTests
         var recipient = store.AddRecipient(Moved, ChangeApprovalStore.HookHash(Destination));
         var pending = store.AddRequest(ChangeApprovalKind.RecipientDestination, recipient.Id, ChangeApprovalStore.HookHash(Moved), Ada);
 
-        await UpdateHandler(store, TestChangeApprovals.On(), caller: TestChangeApprovals.Caller("ext-ben")).Handle(Update(recipient, null, "renamed"), CancellationToken.None);
+        await UpdateHandler(store, TestChangeApprovals.On(), caller: TestChangeApprovals.Caller("ext-ben")).HandleAsync(Update(recipient, null, "renamed"), CancellationToken.None);
         store.Commit();
 
         recipient.Name.Should().Be("renamed");
@@ -249,7 +249,7 @@ public class RecipientApprovalTests
         var pending = store.AddRequest(ChangeApprovalKind.RecipientDestination, recipient.Id, ChangeApprovalStore.HookHash(Moved), Ada);
         var notifier = new Mock<IApprovalNotifier>();
 
-        await ReplacedKeyUpdateHandler(store, TestChangeApprovals.Caller("ext-ben"), notifier.Object).Handle(Update(recipient, null, "renamed"), CancellationToken.None);
+        await ReplacedKeyUpdateHandler(store, TestChangeApprovals.Caller("ext-ben"), notifier.Object).HandleAsync(Update(recipient, null, "renamed"), CancellationToken.None);
         store.Commit();
 
         recipient.Name.Should().Be("renamed");
@@ -269,7 +269,7 @@ public class RecipientApprovalTests
         var recipient = store.AddRecipient(Moved, ChangeApprovalStore.HookHash(Destination));
         var pending = store.AddRequest(ChangeApprovalKind.RecipientDestination, recipient.Id, ChangeApprovalStore.HookHash(Moved), Ada);
 
-        var act = () => ReplacedKeyUpdateHandler(store, TestChangeApprovals.Caller("ext-ben")).Handle(Update(recipient, Destination), CancellationToken.None);
+        var act = () => ReplacedKeyUpdateHandler(store, TestChangeApprovals.Caller("ext-ben")).HandleAsync(Update(recipient, Destination), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconConflictException>().WithMessage(ChangeApprovalSubmitter.OtherPendingMessage(ChangeApprovalKind.RecipientDestination));
         pending.Should().BeEquivalentTo(new { Status = ApprovalStatus.Pending, RequestedByUserId = Ada }, x => x.ExcludingMissingMembers());
@@ -284,7 +284,7 @@ public class RecipientApprovalTests
         var pending = store.AddRequest(ChangeApprovalKind.RecipientDestination, recipient.Id, ChangeApprovalStore.HookHash(Moved), Ada);
         const string third = "https://hooks.example.com/services/third";
 
-        await ReplacedKeyUpdateHandler(store, TestChangeApprovals.Caller(Ada)).Handle(Update(recipient, third), CancellationToken.None);
+        await ReplacedKeyUpdateHandler(store, TestChangeApprovals.Caller(Ada)).HandleAsync(Update(recipient, third), CancellationToken.None);
         store.Commit();
 
         pending.Status.Should().Be(ApprovalStatus.Superseded);
@@ -305,7 +305,7 @@ public class RecipientApprovalTests
         var unverifiable = RecipientDestinationDefinition.Hash(ReplacedKeyHasher, NotificationType.Webhook, Moved, null);
         var pending = store.AddRequest(ChangeApprovalKind.RecipientDestination, recipient.Id, unverifiable, Ada);
 
-        var act = () => UpdateHandler(store, TestChangeApprovals.On(), caller: TestChangeApprovals.Caller("ext-ben")).Handle(Update(recipient, null, "renamed"), CancellationToken.None);
+        var act = () => UpdateHandler(store, TestChangeApprovals.On(), caller: TestChangeApprovals.Caller("ext-ben")).HandleAsync(Update(recipient, null, "renamed"), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconConflictException>().WithMessage(ChangeApprovalSubmitter.OtherPendingMessage(ChangeApprovalKind.RecipientDestination));
         pending.Should().BeEquivalentTo(new { Status = ApprovalStatus.Pending, RequestedByUserId = Ada, DefinitionHash = unverifiable }, x => x.ExcludingMissingMembers());
@@ -322,7 +322,7 @@ public class RecipientApprovalTests
         var recipient = store.AddRecipient(Destination);
         recipient.Destination = new RecipientSecretProtector(new EncryptionService("another-key-for-this-test")).Protect(Destination);
 
-        await UpdateHandler(store, TestChangeApprovals.On()).Handle(Update(recipient, Moved), CancellationToken.None);
+        await UpdateHandler(store, TestChangeApprovals.On()).HandleAsync(Update(recipient, Moved), CancellationToken.None);
         store.Commit();
 
         recipient.ApprovedDestinationHash.Should().Be(ChangeApprovalHashes.NothingApproved);
@@ -343,7 +343,7 @@ public class RecipientApprovalTests
         var pending = store.AddRequest(ChangeApprovalKind.RecipientDestination, recipient.Id, ChangeApprovalStore.HookHash(Moved), "EXT-ADA");
         const string third = "https://hooks.example.com/services/third";
 
-        await UpdateHandler(store, TestChangeApprovals.On()).Handle(Update(recipient, third), CancellationToken.None);
+        await UpdateHandler(store, TestChangeApprovals.On()).HandleAsync(Update(recipient, third), CancellationToken.None);
         store.Commit();
 
         pending.Status.Should().Be(ApprovalStatus.Superseded);
@@ -360,7 +360,7 @@ public class RecipientApprovalTests
         var selfApproval = TestChangeApprovals.On(allowSelfApproval: true);
         var create = new CreateRecipientHandler(store.Factory(), Editor(store), TestChangeApprovals.Recipients(store.Protector, selfApproval, TestChangeApprovals.Caller(null)), TestProjectAccess.Actors(), new RecordingSecurityAudit());
 
-        var created = await create.Handle(Create(Destination), CancellationToken.None);
+        var created = await create.HandleAsync(Create(Destination), CancellationToken.None);
         store.Commit();
 
         var recipient = store.Recipients.Should().ContainSingle().Subject;
@@ -385,7 +385,7 @@ public class RecipientApprovalTests
         var recipient = store.AddRecipient(Moved, ChangeApprovalStore.HookHash(Destination));
         var pending = store.AddRequest(ChangeApprovalKind.RecipientDestination, recipient.Id, ChangeApprovalStore.HookHash(Moved), requestedBy: null);
 
-        var act = () => UpdateHandler(store, TestChangeApprovals.On(allowSelfApproval: true)).Handle(Update(recipient, Destination), CancellationToken.None);
+        var act = () => UpdateHandler(store, TestChangeApprovals.On(allowSelfApproval: true)).HandleAsync(Update(recipient, Destination), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconConflictException>().WithMessage(ChangeApprovalSubmitter.OtherPendingMessage(ChangeApprovalKind.RecipientDestination));
         pending.Status.Should().Be(ApprovalStatus.Pending);
@@ -436,7 +436,7 @@ public class RecipientApprovalTests
                 Recipients = [Attached(awaiting), Attached(rejected), Attached(delivering)]
             });
 
-        var detail = await new GetSubscriptionDetailHandler(subscriptions.Object, Deliveries(store)).Handle(new GetSubscriptionDetailQuery(5), CancellationToken.None);
+        var detail = await new GetSubscriptionDetailHandler(subscriptions.Object, Deliveries(store)).HandleAsync(new GetSubscriptionDetailQuery(5), CancellationToken.None);
 
         detail.Detail.Recipients.Select(x => (x.Id, x.AwaitingApproval, x.PendingApprovalRequestId)).Should().Equal(
             (awaiting.Id, true, pending.Id),
@@ -474,7 +474,7 @@ public class RecipientApprovalTests
     {
         var store = new ChangeApprovalStore();
         var recipient = store.AddRecipient(Destination);
-        await UpdateHandler(store, TestChangeApprovals.On()).Handle(Update(recipient, "https://other.example.org/in/" + Secret), CancellationToken.None);
+        await UpdateHandler(store, TestChangeApprovals.On()).HandleAsync(Update(recipient, "https://other.example.org/in/" + Secret), CancellationToken.None);
         store.Commit();
         var request = store.Requests.Single();
 

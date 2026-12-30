@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.Extensions.Logging;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Data;
@@ -17,7 +17,7 @@ internal sealed class GetGlossaryTermsHandler(IDbContextFactory<BeaconContext> c
     ILogger<GetGlossaryTermsHandler>? logger = null)
     : IRequestHandler<GetGlossaryTermsQuery, List<GlossaryTermItem>>
 {
-    public async Task<List<GlossaryTermItem>> Handle(GetGlossaryTermsQuery request, CancellationToken cancellationToken)
+    public async Task<List<GlossaryTermItem>> HandleAsync(GetGlossaryTermsQuery request, CancellationToken cancellationToken)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 

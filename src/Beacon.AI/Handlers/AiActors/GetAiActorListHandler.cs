@@ -3,7 +3,7 @@ using Beacon.Core.Authorization.ProjectAccess;
 using Beacon.Core.Data;
 using Beacon.Core.Handlers.AiActors;
 using Beacon.Core.Helpers;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 
 namespace Beacon.AI.Handlers.AiActors;
@@ -13,7 +13,7 @@ internal sealed class GetAiActorListHandler(IDbContextFactory<BeaconContext> con
 {
     private const int InstructionsPreviewLength = 100;
 
-    public async Task<PagedList<AiActorListItem>> Handle(
+    public async Task<PagedList<AiActorListItem>> HandleAsync(
         GetAiActorListQuery request,
         CancellationToken cancellationToken)
     {

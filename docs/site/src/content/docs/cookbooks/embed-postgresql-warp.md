@@ -39,9 +39,9 @@ dotnet add package Moberg.Beacon.UI
 dotnet add package Moberg.Beacon.AI
 dotnet add package Moberg.Beacon.MCP
 dotnet add package Moberg.Beacon.Connector.PostgreSql
-dotnet add package Moberg.Warp.Core --version 8.5.1
-dotnet add package Moberg.Warp.Worker --version 8.5.1
-dotnet add package Moberg.Warp.Provider.PostgreSql --version 8.5.1
+dotnet add package Moberg.Warp.Core --version 11.0.0
+dotnet add package Moberg.Warp.Worker --version 11.0.0
+dotnet add package Moberg.Warp.Provider.PostgreSql --version 11.0.0
 dotnet add package EFCore.NamingConventions
 dotnet add package Microsoft.EntityFrameworkCore.Design
 ```
@@ -109,9 +109,10 @@ public static class BeaconWarp
     }
 }
 
-// Warp registers this behaviour for every job. It is what marks the job's scope as system work.
+// Warp registers this behaviour. It is what marks a job's scope as system work. Keep the IJob constraint: Beacon's
+// in-memory requests run through the same pipeline and are never system work.
 public sealed class SystemWorkBehavior<TRequest, TResponse>(ISystemWorkScope systemWork) : IPipelineBehavior<TRequest, TResponse>
-    where TRequest : IRequest<TResponse>
+    where TRequest : IJob, IRequest<TResponse>
 {
     public Task<TResponse> HandleAsync(TRequest request, RequestHandlerDelegate<TRequest, TResponse> next, CancellationToken cancellationToken)
     {
@@ -162,7 +163,7 @@ public sealed class BeaconScheduler(IRecurringJobPublisher recurring, WarpDbCont
 }
 ```
 
-Recurring jobs are keyed by the entity id, never by the name. Five of the other `IBeaconScheduler` members (`AddOrUpdateDataQualityJob`, `RemoveDataQualityJob`, `EnqueueProjectDocumentation`, `EnqueueAiActorThinkCycle`, `EnqueueMcpEval`) have default bodies that throw `NotImplementedException` until you implement them, and `EnqueueMetadataRefresh` and `EnqueueBackgroundTask` default to doing nothing (a background task then runs in the request that started it). Implement the ones for the features you use.
+Recurring jobs are keyed by the entity id, never by the name. Five of the other `IBeaconScheduler` members (`AddOrUpdateDataQualityJob`, `RemoveDataQualityJob`, `EnqueueProjectDocumentation`, `EnqueueAiActorThinkCycle`, `EnqueueMcpEval`) have default bodies that throw `NotImplementedException` until you implement them, and `EnqueueMetadataRefresh` and `EnqueueBackgroundTask` default to doing nothing (a background task then runs in the request that started it). While `IndexesDocumentsInBackground` is `false`, its default, written documents are embedded in the request too; `EnqueueDocumentIndexing` moves that to a job. Implement the ones for the features you use.
 
 Beacon also expects these recurring maintenance jobs. `mcp-learning-cleanup` is in the code above. Write one `IJob` plus handler for each of the others, in the same shape, and register each in `StartBeaconWarpAsync` with `recurring.AddOrUpdateRecurringJob(new XJob(), id, cron)` (`recurring` is the scope's `IRecurringJobPublisher`). The handler code is in [Background jobs](/integrate/background-jobs/#reference-implementation-moberg-warp).
 

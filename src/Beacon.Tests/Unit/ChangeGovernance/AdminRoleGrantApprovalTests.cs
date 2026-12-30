@@ -51,7 +51,7 @@ public class AdminRoleGrantApprovalTests
         harness.Holds(CidId, ViewerRole);
         var cid = harness.Store.Users.Single(x => x.Id == CidId);
 
-        await harness.SetRoles(Ada, AdaId).Handle(new SetUserRolesCommand(CidId, [ViewerRole, EditorRole, AdminRole]), CancellationToken.None);
+        await harness.SetRoles(Ada, AdaId).HandleAsync(new SetUserRolesCommand(CidId, [ViewerRole, EditorRole, AdminRole]), CancellationToken.None);
         harness.Store.Commit();
 
         harness.Store.Saved.OfType<BeaconUserRole>().Should().ContainSingle().Which.RoleId.Should().Be(EditorRole);
@@ -83,7 +83,7 @@ public class AdminRoleGrantApprovalTests
         var harness = new Harness();
         var cid = harness.Store.Users.Single(x => x.Id == CidId);
 
-        await harness.SetRoles(Ada, AdaId).Handle(new SetUserRolesCommand(CidId, [AdminRole]), CancellationToken.None);
+        await harness.SetRoles(Ada, AdaId).HandleAsync(new SetUserRolesCommand(CidId, [AdminRole]), CancellationToken.None);
         harness.Store.Commit();
 
         harness.Store.Saved.OfType<BeaconUserRole>().Should().BeEmpty();
@@ -99,7 +99,7 @@ public class AdminRoleGrantApprovalTests
         var harness = new Harness();
         var pending = harness.Store.AddRequest(ChangeApprovalKind.AdminRoleGrant, CidId, AdminRoleGrantApproval.Hash(CidId, AdminRole, "before"), Ben);
 
-        await harness.SetRoles(Ada, AdaId).Handle(new SetUserRolesCommand(CidId, [AdminRole]), CancellationToken.None);
+        await harness.SetRoles(Ada, AdaId).HandleAsync(new SetUserRolesCommand(CidId, [AdminRole]), CancellationToken.None);
         harness.Store.Commit();
 
         harness.Store.Requests.Should().ContainSingle().Which.Should().BeSameAs(pending);
@@ -112,7 +112,7 @@ public class AdminRoleGrantApprovalTests
         var harness = new Harness();
         harness.Holds(CidId, AdminRole, ViewerRole);
 
-        await harness.SetRoles(Ada, AdaId).Handle(new SetUserRolesCommand(CidId, [ViewerRole, ApproverRole]), CancellationToken.None);
+        await harness.SetRoles(Ada, AdaId).HandleAsync(new SetUserRolesCommand(CidId, [ViewerRole, ApproverRole]), CancellationToken.None);
 
         harness.Store.UserRoles.Should().NotContain(x => x.UserId == CidId && x.RoleId == AdminRole);
         harness.Store.Saved.OfType<BeaconUserRole>().Should().ContainSingle(x => x.RoleId == ApproverRole);
@@ -124,7 +124,7 @@ public class AdminRoleGrantApprovalTests
     {
         var harness = new Harness(covers: false);
 
-        await harness.SetRoles(Ada, AdaId).Handle(new SetUserRolesCommand(CidId, [AdminRole]), CancellationToken.None);
+        await harness.SetRoles(Ada, AdaId).HandleAsync(new SetUserRolesCommand(CidId, [AdminRole]), CancellationToken.None);
 
         harness.Store.Saved.OfType<BeaconUserRole>().Should().ContainSingle().Which.RoleId.Should().Be(AdminRole);
         harness.Store.Saved.OfType<ChangeApprovalRequest>().Should().BeEmpty();
@@ -136,7 +136,7 @@ public class AdminRoleGrantApprovalTests
     {
         var harness = new Harness(allowSelfApproval: true);
 
-        var act = () => harness.SetRoles(null, AdaId).Handle(new SetUserRolesCommand(CidId, [EditorRole, AdminRole]), CancellationToken.None);
+        var act = () => harness.SetRoles(null, AdaId).HandleAsync(new SetUserRolesCommand(CidId, [EditorRole, AdminRole]), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>().WithMessage(AdminRoleGrantApproval.UnidentifiedRequesterMessage);
         harness.Store.Saved.Should().BeEmpty();
@@ -459,7 +459,7 @@ public class AdminRoleGrantApprovalTests
         var outdated = harness.Store.AddRequest(ChangeApprovalKind.AdminRoleGrant, CidId, AdminRoleGrantApproval.Hash(CidId, AdminRole, "before"), Ben);
         harness.Store.Users.Single(x => x.Id == CidId).SecurityStamp = "renewed";
 
-        await harness.SetRoles(Ada, AdaId).Handle(new SetUserRolesCommand(CidId, [AdminRole]), CancellationToken.None);
+        await harness.SetRoles(Ada, AdaId).HandleAsync(new SetUserRolesCommand(CidId, [AdminRole]), CancellationToken.None);
         harness.Store.Commit();
 
         outdated.Status.Should().Be(ApprovalStatus.Superseded);

@@ -158,6 +158,7 @@ builder.Services.AddBeaconServices(builder.Configuration, options => { /* … */
 | `Authorization.Enabled` | `false` | Role-based authorization. Turn it on in every real deployment. |
 | `AddAuthorizationProvider<T>()` | user store when user management is on, otherwise allow-all | Custom `IBeaconAuthorizationProvider` (global read/write ceiling per user). |
 | `Authentication.EnableLoginForm` | `false` | Beacon's login page and the redirect of signed-out browsers to `/beacon/login`. |
+| `Authentication.HostSchemes` | empty | Your own sign-in schemes Beacon accepts on its routes and the realtime hub. See [Name your sign-in scheme](/integrate/authentication/#name-your-sign-in-scheme). |
 | `AddAuthenticationProvider<T>()` | user store when user management is on | Password check. `DatabaseAuthenticationProvider` uses Beacon's user store. |
 | `Authentication.CookieExpirationHours` / `RememberMeExpirationDays` | `24` / `30` | Requested cookie lifetime; always capped by the session's absolute lifetime (12 h by default). |
 | `Authentication.LoginRedirectPath` | `/beacon/home` | Where the login page sends a user after sign-in. |
@@ -204,9 +205,14 @@ builder.Services.AddBeaconApiServices(x => x.Realtime = false);
 builder.Services.AddBeaconApiServices(x =>
     x.ConfigureSignalR = signalR => signalR.AddStackExchangeRedis(redisConnectionString));
 
-// Your app owns sign-in: the UI sends signed-out users to your login page.
+// Your app owns sign-in: the UI sends signed-out users to your login page, and Sign out to your logout page.
 builder.Services.AddBeaconApiServices(x =>
-    x.ExternalLogin = new ExternalLoginOptions { LoginUrl = "/account/login", ReturnUrlParameter = "returnUrl" });
+    x.ExternalLogin = new ExternalLoginOptions
+    {
+        LoginUrl = "/account/login",
+        ReturnUrlParameter = "returnUrl",
+        LogoutUrl = "/account/logout"
+    });
 ```
 
 The hub addresses a signed-in session by its `NameIdentifier`, the user's `Users.ExternalId` (the `UserId` of `IBeaconActorAccessor`'s actor). Publish your own events with `IHubContext<BeaconHub>.Clients.User(actor.UserId)`. API keys and MCP callers get no hub user id. Register your own `IUserIdProvider` before `AddBeaconApiServices()` to replace Beacon's.
@@ -224,7 +230,7 @@ The order is load-bearing. Each step depends on the ones before it:
 | 5 | `UseBeaconApiExceptionHandler` (optional) | Turns Beacon's exceptions under `/beacon/api` into problem+json. See [below](#error-responses). |
 | 6 | `UseMcpResourceMetadataChallenge` | Decorates every 401 from `/beacon/mcp` with the RFC 9728 `resource_metadata` pointer; must precede the middleware that writes those 401s. |
 | 7 | `UseAuthentication` (`UseBeaconAuthentication` wires steps 7 to 9) | Your own schemes. A remote sign-in callback (the OIDC form post) is answered here, before the origin check. |
-| 8 | Beacon's authentication | One step: a presented API key (`Authorization: Bearer sk-sem_…`) or bearer JWT (Entra and other OIDC access tokens, when enabled), else the `Beacon.Auth` cookie, fills `HttpContext.User` **before** authorization evaluates policies. A presented key or token wins over any session, so the key's scope and projects apply and an MCP client is never redirected to a login page. |
+| 8 | Beacon's authentication | One step: a presented API key (`Authorization: Bearer sk-sem_…`) or bearer JWT (Entra and other OIDC access tokens, when enabled), else the `Beacon.Auth` cookie, else a session of the schemes in `Authentication.HostSchemes`, fills `HttpContext.User` **before** authorization evaluates policies. A presented key or token wins over any session, so the key's scope and projects apply and an MCP client is never redirected to a login page. |
 | 9 | Origin check | Checks the Host and `Origin` of state-changing, realtime-hub and anonymous requests (`Beacon:Security`). |
 | 10 | `UseAuthorization` | Endpoint policies. |
 | 11 | `LoginFormAuthMiddleware` | Redirects signed-out browsers to `/beacon/login` (only when `EnableLoginForm`) from Beacon routes whose endpoint neither allows anonymous callers nor carries its own authorization. |
@@ -486,6 +492,6 @@ app.MapBeacon();           // API, sign-in, setup, MCP with the Execute policy, 
 
 **No MCP, no AI.** Drop the `Moberg.Beacon.AI` and `Moberg.Beacon.MCP` packages, `UseAI`, `AddBeaconAI`, `AddBeaconMcp`, `UseMcpResourceMetadataChallenge`, `MapBeaconMcp` and `MapMcpDiscovery`.
 
-**Your app owns sign-in.** Leave user management and the login form off, set `BeaconApiOptions.ExternalLogin`, and make sure your authentication produces a principal with `ClaimTypes.NameIdentifier` and a Beacon role claim (`Admin`, `Editor` or `Viewer`). Without Beacon's user store, only the `Admin` role claim grants functional permissions unless `Beacon:Authorization:Roles:HonourHostRoleClaims` is `true`. See [Sign-in & identity](/integrate/authentication/#your-app-owns-sign-in).
+**Your app owns sign-in.** Leave user management and the login form off, set `BeaconApiOptions.ExternalLogin`, name your sign-in scheme in `Authentication.HostSchemes` unless it is your default scheme and you turn realtime off, and make sure your authentication produces a principal with `ClaimTypes.NameIdentifier` and a Beacon role claim (`Admin`, `Editor` or `Viewer`). Without Beacon's user store, only the `Admin` role claim grants functional permissions unless `Beacon:Authorization:Roles:HonourHostRoleClaims` is `true`. See [Sign-in & identity](/integrate/authentication/#your-app-owns-sign-in).
 
 **SQL Server metadata.** Replace `Moberg.Beacon.Core.PostgreSql` with `Moberg.Beacon.Core.SqlServer` and `UsePostgreSql()` with `UseSqlServer()`. Warp needs PostgreSQL for its own tables; with SQL Server, use another runner or give Warp a PostgreSQL database.

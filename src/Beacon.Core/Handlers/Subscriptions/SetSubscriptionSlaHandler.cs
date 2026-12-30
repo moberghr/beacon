@@ -1,5 +1,5 @@
 using Beacon.Core.Data;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Authorization;
 using Beacon.Core.SecurityAudit;
@@ -11,12 +11,12 @@ internal sealed class SetSubscriptionSlaHandler(
     IBeaconActorAccessor actorAccessor,
     ISecurityAuditRecorder securityAudit,
     TimeProvider timeProvider)
-    : IRequestHandler<SetSubscriptionSlaCommand>
+    : IRequestHandler<SetSubscriptionSlaCommand, Unit>
 {
     private const int MinSlaHours = 1;
     private const int MaxSlaHours = 720; // 30 days
 
-    public async Task Handle(SetSubscriptionSlaCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(SetSubscriptionSlaCommand request, CancellationToken cancellationToken)
     {
         if (request.SlaHours.HasValue)
         {
@@ -41,7 +41,7 @@ internal sealed class SetSubscriptionSlaHandler(
         var before = subscription.SlaHours;
         if (before == request.SlaHours)
         {
-            return;
+            return Unit.Value;
         }
 
         subscription.SlaHours = request.SlaHours;
@@ -56,10 +56,12 @@ internal sealed class SetSubscriptionSlaHandler(
             cancellationToken);
 
         await context.SaveChangesAsync(cancellationToken);
+
+        return Unit.Value;
     }
 }
 
-public record SetSubscriptionSlaCommand(int SubscriptionId, int? SlaHours) : IRequest, IProjectAuthorizedRequest
+public record SetSubscriptionSlaCommand(int SubscriptionId, int? SlaHours) : IRequest<Unit>, IProjectAuthorizedRequest
 {
     IEnumerable<ProjectCheck> IProjectAuthorizedRequest.ProjectChecks =>
     [

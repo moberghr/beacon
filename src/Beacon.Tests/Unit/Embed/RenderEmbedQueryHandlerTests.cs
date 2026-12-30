@@ -61,7 +61,7 @@ public class RenderEmbedQueryHandlerTests
     {
         var (grant, _) = _kit.Grant();
 
-        var result = await Handler(grant).Handle(Command(grant, branch: "7"), CancellationToken.None);
+        var result = await Handler(grant).HandleAsync(Command(grant, branch: "7"), CancellationToken.None);
 
         var (sql, parameters) = _executed.Should().ContainSingle().Subject;
         sql.Should().Contain("@p0").And.Contain("@p1").And.NotContain("EU").And.NotContain("{branch}");
@@ -77,7 +77,7 @@ public class RenderEmbedQueryHandlerTests
     {
         var (grant, _) = _kit.Grant();
 
-        var result = await Handler(grant, new McpSettingsData { EnablePiiDetection = false }).Handle(Command(grant), CancellationToken.None);
+        var result = await Handler(grant, new McpSettingsData { EnablePiiDetection = false }).HandleAsync(Command(grant), CancellationToken.None);
 
         result.Rows.Select(x => x["email"]).Should().NotContain(["ana@example.com", "bo@example.com"]);
         result.Rows.Select(x => x["id"]).Should().Equal(1, 2);
@@ -91,7 +91,7 @@ public class RenderEmbedQueryHandlerTests
         _kit.Options.MaxRows = embedLimit;
         _rows = Enumerable.Range(1, 5).Select(x => Row(x, $"u{x}@example.com")).ToList();
 
-        var result = await Handler(grant, new McpSettingsData { MaxRowLimit = projectLimit }).Handle(Command(grant), CancellationToken.None);
+        var result = await Handler(grant, new McpSettingsData { MaxRowLimit = projectLimit }).HandleAsync(Command(grant), CancellationToken.None);
 
         result.MaxRows.Should().Be(expected);
         result.Rows.Should().HaveCount(expected);
@@ -109,7 +109,7 @@ public class RenderEmbedQueryHandlerTests
             .Setup(x => x.ResolveAsync(EmbedTestKit.DataSourceId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(state == RowSecurityState.Denied ? RowSecurityContext.Denied("no_entitlement") : RowSecurityContext.Filtered("tenant"));
 
-        var act = () => Handler(grant, rowSecurity: resolver.Object).Handle(Command(grant), CancellationToken.None);
+        var act = () => Handler(grant, rowSecurity: resolver.Object).HandleAsync(Command(grant), CancellationToken.None);
 
         (await act.Should().ThrowAsync<EmbedUnavailableException>()).Which.Message.Should().Be(EmbedUnavailableException.GenericMessage);
         _executed.Should().BeEmpty();
@@ -124,7 +124,7 @@ public class RenderEmbedQueryHandlerTests
             .Setup(x => x.ExecuteReadOnlyQueryAsync(It.IsAny<DataSource>(), It.IsAny<string>(), It.IsAny<Dictionary<string, object?>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ProviderQueryResult { Success = false, ErrorMessage = "relation \"loans\" does not exist" });
 
-        var act = () => Handler(grant).Handle(Command(grant), CancellationToken.None);
+        var act = () => Handler(grant).HandleAsync(Command(grant), CancellationToken.None);
 
         var thrown = await act.Should().ThrowAsync<EmbedUnavailableException>();
         thrown.Which.Message.Should().Be(EmbedUnavailableException.GenericMessage).And.NotContain("loans");
@@ -137,7 +137,7 @@ public class RenderEmbedQueryHandlerTests
         var (grant, _) = _kit.Grant();
         _kit.Supersede();
 
-        var act = () => Handler(grant).Handle(Command(grant), CancellationToken.None);
+        var act = () => Handler(grant).HandleAsync(Command(grant), CancellationToken.None);
 
         (await act.Should().ThrowAsync<EmbedUnavailableException>()).Which.Reason.Should().Be(EmbedRefusalCodes.Superseded);
         _executed.Should().BeEmpty();
@@ -149,7 +149,7 @@ public class RenderEmbedQueryHandlerTests
         var (grant, _) = _kit.Grant();
         grant.RevokedTime = EmbedTestKit.Now.UtcDateTime;
 
-        var act = () => Handler(grant).Handle(Command(grant), CancellationToken.None);
+        var act = () => Handler(grant).HandleAsync(Command(grant), CancellationToken.None);
 
         (await act.Should().ThrowAsync<EmbedUnavailableException>()).Which.Reason.Should().Be(EmbedRefusalCodes.Revoked);
         _executed.Should().BeEmpty();
@@ -161,7 +161,7 @@ public class RenderEmbedQueryHandlerTests
         var (grant, _) = _kit.Grant();
         _kit.Data.Store.ListFor<ProjectDataSource>().RemoveAll(x => x.DataSourceId == EmbedTestKit.DataSourceId);
 
-        var act = () => Handler(grant).Handle(Command(grant), CancellationToken.None);
+        var act = () => Handler(grant).HandleAsync(Command(grant), CancellationToken.None);
 
         (await act.Should().ThrowAsync<EmbedUnavailableException>()).Which.Reason.Should().Be(RenderEmbedQueryHandler.RenderFailed);
         _executed.Should().BeEmpty();
@@ -173,7 +173,7 @@ public class RenderEmbedQueryHandlerTests
         var (grant, _) = _kit.Grant();
         _kit.Data.Store.ListFor<Project>().Single().RequiresMembership = true;
 
-        var act = () => Handler(grant).Handle(Command(grant), CancellationToken.None);
+        var act = () => Handler(grant).HandleAsync(Command(grant), CancellationToken.None);
 
         await act.Should().ThrowAsync<EmbedUnavailableException>();
         _executed.Should().BeEmpty("the executor re-checks that the grant's creator may still run the project's queries");
@@ -185,7 +185,7 @@ public class RenderEmbedQueryHandlerTests
         var (grant, _) = _kit.Grant();
         _kit.Data.Store.ListFor<DataSource>().Single().DisabledTime = EmbedTestKit.Now.UtcDateTime;
 
-        var act = () => Handler(grant).Handle(Command(grant), CancellationToken.None);
+        var act = () => Handler(grant).HandleAsync(Command(grant), CancellationToken.None);
 
         await act.Should().ThrowAsync<EmbedUnavailableException>();
         _executed.Should().BeEmpty();
@@ -200,7 +200,7 @@ public class RenderEmbedQueryHandlerTests
         var (grant, _) = _kit.Grant();
         var locked = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(lockedJson)!;
 
-        var act = () => Handler(grant).Handle(new RenderEmbedQueryCommand(EmbedTestKit.ProjectId, grant.Id, locked), CancellationToken.None);
+        var act = () => Handler(grant).HandleAsync(new RenderEmbedQueryCommand(EmbedTestKit.ProjectId, grant.Id, locked), CancellationToken.None);
 
         (await act.Should().ThrowAsync<EmbedUnavailableException>()).Which.Reason.Should().Be(RenderEmbedQueryHandler.ParametersRefused);
         _executed.Should().BeEmpty();
@@ -213,9 +213,9 @@ public class RenderEmbedQueryHandlerTests
         var (other, _) = _kit.Grant();
         var user = new BeaconActor(EmbedTestKit.CreatorExternalId, true) { Kind = BeaconPrincipalKind.User, BeaconUserId = EmbedTestKit.CreatorId, IsActiveUser = true };
 
-        var asUser = () => Handler(grant, caller: user).Handle(Command(grant), CancellationToken.None);
-        var asSecret = () => Handler(grant, caller: _kit.Actor(grant, EmbedCredential.GrantSecret)).Handle(Command(grant), CancellationToken.None);
-        var asOtherGrant = () => Handler(grant, caller: _kit.Actor(other, EmbedCredential.Token)).Handle(Command(grant), CancellationToken.None);
+        var asUser = () => Handler(grant, caller: user).HandleAsync(Command(grant), CancellationToken.None);
+        var asSecret = () => Handler(grant, caller: _kit.Actor(grant, EmbedCredential.GrantSecret)).HandleAsync(Command(grant), CancellationToken.None);
+        var asOtherGrant = () => Handler(grant, caller: _kit.Actor(other, EmbedCredential.Token)).HandleAsync(Command(grant), CancellationToken.None);
 
         await asUser.Should().ThrowAsync<EmbedUnavailableException>();
         await asSecret.Should().ThrowAsync<EmbedUnavailableException>();
@@ -228,7 +228,7 @@ public class RenderEmbedQueryHandlerTests
     {
         var (grant, _) = _kit.Grant();
 
-        await Handler(grant).Handle(Command(grant, branch: "42"), CancellationToken.None);
+        await Handler(grant).HandleAsync(Command(grant, branch: "42"), CancellationToken.None);
 
         var rendered = _audit.Single("ana@example.com", "EU", "42", "Loan book", "loans");
         rendered.Action.Should().Be(SecurityAuditActions.EmbedQueryRendered);
@@ -246,7 +246,7 @@ public class RenderEmbedQueryHandlerTests
         var limiter = new EmbedRenderLimiter(_kit.EmbedOptions());
         using var held = limiter.TryAcquire(other.Id);
 
-        var act = () => Handler(grant, limiter: limiter).Handle(Command(grant), CancellationToken.None);
+        var act = () => Handler(grant, limiter: limiter).HandleAsync(Command(grant), CancellationToken.None);
 
         await act.Should().ThrowAsync<EmbedBusyException>();
         _executed.Should().BeEmpty();
@@ -266,7 +266,7 @@ public class RenderEmbedQueryHandlerTests
 
         for (var i = 0; i < 3; i++)
         {
-            var act = () => handler.Handle(Command(grant), CancellationToken.None);
+            var act = () => handler.HandleAsync(Command(grant), CancellationToken.None);
             await act.Should().ThrowAsync<EmbedBusyException>();
         }
 
@@ -283,10 +283,10 @@ public class RenderEmbedQueryHandlerTests
         using var first = limiter.TryAcquire(grant.Id);
         using var second = limiter.TryAcquire(grant.Id);
 
-        var busy = () => Handler(grant, limiter: limiter).Handle(Command(grant), CancellationToken.None);
+        var busy = () => Handler(grant, limiter: limiter).HandleAsync(Command(grant), CancellationToken.None);
 
         await busy.Should().ThrowAsync<EmbedBusyException>("a quarter of the slots is one grant's share");
-        (await Handler(other, limiter: limiter).Handle(Command(other), CancellationToken.None)).Rows.Should().HaveCount(2);
+        (await Handler(other, limiter: limiter).HandleAsync(Command(other), CancellationToken.None)).Rows.Should().HaveCount(2);
     }
 
     [Test]
@@ -295,7 +295,7 @@ public class RenderEmbedQueryHandlerTests
         var (grant, _) = _kit.Grant();
         var limiter = new EmbedRenderLimiter(_kit.EmbedOptions());
 
-        var act = () => Handler(grant, limiter: limiter, runner: new ThrowingRunner()).Handle(Command(grant), CancellationToken.None);
+        var act = () => Handler(grant, limiter: limiter, runner: new ThrowingRunner()).HandleAsync(Command(grant), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>();
         var failed = _audit.Of(SecurityAuditActions.EmbedQueryRendered).Should().ContainSingle().Subject;

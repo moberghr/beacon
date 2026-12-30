@@ -1,6 +1,6 @@
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Services;
-using MediatR;
+using Warp.Core.Handlers;
 using Beacon.Core.Authorization;
 
 namespace Beacon.Core.Handlers.AdminSettings;
@@ -8,7 +8,7 @@ namespace Beacon.Core.Handlers.AdminSettings;
 internal sealed class GetAdminSettingsHandler(IAppSettingsService settingsService, StoredSettingsConvergence? convergence = null)
     : IRequestHandler<GetAdminSettingsQuery, GetAdminSettingsResult>
 {
-    public async Task<GetAdminSettingsResult> Handle(GetAdminSettingsQuery request, CancellationToken cancellationToken)
+    public async Task<GetAdminSettingsResult> HandleAsync(GetAdminSettingsQuery request, CancellationToken cancellationToken)
     {
         // Settings another replica saved are shown (and applied here) within the convergence's check interval.
         if (convergence != null)

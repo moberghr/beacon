@@ -28,12 +28,13 @@ These skills come from the MTK plugin; without it, follow the rules here directl
 - **Frameworks:** every project builds for `net10.0;net11.0`, and code must compile on both. Package versions live in `Directory.Packages.props`, never in a `.csproj`. After a version or package reference change run `dotnet restore --force-evaluate` and commit the `packages.lock.json` files (§7.8).
 - **Composition root:** `Beacon.SampleProject`. It is a **sample only and is never shipped** — no product code belongs in it. Auth middleware and the auth/host DI helpers live in `src/Beacon.Api/Authentication/`.
 - **Data layer:** EF Core on PostgreSQL + SQL Server with dual migrations, Dapper for hot paths.
-- **Patterns:** MediatR/CQRS (handler, request and result in one file, `internal sealed class` + primary ctor), `IDbContextFactory<BeaconContext>`, builder-pattern DI, soft delete via `ArchivableBaseEntity`.
+- **Patterns:** CQRS on Warp's in-memory mediator (`Moberg.Warp.Mediator`, §2.1; handler, request and result in one file, `internal sealed class` + primary ctor), `IDbContextFactory<BeaconContext>`, builder-pattern DI, soft delete via `ArchivableBaseEntity`.
 - **REST API:** Minimal-API endpoints under `/beacon/api/*`, in `src/Beacon.Api/Endpoints/` (§2.1.1).
 - **UI:** React 19 + Vite + Tailwind CSS v4 in `src/Beacon.UI/web/`, served under `/beacon` (§9.2).
 - **MCP:** Streamable HTTP at `/beacon/mcp`, behind the Execute-scope policy (§7.5).
-- **Background jobs:** Moberg.Warp on PostgreSQL, dashboard at `/warp`, admin-only (§2.15). Warp replaced Hangfire; MediatR stays the in-memory mediator.
-- **Access:** projects are the access boundary; new projects are restricted and the creator becomes ProjectAdmin (§1.13).
+- **Background jobs:** Moberg.Warp on PostgreSQL, dashboard at `/warp`, admin-only (§2.15). Warp replaced Hangfire, and its in-memory mediator replaced MediatR.
+- **Worker process:** `AddBeaconWorker` registers a process that only runs jobs, without any web step (`architecture.md`, Worker process).
+- **Access:** projects are the access boundary; new projects are restricted and the creator becomes ProjectAdmin (§1.13). A host that owns sign-in, or another OpenID Connect provider, can supply the users; both are off by default (`security-external-access.md`).
 - **Tests:** NUnit 4 + Moq + FluentAssertions; Vitest and Playwright for the web app (§4.x).
 
 ## Critical rules (always apply)
@@ -50,7 +51,7 @@ These skills come from the MTK plugin; without it, follow the rules here directl
 
 §0.6 **NEVER trigger, dispatch or publish a release.** A change to the release triggers, permissions or environment needs the user's explicit OK before merge. (§7.3)
 
-A new MediatR handler needs three things: an HTTP endpoint (§2.1.1), a project-access marker (§1.13) and, for non-trivial LINQ, a translation test (§4.6).
+A new request handler needs three things: an HTTP endpoint (§2.1.1), a project-access marker (§1.13) and, for non-trivial LINQ, a translation test (§4.6).
 
 ## Rule files
 
@@ -58,7 +59,7 @@ All in `.claude/rules/`. The numbers are cited in code comments: never renumber.
 
 | File | Covers | Rules |
 |---|---|---|
-| `security.md` | Security core; its table lists the 15 `security-*.md` files | §1.x |
+| `security.md` | Security core; its table lists the 16 `security-*.md` files | §1.x |
 | `architecture.md` | Layers, slices, endpoints, DI, Warp jobs | §2.x |
 | `background-tasks.md` | Long work a user starts and follows | §2.15 detail |
 | `coding-style.md` | LINQ, lambdas, layout (project deltas) | §3.x |
@@ -77,7 +78,7 @@ All in `.claude/rules/`. The numbers are cited in code comments: never renumber.
 - `src/Beacon.UI/web/README.md` — the web dev loop, tests and folder layout.
 - `tasks/lessons.md` — lessons from past work, long: grep its `## ` headings for your topic. Where it disagrees with a rule file, the rule file wins.
 - `.claude/references/dotnet/coding-guidelines.md` — Moberg C# style guide (binding).
-- `.claude/references/dotnet/{ef-core-checklist,mediatr-slice-patterns,testing-supplement,performance-supplement}.md` — when you work on that topic.
+- `.claude/references/dotnet/{ef-core-checklist,mediator-slice-patterns,testing-supplement,performance-supplement}.md` — when you work on that topic.
 - `.claude/references/architecture-principles.md`, `.claude/references/conventions.md` — descriptive snapshots of 2026-09-08; the rules win.
 - `.claude/references/pre-commit-review-list.md` — the review checklist.
 

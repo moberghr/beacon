@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Beacon.Core.Authorization;
@@ -16,7 +16,7 @@ internal sealed class SetDataContractOwnerHandler(
     ProjectRequestAuthorizer authorizer,
     ISecurityAuditRecorder securityAudit,
     TimeProvider timeProvider,
-    ILogger<SetDataContractOwnerHandler> logger) : IRequestHandler<SetDataContractOwnerCommand>
+    ILogger<SetDataContractOwnerHandler> logger) : IRequestHandler<SetDataContractOwnerCommand, Unit>
 {
     public const string OwnerMayNotRunMessage =
         "The new owner cannot evaluate this data contract: they need access to run saved SQL in a project that holds its data source.";
@@ -24,7 +24,7 @@ internal sealed class SetDataContractOwnerHandler(
     /// <summary>The data contract was changed (its owner, or archived) between the read of its owner and the change: nothing was written.</summary>
     public const string OwnerChangedMessage = "The data contract changed while its owner was being set (its owner was changed by someone else, or it was archived); nothing was changed. Reload it and try again.";
 
-    public async Task Handle(SetDataContractOwnerCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(SetDataContractOwnerCommand request, CancellationToken cancellationToken)
     {
         var actor = await actorAccessor.GetCurrentAsync(cancellationToken);
         OwnerTransfer.Demand(
@@ -52,7 +52,7 @@ internal sealed class SetDataContractOwnerHandler(
             ?? throw new BeaconNotFoundException($"Data contract {request.DataContractId} not found");
         if (current.OwnerUserId == ownerUserId)
         {
-            return;
+            return Unit.Value;
         }
 
         // Scheduled evaluations run as the owner: an owner who may not run the contract's rules would only have every
@@ -85,6 +85,8 @@ internal sealed class SetDataContractOwnerHandler(
                         .Naming("previousOwnerUserId", current.OwnerUserId)
                 ],
             cancellationToken);
+
+        return Unit.Value;
     }
 }
 
@@ -95,4 +97,4 @@ internal sealed class SetDataContractOwnerHandler(
 /// otherwise); a contract that does not exist answers 404.
 /// </summary>
 [ProjectScopeExempt("ownership transfer, gated by the UserAdmin permission; the new owner's access is validated", Policy = BeaconPermissions.UserAdminPolicy)]
-public record SetDataContractOwnerCommand(int DataContractId, int UserId) : IRequest;
+public record SetDataContractOwnerCommand(int DataContractId, int UserId) : IRequest<Unit>;

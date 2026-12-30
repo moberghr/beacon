@@ -3,7 +3,7 @@ using Beacon.Core.Authorization;
 using Beacon.Core.Data;
 using Beacon.Core.DTOs;
 using Beacon.Core.Notifications;
-using MediatR;
+using Warp.Core.Handlers;
 
 namespace Beacon.Core.Handlers.Tasks;
 
@@ -12,7 +12,7 @@ internal sealed class GetTaskResultHistoryHandler(
     IProjectAccessEvaluator projectAccess)
     : IRequestHandler<GetTaskResultHistoryQuery, TaskResultHistoryResult>
 {
-    public async Task<TaskResultHistoryResult> Handle(GetTaskResultHistoryQuery request, CancellationToken cancellationToken)
+    public async Task<TaskResultHistoryResult> HandleAsync(GetTaskResultHistoryQuery request, CancellationToken cancellationToken)
     {
         // The points are the result counts of the stored runs the caller may read (StoredRunAccess).
         var history = await Read(

@@ -179,7 +179,7 @@ public static class RegulatedProfile
         new(AllowedHostsKey, "must list the hosts data sources may reach: a connection can reach any host on the Beacon host's networks", x => x.DataSources.AllowedHosts.Count > 0),
         new(AllowInsecureEndpointKey, "must not be true: an LLM endpoint over plain http is accepted", x => !x.Llm.AllowInsecureEndpoint),
         // Judged on the bound options where Beacon registered them (KnowledgeSourceProfileSettings), else on the host's configuration.
-        new(KnowledgeSourceAllowedHostsKey, $"must list the sites knowledge sources may reach while {KnowledgeSourceOptions.SectionName}:{nameof(KnowledgeSourceOptions.Enabled)} is true: a knowledge source can reach any host on the Beacon host's networks", x => KnowledgeSourceOptions.From(x.Configuration).MeetsRegulatedProfile)
+        new(KnowledgeSourceAllowedHostsKey, $"must list the sites knowledge sources may reach while {KnowledgeSourceOptions.SectionName}:{nameof(KnowledgeSourceOptions.Enabled)} or {nameof(KnowledgeSourceOptions.Website)}:{nameof(KnowledgeSourceWebsiteOptions.Enabled)} is true: a knowledge source can reach any host on the Beacon host's networks", x => KnowledgeSourceOptions.From(x.Configuration).MeetsRegulatedProfile)
     ];
 
     /// <summary>The keys of <see cref="DefaultedKeys"/> the host's configuration leaves unset.</summary>

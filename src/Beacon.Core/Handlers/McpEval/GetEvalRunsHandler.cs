@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Enums;
@@ -11,7 +11,7 @@ namespace Beacon.Core.Handlers.McpEval;
 internal sealed class GetEvalRunsHandler(IDbContextFactory<BeaconContext> contextFactory)
     : IRequestHandler<GetEvalRunsQuery, List<EvalRunListItem>>
 {
-    public async Task<List<EvalRunListItem>> Handle(GetEvalRunsQuery request, CancellationToken cancellationToken)
+    public async Task<List<EvalRunListItem>> HandleAsync(GetEvalRunsQuery request, CancellationToken cancellationToken)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 

@@ -26,7 +26,7 @@ public class SetQueryMcpToolHandlerTests
         var data = Seed();
         var query = data.Query(1, null, [Step(1, 10, "SELECT {n}", Parameter("n", ParameterType.Number))], enabled: false);
 
-        var result = await Handler(data).Handle(new SetQueryMcpToolCommand(1, true, " loan_book ", "  Monthly loan book. ", "7"), CancellationToken.None);
+        var result = await Handler(data).HandleAsync(new SetQueryMcpToolCommand(1, true, " loan_book ", "  Monthly loan book. ", "7"), CancellationToken.None);
 
         query.McpToolEnabled.Should().BeTrue();
         query.McpToolName.Should().Be("loan_book");
@@ -45,7 +45,7 @@ public class SetQueryMcpToolHandlerTests
         var audit = new RecordingSecurityAudit(RecordingSecurityAudit.User(3, "ext-ada"));
         var time = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(new DateTimeOffset(2026, 10, 14, 9, 0, 0, TimeSpan.Zero));
 
-        await Handler(data, audit: audit, timeProvider: time).Handle(new SetQueryMcpToolCommand(1, true, "loan_book", "Monthly loan book.", null), CancellationToken.None);
+        await Handler(data, audit: audit, timeProvider: time).HandleAsync(new SetQueryMcpToolCommand(1, true, "loan_book", "Monthly loan book.", null), CancellationToken.None);
 
         var exposed = audit.Single("Monthly loan book");
         exposed.Should().BeEquivalentTo(
@@ -64,7 +64,7 @@ public class SetQueryMcpToolHandlerTests
         parameter.Placeholder = "branch_id";
         data.Query(1, null, [Step(1, 10, "SELECT branch_id", parameter)], enabled: false);
 
-        var act = () => Handler(data).Handle(new SetQueryMcpToolCommand(1, true, "loan_book", null, null), CancellationToken.None);
+        var act = () => Handler(data).HandleAsync(new SetQueryMcpToolCommand(1, true, "loan_book", null, null), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*Parameter 'branch' has an invalid placeholder*");
         data.Store.SaveCount.Should().Be(0);
@@ -79,7 +79,7 @@ public class SetQueryMcpToolHandlerTests
         parameter.Placeholder = "branch_id";
         var query = data.Query(1, "loan_book", [Step(1, 10, "SELECT branch_id", parameter)]);
 
-        var result = await Handler(data).Handle(new SetQueryMcpToolCommand(1, true, "loan_book", "Updated.", null), CancellationToken.None);
+        var result = await Handler(data).HandleAsync(new SetQueryMcpToolCommand(1, true, "loan_book", "Updated.", null), CancellationToken.None);
 
         query.McpToolEnabled.Should().BeTrue();
         result.Description.Should().Be("Updated.");
@@ -94,7 +94,7 @@ public class SetQueryMcpToolHandlerTests
         parameter.Placeholder = "branch_id";
         var query = data.Query(1, "loan_book", [Step(1, 10, "SELECT branch_id", parameter)]);
 
-        await Handler(data).Handle(new SetQueryMcpToolCommand(1, false, "loan_book", null, null), CancellationToken.None);
+        await Handler(data).HandleAsync(new SetQueryMcpToolCommand(1, false, "loan_book", null, null), CancellationToken.None);
 
         query.McpToolEnabled.Should().BeFalse();
     }
@@ -108,7 +108,7 @@ public class SetQueryMcpToolHandlerTests
         var data = Seed();
         data.Query(1, null, [Step(1, 10, "SELECT 1")], enabled: false);
 
-        var act = () => Handler(data).Handle(new SetQueryMcpToolCommand(1, true, name, null, null), CancellationToken.None);
+        var act = () => Handler(data).HandleAsync(new SetQueryMcpToolCommand(1, true, name, null, null), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*lowercase letters*");
         data.Store.SaveCount.Should().Be(0);
@@ -120,7 +120,7 @@ public class SetQueryMcpToolHandlerTests
         var data = Seed();
         data.Query(1, null, [Step(1, 10, "SELECT 1")], enabled: false);
 
-        var act = () => Handler(data).Handle(new SetQueryMcpToolCommand(1, true, "  ", null, null), CancellationToken.None);
+        var act = () => Handler(data).HandleAsync(new SetQueryMcpToolCommand(1, true, "  ", null, null), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*name is required*");
     }
@@ -131,7 +131,7 @@ public class SetQueryMcpToolHandlerTests
         var data = Seed();
         data.Query(1, null, [Step(1, 10, "SELECT 1")], enabled: false);
 
-        var act = () => Handler(data).Handle(new SetQueryMcpToolCommand(1, true, "loan_book", new string('d', 1001), null), CancellationToken.None);
+        var act = () => Handler(data).HandleAsync(new SetQueryMcpToolCommand(1, true, "loan_book", new string('d', 1001), null), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*1000*");
     }
@@ -143,7 +143,7 @@ public class SetQueryMcpToolHandlerTests
         data.Query(1, null, [Step(1, 10, "SELECT 1")], enabled: false);
         data.Query(2, "loan_book", [Step(1, 10, "SELECT 2")]);
 
-        var act = () => Handler(data).Handle(new SetQueryMcpToolCommand(1, true, "loan_book", null, null), CancellationToken.None);
+        var act = () => Handler(data).HandleAsync(new SetQueryMcpToolCommand(1, true, "loan_book", null, null), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*already used by query #2*");
         data.Store.SaveCount.Should().Be(0);
@@ -155,7 +155,7 @@ public class SetQueryMcpToolHandlerTests
         var data = Seed();
         data.Query(1, "loan_book", [Step(1, 10, "SELECT 1")]);
 
-        var result = await Handler(data).Handle(new SetQueryMcpToolCommand(1, true, "loan_book", "Updated.", null), CancellationToken.None);
+        var result = await Handler(data).HandleAsync(new SetQueryMcpToolCommand(1, true, "loan_book", "Updated.", null), CancellationToken.None);
 
         result.Description.Should().Be("Updated.");
     }
@@ -166,7 +166,7 @@ public class SetQueryMcpToolHandlerTests
         var data = Seed();
         data.Query(1, null, [Step(1, 10, "SELECT 1")], approval: null, enabled: false);
 
-        var act = () => Handler(data).Handle(new SetQueryMcpToolCommand(1, true, "loan_book", null, null), CancellationToken.None);
+        var act = () => Handler(data).HandleAsync(new SetQueryMcpToolCommand(1, true, "loan_book", null, null), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*no approved active version*");
     }
@@ -177,7 +177,7 @@ public class SetQueryMcpToolHandlerTests
         var data = Seed();
         data.Query(1, null, [Step(1, 10, "SELECT 1")], versionStatus: QueryVersionStatus.PendingApproval, approval: ApprovalStatus.Pending, enabled: false);
 
-        var act = () => Handler(data).Handle(new SetQueryMcpToolCommand(1, true, "loan_book", null, null), CancellationToken.None);
+        var act = () => Handler(data).HandleAsync(new SetQueryMcpToolCommand(1, true, "loan_book", null, null), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*no approved active version*");
     }
@@ -188,7 +188,7 @@ public class SetQueryMcpToolHandlerTests
         var data = Seed();
         data.Query(1, null, [Step(1, 10, "SELECT {project_id}", Parameter("project_id", ParameterType.Number))], enabled: false);
 
-        var act = () => Handler(data).Handle(new SetQueryMcpToolCommand(1, true, "loan_book", null, null), CancellationToken.None);
+        var act = () => Handler(data).HandleAsync(new SetQueryMcpToolCommand(1, true, "loan_book", null, null), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*reserved*");
     }
@@ -199,7 +199,7 @@ public class SetQueryMcpToolHandlerTests
         var data = Seed();
         var query = data.Query(1, "loan_book", [Step(1, 10, "SELECT 1")], approval: null);
 
-        var result = await Handler(data).Handle(new SetQueryMcpToolCommand(1, false, "loan_book", null, null), CancellationToken.None);
+        var result = await Handler(data).HandleAsync(new SetQueryMcpToolCommand(1, false, "loan_book", null, null), CancellationToken.None);
 
         query.McpToolEnabled.Should().BeFalse();
         query.McpToolName.Should().Be("loan_book", "the name stays reserved while it is set");
@@ -214,7 +214,7 @@ public class SetQueryMcpToolHandlerTests
         var query = data.Query(1, "loan_book_v1", [Step(1, 10, "SELECT 1")]);
         data.Query(2, "loan_book", [Step(1, 10, "SELECT 2")]);
 
-        var result = await Handler(data).Handle(new SetQueryMcpToolCommand(1, false, "loan_book", null, null), CancellationToken.None);
+        var result = await Handler(data).HandleAsync(new SetQueryMcpToolCommand(1, false, "loan_book", null, null), CancellationToken.None);
 
         query.McpToolEnabled.Should().BeFalse();
         query.McpToolName.Should().Be("loan_book_v1", "a disable never takes over another query's name");
@@ -230,7 +230,7 @@ public class SetQueryMcpToolHandlerTests
             "insert",
             new Npgsql.PostgresException("duplicate key", "ERROR", "ERROR", "23505"));
 
-        var act = () => Handler(data).Handle(new SetQueryMcpToolCommand(1, true, "loan_book", null, null), CancellationToken.None);
+        var act = () => Handler(data).HandleAsync(new SetQueryMcpToolCommand(1, true, "loan_book", null, null), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("The tool name 'loan_book' is already used by another query.");
     }
@@ -242,7 +242,7 @@ public class SetQueryMcpToolHandlerTests
         data.Project(2, "B", data.DataSource(20, "ledger"));
         data.Query(1, null, [Step(1, 10, "SELECT 1"), Step(2, 20, "SELECT 2")], enabled: false);
 
-        var result = await Handler(data).Handle(new SetQueryMcpToolCommand(1, true, "loan_book", null, null), CancellationToken.None);
+        var result = await Handler(data).HandleAsync(new SetQueryMcpToolCommand(1, true, "loan_book", null, null), CancellationToken.None);
 
         result.Enabled.Should().BeTrue("visibility can change when a data source is added, so it is reported, not blocking");
         result.Issue.Should().Be(SavedQueryRunnableVersion.NotVisibleInAnyProjectIssue, "project A has only source 10 and project B only source 20");
@@ -253,7 +253,7 @@ public class SetQueryMcpToolHandlerTests
     {
         var data = Seed();
 
-        var act = () => Handler(data).Handle(new SetQueryMcpToolCommand(99, false, null, null, null), CancellationToken.None);
+        var act = () => Handler(data).HandleAsync(new SetQueryMcpToolCommand(99, false, null, null, null), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*#99 not found*");
     }
@@ -274,7 +274,7 @@ public class SetQueryMcpToolHandlerTests
         var authorizer = TestProjectAccess.Authorizer(ProjectAccessScope.None, new MissingResolver(), new SqlCapture().Factory());
 
         var act = () => new SetQueryMcpToolHandler(data.Store.Factory().Object, authorizer, TestProjectAccess.Actors(), new BeaconConfiguration(), new RecordingSecurityAudit(), TimeProvider.System, NullLogger<SetQueryMcpToolHandler>.Instance)
-            .Handle(new SetQueryMcpToolCommand(1, true, "loan_book", null, null), CancellationToken.None);
+            .HandleAsync(new SetQueryMcpToolCommand(1, true, "loan_book", null, null), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconNotFoundException>();
         query.McpToolEnabled.Should().BeFalse();
@@ -292,7 +292,7 @@ public class SetQueryMcpToolHandlerTests
         approval.RequestedByUserId = requestedBy ?? "ext-ben";
         approval.ReviewedByUserId = reviewedBy ?? "ext-ben";
 
-        var act = () => Handler(data).Handle(new SetQueryMcpToolCommand(1, true, "loan_book", null, null), CancellationToken.None);
+        var act = () => Handler(data).HandleAsync(new SetQueryMcpToolCommand(1, true, "loan_book", null, null), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>();
         query.McpToolEnabled.Should().BeFalse();
@@ -308,7 +308,7 @@ public class SetQueryMcpToolHandlerTests
         approval.RequestedByUserId = "ext-ben";
         approval.ReviewedByUserId = "ext-cid";
 
-        await Handler(data).Handle(new SetQueryMcpToolCommand(1, true, "loan_book", null, null), CancellationToken.None);
+        await Handler(data).HandleAsync(new SetQueryMcpToolCommand(1, true, "loan_book", null, null), CancellationToken.None);
 
         query.McpToolEnabled.Should().BeTrue();
     }
@@ -321,7 +321,7 @@ public class SetQueryMcpToolHandlerTests
         data.Store.ListFor<QueryApprovalRequest>().Single().RequestedByUserId = "ext-ada";
         var selfApproval = new BeaconConfiguration { ApprovalWorkflow = new ApprovalWorkflowOptions { Enabled = true, AllowSelfApproval = true } };
 
-        await Handler(data, selfApproval).Handle(new SetQueryMcpToolCommand(1, true, "loan_book", null, null), CancellationToken.None);
+        await Handler(data, selfApproval).HandleAsync(new SetQueryMcpToolCommand(1, true, "loan_book", null, null), CancellationToken.None);
 
         query.McpToolEnabled.Should().BeTrue();
     }
@@ -339,7 +339,7 @@ public class SetQueryMcpToolHandlerTests
         var nobody = new Mock<IBeaconActorAccessor>();
         nobody.Setup(x => x.GetCurrentAsync(It.IsAny<CancellationToken>())).ReturnsAsync(BeaconActor.Nobody);
 
-        var act = () => Handler(data, actors: nobody.Object).Handle(new SetQueryMcpToolCommand(1, true, "loan_book", null, null), CancellationToken.None);
+        var act = () => Handler(data, actors: nobody.Object).HandleAsync(new SetQueryMcpToolCommand(1, true, "loan_book", null, null), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>();
         query.McpToolEnabled.Should().BeFalse();
@@ -361,7 +361,7 @@ public class SetQueryMcpToolHandlerTests
         approval.ApprovedContentHash = approvedForItsHash ? query.ActiveVersion.ContentHash : null;
         var strict = new BeaconConfiguration { ApprovalWorkflow = new ApprovalWorkflowOptions { Enabled = true, RequireApprovedVersionToRun = true } };
 
-        var act = () => Handler(data, strict).Handle(new SetQueryMcpToolCommand(1, true, "loan_book", null, null), CancellationToken.None);
+        var act = () => Handler(data, strict).HandleAsync(new SetQueryMcpToolCommand(1, true, "loan_book", null, null), CancellationToken.None);
 
         if (refused)
         {
@@ -385,7 +385,7 @@ public class SetQueryMcpToolHandlerTests
         approval.RequestedByUserId = "3";
         approval.ReviewedByUserId = "ext-cid";
 
-        var act = () => Handler(data).Handle(new SetQueryMcpToolCommand(1, true, "loan_book", null, null), CancellationToken.None);
+        var act = () => Handler(data).HandleAsync(new SetQueryMcpToolCommand(1, true, "loan_book", null, null), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>();
         query.McpToolEnabled.Should().BeFalse();
@@ -403,7 +403,7 @@ public class SetQueryMcpToolHandlerTests
         approval.RequestedByUserId = requestedBy;
         approval.ReviewedByUserId = "ext-ada";
 
-        await Handler(data, new BeaconConfiguration()).Handle(new SetQueryMcpToolCommand(1, true, "loan_book", null, null), CancellationToken.None);
+        await Handler(data, new BeaconConfiguration()).HandleAsync(new SetQueryMcpToolCommand(1, true, "loan_book", null, null), CancellationToken.None);
 
         query.McpToolEnabled.Should().BeTrue();
     }
@@ -415,7 +415,7 @@ public class SetQueryMcpToolHandlerTests
         var query = data.Query(1, "loan_book", [Step(1, 10, "SELECT 1")]);
         data.Store.ListFor<QueryApprovalRequest>().Single().RequestedByUserId = "ext-ada";
 
-        await Handler(data).Handle(new SetQueryMcpToolCommand(1, false, "loan_book", null, null), CancellationToken.None);
+        await Handler(data).HandleAsync(new SetQueryMcpToolCommand(1, false, "loan_book", null, null), CancellationToken.None);
 
         query.McpToolEnabled.Should().BeFalse();
     }

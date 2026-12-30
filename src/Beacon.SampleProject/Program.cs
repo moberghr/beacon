@@ -56,7 +56,9 @@ if (!string.IsNullOrWhiteSpace(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOIN
     builder.Services.AddOpenTelemetry()
         .ConfigureResource(x => x.AddService(serviceName: builder.Configuration["OTEL_SERVICE_NAME"] ?? "beacon"))
         .WithTracing(x => x
-            .AddAspNetCoreInstrumentation(y => y.Filter = z => !z.Request.Path.StartsWithSegments("/beacon/api/health"))
+            // A pushed document's URL holds its path, text the caller wrote: those requests get no HTTP span.
+            .AddAspNetCoreInstrumentation(y => y.Filter = z =>
+                !z.Request.Path.StartsWithSegments("/beacon/api/health") && !PushedDocumentRequests.IsPushedDocumentRequest(z.Request))
             // Notification calls are left out: their URLs carry the recipients' secrets (e.g. a Slack webhook path). So are
             // the API connector's: their paths and queries can carry identifiers or a credential.
             .AddHttpClientInstrumentation(y => y.FilterHttpRequestMessage = z =>
@@ -150,6 +152,8 @@ builder.Services.AddBeacon(builder.Configuration, options =>
     .AddCookieAuth<SampleClaimsTransformation>()
     // OIDC (SSO) from Beacon:Authentication:Oidc and, when it names a McpJwksEndpoint, bearer JWTs for MCP clients.
     .AddOidc()
+    // MCP callers from an OpenID Connect provider other than Entra, only while Beacon:Mcp:Callers:Oidc is configured.
+    .AddMcpOidcCallers()
     // Beacon's own data store: ConnectionStrings:BeaconContext; the schema is always beacon. Ends the chain.
     .UsePostgreSql()
     // LLM and embedding providers.

@@ -216,7 +216,7 @@ public class PatternApprovalIntegrityTests
         pattern.LastReplayPassed = false;
         var audit = new RecordingSecurityAudit(RecordingSecurityAudit.User(ReviewerUserId, "ext-11"));
 
-        await StatusHandler(pattern, audit).Handle(Decide(pattern, McpPatternStatus.Approved), CancellationToken.None);
+        await StatusHandler(pattern, audit).HandleAsync(Decide(pattern, McpPatternStatus.Approved), CancellationToken.None);
 
         pattern.Status.Should().Be(McpPatternStatus.Approved);
         pattern.ReviewedByUserId.Should().Be(ReviewerUserId);
@@ -239,7 +239,7 @@ public class PatternApprovalIntegrityTests
         pattern.LastReplayPassed = lastReplayPassed;
         var audit = new RecordingSecurityAudit(RecordingSecurityAudit.User(ReviewerUserId, "ext-11"));
 
-        await StatusHandler(pattern, audit).Handle(Decide(pattern, decision), CancellationToken.None);
+        await StatusHandler(pattern, audit).HandleAsync(Decide(pattern, decision), CancellationToken.None);
 
         pattern.Status.Should().Be(decision);
         audit.Single(MinedContent, MinedQuestion, MinedSql).DetailsJson.Should().Be(
@@ -255,7 +255,7 @@ public class PatternApprovalIntegrityTests
         pattern.LastReplayPassed = lastReplayPassed;
 
         var page = await new GetLearnedPatternsHandler(Factory(pattern), TestProjectAccess.Evaluator(TestProjectAccess.Unrestricted))
-            .Handle(new GetLearnedPatternsQuery(), CancellationToken.None);
+            .HandleAsync(new GetLearnedPatternsQuery(), CancellationToken.None);
 
         page.Items.Should().ContainSingle().Which.Should().BeEquivalentTo(
             new { pattern.Id, LastReplayPassed = lastReplayPassed },

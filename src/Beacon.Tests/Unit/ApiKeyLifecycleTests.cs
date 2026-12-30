@@ -10,6 +10,7 @@ using Beacon.Core.Authorization;
 using Beacon.Core.Configuration;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Entities;
+using Beacon.Core.Data.Enums;
 using Beacon.Core.Handlers.ApiKeys;
 using Beacon.Core.Helpers;
 using Beacon.Core.Mcp;
@@ -19,7 +20,7 @@ using Beacon.Core.Services.Security;
 using Beacon.Api.Middleware;
 using Beacon.Tests.Common;
 using FluentAssertions;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Policy;
@@ -79,6 +80,21 @@ public class ApiKeyLifecycleTests
         othersKey.IsRevoked.Should().BeFalse();
         store.Saves.Should().ContainSingle("the user and their keys change in one unit of work")
             .Which.Should().Be(new SaveSnapshot(UserEnabled: false, UserArchived: false, ActiveKeysOfUser: 0, ApiKeyGeneration: 1));
+    }
+
+    [Test]
+    public async Task AUserTheHostDisabled_IsNoLongerTheHostsToEnable_OnceAPersonDecides()
+    {
+        var store = new FakeStore();
+        var user = store.AddUser(2, enabled: false);
+        user.HostDisabledTime = DateTime.UtcNow;
+        var users = BuildUsers(store);
+
+        await users.ToggleUserEnabledAsync(2, CancellationToken.None);
+        await users.ToggleUserEnabledAsync(2, CancellationToken.None);
+
+        user.IsEnabled.Should().BeFalse();
+        user.HostDisabledTime.Should().BeNull("a person disabled the user last, so the host's resolver does not enable them");
     }
 
     [Test]
@@ -228,16 +244,16 @@ public class ApiKeyLifecycleTests
         var apiKeys = BuildApiKeys(store, logs: logs);
         var stalled = new Mock<IApiKeyService>();
         stalled
-            .Setup(x => x.GenerateApiKeyAsync(It.IsAny<int>(), It.IsAny<string>(), It.IsAny<string[]>(), It.IsAny<int[]?>(), It.IsAny<DateTime?>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
-            .Returns(async (int userId, string name, string[] scopes, int[]? projects, DateTime? expiresAt, int generation, CancellationToken ct) =>
+            .Setup(x => x.GenerateApiKeyAsync(It.IsAny<int>(), It.IsAny<string>(), It.IsAny<string[]>(), It.IsAny<int[]?>(), It.IsAny<DateTime?>(), It.IsAny<int>(), It.IsAny<DocumentAudience>(), It.IsAny<CancellationToken>()))
+            .Returns(async (int userId, string name, string[] scopes, int[]? projects, DateTime? expiresAt, int generation, DocumentAudience audience, CancellationToken ct) =>
             {
                 await users.ToggleUserEnabledAsync(1, ct);
                 await users.ToggleUserEnabledAsync(1, ct);
-                return await apiKeys.GenerateApiKeyAsync(userId, name, scopes, projects, expiresAt, generation, ct);
+                return await apiKeys.GenerateApiKeyAsync(userId, name, scopes, projects, expiresAt, generation, audience, ct);
             });
         var handler = new CreateApiKeyHandler(stalled.Object, users, Mock.Of<IBeaconAuthorizationProvider>(), TestProjectAccess.Actors(), TestProjectAccess.Evaluator(TestProjectAccess.ReadableIn(1, 4, 5)), requestPrincipal: Principal(CookiePrincipal("editor")));
 
-        var issued = await handler.Handle(new CreateApiKeyCommand("ci", ["Read"], [1], null), CancellationToken.None);
+        var issued = await handler.HandleAsync(new CreateApiKeyCommand("ci", ["Read"], [1], null), CancellationToken.None);
         var validated = await apiKeys.ValidateApiKeyAsync(issued.PlainTextKey, CancellationToken.None);
 
         var stored = store.Keys.Should().ContainSingle().Subject;
@@ -261,7 +277,7 @@ public class ApiKeyLifecycleTests
         await users.ToggleUserEnabledAsync(1, CancellationToken.None);
         var handler = new CreateApiKeyHandler(apiKeys, users, Mock.Of<IBeaconAuthorizationProvider>(), TestProjectAccess.Actors(), TestProjectAccess.Evaluator(TestProjectAccess.ReadableIn(1, 4, 5)), requestPrincipal: Principal(CookiePrincipal("editor")));
 
-        var issued = await handler.Handle(new CreateApiKeyCommand("ci", ["Read"], [1], null), CancellationToken.None);
+        var issued = await handler.HandleAsync(new CreateApiKeyCommand("ci", ["Read"], [1], null), CancellationToken.None);
         var validated = await apiKeys.ValidateApiKeyAsync(issued.PlainTextKey, CancellationToken.None);
 
         store.Keys.Should().ContainSingle().Which.OwnerGeneration.Should().Be(user.ApiKeyGeneration).And.Be(2);
@@ -280,9 +296,9 @@ public class ApiKeyLifecycleTests
         var users = StoredAdministrator(change);
 
         var revoke = () => new AdminRevokeApiKeyHandler(BuildApiKeys(store), users.Object, TestPermissions.None, BuildFactory(store), Options.Create(new RoleMappingOptions()), NullLogger<AdminRevokeApiKeyHandler>.Instance, requestPrincipal: Principal(CookiePrincipal("admin")))
-            .Handle(new AdminRevokeApiKeyCommand(21), CancellationToken.None);
+            .HandleAsync(new AdminRevokeApiKeyCommand(21), CancellationToken.None);
         var list = () => new GetAllApiKeysHandler(BuildFactory(store), users.Object, TestPermissions.None, Options.Create(new ApiKeyOptions()), Options.Create(new RoleMappingOptions()), new FakeTimeProvider(Now), requestPrincipal: Principal(CookiePrincipal("admin")))
-            .Handle(new GetAllApiKeysQuery(), CancellationToken.None);
+            .HandleAsync(new GetAllApiKeysQuery(), CancellationToken.None);
 
         await revoke.Should().ThrowAsync<BeaconForbiddenException>().WithMessage("*administrator*");
         await list.Should().ThrowAsync<BeaconForbiddenException>().WithMessage("*administrator*");
@@ -299,9 +315,9 @@ public class ApiKeyLifecycleTests
         var users = StoredAdministrator("admin-role");
 
         var page = await new GetAllApiKeysHandler(BuildFactory(store), users.Object, TestPermissions.None, Options.Create(new ApiKeyOptions()), Options.Create(new RoleMappingOptions()), new FakeTimeProvider(Now), requestPrincipal: Principal(CookiePrincipal("admin")))
-            .Handle(new GetAllApiKeysQuery(), CancellationToken.None);
+            .HandleAsync(new GetAllApiKeysQuery(), CancellationToken.None);
         await new AdminRevokeApiKeyHandler(BuildApiKeys(store), users.Object, TestPermissions.None, BuildFactory(store), Options.Create(new RoleMappingOptions()), NullLogger<AdminRevokeApiKeyHandler>.Instance, requestPrincipal: Principal(CookiePrincipal("admin")))
-            .Handle(new AdminRevokeApiKeyCommand(21), CancellationToken.None);
+            .HandleAsync(new AdminRevokeApiKeyCommand(21), CancellationToken.None);
 
         page.Items.Should().ContainSingle().Which.Id.Should().Be(21);
         key.IsRevoked.Should().BeTrue();
@@ -318,16 +334,16 @@ public class ApiKeyLifecycleTests
         var userAdmin = TestPermissions.Holding(BeaconPermissions.UserAdmin);
 
         var auditorPage = await new GetAllApiKeysHandler(BuildFactory(store), users.Object, auditor, Options.Create(new ApiKeyOptions()), Options.Create(new RoleMappingOptions()), new FakeTimeProvider(Now), requestPrincipal: Principal(CookiePrincipal("admin")))
-            .Handle(new GetAllApiKeysQuery(), CancellationToken.None);
+            .HandleAsync(new GetAllApiKeysQuery(), CancellationToken.None);
         var auditorRevoke = () => new AdminRevokeApiKeyHandler(BuildApiKeys(store), users.Object, auditor, BuildFactory(store), Options.Create(new RoleMappingOptions()), NullLogger<AdminRevokeApiKeyHandler>.Instance, requestPrincipal: Principal(CookiePrincipal("admin")))
-            .Handle(new AdminRevokeApiKeyCommand(21), CancellationToken.None);
+            .HandleAsync(new AdminRevokeApiKeyCommand(21), CancellationToken.None);
 
         auditorPage.Items.Should().ContainSingle().Which.Id.Should().Be(21);
         await auditorRevoke.Should().ThrowAsync<BeaconForbiddenException>();
         key.IsRevoked.Should().BeFalse();
 
         await new AdminRevokeApiKeyHandler(BuildApiKeys(store), users.Object, userAdmin, BuildFactory(store), Options.Create(new RoleMappingOptions()), NullLogger<AdminRevokeApiKeyHandler>.Instance, requestPrincipal: Principal(CookiePrincipal("admin")))
-            .Handle(new AdminRevokeApiKeyCommand(21), CancellationToken.None);
+            .HandleAsync(new AdminRevokeApiKeyCommand(21), CancellationToken.None);
 
         key.IsRevoked.Should().BeTrue();
     }
@@ -342,8 +358,8 @@ public class ApiKeyLifecycleTests
         store.AddKey(21, store.AddUser(2));
         var users = StoredAdministrator("demoted-to-viewer");
 
-        var userAdminPage = await AllKeys(store, users, TestPermissions.Holding(BeaconPermissions.UserAdmin)).Handle(new GetAllApiKeysQuery(), CancellationToken.None);
-        var other = () => AllKeys(store, users, TestPermissions.Holding(permission)).Handle(new GetAllApiKeysQuery(), CancellationToken.None);
+        var userAdminPage = await AllKeys(store, users, TestPermissions.Holding(BeaconPermissions.UserAdmin)).HandleAsync(new GetAllApiKeysQuery(), CancellationToken.None);
+        var other = () => AllKeys(store, users, TestPermissions.Holding(permission)).HandleAsync(new GetAllApiKeysQuery(), CancellationToken.None);
 
         userAdminPage.Items.Should().ContainSingle().Which.Id.Should().Be(21);
         await other.Should().ThrowAsync<BeaconForbiddenException>().WithMessage(ApiKeyManagementCaller.AdministratorRequired);
@@ -359,11 +375,11 @@ public class ApiKeyLifecycleTests
         store.AddKey(23, store.AddUser(1, userName: "admin"));
 
         var asUserAdmin = await AllKeys(store, StoredAdministrator("demoted-to-viewer"), TestPermissions.Holding(BeaconPermissions.UserAdmin))
-            .Handle(new GetAllApiKeysQuery(), CancellationToken.None);
+            .HandleAsync(new GetAllApiKeysQuery(), CancellationToken.None);
         var asAuditor = await AllKeys(store, StoredAdministrator("demoted-to-viewer"), TestPermissions.Holding(BeaconPermissions.Auditor))
-            .Handle(new GetAllApiKeysQuery(), CancellationToken.None);
+            .HandleAsync(new GetAllApiKeysQuery(), CancellationToken.None);
         var asAdmin = await AllKeys(store, StoredAdministrator("admin-role"), TestPermissions.None)
-            .Handle(new GetAllApiKeysQuery(), CancellationToken.None);
+            .HandleAsync(new GetAllApiKeysQuery(), CancellationToken.None);
 
         asUserAdmin.Items.ToDictionary(x => x.Id, x => x.CanRevoke).Should().Equal(new Dictionary<int, bool> { [21] = true, [22] = false, [23] = true });
         asAuditor.Items.Should().OnlyContain(x => !x.CanRevoke, "an Auditor revokes no key");
@@ -381,7 +397,7 @@ public class ApiKeyLifecycleTests
         var userAdmin = TestPermissions.Holding(BeaconPermissions.UserAdmin);
 
         var revoke = () => new AdminRevokeApiKeyHandler(BuildApiKeys(store), users.Object, userAdmin, BuildFactory(store), Options.Create(new RoleMappingOptions()), NullLogger<AdminRevokeApiKeyHandler>.Instance, requestPrincipal: Principal(CookiePrincipal("admin")))
-            .Handle(new AdminRevokeApiKeyCommand(21), CancellationToken.None);
+            .HandleAsync(new AdminRevokeApiKeyCommand(21), CancellationToken.None);
 
         if (revoked)
         {
@@ -401,7 +417,7 @@ public class ApiKeyLifecycleTests
         var store = new FakeStore();
         var key = store.AddKey(21, store.AddUser(5, isSuperAdmin: true));
 
-        await AdminRevoke(store).Handle(new AdminRevokeApiKeyCommand(21), CancellationToken.None);
+        await AdminRevoke(store).HandleAsync(new AdminRevokeApiKeyCommand(21), CancellationToken.None);
 
         key.IsRevoked.Should().BeTrue();
     }
@@ -415,7 +431,7 @@ public class ApiKeyLifecycleTests
         var apiKeys = new Mock<IApiKeyService>();
         var handler = new RevokeApiKeyHandler(apiKeys.Object, BuildFactory(store), AdminUsers().Object, requestPrincipal: Principal(CookiePrincipal("admin")));
 
-        var act = () => handler.Handle(new RevokeApiKeyCommand(21), CancellationToken.None);
+        var act = () => handler.HandleAsync(new RevokeApiKeyCommand(21), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>("another user's key goes through the admin route");
         apiKeys.Verify(x => x.RevokeApiKeyAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -428,7 +444,7 @@ public class ApiKeyLifecycleTests
         var owner = store.AddUser(2);
         var key = store.AddKey(21, owner);
 
-        await AdminRevoke(store).Handle(new AdminRevokeApiKeyCommand(21), CancellationToken.None);
+        await AdminRevoke(store).HandleAsync(new AdminRevokeApiKeyCommand(21), CancellationToken.None);
 
         key.IsRevoked.Should().BeTrue();
         key.RevokedAt.Should().Be(Now.UtcDateTime);
@@ -442,7 +458,7 @@ public class ApiKeyLifecycleTests
         var first = Now.UtcDateTime.AddDays(-2);
         var key = store.AddKey(21, owner, revokedAt: first);
 
-        await AdminRevoke(store).Handle(new AdminRevokeApiKeyCommand(21), CancellationToken.None);
+        await AdminRevoke(store).HandleAsync(new AdminRevokeApiKeyCommand(21), CancellationToken.None);
 
         key.RevokedAt.Should().Be(first);
         store.Saves.Should().BeEmpty("nothing changed");
@@ -457,7 +473,7 @@ public class ApiKeyLifecycleTests
         var logs = new LogRecorder();
         var handler = new AdminRevokeApiKeyHandler(BuildApiKeys(store), AdminUsers().Object, TestPermissions.None, BuildFactory(store), Options.Create(new RoleMappingOptions()), logs.For<AdminRevokeApiKeyHandler>(), requestPrincipal: Principal(CookiePrincipal("admin")));
 
-        await handler.Handle(new AdminRevokeApiKeyCommand(21), CancellationToken.None);
+        await handler.HandleAsync(new AdminRevokeApiKeyCommand(21), CancellationToken.None);
 
         logs.Entries.Should().ContainSingle()
             .Which.Message.Should().Be("API key 21 revoked by administrator 1");
@@ -469,7 +485,7 @@ public class ApiKeyLifecycleTests
     {
         var store = new FakeStore();
 
-        var act = () => AdminRevoke(store).Handle(new AdminRevokeApiKeyCommand(99), CancellationToken.None);
+        var act = () => AdminRevoke(store).HandleAsync(new AdminRevokeApiKeyCommand(99), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*not found*");
     }
@@ -484,9 +500,9 @@ public class ApiKeyLifecycleTests
         var principal = CookiePrincipal("admin", new Claim(McpCallerClaimTypes.AuthMethod, authMethod));
 
         var revoke = () => new AdminRevokeApiKeyHandler(BuildApiKeys(store), AdminUsers().Object, TestPermissions.None, BuildFactory(store), Options.Create(new RoleMappingOptions()), NullLogger<AdminRevokeApiKeyHandler>.Instance, requestPrincipal: Principal(principal))
-            .Handle(new AdminRevokeApiKeyCommand(21), CancellationToken.None);
+            .HandleAsync(new AdminRevokeApiKeyCommand(21), CancellationToken.None);
         var list = () => new GetAllApiKeysHandler(BuildFactory(store), AdminUsers().Object, TestPermissions.None, Options.Create(new ApiKeyOptions()), Options.Create(new RoleMappingOptions()), new FakeTimeProvider(Now), requestPrincipal: Principal(principal))
-            .Handle(new GetAllApiKeysQuery(), CancellationToken.None);
+            .HandleAsync(new GetAllApiKeysQuery(), CancellationToken.None);
 
         await revoke.Should().ThrowAsync<BeaconForbiddenException>().WithMessage("*signed-in session*");
         await list.Should().ThrowAsync<BeaconForbiddenException>().WithMessage("*signed-in session*");
@@ -503,8 +519,8 @@ public class ApiKeyLifecycleTests
         store.AddKey(12, bob, revokedAt: Now.UtcDateTime);
         var handler = AdminList(store);
 
-        var all = await handler.Handle(new GetAllApiKeysQuery(), CancellationToken.None);
-        var onlyAda = await handler.Handle(new GetAllApiKeysQuery { UserId = 2 }, CancellationToken.None);
+        var all = await handler.HandleAsync(new GetAllApiKeysQuery(), CancellationToken.None);
+        var onlyAda = await handler.HandleAsync(new GetAllApiKeysQuery { UserId = 2 }, CancellationToken.None);
 
         all.TotalCount.Should().Be(2);
         all.Items.Select(x => x.UserName).Should().BeEquivalentTo("ada", "bob");
@@ -525,7 +541,7 @@ public class ApiKeyLifecycleTests
         store.AddKey(11, carol);
         carol.Archive();
 
-        var page = await AdminList(store).Handle(new GetAllApiKeysQuery(), CancellationToken.None);
+        var page = await AdminList(store).HandleAsync(new GetAllApiKeysQuery(), CancellationToken.None);
 
         var entry = page.Items.Should().ContainSingle().Subject;
         entry.UserName.Should().Be("carol");
@@ -575,7 +591,7 @@ public class ApiKeyLifecycleTests
                 break;
         }
 
-        var adminEntry = (await AdminList(store, options).Handle(new GetAllApiKeysQuery(), CancellationToken.None)).Items.Single();
+        var adminEntry = (await AdminList(store, options).HandleAsync(new GetAllApiKeysQuery(), CancellationToken.None)).Items.Single();
         var validated = await BuildApiKeys(store, options).ValidateApiKeyAsync(PlainTextKey, CancellationToken.None);
 
         adminEntry.IsActive.Should().BeFalse();
@@ -592,7 +608,7 @@ public class ApiKeyLifecycleTests
         var users = AdminUsers(enabled: !ownerDisabled);
         var handler = new GetApiKeysHandler(BuildFactory(store), users.Object, Options.Create(new ApiKeyOptions()), new FakeTimeProvider(Now), requestPrincipal: Principal(CookiePrincipal("admin")));
 
-        var page = await handler.Handle(new GetApiKeysQuery(), CancellationToken.None);
+        var page = await handler.HandleAsync(new GetApiKeysQuery(), CancellationToken.None);
 
         page.Items.Should().ContainSingle().Which.IsActive.Should().Be(active);
     }
@@ -607,7 +623,7 @@ public class ApiKeyLifecycleTests
         key.OwnerGeneration = keyGeneration;
         var handler = new GetApiKeysHandler(BuildFactory(store), AdminUsers(apiKeyGeneration: 1).Object, Options.Create(new ApiKeyOptions()), new FakeTimeProvider(Now), requestPrincipal: Principal(CookiePrincipal("admin")));
 
-        var page = await handler.Handle(new GetApiKeysQuery(), CancellationToken.None);
+        var page = await handler.HandleAsync(new GetApiKeysQuery(), CancellationToken.None);
 
         page.Items.Should().ContainSingle().Which.IsActive.Should().Be(active);
     }
@@ -622,7 +638,7 @@ public class ApiKeyLifecycleTests
         store.AddKey(12, other);
         var handler = new GetApiKeysHandler(BuildFactory(store), AdminUsers().Object, Options.Create(new ApiKeyOptions()), new FakeTimeProvider(Now), requestPrincipal: Principal(CookiePrincipal("admin")));
 
-        var page = await handler.Handle(new GetApiKeysQuery(), CancellationToken.None);
+        var page = await handler.HandleAsync(new GetApiKeysQuery(), CancellationToken.None);
 
         var entry = page.Items.Should().ContainSingle().Subject;
         entry.Id.Should().Be(11);
@@ -638,7 +654,7 @@ public class ApiKeyLifecycleTests
         var capture = new SqlCapture().ThenScalar(1).ThenNoRows();
         var handler = new GetApiKeysHandler(capture.Factory(), AdminUsers().Object, Options.Create(new ApiKeyOptions()), new FakeTimeProvider(Now), requestPrincipal: Principal(CookiePrincipal("admin")));
 
-        await handler.Handle(new GetApiKeysQuery(), CancellationToken.None);
+        await handler.HandleAsync(new GetApiKeysQuery(), CancellationToken.None);
 
         var sql = capture.Commands.Should().HaveCount(2).And.Subject.Last();
         sql.Should().Contain("FROM beacon.api_key_credentials");
@@ -656,7 +672,7 @@ public class ApiKeyLifecycleTests
         var key = store.AddKey(11, owner);
         key.CreatedTime = Now.UtcDateTime.AddDays(-400);
 
-        var kept = await AdminList(store).Handle(new GetAllApiKeysQuery(), CancellationToken.None);
+        var kept = await AdminList(store).HandleAsync(new GetAllApiKeysQuery(), CancellationToken.None);
         var keptValid = await BuildApiKeys(store).ValidateApiKeyAsync(PlainTextKey, CancellationToken.None);
 
         kept.Items.Single().IsActive.Should().BeTrue();
@@ -676,7 +692,7 @@ public class ApiKeyLifecycleTests
         var options = new ApiKeyOptions { MaxOwnerInactivityDays = 30 };
         var logs = new LogRecorder();
 
-        var entry = (await AdminList(store, options).Handle(new GetAllApiKeysQuery(), CancellationToken.None)).Items.Single();
+        var entry = (await AdminList(store, options).HandleAsync(new GetAllApiKeysQuery(), CancellationToken.None)).Items.Single();
         var validate = () => BuildApiKeys(store, options, logs).ValidateApiKeyAsync(PlainTextKey, CancellationToken.None);
 
         entry.IsActive.Should().Be(works, "the listing and validation apply one rule");
@@ -724,7 +740,7 @@ public class ApiKeyLifecycleTests
         store.AddKey(11, owner, expiresAt: Now.UtcDateTime.AddDays(10));
         var options = new ApiKeyOptions { MaxOwnerInactivityDays = 30 };
 
-        var entry = (await AdminList(store, options).Handle(new GetAllApiKeysQuery(), CancellationToken.None)).Items.Single();
+        var entry = (await AdminList(store, options).HandleAsync(new GetAllApiKeysQuery(), CancellationToken.None)).Items.Single();
         var validate = () => BuildApiKeys(store, options).ValidateApiKeyAsync(PlainTextKey, CancellationToken.None);
 
         entry.IsActive.Should().Be(works);
@@ -758,7 +774,7 @@ public class ApiKeyLifecycleTests
             new FakeTimeProvider(Now),
             requestPrincipal: Principal(CookiePrincipal("admin")));
 
-        var page = await handler.Handle(new GetApiKeysQuery(), CancellationToken.None);
+        var page = await handler.HandleAsync(new GetApiKeysQuery(), CancellationToken.None);
 
         page.Items.Should().ContainSingle().Which.IsActive.Should().Be(active);
     }
@@ -824,7 +840,7 @@ public class ApiKeyLifecycleTests
         var capture = (sqlServer ? SqlCapture.OnSqlServer() : new SqlCapture()).ThenScalar(1).ThenNoRows();
         var handler = new GetAllApiKeysHandler(capture.Factory(), AdminUsers().Object, TestPermissions.None, Options.Create(new ApiKeyOptions()), Options.Create(new RoleMappingOptions()), new FakeTimeProvider(Now), requestPrincipal: Principal(CookiePrincipal("admin")));
 
-        await handler.Handle(new GetAllApiKeysQuery(), CancellationToken.None);
+        await handler.HandleAsync(new GetAllApiKeysQuery(), CancellationToken.None);
 
         capture.Commands.Should().HaveCount(2).And.Subject.Last().Should().Contain(sqlServer ? EfVersionSql.OnSqlServer(expected) : expected);
     }
@@ -897,13 +913,14 @@ public class ApiKeyLifecycleTests
         var capture = new SqlCapture().ThenScalar(1).ThenNoRows();
         var handler = new GetAllApiKeysHandler(capture.Factory(), AdminUsers().Object, TestPermissions.None, Options.Create(new ApiKeyOptions()), Options.Create(new RoleMappingOptions()), new FakeTimeProvider(Now), requestPrincipal: Principal(CookiePrincipal("admin")));
 
-        await handler.Handle(new GetAllApiKeysQuery { UserId = 2 }, CancellationToken.None);
+        await handler.HandleAsync(new GetAllApiKeysQuery { UserId = 2 }, CancellationToken.None);
 
         var sql = capture.Commands.Should().HaveCount(2).And.Subject.Last();
         sql.Should().Contain("FROM beacon.api_key_credentials");
         sql.Should().Contain("LEFT JOIN beacon.users");
         sql.Should().Contain("user_id");
         sql.Should().Contain("archived_time IS NOT NULL");
+        sql.Should().Contain("max_document_audience", "the list says what a key is served");
         sql.Should().NotContain("archived_time IS NULL");
     }
 
@@ -914,7 +931,7 @@ public class ApiKeyLifecycleTests
         var capture = new SqlCapture().ThenScalar(1).ThenNoRows();
         var handler = new GetAllApiKeysHandler(capture.Factory(), AdminUsers().Object, TestPermissions.None, Options.Create(new ApiKeyOptions()), Options.Create(new RoleMappingOptions()), new FakeTimeProvider(Now), requestPrincipal: Principal(CookiePrincipal("admin")));
 
-        await handler.Handle(new GetAllApiKeysQuery(), CancellationToken.None);
+        await handler.HandleAsync(new GetAllApiKeysQuery(), CancellationToken.None);
 
         var sql = capture.Commands.Should().HaveCount(2).And.Subject.Last();
         sql.Should().MatchRegex(@"u\.id IS NOT NULL AND u\.api_key_generation = a\d*\.owner_generation\b[^,]* AS ""OwnerGenerationIsCurrent""");
@@ -957,12 +974,12 @@ public class ApiKeyLifecycleTests
             .Setup(x => x.Send(It.IsAny<GetAllApiKeysQuery>(), It.IsAny<CancellationToken>()))
             .Returns((GetAllApiKeysQuery query, CancellationToken ct) =>
                 new GetAllApiKeysHandler(BuildFactory(store), users.Object, TestPermissions.None, Options.Create(new ApiKeyOptions()), Options.Create(new RoleMappingOptions()), new FakeTimeProvider(Now), requestPrincipal: TestRequestPrincipal.Of(accessor))
-                    .Handle(query, ct));
+                    .HandleAsync(query, ct));
         mediator
             .Setup(x => x.Send(It.IsAny<AdminRevokeApiKeyCommand>(), It.IsAny<CancellationToken>()))
             .Returns((AdminRevokeApiKeyCommand command, CancellationToken ct) =>
                 new AdminRevokeApiKeyHandler(BuildApiKeys(store), users.Object, TestPermissions.None, BuildFactory(store), Options.Create(new RoleMappingOptions()), NullLogger<AdminRevokeApiKeyHandler>.Instance, requestPrincipal: TestRequestPrincipal.Of(accessor))
-                    .Handle(command, ct));
+                    .HandleAsync(command, ct));
 
         var response = await SendAsync(app, method, path, principal: "admin");
 

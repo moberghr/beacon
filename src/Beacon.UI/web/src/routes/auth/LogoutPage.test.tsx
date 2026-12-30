@@ -5,11 +5,17 @@ import { render } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { mswServer } from '../../../vitest.setup';
+import { redirectToExternalLogout } from '@/auth/externalLogin';
 import LogoutPage from './LogoutPage';
 
 const disconnectBeaconHub = vi.fn(() => Promise.resolve());
 vi.mock('@/lib/useHubEvent', () => ({
   disconnectBeaconHub: () => disconnectBeaconHub(),
+}));
+
+vi.mock('@/auth/externalLogin', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/auth/externalLogin')>()),
+  redirectToExternalLogout: vi.fn(),
 }));
 
 function countLogouts() {
@@ -78,6 +84,33 @@ describe('LogoutPage', () => {
 
     await waitFor(() => expect(calls.count).toBe(1));
     expect(screen.queryByRole('button', { name: /sign out/i })).toBeNull();
+  });
+
+  it('sends the browser to the host\'s sign-out page when the host owns the session', async () => {
+    const calls = countLogouts();
+    mswServer.use(
+      http.get('*/beacon/api/auth/me', () =>
+        HttpResponse.json({
+          isAuthenticated: true,
+          externalLogin: { loginUrl: '/account/login', returnUrlParameter: 'returnUrl', logoutUrl: '/account/logout' },
+        }),
+      ),
+    );
+
+    renderLogout({ fromApp: true });
+
+    await waitFor(() => expect(redirectToExternalLogout).toHaveBeenCalledWith('/account/logout'));
+    expect(calls.count).toBe(0);
+    expect(screen.queryByText(/session has been cleared/i)).toBeNull();
+  });
+
+  it('still ends the Beacon session when the current user cannot be read', async () => {
+    const calls = countLogouts();
+    mswServer.use(http.get('*/beacon/api/auth/me', () => new HttpResponse(null, { status: 500 })));
+
+    renderLogout({ fromApp: true });
+
+    await waitFor(() => expect(calls.count).toBe(1));
   });
 
   it('stops the realtime connection once signed out', async () => {

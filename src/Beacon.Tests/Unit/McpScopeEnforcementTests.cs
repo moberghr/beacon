@@ -565,7 +565,8 @@ public class McpScopeEnforcementTests
             new(ClaimTypes.NameIdentifier, "7"),
             new(McpCallerClaimTypes.AuthMethod, authMethod),
             new(McpCallerClaimTypes.ApiKeyId, "3"),
-            new(McpCallerClaimTypes.AllowedProjects, "[7]")
+            new(McpCallerClaimTypes.AllowedProjects, "[7]"),
+            new(McpCallerClaimTypes.MaxDocumentAudience, "Project")
         };
         if (scope != null)
         {

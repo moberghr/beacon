@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.Extensions.Options;
 using Beacon.Core.Authorization;
 using Beacon.Core.Configuration;
@@ -8,7 +8,7 @@ namespace Beacon.Core.Handlers.McpSettings;
 internal sealed class GetMcpDeploymentLocksHandler(IOptions<McpDeploymentOptions> deploymentOptions)
     : IRequestHandler<GetMcpDeploymentLocksQuery, GetMcpDeploymentLocksResult>
 {
-    public Task<GetMcpDeploymentLocksResult> Handle(GetMcpDeploymentLocksQuery request, CancellationToken cancellationToken)
+    public Task<GetMcpDeploymentLocksResult> HandleAsync(GetMcpDeploymentLocksQuery request, CancellationToken cancellationToken)
     {
         var activeRules = McpLockPolicy.ActiveRules(deploymentOptions.Value);
         var lockedFields = activeRules

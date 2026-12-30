@@ -21,15 +21,6 @@
           "System.Configuration.ConfigurationManager": "6.0.0"
         }
       },
-      "MediatR": {
-        "type": "Direct",
-        "requested": "[12.5.0, )",
-        "resolved": "12.5.0",
-        "contentHash": "vqm2H8/nqL5NAJHPhsG1JOPwfkmbVrPyh4svdoRzu+uZh6Ex7PRoHBGsLYC0/RWCEJFqD1ohHNpteQvql9OktA==",
-        "dependencies": {
-          "MediatR.Contracts": "[2.0.1, 3.0.0)"
-        }
-      },
       "Microsoft.AspNetCore.Authentication.OpenIdConnect": {
         "type": "Direct",
         "requested": "[10.0.14, )",
@@ -64,6 +55,12 @@
           "Microsoft.CodeCoverage": "18.11.0",
           "Microsoft.TestPlatform.TestHost": "18.11.0"
         }
+      },
+      "Moberg.Warp.Mediator": {
+        "type": "Direct",
+        "requested": "[11.0.0, )",
+        "resolved": "11.0.0",
+        "contentHash": "++qjKkjoETfj4LWYlJP98UDDS/oBzEmWhhaahYLQuyvQToSHvOWkqC4q4kWhzfM9Um7xqyeS7jdBgsaEVwfwqw=="
       },
       "Moq": {
         "type": "Direct",
@@ -317,11 +314,6 @@
         "type": "Transitive",
         "resolved": "1.0.8",
         "contentHash": "Wp2F7BamQ2Q/7Hk834nV9vRQapgcr8kgv9Jvfm8J3D0IhDqZMMl+a2yxUq5ltJitvXvQfB8W6K4F4fCbw/P6YQ=="
-      },
-      "MediatR.Contracts": {
-        "type": "Transitive",
-        "resolved": "2.0.1",
-        "contentHash": "FYv95bNT4UwcNA+G/J1oX5OpRiSUxteXaUt2BJbRSdRNiIUNbggJF69wy6mnk2wYToaanpdXZdCwVylt96MpwQ=="
       },
       "Microsoft.ApplicationInsights": {
         "type": "Transitive",
@@ -686,7 +678,8 @@
         "type": "Project",
         "dependencies": {
           "Markdig": "[1.5.1, )",
-          "Moberg.Beacon.Core": "[1.0.0, )"
+          "Moberg.Beacon.Core": "[1.0.0, )",
+          "Moberg.Warp.Mediator": "[11.0.0, )"
         }
       },
       "Moberg.Beacon.AI.Bedrock": {
@@ -791,13 +784,13 @@
           "CronExpressionDescriptor": "[3.1.0, )",
           "Cronos": "[0.13.0, )",
           "Dapper": "[2.1.100, )",
-          "MediatR": "[12.5.0, )",
           "Microsoft.AspNetCore.DataProtection.EntityFrameworkCore": "[10.0.14, )",
           "Microsoft.Bcl.Cryptography": "[10.0.16, )",
           "Microsoft.Data.Sqlite": "[10.0.14, )",
           "Microsoft.EntityFrameworkCore": "[10.0.14, )",
           "Microsoft.EntityFrameworkCore.Relational": "[10.0.14, )",
           "Microsoft.IdentityModel.Tokens": "[8.23.0, )",
+          "Moberg.Warp.Mediator": "[11.0.0, )",
           "SqlParserCS": "[0.6.5, )",
           "System.IdentityModel.Tokens.Jwt": "[8.23.0, )"
         }
@@ -862,10 +855,10 @@
           "Moberg.Beacon.Gateway": "[1.0.0, )",
           "Moberg.Beacon.MCP": "[1.0.0, )",
           "Moberg.Beacon.UI": "[1.0.0, )",
-          "Moberg.Warp.Core": "[8.5.1, )",
-          "Moberg.Warp.Dashboard": "[8.5.1, )",
-          "Moberg.Warp.Provider.PostgreSql": "[8.5.1, )",
-          "Moberg.Warp.Worker": "[8.5.1, )",
+          "Moberg.Warp.Core": "[11.0.0, )",
+          "Moberg.Warp.Dashboard": "[11.0.0, )",
+          "Moberg.Warp.Provider.PostgreSql": "[11.0.0, )",
+          "Moberg.Warp.Worker": "[11.0.0, )",
           "OpenTelemetry.Exporter.OpenTelemetryProtocol": "[1.20.1, )",
           "OpenTelemetry.Extensions.Hosting": "[1.20.1, )",
           "OpenTelemetry.Instrumentation.AspNetCore": "[1.20.1, )",
@@ -1082,43 +1075,44 @@
       },
       "Moberg.Warp.Core": {
         "type": "CentralTransitive",
-        "requested": "[8.5.1, )",
-        "resolved": "8.5.1",
-        "contentHash": "yCTsXdph4uPKD5KnPjwvgin1A2zo7COnwB0NLaiBE0RVoSOmCDLRMVi+sNeL1b8LY5Q2ji5z20f61Oeqzf+TYQ==",
+        "requested": "[11.0.0, )",
+        "resolved": "11.0.0",
+        "contentHash": "JlrLbZqikk4Vo1yNF3Ufi3ChrltHgvTqIKyhW04jK5iM8vaxbdi5kYBe9R0NaarVtaf++zQHB9nv1xsZTtU7wQ==",
         "dependencies": {
           "Cronos": "0.11.1",
-          "Microsoft.EntityFrameworkCore.Relational": "10.0.5"
+          "Microsoft.EntityFrameworkCore.Relational": "10.0.5",
+          "Moberg.Warp.Mediator": "11.0.0"
         }
       },
       "Moberg.Warp.Dashboard": {
         "type": "CentralTransitive",
-        "requested": "[8.5.1, )",
-        "resolved": "8.5.1",
-        "contentHash": "4++cAiEoWZXgXmJzWAMVj2u7LjnwIS+zwqS5PHrxS08DS1ec0cWXofWEIhMf7JpzQECScYS1+35phtP6k8r1tw==",
+        "requested": "[11.0.0, )",
+        "resolved": "11.0.0",
+        "contentHash": "Fo6Gu0EGgIDtsD8l3szpTOvsd20isZMM1M2p6u9z0dYGZPi4XPmkneOAE5e49DdHbWETCKTPvdVKRYP2cOtzKg==",
         "dependencies": {
-          "Moberg.Warp.Core": "8.5.1"
+          "Moberg.Warp.Core": "11.0.0"
         }
       },
       "Moberg.Warp.Provider.PostgreSql": {
         "type": "CentralTransitive",
-        "requested": "[8.5.1, )",
-        "resolved": "8.5.1",
-        "contentHash": "wjb17PLVVVAufWshWLhV1ViKGbV1CujADKB/K5jE8YFUVpyU/VUPtkM+0hRLemLSHgKB1H3ywi1hC8WoCJ6K1w==",
+        "requested": "[11.0.0, )",
+        "resolved": "11.0.0",
+        "contentHash": "BTXhc6NR9oiVijdXfj1cJIdvUsi6vTfT1H1EPC2RotHGqDb9yyuekWTLuAN5gIesLBYhE5+CRAnivxHRqYZ+vg==",
         "dependencies": {
           "DistributedLock.Postgres": "1.3.0",
-          "Moberg.Warp.Core": "8.5.1",
-          "Moberg.Warp.Worker": "8.5.1",
+          "Moberg.Warp.Core": "11.0.0",
+          "Moberg.Warp.Worker": "11.0.0",
           "Npgsql.EntityFrameworkCore.PostgreSQL": "10.0.1"
         }
       },
       "Moberg.Warp.Worker": {
         "type": "CentralTransitive",
-        "requested": "[8.5.1, )",
-        "resolved": "8.5.1",
-        "contentHash": "ClckQsmBtPWS6bW8vImJKeYgPeFAYsR6D4yArBQ1wALd8fiqo9G955MKet03ejfflsajO6dgl0QpCV7JUOYQ5Q==",
+        "requested": "[11.0.0, )",
+        "resolved": "11.0.0",
+        "contentHash": "GJtak+rcgBiY54B8OT9MFQck+Ncx0XDxIbGtqSQ7g1x81di0lc7z69MYZpy7a2usp8p4TIQm2hq3+g9GiM6jIg==",
         "dependencies": {
           "Microsoft.EntityFrameworkCore": "10.0.5",
-          "Moberg.Warp.Core": "8.5.1"
+          "Moberg.Warp.Core": "11.0.0"
         }
       },
       "ModelContextProtocol.AspNetCore": {
@@ -1253,15 +1247,6 @@
           "System.Configuration.ConfigurationManager": "6.0.0"
         }
       },
-      "MediatR": {
-        "type": "Direct",
-        "requested": "[12.5.0, )",
-        "resolved": "12.5.0",
-        "contentHash": "vqm2H8/nqL5NAJHPhsG1JOPwfkmbVrPyh4svdoRzu+uZh6Ex7PRoHBGsLYC0/RWCEJFqD1ohHNpteQvql9OktA==",
-        "dependencies": {
-          "MediatR.Contracts": "[2.0.1, 3.0.0)"
-        }
-      },
       "Microsoft.AspNetCore.Authentication.OpenIdConnect": {
         "type": "Direct",
         "requested": "[11.0.1, )",
@@ -1296,6 +1281,12 @@
           "Microsoft.CodeCoverage": "18.11.0",
           "Microsoft.TestPlatform.TestHost": "18.11.0"
         }
+      },
+      "Moberg.Warp.Mediator": {
+        "type": "Direct",
+        "requested": "[11.0.0, )",
+        "resolved": "11.0.0",
+        "contentHash": "++qjKkjoETfj4LWYlJP98UDDS/oBzEmWhhaahYLQuyvQToSHvOWkqC4q4kWhzfM9Um7xqyeS7jdBgsaEVwfwqw=="
       },
       "Moq": {
         "type": "Direct",
@@ -1549,11 +1540,6 @@
         "type": "Transitive",
         "resolved": "1.0.8",
         "contentHash": "Wp2F7BamQ2Q/7Hk834nV9vRQapgcr8kgv9Jvfm8J3D0IhDqZMMl+a2yxUq5ltJitvXvQfB8W6K4F4fCbw/P6YQ=="
-      },
-      "MediatR.Contracts": {
-        "type": "Transitive",
-        "resolved": "2.0.1",
-        "contentHash": "FYv95bNT4UwcNA+G/J1oX5OpRiSUxteXaUt2BJbRSdRNiIUNbggJF69wy6mnk2wYToaanpdXZdCwVylt96MpwQ=="
       },
       "Microsoft.ApplicationInsights": {
         "type": "Transitive",
@@ -1926,7 +1912,8 @@
         "type": "Project",
         "dependencies": {
           "Markdig": "[1.5.1, )",
-          "Moberg.Beacon.Core": "[1.0.0, )"
+          "Moberg.Beacon.Core": "[1.0.0, )",
+          "Moberg.Warp.Mediator": "[11.0.0, )"
         }
       },
       "Moberg.Beacon.AI.Bedrock": {
@@ -2029,13 +2016,13 @@
           "CronExpressionDescriptor": "[3.1.0, )",
           "Cronos": "[0.13.0, )",
           "Dapper": "[2.1.100, )",
-          "MediatR": "[12.5.0, )",
           "Microsoft.AspNetCore.DataProtection.EntityFrameworkCore": "[11.0.1, )",
           "Microsoft.Bcl.Cryptography": "[11.0.1, )",
           "Microsoft.Data.Sqlite": "[11.0.1, )",
           "Microsoft.EntityFrameworkCore": "[11.0.1, )",
           "Microsoft.EntityFrameworkCore.Relational": "[11.0.1, )",
           "Microsoft.IdentityModel.Tokens": "[8.23.0, )",
+          "Moberg.Warp.Mediator": "[11.0.0, )",
           "SqlParserCS": "[0.6.5, )",
           "System.IdentityModel.Tokens.Jwt": "[8.23.0, )"
         }
@@ -2100,10 +2087,10 @@
           "Moberg.Beacon.Gateway": "[1.0.0, )",
           "Moberg.Beacon.MCP": "[1.0.0, )",
           "Moberg.Beacon.UI": "[1.0.0, )",
-          "Moberg.Warp.Core": "[8.5.1, )",
-          "Moberg.Warp.Dashboard": "[8.5.1, )",
-          "Moberg.Warp.Provider.PostgreSql": "[8.5.1, )",
-          "Moberg.Warp.Worker": "[8.5.1, )",
+          "Moberg.Warp.Core": "[11.0.0, )",
+          "Moberg.Warp.Dashboard": "[11.0.0, )",
+          "Moberg.Warp.Provider.PostgreSql": "[11.0.0, )",
+          "Moberg.Warp.Worker": "[11.0.0, )",
           "OpenTelemetry.Exporter.OpenTelemetryProtocol": "[1.20.1, )",
           "OpenTelemetry.Extensions.Hosting": "[1.20.1, )",
           "OpenTelemetry.Instrumentation.AspNetCore": "[1.20.1, )",
@@ -2319,43 +2306,44 @@
       },
       "Moberg.Warp.Core": {
         "type": "CentralTransitive",
-        "requested": "[8.5.1, )",
-        "resolved": "8.5.1",
-        "contentHash": "yCTsXdph4uPKD5KnPjwvgin1A2zo7COnwB0NLaiBE0RVoSOmCDLRMVi+sNeL1b8LY5Q2ji5z20f61Oeqzf+TYQ==",
+        "requested": "[11.0.0, )",
+        "resolved": "11.0.0",
+        "contentHash": "JlrLbZqikk4Vo1yNF3Ufi3ChrltHgvTqIKyhW04jK5iM8vaxbdi5kYBe9R0NaarVtaf++zQHB9nv1xsZTtU7wQ==",
         "dependencies": {
           "Cronos": "0.11.1",
-          "Microsoft.EntityFrameworkCore.Relational": "11.0.0"
+          "Microsoft.EntityFrameworkCore.Relational": "11.0.0",
+          "Moberg.Warp.Mediator": "11.0.0"
         }
       },
       "Moberg.Warp.Dashboard": {
         "type": "CentralTransitive",
-        "requested": "[8.5.1, )",
-        "resolved": "8.5.1",
-        "contentHash": "4++cAiEoWZXgXmJzWAMVj2u7LjnwIS+zwqS5PHrxS08DS1ec0cWXofWEIhMf7JpzQECScYS1+35phtP6k8r1tw==",
+        "requested": "[11.0.0, )",
+        "resolved": "11.0.0",
+        "contentHash": "Fo6Gu0EGgIDtsD8l3szpTOvsd20isZMM1M2p6u9z0dYGZPi4XPmkneOAE5e49DdHbWETCKTPvdVKRYP2cOtzKg==",
         "dependencies": {
-          "Moberg.Warp.Core": "8.5.1"
+          "Moberg.Warp.Core": "11.0.0"
         }
       },
       "Moberg.Warp.Provider.PostgreSql": {
         "type": "CentralTransitive",
-        "requested": "[8.5.1, )",
-        "resolved": "8.5.1",
-        "contentHash": "wjb17PLVVVAufWshWLhV1ViKGbV1CujADKB/K5jE8YFUVpyU/VUPtkM+0hRLemLSHgKB1H3ywi1hC8WoCJ6K1w==",
+        "requested": "[11.0.0, )",
+        "resolved": "11.0.0",
+        "contentHash": "BTXhc6NR9oiVijdXfj1cJIdvUsi6vTfT1H1EPC2RotHGqDb9yyuekWTLuAN5gIesLBYhE5+CRAnivxHRqYZ+vg==",
         "dependencies": {
           "DistributedLock.Postgres": "1.3.0",
-          "Moberg.Warp.Core": "8.5.1",
-          "Moberg.Warp.Worker": "8.5.1",
+          "Moberg.Warp.Core": "11.0.0",
+          "Moberg.Warp.Worker": "11.0.0",
           "Npgsql.EntityFrameworkCore.PostgreSQL": "11.0.0"
         }
       },
       "Moberg.Warp.Worker": {
         "type": "CentralTransitive",
-        "requested": "[8.5.1, )",
-        "resolved": "8.5.1",
-        "contentHash": "ClckQsmBtPWS6bW8vImJKeYgPeFAYsR6D4yArBQ1wALd8fiqo9G955MKet03ejfflsajO6dgl0QpCV7JUOYQ5Q==",
+        "requested": "[11.0.0, )",
+        "resolved": "11.0.0",
+        "contentHash": "GJtak+rcgBiY54B8OT9MFQck+Ncx0XDxIbGtqSQ7g1x81di0lc7z69MYZpy7a2usp8p4TIQm2hq3+g9GiM6jIg==",
         "dependencies": {
           "Microsoft.EntityFrameworkCore": "11.0.0",
-          "Moberg.Warp.Core": "8.5.1"
+          "Moberg.Warp.Core": "11.0.0"
         }
       },
       "ModelContextProtocol.AspNetCore": {

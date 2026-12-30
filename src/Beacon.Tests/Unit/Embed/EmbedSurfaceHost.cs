@@ -13,7 +13,7 @@ using Beacon.Core.Services;
 using Beacon.Core.Services.Embed;
 using Beacon.Core.Services.Security;
 using Beacon.Tests.Common;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Builder;

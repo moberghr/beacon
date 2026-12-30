@@ -625,6 +625,10 @@ namespace Beacon.Core.PostgreSql.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_used_at");
 
+                    b.Property<int>("MaxDocumentAudience")
+                        .HasColumnType("integer")
+                        .HasColumnName("max_document_audience");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -948,6 +952,10 @@ namespace Beacon.Core.PostgreSql.Data.Migrations
                     b.Property<int>("FailedSignInCount")
                         .HasColumnType("integer")
                         .HasColumnName("failed_sign_in_count");
+
+                    b.Property<DateTime?>("HostDisabledTime")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("host_disabled_time");
 
                     b.Property<string>("IdentityProvider")
                         .HasMaxLength(500)
@@ -4315,6 +4323,10 @@ namespace Beacon.Core.PostgreSql.Data.Migrations
                         .HasColumnType("character varying(2000)")
                         .HasColumnName("description");
 
+                    b.Property<DateTime?>("DocumentIndexingQueuedTime")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("document_indexing_queued_time");
+
                     b.Property<string>("HostManagedKey")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
@@ -4379,6 +4391,42 @@ namespace Beacon.Core.PostgreSql.Data.Migrations
                         .HasDatabaseName("ix_project_data_sources_project_id_data_source_id");
 
                     b.ToTable("project_data_sources", "beacon");
+                });
+
+            modelBuilder.Entity("Beacon.Core.Data.Entities.Projects.ProjectDocumentUpload", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedTime")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_time");
+
+                    b.Property<int>("KnowledgeSourceId")
+                        .HasColumnType("integer")
+                        .HasColumnName("knowledge_source_id");
+
+                    b.Property<string>("Payload")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("payload");
+
+                    b.Property<int?>("TaskId")
+                        .HasColumnType("integer")
+                        .HasColumnName("task_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_project_document_uploads");
+
+                    b.HasIndex("KnowledgeSourceId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_project_document_uploads_knowledge_source_id");
+
+                    b.ToTable("project_document_uploads", "beacon");
                 });
 
             modelBuilder.Entity("Beacon.Core.Data.Entities.Projects.ProjectDocumentation", b =>
@@ -4519,10 +4567,19 @@ namespace Beacon.Core.PostgreSql.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("archived_time");
 
+                    b.Property<string>("CanonicalPath")
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)")
+                        .HasColumnName("canonical_path");
+
                     b.Property<string>("Content")
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("content");
+
+                    b.Property<int?>("ContentBytes")
+                        .HasColumnType("integer")
+                        .HasColumnName("content_bytes");
 
                     b.Property<string>("ContentHash")
                         .IsRequired()
@@ -4537,6 +4594,10 @@ namespace Beacon.Core.PostgreSql.Data.Migrations
                     b.Property<string>("FrontmatterJson")
                         .HasColumnType("text")
                         .HasColumnName("frontmatter_json");
+
+                    b.Property<int>("HostAudience")
+                        .HasColumnType("integer")
+                        .HasColumnName("host_audience");
 
                     b.Property<DateTime>("ImportedTime")
                         .HasColumnType("timestamp with time zone")
@@ -4588,9 +4649,16 @@ namespace Beacon.Core.PostgreSql.Data.Migrations
                     b.HasIndex("KnowledgeSourceId")
                         .HasDatabaseName("ix_project_imported_documents_knowledge_source_id");
 
+                    b.HasIndex("ProjectId", "CanonicalPath")
+                        .HasDatabaseName("ix_project_imported_documents_project_id_canonical_path");
+
                     b.HasIndex("ProjectId", "SourceKey", "Path")
                         .IsUnique()
                         .HasDatabaseName("ix_project_imported_documents_project_id_source_key_path");
+
+                    b.HasIndex("ProjectId", "SourceKey", "ArchivedTime", "ContentBytes")
+                        .HasDatabaseName("ix_project_imported_documents_project_id_source_key_archived_t")
+                        .HasFilter("archived_time IS NULL");
 
                     b.ToTable("project_imported_documents", "beacon");
                 });
@@ -4608,8 +4676,11 @@ namespace Beacon.Core.PostgreSql.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("archived_time");
 
+                    b.Property<int>("Audience")
+                        .HasColumnType("integer")
+                        .HasColumnName("audience");
+
                     b.Property<string>("BaseUrl")
-                        .IsRequired()
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)")
                         .HasColumnName("base_url");
@@ -4628,7 +4699,6 @@ namespace Beacon.Core.PostgreSql.Data.Migrations
                         .HasColumnName("disabled_time");
 
                     b.Property<string>("EncryptedCredentials")
-                        .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("encrypted_credentials");
 
@@ -4655,13 +4725,17 @@ namespace Beacon.Core.PostgreSql.Data.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("project_id");
 
+                    b.Property<string>("PushKey")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("push_key");
+
                     b.Property<string>("RootPageId")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)")
                         .HasColumnName("root_page_id");
 
                     b.Property<string>("SpaceKeys")
-                        .IsRequired()
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)")
                         .HasColumnName("space_keys");
@@ -4669,6 +4743,10 @@ namespace Beacon.Core.PostgreSql.Data.Migrations
                     b.Property<int>("Type")
                         .HasColumnType("integer")
                         .HasColumnName("type");
+
+                    b.Property<int?>("WebsiteMode")
+                        .HasColumnType("integer")
+                        .HasColumnName("website_mode");
 
                     b.HasKey("Id")
                         .HasName("pk_project_knowledge_sources");
@@ -4681,7 +4759,104 @@ namespace Beacon.Core.PostgreSql.Data.Migrations
                         .HasDatabaseName("ix_project_knowledge_sources_project_id_name")
                         .HasFilter("archived_time IS NULL");
 
+                    b.HasIndex("ProjectId", "PushKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_project_knowledge_sources_project_id_push_key")
+                        .HasFilter("archived_time IS NULL AND push_key IS NOT NULL");
+
+                    b.HasIndex(new[] { "ProjectId" }, "QuestionAnswers")
+                        .IsUnique()
+                        .HasDatabaseName("ix_project_knowledge_sources_question_answers")
+                        .HasFilter("archived_time IS NULL AND type = 3");
+
                     b.ToTable("project_knowledge_sources", "beacon");
+                });
+
+            modelBuilder.Entity("Beacon.Core.Data.Entities.Projects.ProjectKnowledgeSourceApiKey", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ApiKeyId")
+                        .HasColumnType("integer")
+                        .HasColumnName("api_key_id");
+
+                    b.Property<DateTime>("CreatedTime")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_time");
+
+                    b.Property<int>("KnowledgeSourceId")
+                        .HasColumnType("integer")
+                        .HasColumnName("knowledge_source_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_project_knowledge_source_api_keys");
+
+                    b.HasIndex("ApiKeyId")
+                        .HasDatabaseName("ix_project_knowledge_source_api_keys_api_key_id");
+
+                    b.HasIndex("KnowledgeSourceId", "ApiKeyId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_project_knowledge_source_api_keys_knowledge_source_id_api_k");
+
+                    b.ToTable("project_knowledge_source_api_keys", "beacon");
+                });
+
+            modelBuilder.Entity("Beacon.Core.Data.Entities.Projects.ProjectKnowledgeSuggestion", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Answer")
+                        .HasColumnType("text")
+                        .HasColumnName("answer");
+
+                    b.Property<DateTime>("CreatedTime")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_time");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer")
+                        .HasColumnName("kind");
+
+                    b.Property<DateTime>("LastReportedTime")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_reported_time");
+
+                    b.Property<string>("Link")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("link");
+
+                    b.Property<int>("ProjectId")
+                        .HasColumnType("integer")
+                        .HasColumnName("project_id");
+
+                    b.Property<string>("Question")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("question");
+
+                    b.Property<int>("ReportCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("report_count");
+
+                    b.HasKey("Id")
+                        .HasName("pk_project_knowledge_suggestions");
+
+                    b.HasIndex("ProjectId", "Kind")
+                        .HasDatabaseName("ix_project_knowledge_suggestions_project_id_kind");
+
+                    b.ToTable("project_knowledge_suggestions", "beacon");
                 });
 
             modelBuilder.Entity("Beacon.Core.Data.Entities.Projects.ProjectMember", b =>
@@ -6660,6 +6835,18 @@ namespace Beacon.Core.PostgreSql.Data.Migrations
                     b.Navigation("Project");
                 });
 
+            modelBuilder.Entity("Beacon.Core.Data.Entities.Projects.ProjectDocumentUpload", b =>
+                {
+                    b.HasOne("Beacon.Core.Data.Entities.Projects.ProjectKnowledgeSource", "KnowledgeSource")
+                        .WithMany()
+                        .HasForeignKey("KnowledgeSourceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_project_document_uploads_project_knowledge_sources_knowledg");
+
+                    b.Navigation("KnowledgeSource");
+                });
+
             modelBuilder.Entity("Beacon.Core.Data.Entities.Projects.ProjectDocumentation", b =>
                 {
                     b.HasOne("Beacon.Core.Data.Entities.Projects.Project", "Project")
@@ -6712,6 +6899,39 @@ namespace Beacon.Core.PostgreSql.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_project_knowledge_sources_projects_project_id");
+
+                    b.Navigation("Project");
+                });
+
+            modelBuilder.Entity("Beacon.Core.Data.Entities.Projects.ProjectKnowledgeSourceApiKey", b =>
+                {
+                    b.HasOne("Beacon.Core.Data.Entities.ApiKeyCredential", "ApiKey")
+                        .WithMany()
+                        .HasForeignKey("ApiKeyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_project_knowledge_source_api_keys_api_key_credentials_api_k");
+
+                    b.HasOne("Beacon.Core.Data.Entities.Projects.ProjectKnowledgeSource", "KnowledgeSource")
+                        .WithMany("ApiKeys")
+                        .HasForeignKey("KnowledgeSourceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_project_knowledge_source_api_keys_project_knowledge_sources");
+
+                    b.Navigation("ApiKey");
+
+                    b.Navigation("KnowledgeSource");
+                });
+
+            modelBuilder.Entity("Beacon.Core.Data.Entities.Projects.ProjectKnowledgeSuggestion", b =>
+                {
+                    b.HasOne("Beacon.Core.Data.Entities.Projects.Project", "Project")
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_project_knowledge_suggestions_projects_project_id");
 
                     b.Navigation("Project");
                 });
@@ -7146,6 +7366,11 @@ namespace Beacon.Core.PostgreSql.Data.Migrations
             modelBuilder.Entity("Beacon.Core.Data.Entities.Projects.ProjectDocumentation", b =>
                 {
                     b.Navigation("Sections");
+                });
+
+            modelBuilder.Entity("Beacon.Core.Data.Entities.Projects.ProjectKnowledgeSource", b =>
+                {
+                    b.Navigation("ApiKeys");
                 });
 
             modelBuilder.Entity("Beacon.Core.Data.Entities.Query", b =>

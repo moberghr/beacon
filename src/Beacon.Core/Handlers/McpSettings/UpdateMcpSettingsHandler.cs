@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -20,9 +20,9 @@ internal sealed class UpdateMcpSettingsHandler(
     IBeaconActorAccessor actorAccessor,
     ISecurityAuditRecorder securityAudit,
     ILogger<UpdateMcpSettingsHandler> logger)
-    : IRequestHandler<UpdateMcpSettingsCommand>
+    : IRequestHandler<UpdateMcpSettingsCommand, Unit>
 {
-    public async Task Handle(UpdateMcpSettingsCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(UpdateMcpSettingsCommand request, CancellationToken cancellationToken)
     {
         var data = request.Data;
 
@@ -51,6 +51,9 @@ internal sealed class UpdateMcpSettingsHandler(
 
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
         var entity = await context.McpSettings.FirstOrDefaultAsync(cancellationToken);
+
+        // A document chunk setting above its maximum passes only as the stored value sent back unchanged.
+        McpSettingsRanges.CheckAgainstStored(data, entity);
 
         // A custom PII pattern the save adds must be valid, at most 500 characters and buildable on the linear-time
         // engine (CustomPiiPattern). The page re-sends the whole list, so a pattern already stored is not checked again:
@@ -106,6 +109,8 @@ internal sealed class UpdateMcpSettingsHandler(
             cancellationToken);
         settingsProvider.InvalidateCache();
         McpSettingsChangeAudit.Log(logger, changes, actor.LogId, null);
+
+        return Unit.Value;
     }
 }
 
@@ -116,4 +121,4 @@ internal sealed class UpdateMcpSettingsHandler(
 /// (<see cref="McpSettingsChangeAudit"/>).
 /// </summary>
 [ProjectScopeExempt("security configuration, gated by the SecurityAdmin permission", Policy = BeaconPermissions.SecurityAdminPolicy)]
-public record UpdateMcpSettingsCommand(McpSettingsData Data) : IRequest;
+public record UpdateMcpSettingsCommand(McpSettingsData Data) : IRequest<Unit>;

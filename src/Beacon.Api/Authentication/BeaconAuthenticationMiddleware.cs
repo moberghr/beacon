@@ -22,8 +22,10 @@ namespace Beacon.Api.Authentication;
 /// every Beacon route, also an anonymous one; a refused bearer token is answered on an API request
 /// (<see cref="BeaconApiRequest"/>) and otherwise leaves the request to the cookie, so a page still reaches its session or
 /// the login redirect.</item>
-/// <item>Otherwise, when nothing authenticated the request yet, the <c>Beacon.Auth</c> cookie, through the authentication
-/// service (with the host's claims transformations, as a sign-in's session needs its roles).</item>
+/// <item>Otherwise, when nothing authenticated the request yet, the <c>Beacon.Auth</c> cookie, then the host's own schemes in
+/// <c>Authentication.HostSchemes</c> (none by default, and never on a request with a bearer header), through the
+/// authentication service (with the host's claims transformations, as a sign-in's session needs its roles):
+/// <see cref="BeaconSessionAuthenticator"/>.</item>
 /// </list>
 /// </summary>
 internal sealed class BeaconAuthenticationMiddleware(RequestDelegate next)
@@ -58,26 +60,19 @@ internal sealed class BeaconAuthenticationMiddleware(RequestDelegate next)
 
         if (context.User.Identity?.IsAuthenticated != true)
         {
-            await AuthenticateCookieAsync(context);
+            await AuthenticateSessionAsync(context);
         }
 
         await next(context);
     }
 
     /// <summary>
-    /// Authenticates the <c>Beacon.Auth</c> cookie and records a session as the request's authentication result. A host
-    /// without the cookie scheme (its own sign-in, such as ASP.NET Identity) has no session to read: the request stays as
-    /// the host's authentication left it.
+    /// Authenticates the request's browser session (<see cref="BeaconSessionAuthenticator"/>) and records it as the
+    /// request's authentication result. Without one the request stays as the host's authentication left it.
     /// </summary>
-    internal static async Task AuthenticateCookieAsync(HttpContext context)
+    internal static async Task AuthenticateSessionAsync(HttpContext context)
     {
-        var schemes = context.RequestServices.GetService<IAuthenticationSchemeProvider>();
-        if (schemes != null && await schemes.GetSchemeAsync(CookieAuthenticationDefaults.AuthenticationScheme) == null)
-        {
-            return;
-        }
-
-        var result = await context.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        var result = await BeaconSessionAuthenticator.AuthenticateAsync(context);
         if (result.Succeeded)
         {
             BeaconAuthenticationFeatures.Set(context, result);

@@ -69,7 +69,7 @@ public class RepositoryScanTaskTests
         var audit = new RecordingSecurityAudit(RecordingSecurityAudit.User(3, "ext-editor"));
         var tasks = Tasks(Ticket, audit);
 
-        var ticket = await StartHandler(tasks.Object).Handle(new StartRepositoryScanCommand(ProjectId), CancellationToken.None);
+        var ticket = await StartHandler(tasks.Object).HandleAsync(new StartRepositoryScanCommand(ProjectId), CancellationToken.None);
 
         ticket.Should().Be(Ticket);
         _scanner.Verify(x => x.ScanRepositoryAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never, "the task scans, not the request");
@@ -83,7 +83,7 @@ public class RepositoryScanTaskTests
     {
         var audit = new RecordingSecurityAudit();
 
-        var start = () => StartHandler(Tasks(null, audit).Object).Handle(new StartRepositoryScanCommand(ProjectId), CancellationToken.None);
+        var start = () => StartHandler(Tasks(null, audit).Object).HandleAsync(new StartRepositoryScanCommand(ProjectId), CancellationToken.None);
 
         await start.Should().ThrowAsync<BeaconConflictException>().WithMessage(StartRepositoryScanHandler.AlreadyRunningMessage);
         audit.Ways.Should().BeEmpty();
@@ -200,7 +200,7 @@ public class RepositoryScanTaskTests
             .Setup(x => x.GetStatusAsync(BackgroundTaskKind.RepositoryScan, ProjectId, 51, It.IsAny<CancellationToken>()))
             .ReturnsAsync(status);
 
-        var read = await new GetRepositoryScanHandler(tasks.Object).Handle(new GetRepositoryScanQuery(ProjectId, 51), CancellationToken.None);
+        var read = await new GetRepositoryScanHandler(tasks.Object).HandleAsync(new GetRepositoryScanQuery(ProjectId, 51), CancellationToken.None);
 
         read.Should().BeSameAs(status);
     }

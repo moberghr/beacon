@@ -1,7 +1,7 @@
 using Beacon.Core.Helpers;
 using Beacon.Core.Models.Queries;
 using Beacon.Core.Services;
-using MediatR;
+using Warp.Core.Handlers;
 using Beacon.Core.Authorization;
 
 namespace Beacon.Core.Handlers.QueryVersions;
@@ -9,7 +9,7 @@ namespace Beacon.Core.Handlers.QueryVersions;
 internal sealed class GetQueryVersionsHandler(IQueryVersionService versionService, IProjectAccessEvaluator projectAccess)
     : IRequestHandler<GetQueryVersionsQuery, PagedList<QueryVersionSummary>>
 {
-    public async Task<PagedList<QueryVersionSummary>> Handle(GetQueryVersionsQuery request, CancellationToken cancellationToken)
+    public async Task<PagedList<QueryVersionSummary>> HandleAsync(GetQueryVersionsQuery request, CancellationToken cancellationToken)
     {
         var scope = await projectAccess.GetScopeAsync(cancellationToken);
 

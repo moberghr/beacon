@@ -5,7 +5,7 @@ using Beacon.Core.Data.Enums;
 using Beacon.Core.Models;
 using Beacon.Core.SecurityAudit;
 using Beacon.Core.Services.Metadata;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.Extensions.Options;
 
 namespace Beacon.Core.Handlers.DataSources;
@@ -17,7 +17,7 @@ internal sealed class StartDataSourceMetadataRefreshHandler(
     IBeaconPermissionAccessor permissionAccessor)
     : IRequestHandler<StartDataSourceMetadataRefreshCommand, BackgroundTaskTicket>
 {
-    public async Task<BackgroundTaskTicket> Handle(StartDataSourceMetadataRefreshCommand request, CancellationToken cancellationToken)
+    public async Task<BackgroundTaskTicket> HandleAsync(StartDataSourceMetadataRefreshCommand request, CancellationToken cancellationToken)
     {
         if (request.DataSourceId <= 0)
         {

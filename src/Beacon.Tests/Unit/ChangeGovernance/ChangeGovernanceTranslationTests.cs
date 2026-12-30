@@ -255,7 +255,7 @@ public class ChangeGovernanceTranslationTests
             .ReturnsAsync(new QueryVersionChange(new QueryVersion { Id = 6, QueryId = 7, VersionNumber = 3, Status = QueryVersionStatus.Active, Name = "Orders", StepsJson = "[]" }, 0));
         var handler = new RestoreQueryVersionHandler(versions.Object, capture.Factory(), TestProjectAccess.Actors(), TestProjectAccess.Authorizer(TestProjectAccess.Unrestricted));
 
-        await handler.Handle(new RestoreQueryVersionCommand { VersionId = 5 }, CancellationToken.None);
+        await handler.HandleAsync(new RestoreQueryVersionCommand { VersionId = 5 }, CancellationToken.None);
 
         capture.Commands.Should().ContainSingle().Which.Should().Contain(column);
     }

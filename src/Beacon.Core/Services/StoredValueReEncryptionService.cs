@@ -252,15 +252,16 @@ internal sealed class StoredValueReEncryptionService(
                 .ExecuteUpdateAsync(x => x.SetProperty(y => y.EncryptedPayload, value), cancellationToken), cancellationToken);
         }
 
-        // A removed source holds a placeholder that was never encrypted: nothing to read or move.
+        // A removed source holds a placeholder that was never encrypted, and a push source no credentials: nothing to read or move.
         var knowledgeSources = await context.ProjectKnowledgeSources
             .IgnoreQueryFilters()
+            .Where(x => x.EncryptedCredentials != null)
             .Where(x => x.EncryptedCredentials != KnowledgeSourceRemoval.RemovedCredentials)
             .Select(x =>
                 new
                 {
                     x.Id,
-                    x.EncryptedCredentials
+                    EncryptedCredentials = x.EncryptedCredentials!
                 })
             .ToListAsync(cancellationToken);
         foreach (var row in knowledgeSources)

@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -28,7 +28,7 @@ internal sealed class SetProjectMemberHandler(
     IMcpCallerGrantsProvider? callerGrants = null)
     : IRequestHandler<SetProjectMemberCommand, SetProjectMemberResult>
 {
-    public async Task<SetProjectMemberResult> Handle(SetProjectMemberCommand request, CancellationToken cancellationToken)
+    public async Task<SetProjectMemberResult> HandleAsync(SetProjectMemberCommand request, CancellationToken cancellationToken)
     {
         if (!Enum.IsDefined(request.Role))
         {

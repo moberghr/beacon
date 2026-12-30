@@ -3,7 +3,7 @@ using Beacon.Core.Data;
 using Beacon.Core.DTOs;
 using Beacon.Core.Helpers;
 using Beacon.Core.Models.Tasks;
-using MediatR;
+using Warp.Core.Handlers;
 using Beacon.Core.Authorization;
 using Beacon.Core.Authorization.ProjectAccess;
 
@@ -12,7 +12,7 @@ namespace Beacon.Core.Handlers.Tasks;
 internal sealed class GetTasksHandler(IDbContextFactory<BeaconContext> contextFactory, IProjectAccessEvaluator projectAccess)
     : IRequestHandler<GetTasksQuery, PagedList<TaskEntry>>
 {
-    public async Task<PagedList<TaskEntry>> Handle(GetTasksQuery request, CancellationToken cancellationToken)
+    public async Task<PagedList<TaskEntry>> HandleAsync(GetTasksQuery request, CancellationToken cancellationToken)
     {
         var scope = await projectAccess.GetScopeAsync(cancellationToken);
         var serviceRequest = new GetTasksRequest

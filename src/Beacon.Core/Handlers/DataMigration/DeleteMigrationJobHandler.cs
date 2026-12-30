@@ -1,5 +1,5 @@
 using Beacon.Core.Services;
-using MediatR;
+using Warp.Core.Handlers;
 using Beacon.Core.Authorization;
 
 namespace Beacon.Core.Handlers.DataMigration;
@@ -7,7 +7,7 @@ namespace Beacon.Core.Handlers.DataMigration;
 internal sealed class DeleteMigrationJobHandler(IMigrationService migrationService, MigrationJobAccess access, MigrationWritePolicy writePolicy)
     : IRequestHandler<DeleteMigrationJobCommand, DeleteMigrationJobResult>
 {
-    public async Task<DeleteMigrationJobResult> Handle(
+    public async Task<DeleteMigrationJobResult> HandleAsync(
         DeleteMigrationJobCommand request,
         CancellationToken cancellationToken)
     {

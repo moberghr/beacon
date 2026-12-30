@@ -53,7 +53,7 @@ One component, the project access evaluator, decides every access, for the UI, t
 - **Scheduled work runs as its recorded owner**, re-checked right before every SQL statement or LLM call. If the owner may no longer do it, the run is recorded as skipped and is never run as the system.
 - **Grounding is project-scoped:** glossary terms, verified examples, learned patterns and evaluation cases of one project never reach another project's prompts, even when the projects share a data source.
 
-Every MediatR request declares how it is authorized, and tests fail when a new request does not. → [Authorization](/security/authorization/)
+Every request declares how it is authorized, and tests fail when a new request does not. → [Authorization](/security/authorization/)
 
 ## 4. Separated duties
 
@@ -98,7 +98,7 @@ Every stage, its refusal code, the `Beacon:Query` settings and accepted and refu
 
 - **PII masking** (on by default, pinned by `Beacon:Mcp:ForcePiiDetection`) masks columns detected as PII (and their aliases, renames and wildcard expansions) in results that reach MCP clients, recipients and attachments, and in query and step previews run by someone who may not write in the query's project (a Viewer, for example): they see the rows as a subscription would deliver them, and the preview says they are masked. Someone who may write there sees the rows as read. When Beacon cannot prove where a PII column went, it masks every column (fail closed). Host DbContext sources mask by output position.
 - **Database errors are redacted:** errors that can carry values (constraint violations, conversion failures) are reduced to their class; others keep their message with quoted values replaced.
-- **LLM providers receive schema, not rows**, unless a project turns on sample-value collection, value grounding or the eval judge (all off by default; `Beacon:Mcp:ForbidRowDataToLlm` pins them off). Every request that carries row-derived data is logged as event 7123 with the categories sent, never the values.
+- **LLM providers receive schema, not rows**, unless a project turns on sample-value collection, value grounding or the eval judge (all off by default; `Beacon:Mcp:ForbidRowDataToLlm` pins them off). Every request that carries row-derived data is logged as event 7123 with the categories sent, never the values. Stored SQL and learned patterns can hold literal values; they are sent also under the lock, and not logged: see [What the lock does not cover](/security/llm-data-safety/#what-the-lock-does-not-cover).
 - **Content retention:** a project (or the deployment, with `ForceNoContentRetention`) can keep MCP audit rows structural only (tool, tables, counts, timings, error class, keyed hashes), with no question, SQL or error text stored. A deployment that must keep that evidence pins retention on instead with `Beacon:Mcp:Audit:RequireContent`.
 
 What reaches an LLM provider, how prompts fence data and the endpoint rules: → [LLM and prompt safety](/security/llm-data-safety/). Retention windows and the content lock: → [Data retention](/security/data-retention/)
@@ -148,7 +148,7 @@ Each lock with examples and what a refused change looks like: → [Deployment lo
 | **Security audit trail**: one append-only event per security-relevant action: sign-ins and sign-outs, users and roles, API keys, project access, data sources, delivery, settings, saved queries, approvals, ownership, alert tasks, curation, data contracts, migration jobs, and every read of audit data. Ids, codes and keyed digests only, no personal data or secrets | `SecurityAuditEvents` table; each event signed (HMAC-SHA256 under `Beacon:Audit:IntegrityKey`), verified on request, on the schedule the host sets (hourly in the sample host) and before a purge; kept forever unless `Beacon:Audit:RetentionDays` is set; copied to the `Beacon.Audit` log stream (9104) once committed | Auditors, on the **Security Audit** page or through `GET /beacon/api/security-audit` (each read itself recorded) |
 | **MCP audit log**: one row per tool call, refusals and failures included: tool, caller, project, data source, rows, timing, trace id, MCP session id, a keyed hash of the parameters, and every statement the call ran on a data source (its SQL where the project retains content) | `McpAuditLog` and `McpAuditStatement` tables; optional fail-closed mode (`Beacon:Mcp:Audit:Required`); retention via `RetentionDays` | Auditors, through `GET /beacon/api/mcp/audit` (each read recorded in the security audit trail) |
 | **Settings history**: admin settings, MCP settings, migration write-target changes, with old and new value (secrets as `***`) | `AppSettingHistory` table | Auditors and SecurityAdmins |
-| **Security log events**: structured log events 7101 to 7123 with ids only, no personal data | Your log pipeline. The log events themselves are not stored; the actions most of them report are also recorded in the security audit trail. Refused and hidden reads (7108, 7109), skipped scheduled work (7111), read-only transaction ends (7116), key-ring and re-encryption notices (7121, 7122) and row data sent to the LLM (7123) are on the log only | Your SIEM |
+| **Security log events**: structured log events 7101 to 7126 with ids only, no personal data | Your log pipeline. The log events themselves are not stored; the actions most of them report are also recorded in the security audit trail. Refused and hidden reads (7108, 7109), skipped scheduled work (7111), read-only transaction ends (7116), key-ring and re-encryption notices (7121, 7122) and row data sent to the LLM (7123) are on the log only | Your SIEM |
 
 Queries, subscriptions, recipients, data contracts and migration jobs also record who created them and who changed them last; an Auditor or a UserAdmin lists what a user owns, created or changed last. → [Security audit trail](/security/audit-trail/)
 
@@ -165,7 +165,8 @@ Queries, subscriptions, recipients, data contracts and migration jobs also recor
 | AccessHidden | 7109 | DataProtectionKeyRing | 7121 |
 | DataSourceUnlinked | 7110 | StoredValuesReEncrypted | 7122 |
 | ScheduledWorkSkipped | 7111 | RowDataSentToLlm | 7123 |
-| ProjectCreatedOpen | 7112 | | |
+| ProjectCreatedOpen | 7112 | UserLockedOut | 7124 |
+| HostUserRefused | 7125 | HostUserUnresolved | 7126 |
 
 Alert at least on 7119 (break-glass), 7113/7114 (role changes, new users), 7115 (write targets) and 7116 (a statement tried to end SQL Server's read-only transaction), and on any increment of the counters `beacon.security_audit.write_failures` (a security audit event was not stored) and `beacon.security_audit.verification_failures` (stored events failed verification). → [MCP observability & audit](/mcp/observability-and-audit/)
 
@@ -179,7 +180,7 @@ Beacon's guarantees assume the host does its share:
 - HSTS and `AllowedHosts` set by the host, and Beacon's origin check switched to `Enforce` once its warnings are gone;
 - the middleware order from [Host wiring](/integrate/host-setup/#the-middleware-pipeline);
 - every job scope marked as system work;
-- security log events and the `Beacon.Audit` category (including the security audit trail's copies and verification checkpoints, 9104 to 9116) shipped to a monitored log store;
+- security log events and the `Beacon.Audit` category (including the security audit trail's copies and verification checkpoints, 9104 to 9116, and the execution log purge, 9117) shipped to a monitored log store;
 - `Beacon:Audit:IntegrityKey` set from a secret store, and the security audit verification and retention jobs scheduled (the sample host schedules both).
 
 The [production checklist](/integrate/production/) collects all of these. The [hardening guide](/security/hardening-guide/) gives complete development, production and regulated configurations, and the [security settings reference](/security/settings-reference/) lists every security setting in one table.

@@ -56,7 +56,7 @@ public class GroundingRecheckTests
         store.Patterns.Add(superseded);
         var pending = store.Patterns.Single(x => x.Id == 22);
 
-        var result = await Handler(store).Handle(new RecheckGroundingQuery(ProjectId), CancellationToken.None);
+        var result = await Handler(store).HandleAsync(new RecheckGroundingQuery(ProjectId), CancellationToken.None);
 
         result.Should().BeEquivalentTo(new { ProjectId, GoldenCasesChecked = 4, PatternsChecked = 3 }, x => x.ExcludingMissingMembers());
         result.Refused.Select(x => (x.Kind, x.Id)).Should().Equal(
@@ -99,7 +99,7 @@ public class GroundingRecheckTests
 
         var audit = new RecordingSecurityAudit();
         var result = await new RecheckGroundingHandler(store.Factory, TestGroundingSqlChecks.Real(onRead: () => reads++), audit, logs.For<RecheckGroundingHandler>())
-            .Handle(new RecheckGroundingQuery(ProjectId), CancellationToken.None);
+            .HandleAsync(new RecheckGroundingQuery(ProjectId), CancellationToken.None);
 
         result.Refused.Should().ContainSingle().Which.Id.Should().Be(5);
         reads.Should().Be(2, "the data source and its catalog, once for the whole recheck");
@@ -120,7 +120,7 @@ public class GroundingRecheckTests
     {
         var store = new Store();
 
-        var act = () => Handler(store).Handle(new RecheckGroundingQuery(99), CancellationToken.None);
+        var act = () => Handler(store).HandleAsync(new RecheckGroundingQuery(99), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconNotFoundException>().WithMessage("Project 99 not found.");
     }
@@ -132,7 +132,7 @@ public class GroundingRecheckTests
         store.Cases.Add(Case(5, "How many orders?", "SELECT id FROM orders WHERE status = 'a--b'"));
         store.Patterns.Add(Pattern(21, McpPatternStatus.Approved, null, null));
 
-        var result = await Handler(store).Handle(new RecheckGroundingQuery(ProjectId), CancellationToken.None);
+        var result = await Handler(store).HandleAsync(new RecheckGroundingQuery(ProjectId), CancellationToken.None);
 
         result.Should().BeEquivalentTo(new { GoldenCasesChecked = 1, PatternsChecked = 1 }, x => x.ExcludingMissingMembers());
         result.Refused.Should().BeEmpty();

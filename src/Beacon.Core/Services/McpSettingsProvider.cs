@@ -125,6 +125,7 @@ internal sealed class McpSettingsProvider(
         }
 
         UseDefaultsForUnusableValues(effective, clamped);
+        LowerDocumentChunkSettings(effective, clamped);
 
         ApplyCeilings(effective, options.Ceilings ?? new McpCeilingOptions(), clamped);
 
@@ -146,6 +147,16 @@ internal sealed class McpSettingsProvider(
         effective.StatementTimeoutSeconds = Usable(effective.StatementTimeoutSeconds, defaults.StatementTimeoutSeconds, McpSettingsRanges.StatementTimeoutSecondsMaximum, nameof(effective.StatementTimeoutSeconds), clamped);
         effective.MaxResultBytes = Usable(effective.MaxResultBytes, defaults.MaxResultBytes, int.MaxValue, nameof(effective.MaxResultBytes), clamped);
         effective.MaxConcurrentQueriesPerKey = Usable(effective.MaxConcurrentQueriesPerKey, defaults.MaxConcurrentQueriesPerKey, int.MaxValue, nameof(effective.MaxConcurrentQueriesPerKey), clamped);
+    }
+
+    // A document chunk setting stored above the largest value saved (written before the write handlers refused it, globally
+    // or as a project's override) is read as that maximum and reported as clamped: the stored row is left as it is, so
+    // startup and a save of other settings are not affected.
+    private static void LowerDocumentChunkSettings(McpSettingsData effective, HashSet<string> clamped)
+    {
+        effective.DocChunkWindowSentences = Clamp(effective.DocChunkWindowSentences, McpSettingsRanges.DocChunkWindowSentencesMaximum, nameof(effective.DocChunkWindowSentences), clamped);
+        effective.DocChunkOverlapSentences = Clamp(effective.DocChunkOverlapSentences, McpSettingsRanges.DocChunkOverlapSentencesMaximum, nameof(effective.DocChunkOverlapSentences), clamped);
+        effective.DocChunkTopK = Clamp(effective.DocChunkTopK, McpSettingsRanges.DocChunkTopKMaximum, nameof(effective.DocChunkTopK), clamped);
     }
 
     private static int Usable(int value, int fallback, int maximum, string field, HashSet<string> clamped)

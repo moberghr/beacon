@@ -3,7 +3,7 @@ using Beacon.Core.Authorization;
 using Beacon.Core.Data;
 using Beacon.Core.DTOs;
 using Beacon.Core.Notifications;
-using MediatR;
+using Warp.Core.Handlers;
 
 namespace Beacon.Core.Handlers.Tasks;
 
@@ -12,7 +12,7 @@ internal sealed class GetTaskExecutionsHandler(
     IProjectAccessEvaluator projectAccess)
     : IRequestHandler<GetTaskExecutionsQuery, TaskExecutionsResult>
 {
-    public async Task<TaskExecutionsResult> Handle(GetTaskExecutionsQuery request, CancellationToken cancellationToken)
+    public async Task<TaskExecutionsResult> HandleAsync(GetTaskExecutionsQuery request, CancellationToken cancellationToken)
     {
         // The executions are the stored runs the caller may read (StoredRunAccess).
         var executions = await Read(

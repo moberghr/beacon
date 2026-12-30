@@ -35,12 +35,9 @@ public sealed class ContentRetentionInterceptor(
         return await base.SavingChangesAsync(eventData, result, cancellationToken);
     }
 
-    // Defensive only: no production path calls the synchronous SaveChanges() today (verified repo-wide).
-
-    // It exists so a future sync caller cannot open a redaction gap; ASP.NET Core captures no SynchronizationContext,
-
-    // so blocking here cannot deadlock.
-
+    // The only production caller of the synchronous SaveChanges() is UseBeacon's role seeding, whose rows hold no content, so
+    // it resolves no settings and never blocks. It exists so another sync caller cannot open a redaction gap; ASP.NET Core
+    // captures no SynchronizationContext, so blocking here cannot deadlock.
     public override InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
     {
         if (eventData.Context != null)

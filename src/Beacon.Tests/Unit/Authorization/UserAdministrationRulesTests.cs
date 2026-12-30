@@ -225,7 +225,7 @@ public class UserAdministrationRulesTests
     {
         _userRoles.Add(new BeaconUserRole { UserId = BenId, RoleId = EditorRole, Role = _roles.First(x => x.Id == EditorRole), Source = RoleGrantSource.IdentityProvider });
 
-        var act = () => MappedRolesHandler(mode, "Editor").Handle(new SetUserRolesCommand(BenId, [ViewerRole]), CancellationToken.None);
+        var act = () => MappedRolesHandler(mode, "Editor").HandleAsync(new SetUserRolesCommand(BenId, [ViewerRole]), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconConflictException>().WithMessage("*granted again*");
         _userRoles.Should().Contain(x => x.UserId == BenId && x.RoleId == EditorRole);
@@ -237,12 +237,12 @@ public class UserAdministrationRulesTests
     {
         _userRoles.Add(new BeaconUserRole { UserId = BenId, RoleId = EditorRole, Role = _roles.First(x => x.Id == EditorRole), Source = RoleGrantSource.IdentityProvider });
 
-        await MappedRolesHandler(McpMembershipManagement.Managed, "Viewer").Handle(new SetUserRolesCommand(BenId, [ViewerRole]), CancellationToken.None);
+        await MappedRolesHandler(McpMembershipManagement.Managed, "Viewer").HandleAsync(new SetUserRolesCommand(BenId, [ViewerRole]), CancellationToken.None);
 
         _userRoles.Should().NotContain(x => x.UserId == BenId && x.RoleId == EditorRole);
 
         _userRoles.Add(new BeaconUserRole { UserId = BenId, RoleId = EditorRole, Role = _roles.First(x => x.Id == EditorRole), Source = RoleGrantSource.IdentityProvider });
-        await MappedRolesHandler(McpMembershipManagement.Off, "Editor").Handle(new SetUserRolesCommand(BenId, [ViewerRole]), CancellationToken.None);
+        await MappedRolesHandler(McpMembershipManagement.Off, "Editor").HandleAsync(new SetUserRolesCommand(BenId, [ViewerRole]), CancellationToken.None);
 
         _userRoles.Should().NotContain(x => x.UserId == BenId && x.RoleId == EditorRole);
     }
@@ -253,7 +253,7 @@ public class UserAdministrationRulesTests
     {
         _userRoles.Add(new BeaconUserRole { UserId = BenId, RoleId = EditorRole, Role = _roles.First(x => x.Id == EditorRole), Source = RoleGrantSource.IdentityProvider });
 
-        await MappedRolesHandler(mode, "Editor").Handle(new SetUserRolesCommand(BenId, [ViewerRole], Force: true), CancellationToken.None);
+        await MappedRolesHandler(mode, "Editor").HandleAsync(new SetUserRolesCommand(BenId, [ViewerRole], Force: true), CancellationToken.None);
 
         _userRoles.Should().NotContain(x => x.UserId == BenId && x.RoleId == EditorRole);
         var details = _audit.Of(SecurityAuditActions.RolesChanged).Should().ContainSingle().Subject.DetailsJson;
@@ -266,9 +266,9 @@ public class UserAdministrationRulesTests
         _userRoles.Add(new BeaconUserRole { UserId = BenId, RoleId = EditorRole, Role = _roles.First(x => x.Id == EditorRole), Source = RoleGrantSource.IdentityProvider });
 
         var forced = () => MappedRolesHandler(McpMembershipManagement.Managed, "Editor", UserAdmin())
-            .Handle(new SetUserRolesCommand(BenId, [ViewerRole], Force: true), CancellationToken.None);
+            .HandleAsync(new SetUserRolesCommand(BenId, [ViewerRole], Force: true), CancellationToken.None);
         var forcedWithoutRemoval = () => MappedRolesHandler(McpMembershipManagement.Managed, "Editor", UserAdmin())
-            .Handle(new SetUserRolesCommand(BenId, [ViewerRole, EditorRole], Force: true), CancellationToken.None);
+            .HandleAsync(new SetUserRolesCommand(BenId, [ViewerRole, EditorRole], Force: true), CancellationToken.None);
 
         await forced.Should().ThrowAsync<BeaconForbiddenException>().WithMessage(ExternalAccessHandRules.ForceMessage);
         await forcedWithoutRemoval.Should().ThrowAsync<BeaconForbiddenException>().WithMessage(ExternalAccessHandRules.ForceMessage);
@@ -279,9 +279,47 @@ public class UserAdministrationRulesTests
     [Test]
     public async Task AnUnforcedChange_RecordsNoForcedFlag()
     {
-        await MappedRolesHandler(McpMembershipManagement.Managed, "Editor").Handle(new SetUserRolesCommand(BenId, [EditorRole]), CancellationToken.None);
+        await MappedRolesHandler(McpMembershipManagement.Managed, "Editor").HandleAsync(new SetUserRolesCommand(BenId, [EditorRole]), CancellationToken.None);
 
         _audit.Of(SecurityAuditActions.RolesChanged).Should().ContainSingle().Which.DetailsJson.Should().NotContain("forced");
+    }
+
+    [Test]
+    public async Task ARoleTheHostGave_IsNotRemovedByHand_WhileTheHostHasAResolver_UnlessAnAdminForcesIt()
+    {
+        var row = new BeaconUserRole { UserId = BenId, RoleId = EditorRole, Role = _roles.First(x => x.Id == EditorRole), Source = RoleGrantSource.Host };
+        _userRoles.Add(row);
+
+        var act = () => HostRolesHandler(HostResolver()).HandleAsync(new SetUserRolesCommand(BenId, [ViewerRole]), CancellationToken.None);
+        await act.Should().ThrowAsync<BeaconConflictException>().WithMessage("*host application*");
+        _userRoles.Should().Contain(row);
+
+        await HostRolesHandler(HostResolver()).HandleAsync(new SetUserRolesCommand(BenId, [ViewerRole], Force: true), CancellationToken.None);
+        _userRoles.Should().NotContain(row);
+        _audit.Of(SecurityAuditActions.RolesChanged).Should().ContainSingle().Which.DetailsJson.Should().Contain("\"forced\":true");
+
+        _userRoles.Add(row);
+        await HostRolesHandler(null).HandleAsync(new SetUserRolesCommand(BenId, [ViewerRole]), CancellationToken.None);
+        _userRoles.Should().NotContain(row, "without a resolver nothing gives the role again");
+    }
+
+    [Test]
+    public async Task TheUsers_SayWhichRolesTheHostGave_AndWhoMayRemoveThem()
+    {
+        _userRoles.Add(new BeaconUserRole { UserId = BenId, RoleId = EditorRole, Role = _roles.First(x => x.Id == EditorRole), Source = RoleGrantSource.Host });
+
+        var asAdmin = await new GetUsersHandler(Factory(), Admin(), hostResolver: HostResolver()).HandleAsync(new GetUsersQuery(), CancellationToken.None);
+        var asUserAdmin = await new GetUsersHandler(Factory(), UserAdmin(), hostResolver: HostResolver()).HandleAsync(new GetUsersQuery(), CancellationToken.None);
+        var noResolver = await new GetUsersHandler(Factory(), Admin()).HandleAsync(new GetUsersQuery(), CancellationToken.None);
+
+        RolesOf(asAdmin).Should().Equal(new Dictionary<int, (bool, bool)> { [ViewerRole] = (true, false), [EditorRole] = (false, true) });
+        RolesOf(asUserAdmin).Should().Equal(new Dictionary<int, (bool, bool)> { [ViewerRole] = (true, false), [EditorRole] = (false, false) });
+        RolesOf(noResolver).Should().Equal(new Dictionary<int, (bool, bool)> { [ViewerRole] = (true, false), [EditorRole] = (true, false) });
+        noResolver.Items
+            .SelectMany(x => x.Roles)
+            .Where(x => x.FromHost)
+            .Should().ContainSingle()
+            .Which.Should().Match<UserRoleEntry>(x => x.Id == EditorRole && !x.FromIdentityProvider);
     }
 
     [Test]
@@ -309,7 +347,7 @@ public class UserAdministrationRulesTests
     {
         _userRoles.Add(new BeaconUserRole { UserId = BenId, RoleId = EditorRole, Role = _roles.First(x => x.Id == EditorRole) });
 
-        await MappedRolesHandler(McpMembershipManagement.Managed, "Editor").Handle(new SetUserRolesCommand(BenId, [ViewerRole]), CancellationToken.None);
+        await MappedRolesHandler(McpMembershipManagement.Managed, "Editor").HandleAsync(new SetUserRolesCommand(BenId, [ViewerRole]), CancellationToken.None);
 
         _userRoles.Should().NotContain(x => x.UserId == BenId && x.RoleId == EditorRole);
     }
@@ -320,7 +358,7 @@ public class UserAdministrationRulesTests
         var at = new DateTimeOffset(2026, 10, 12, 9, 30, 0, TimeSpan.Zero);
         var handler = new SetUserRolesHandler(Factory(), Rules(Admin(), false), TestProjectAccess.Actors(CallerId, "ext-ana"), new FakeTimeProvider(at), _audit, NotReviewed());
 
-        await handler.Handle(new SetUserRolesCommand(BenId, [ViewerRole, EditorRole, ApproverRole]), CancellationToken.None);
+        await handler.HandleAsync(new SetUserRolesCommand(BenId, [ViewerRole, EditorRole, ApproverRole]), CancellationToken.None);
 
         _saved.OfType<BeaconUserRole>().Should().HaveCount(2)
             .And.OnlyContain(x => x.UserId == BenId && x.AssignedByUserId == "ext-ana" && x.AssignedAt == at.UtcDateTime);
@@ -432,7 +470,7 @@ public class UserAdministrationRulesTests
             _audit,
             NotReviewed());
 
-        await handler.Handle(new SetUserRolesCommand(BenId, [ViewerRole, EditorRole]), CancellationToken.None);
+        await handler.HandleAsync(new SetUserRolesCommand(BenId, [ViewerRole, EditorRole]), CancellationToken.None);
 
         _saved.OfType<BeaconUserRole>().Should().ContainSingle().Which.AssignedByUserId.Should().BeNull();
         _logs.Entries.Should().ContainSingle(x => x.Level == LogLevel.Warning && x.Message.Contains("by a caller without a user id", StringComparison.Ordinal));
@@ -650,12 +688,12 @@ public class UserAdministrationRulesTests
             new UserManagementService(Factory(offline: true), Mock.Of<IPasswordHasher>(), Mock.Of<IRoleService>(), new BeaconConfiguration(), TimeProvider.System, _audit),
             Rules(permissions, false));
 
-        await handler.Handle(new UpdateUserCommand(BenId, storedUserName, storedEmail, "Ben B", true), CancellationToken.None);
+        await handler.HandleAsync(new UpdateUserCommand(BenId, storedUserName, storedEmail, "Ben B", true), CancellationToken.None);
 
         ben.DisplayName.Should().Be("Ben B");
         ben.SecurityStamp.Should().Be("before", "nothing the user signs in with changed");
 
-        await handler.Handle(new UpdateUserCommand(BenId, storedUserName, storedEmail, "Ben B", false), CancellationToken.None);
+        await handler.HandleAsync(new UpdateUserCommand(BenId, storedUserName, storedEmail, "Ben B", false), CancellationToken.None);
 
         ben.IsEnabled.Should().BeFalse();
         ben.UserName.Should().Be(storedUserName);
@@ -721,7 +759,7 @@ public class UserAdministrationRulesTests
     {
         var handler = new SetUserRolesHandler(Factory(), Rules(permissions, separationOfDuties), TestProjectAccess.Actors(CallerId, "ext-ana"), new FakeTimeProvider(DateTimeOffset.UtcNow), _audit, NotReviewed());
 
-        return handler.Handle(new SetUserRolesCommand(userId, roleIds), CancellationToken.None);
+        return handler.HandleAsync(new SetUserRolesCommand(userId, roleIds), CancellationToken.None);
     }
 
     private Task SignOutEverywhere(IBeaconPermissionAccessor permissions, int? userId, bool userManagement = true, IBeaconActorAccessor? actors = null)
@@ -735,7 +773,7 @@ public class UserAdministrationRulesTests
             configuration,
             _logs.For<SignUserOutEverywhereHandler>());
 
-        return handler.Handle(new SignUserOutEverywhereCommand(userId), CancellationToken.None);
+        return handler.HandleAsync(new SignUserOutEverywhereCommand(userId), CancellationToken.None);
     }
 
     private static IBeaconActorAccessor ActorOfKind(BeaconActor actor)
@@ -760,7 +798,7 @@ public class UserAdministrationRulesTests
     {
         var handler = new UpdateUserHandler((users ?? new Mock<IUserManagementService>()).Object, Rules(permissions, false));
 
-        return handler.Handle(new UpdateUserCommand(userId, userName, email, "Display", true), CancellationToken.None);
+        return handler.HandleAsync(new UpdateUserCommand(userId, userName, email, "Display", true), CancellationToken.None);
     }
 
     private static Mock<IUserManagementService> UpdatableUsers()
@@ -799,21 +837,21 @@ public class UserAdministrationRulesTests
     {
         var handler = new ToggleUserEnabledHandler((users ?? new Mock<IUserManagementService>()).Object, Rules(permissions, false));
 
-        return handler.Handle(new ToggleUserEnabledCommand(userId), CancellationToken.None);
+        return handler.HandleAsync(new ToggleUserEnabledCommand(userId), CancellationToken.None);
     }
 
     private Task CreateInternal(IBeaconPermissionAccessor permissions, Mock<IUserManagementService> users, params int[] roleIds)
     {
         var handler = new CreateInternalUserHandler(users.Object, Rules(permissions, false), TestProjectAccess.Actors(CallerId, "ext-ana"));
 
-        return handler.Handle(new CreateInternalUserCommand("newbie", null, null, "a-long-password", roleIds), CancellationToken.None);
+        return handler.HandleAsync(new CreateInternalUserCommand("newbie", null, null, "a-long-password", roleIds), CancellationToken.None);
     }
 
     private Task CreateExternal(IBeaconPermissionAccessor permissions, Mock<IUserManagementService> users, bool separationOfDuties, params int[] roleIds)
     {
         var handler = new CreateExternalUserHandler(users.Object, Rules(permissions, separationOfDuties), TestProjectAccess.Actors(CallerId, "ext-ana"));
 
-        return handler.Handle(new CreateExternalUserCommand("ext-new", "newbie", null, null, roleIds), CancellationToken.None);
+        return handler.HandleAsync(new CreateExternalUserCommand("ext-new", "newbie", null, null, roleIds), CancellationToken.None);
     }
 
     private static Mock<IUserManagementService> ExternalUsers()
@@ -861,11 +899,25 @@ public class UserAdministrationRulesTests
             Options.Create(MappedCallers(mode, mappedGlobalRole)));
     }
 
+    private SetUserRolesHandler HostRolesHandler(HostUserResolverRegistration? hostResolver)
+    {
+        return new SetUserRolesHandler(
+            Factory(),
+            Rules(Admin(), false),
+            TestProjectAccess.Actors(CallerId, "ext-ana"),
+            new FakeTimeProvider(DateTimeOffset.UtcNow),
+            _audit,
+            NotReviewed(),
+            hostResolver: hostResolver);
+    }
+
+    private static HostUserResolverRegistration HostResolver() => new(new HostUserResolverOptions());
+
     private Task<PagedList<UserEntry>> ListUsers(IBeaconPermissionAccessor permissions, McpMembershipManagement mode, string mappedGlobalRole)
     {
         var handler = new GetUsersHandler(Factory(), permissions, Options.Create(MappedCallers(mode, mappedGlobalRole)));
 
-        return handler.Handle(new GetUsersQuery(), CancellationToken.None);
+        return handler.HandleAsync(new GetUsersQuery(), CancellationToken.None);
     }
 
     // Ben's roles in the list: whether each may be removed, and removed anyway.

@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Beacon.AI.Services.Ai.AiActor;
@@ -27,7 +27,7 @@ internal sealed class ArchiveAiActorHandler : IRequestHandler<ArchiveAiActorComm
         _contextFactory = contextFactory;
     }
 
-    public async Task<ArchiveAiActorResult> Handle(
+    public async Task<ArchiveAiActorResult> HandleAsync(
         ArchiveAiActorCommand request,
         CancellationToken cancellationToken)
     {

@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Beacon.Core.BackgroundTasks;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Handlers.Projects;
@@ -14,7 +14,7 @@ namespace Beacon.AI.Handlers.Projects;
 internal sealed class GenerateProjectDocumentationHandler(IBackgroundTaskService backgroundTasks)
     : IRequestHandler<GenerateProjectDocumentationCommand, GenerateProjectDocumentationResult>
 {
-    public async Task<GenerateProjectDocumentationResult> Handle(
+    public async Task<GenerateProjectDocumentationResult> HandleAsync(
         GenerateProjectDocumentationCommand request,
         CancellationToken cancellationToken)
     {

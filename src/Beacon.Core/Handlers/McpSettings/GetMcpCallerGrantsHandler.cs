@@ -1,5 +1,5 @@
 using System.Globalization;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Beacon.Core.Authorization;
@@ -15,7 +15,7 @@ internal sealed class GetMcpCallerGrantsHandler(
     IBeaconPermissionAccessor permissionAccessor)
     : IRequestHandler<GetMcpCallerGrantsQuery, GetMcpCallerGrantsResult>
 {
-    public async Task<GetMcpCallerGrantsResult> Handle(GetMcpCallerGrantsQuery request, CancellationToken cancellationToken)
+    public async Task<GetMcpCallerGrantsResult> HandleAsync(GetMcpCallerGrantsQuery request, CancellationToken cancellationToken)
     {
         var users = callerOptions.Value.Users;
 

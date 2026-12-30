@@ -123,7 +123,7 @@ public class ProjectSaveAndExecuteTimeTests
             TestProjectAccess.Authorizer(Member, new FixedResolver(ResolvedProjectResource.InProject(1)), new SqlCapture().Factory()),
             NullLogger<TestSubscriptionHandler>.Instance);
 
-        await handler.Handle(new TestSubscriptionCommand(42), CancellationToken.None);
+        await handler.HandleAsync(new TestSubscriptionCommand(42), CancellationToken.None);
 
         jobs.Verify(x => x.ExecuteQuery(42, It.IsAny<CancellationToken>()), Times.Once, "a Viewer may run the subscription's stored query");
 
@@ -133,7 +133,7 @@ public class ProjectSaveAndExecuteTimeTests
             TestProjectAccess.Actors(),
             TestProjectAccess.Authorizer(Member, new FixedResolver(ResolvedProjectResource.InProject(3)), new SqlCapture().Factory()),
             NullLogger<TestSubscriptionHandler>.Instance);
-        var act = () => denied.Handle(new TestSubscriptionCommand(43), CancellationToken.None);
+        var act = () => denied.HandleAsync(new TestSubscriptionCommand(43), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconNotFoundException>();
         jobs.Verify(x => x.ExecuteQuery(43, It.IsAny<CancellationToken>()), Times.Never);
@@ -153,7 +153,7 @@ public class ProjectSaveAndExecuteTimeTests
             TimeProvider.System,
             NullLogger<DeleteQueryFolderHandler>.Instance);
 
-        var act = () => handler.Handle(new DeleteQueryFolderCommand(3, true), CancellationToken.None);
+        var act = () => handler.HandleAsync(new DeleteQueryFolderCommand(3, true), CancellationToken.None);
 
         (await act.Should().ThrowAsync<Exception>()).Which.Should().BeOfType(outcome);
         capture.Commands[0].Should().Contain("folder_id").And.Contain("NOT");
@@ -165,7 +165,7 @@ public class ProjectSaveAndExecuteTimeTests
         var capture = new SqlCapture().ThenScalar(true);
         var handler = UpdateFolderHandler(capture, Member);
 
-        var act = () => handler.Handle(new UpdateQueryFolderCommand(3, "renamed", "described"), CancellationToken.None);
+        var act = () => handler.HandleAsync(new UpdateQueryFolderCommand(3, "renamed", "described"), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>();
         var check = capture.Commands.Should().ContainSingle("nothing is read or written after the refusal").Subject;
@@ -182,7 +182,7 @@ public class ProjectSaveAndExecuteTimeTests
         var capture = SqlCapture.OnSqlServer().ThenScalar(true);
         var handler = UpdateFolderHandler(capture, Member);
 
-        var act = () => handler.Handle(new UpdateQueryFolderCommand(3, "renamed", null), CancellationToken.None);
+        var act = () => handler.HandleAsync(new UpdateQueryFolderCommand(3, "renamed", null), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>();
         capture.Commands.Should().ContainSingle()
@@ -200,7 +200,7 @@ public class ProjectSaveAndExecuteTimeTests
             .ThenRow(FolderRow(4, "renamed"));
         var handler = UpdateFolderHandler(capture, Member);
 
-        var act = () => handler.Handle(new UpdateQueryFolderCommand(3, "renamed", "described"), CancellationToken.None);
+        var act = () => handler.HandleAsync(new UpdateQueryFolderCommand(3, "renamed", "described"), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("A folder named 'renamed' already exists at this level.");
         capture.Commands.Should().HaveCount(3);
@@ -214,7 +214,7 @@ public class ProjectSaveAndExecuteTimeTests
         var capture = new SqlCapture().ThenNoRows();
         var handler = UpdateFolderHandler(capture, TestProjectAccess.Unrestricted);
 
-        var act = () => handler.Handle(new UpdateQueryFolderCommand(3, "renamed", null), CancellationToken.None);
+        var act = () => handler.HandleAsync(new UpdateQueryFolderCommand(3, "renamed", null), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("Folder not found.");
         capture.Commands.Should().ContainSingle()
@@ -227,7 +227,7 @@ public class ProjectSaveAndExecuteTimeTests
         var capture = new SqlCapture().ThenNoRows();
         var handler = new UpdateSchemaRelationshipHandler(capture.Factory(), Mock.Of<ISchemaGraphService>(), TestProjectAccess.Evaluator(Member), TestPermissions.None, TestProjectAccess.Actors(), new RecordingSecurityAudit());
 
-        var act = () => handler.Handle(new UpdateSchemaRelationshipCommand { DataSourceId = 4, Id = 70, Label = "l" }, CancellationToken.None);
+        var act = () => handler.HandleAsync(new UpdateSchemaRelationshipCommand { DataSourceId = 4, Id = 70, Label = "l" }, CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconNotFoundException>();
         capture.Commands.Should().ContainSingle().Which.Should().Contain("data_source_id = @");
@@ -306,7 +306,7 @@ public class ProjectSaveAndExecuteTimeTests
         var capture = new SqlCapture();
         var handler = new GetHomeMigrationSummaryHandler(capture.Factory(), TestProjectAccess.Evaluator(TestProjectAccess.FastPath), TestPermissions.None);
 
-        var summary = await handler.Handle(new GetHomeMigrationSummaryQuery(), CancellationToken.None);
+        var summary = await handler.HandleAsync(new GetHomeMigrationSummaryQuery(), CancellationToken.None);
 
         summary.Should().Be(new GetHomeMigrationSummaryResult(0, 0, 0, 0));
         capture.Commands.Should().BeEmpty();

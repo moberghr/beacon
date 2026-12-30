@@ -1,3 +1,4 @@
+using Beacon.Core.HostDocs;
 using Beacon.Api.Authentication;
 using Beacon.Core;
 using Beacon.Core.Authorization;
@@ -9,7 +10,7 @@ using Beacon.Core.Models;
 using Beacon.Core.Worker;
 using Beacon.Tests.Common;
 using FluentAssertions;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -261,13 +262,15 @@ public class ProjectAuthorizationBehaviorTests
     {
         var services = new ServiceCollection();
         services.AddSingleton(Authorizer(Member, ResolvedProjectResource.InProject(OtherProject)));
+        services.AddSingleton(TestAudiences.Project);
+        services.AddSingleton(TestAudiences.Request(null));
         await using var provider = services.BuildServiceProvider();
         var behaviour = new ProjectAuthorizationBehavior<GetProjectDetailQuery, GetProjectDetailResult>(provider);
         var reached = false;
 
-        var act = () => behaviour.Handle(
+        var act = () => behaviour.HandleAsync(
             new GetProjectDetailQuery(OtherProject),
-            _ =>
+            (_, _) =>
             {
                 reached = true;
 
@@ -282,12 +285,21 @@ public class ProjectAuthorizationBehaviorTests
     [Test]
     public async Task TheBehaviour_LetsARequestWithoutChecksThrough_WithoutResolvingTheAuthorizer()
     {
+        // Only the caller's document audience is asked for: every request is refused to a caller served documents only.
         var provider = new Mock<IServiceProvider>(MockBehavior.Strict);
+        provider
+            .Setup(x => x.GetService(typeof(IDocumentAudienceResolver)))
+            .Returns(TestAudiences.Project);
+        provider
+            .Setup(x => x.GetService(typeof(IBeaconRequestPrincipal)))
+            .Returns(TestAudiences.Request(null));
         var behaviour = new ProjectAuthorizationBehavior<PlainRequest, int>(provider.Object);
 
-        var result = await behaviour.Handle(new PlainRequest(), _ => Task.FromResult(42), CancellationToken.None);
+        var result = await behaviour.HandleAsync(new PlainRequest(), (_, _) => Task.FromResult(42), CancellationToken.None);
 
         result.Should().Be(42);
+        provider.Verify(x => x.GetService(typeof(IDocumentAudienceResolver)), Times.Once);
+        provider.Verify(x => x.GetService(typeof(IBeaconRequestPrincipal)), Times.Once);
         provider.VerifyNoOtherCalls();
     }
 

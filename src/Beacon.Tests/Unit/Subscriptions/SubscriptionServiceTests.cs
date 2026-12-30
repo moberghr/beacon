@@ -201,7 +201,7 @@ public class SubscriptionServiceTests
             QueryId, "0 8 * * *", null!, null, null, false, false, false, true, NotificationTrigger.Always, null, null, null, null);
 
         var service = () => Service(store).CreateSubscription(data, CancellationToken.None);
-        var handler = () => new CreateSubscriptionHandler(Service(store)).Handle(command, CancellationToken.None);
+        var handler = () => new CreateSubscriptionHandler(Service(store)).HandleAsync(command, CancellationToken.None);
 
         await service.Should().ThrowAsync<InvalidOperationException>().WithMessage("*recipient list*");
         await handler.Should().ThrowAsync<InvalidOperationException>().WithMessage("*recipient list*");

@@ -1,6 +1,6 @@
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Services.Metadata;
-using MediatR;
+using Warp.Core.Handlers;
 using Beacon.Core.Authorization;
 
 namespace Beacon.Core.Handlers.Metadata;
@@ -12,7 +12,7 @@ namespace Beacon.Core.Handlers.Metadata;
 internal sealed class PreviewSchemaRelationshipDiscoveryHandler(ISchemaRelationshipSyncService syncService)
     : IRequestHandler<PreviewSchemaRelationshipDiscoveryQuery, PreviewSchemaRelationshipDiscoveryResult>
 {
-    public async Task<PreviewSchemaRelationshipDiscoveryResult> Handle(
+    public async Task<PreviewSchemaRelationshipDiscoveryResult> HandleAsync(
         PreviewSchemaRelationshipDiscoveryQuery request,
         CancellationToken cancellationToken)
     {

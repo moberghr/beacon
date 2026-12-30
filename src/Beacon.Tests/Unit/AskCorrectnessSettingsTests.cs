@@ -118,7 +118,7 @@ public class AskCorrectnessSettingsTests
             SelfConsistencyMinTables = 3
         };
 
-        await handler.Handle(new UpdateMcpSettingsCommand(data), CancellationToken.None);
+        await handler.HandleAsync(new UpdateMcpSettingsCommand(data), CancellationToken.None);
 
         context.Added.Should().HaveCount(1);
         var saved = context.Added[0];

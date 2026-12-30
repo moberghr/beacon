@@ -23,7 +23,8 @@ public static class BeaconMcpGatewayServiceCollectionExtensions
     /// Embeds Beacon as the MCP gateway of the host application. Composes Beacon for it — and nothing else of Beacon:
     /// <list type="bullet">
     /// <item>Callers are the host's own users: delegated access tokens of the host's Entra registration
-    /// (<see cref="BeaconMcpGatewayOptions.Entra(IConfiguration)"/>) whose person the host's
+    /// (<see cref="BeaconMcpGatewayOptions.Entra(IConfiguration)"/>), or access tokens of another OpenID Connect provider
+    /// (<see cref="BeaconMcpGatewayOptions.Oidc"/>), whose person the host's
     /// <see cref="IMcpHostUserResolver"/> knows (<see cref="HostUserMcpCallerMapper"/>). No system callers, no API keys,
     /// no Beacon users or sign-in.</item>
     /// <item>Tools are the host's endpoints marked <c>[BeaconTool]</c> (<see cref="BeaconMcpGatewayOptions.Tools"/>), run as
@@ -31,7 +32,7 @@ public static class BeaconMcpGatewayServiceCollectionExtensions
     /// tools, no data sources.</item>
     /// <item>Read-only is pinned, and so is no content retention unless <see cref="BeaconMcpGatewayOptions.RetainToolContent"/>.</item>
     /// <item>The discovery documents publish the tenant's v2 issuer and <c>api://&lt;clientId&gt;/&lt;scope&gt;</c> plus
-    /// <c>offline_access</c>, unless <c>Beacon:Mcp:ProtectedResource</c> sets them.</item>
+    /// <c>offline_access</c> (with <c>Oidc</c>, its authority and required scopes plus <c>offline_access</c>), unless <c>Beacon:Mcp:ProtectedResource</c> sets them.</item>
     /// <item>The host project is synced the first time it is needed, and a <c>beacon-mcp-gateway</c> health check reports
     /// Degraded until it is.</item>
     /// <item>Under <c>Beacon:Profile = Regulated</c> every requirement but the approval workflow's applies, set in the host's
@@ -57,9 +58,10 @@ public static class BeaconMcpGatewayServiceCollectionExtensions
 
         var options = new BeaconMcpGatewayOptions();
         configure(options);
-        options.Validate();
+        options.Validate(configuration);
         services.AddSingleton(options);
-        var entra = options.EntraConfiguration!;
+        var entra = options.EntraConfiguration;
+        var oidc = options.OidcConfiguration;
 
         // A profile of the host chain (AddBeacon → AddAI → AddMcp) that keeps AI off. Beacon's user store exists (the
         // admin UI provisions its administrators in it) but holds no password and has no first-run setup: the host owns
@@ -129,6 +131,12 @@ public static class BeaconMcpGatewayServiceCollectionExtensions
 
         services.AddBeaconJwtAuthentication(x =>
         {
+            if (entra == null)
+            {
+                oidc!.ApplyTo(x);
+                return;
+            }
+
             x.EnableBearerAuthentication = true;
             x.Validation.JwksEndpoint = entra.JwksEndpoint;
             x.Validation.ValidIssuers = [.. entra.Issuers];
@@ -162,10 +170,16 @@ public static class BeaconMcpGatewayServiceCollectionExtensions
         // cannot win whichever registration ran first.
         services.AddOptions<HostUserMcpCallerOptions>().Configure(x =>
         {
+            x.ProjectName = options.ProjectName;
+            if (entra == null)
+            {
+                x.Oidc = oidc;
+                return;
+            }
+
             x.TenantId = entra.TenantId;
             x.RequiredScope = entra.Scope;
             x.AllowedClientIds = [.. entra.AllowedClientIds];
-            x.ProjectName = options.ProjectName;
         });
         services.AddScoped(typeof(IMcpHostUserResolver), options.UserResolverType!);
         services.Replace(ServiceDescriptor.Scoped<IMcpCallerMapper, HostUserMcpCallerMapper>());
@@ -175,6 +189,12 @@ public static class BeaconMcpGatewayServiceCollectionExtensions
         // What an MCP client (Claude's connector) is told about signing in, for each setting configuration leaves unset.
         services.PostConfigure<McpProtectedResourceOptions>(x =>
         {
+            if (entra == null)
+            {
+                oidc!.ApplyTo(x);
+                return;
+            }
+
             if (x.AuthorizationServers.Count == 0)
             {
                 x.DeriveAuthorizationServerFromJwtIssuer = true;

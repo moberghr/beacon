@@ -14,7 +14,7 @@ paths:
 
 ## §1.13 Functional permissions and recipients
 
-- The Admin role's duties are split into `BeaconPermissions` (`Approver`, `Auditor`, `SecurityAdmin`, `UserAdmin`, `DataSourceAdmin`, `MigrationOperator`). An Admin holds all of them; anyone else holds one through its functional role (a level-0 system role named by `Beacon:Authorization:Roles`, seeded at runtime, assigned only by an Admin) or, when configured, an identity-provider app role mapped at sign-in (`Beacon:Authorization:IdpRoles`).
+- The Admin role's duties are split into `BeaconPermissions` (`Approver`, `Auditor`, `SecurityAdmin`, `UserAdmin`, `DataSourceAdmin`, `MigrationOperator`). An Admin holds all of them; anyone else holds one through its functional role (a level-0 system role named by `Beacon:Authorization:Roles`, seeded by `SystemRoleSeeder` after migration in `UseBeacon` and the standalone migrators, and again where roles are used, assigned only by an Admin) or, when configured, an identity-provider app role mapped at sign-in (`Beacon:Authorization:IdpRoles`).
 - Routes declare `RequireBeaconPermission` / `AdmitBeaconPermission`; `BeaconPermissionEndpointFilter` re-checks the live permissions through `IBeaconPermissionAccessor`.
 - Functional permissions (`BeaconPermissions`: Approver, Auditor, SecurityAdmin, UserAdmin, DataSourceAdmin, MigrationOperator) grant no project data: the evaluator's bypass stays bound to Admin, a duty's grant goes through `ProjectCheck.GrantedBy` or its handler (read live through `IBeaconPermissionAccessor`), and an API key never holds one.
 - By design an Approver reads every query approval and change request it may decide, the proposed SQL and names included, in every project and without a membership (kinds 5 and 6: a live Admin only).

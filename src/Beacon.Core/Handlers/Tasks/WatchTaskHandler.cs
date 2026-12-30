@@ -1,7 +1,7 @@
 using Beacon.Core.Authorization;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Entities;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 
 namespace Beacon.Core.Handlers.Tasks;
@@ -9,9 +9,9 @@ namespace Beacon.Core.Handlers.Tasks;
 internal sealed class WatchTaskHandler(
     IDbContextFactory<BeaconContext> contextFactory,
     IBeaconUserContext userContext)
-    : IRequestHandler<WatchTaskCommand>
+    : IRequestHandler<WatchTaskCommand, Unit>
 {
-    public async Task Handle(WatchTaskCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(WatchTaskCommand request, CancellationToken cancellationToken)
     {
         if (!userContext.IsAuthenticated || string.IsNullOrEmpty(userContext.UserId))
         {
@@ -38,7 +38,7 @@ internal sealed class WatchTaskHandler(
 
         if (alreadyWatching)
         {
-            return;
+            return Unit.Value;
         }
 
         context.TaskWatchers.Add(new TaskWatcher
@@ -49,10 +49,12 @@ internal sealed class WatchTaskHandler(
         });
 
         await context.SaveChangesAsync(cancellationToken);
+
+        return Unit.Value;
     }
 }
 
-public record WatchTaskCommand(int TaskId) : IRequest, IProjectAuthorizedRequest
+public record WatchTaskCommand(int TaskId) : IRequest<Unit>, IProjectAuthorizedRequest
 {
     IEnumerable<ProjectCheck> IProjectAuthorizedRequest.ProjectChecks =>
     [

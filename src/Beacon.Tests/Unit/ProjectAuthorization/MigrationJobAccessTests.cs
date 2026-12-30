@@ -168,10 +168,10 @@ public class MigrationJobAccessTests
             Job(3, OpenSource, OpenSource)
         });
 
-        var operatorList = await SendAsync("ext-op", sp => Jobs(sp).Handle(new GetMigrationJobsQuery(), CancellationToken.None));
-        var adminList = await SendAsync("ext-root", sp => Jobs(sp).Handle(new GetMigrationJobsQuery(), CancellationToken.None));
-        var hidden = await SendAsync("ext-op", sp => JobDetail(sp).Handle(new GetMigrationJobQuery(2), CancellationToken.None));
-        var delete = () => SendAsync("ext-op", sp => Removal(sp).Handle(new DeleteMigrationJobCommand(2), CancellationToken.None));
+        var operatorList = await SendAsync("ext-op", sp => Jobs(sp).HandleAsync(new GetMigrationJobsQuery(), CancellationToken.None));
+        var adminList = await SendAsync("ext-root", sp => Jobs(sp).HandleAsync(new GetMigrationJobsQuery(), CancellationToken.None));
+        var hidden = await SendAsync("ext-op", sp => JobDetail(sp).HandleAsync(new GetMigrationJobQuery(2), CancellationToken.None));
+        var delete = () => SendAsync("ext-op", sp => Removal(sp).HandleAsync(new DeleteMigrationJobCommand(2), CancellationToken.None));
 
         operatorList.Items.Select(x => x.Id).Should().BeEquivalentTo([1, 3]);
         adminList.Items.Select(x => x.Id).Should().BeEquivalentTo([1, 2, 3]);
@@ -231,8 +231,8 @@ public class MigrationJobAccessTests
             .Setup(x => x.DeleteMigrationJob(It.IsAny<int>(), It.IsAny<CancellationToken>(), It.IsAny<bool>()))
             .ReturnsAsync(new BaseResponse { Success = true });
 
-        await SendAsync("ext-op", sp => Removal(sp).Handle(new DeleteMigrationJobCommand(1), CancellationToken.None));
-        var refused = () => SendAsync("ext-op", sp => Removal(sp).Handle(new DeleteMigrationJobCommand(2), CancellationToken.None));
+        await SendAsync("ext-op", sp => Removal(sp).HandleAsync(new DeleteMigrationJobCommand(1), CancellationToken.None));
+        var refused = () => SendAsync("ext-op", sp => Removal(sp).HandleAsync(new DeleteMigrationJobCommand(2), CancellationToken.None));
 
         await refused.Should().ThrowAsync<BeaconForbiddenException>().WithMessage(MigrationJobAccess.WiderDestinationMessage);
         _migrations.Verify(x => x.DeleteMigrationJob(1, It.IsAny<CancellationToken>(), false), Times.Once);
@@ -251,8 +251,8 @@ public class MigrationJobAccessTests
             .Setup(x => x.GetMigrationExecutions(It.IsAny<GetMigrationExecutionsRequest>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => PagedList<MigrationExecutionDto>.Create([Run(11, 1, "timeout"), Run(13, 3, "relation secret.salaries: value 9000"), Run(14, 3, null)], 3, 20));
 
-        var operatorRuns = await SendAsync("ext-op", sp => Executions(sp).Handle(new GetMigrationExecutionsQuery(), CancellationToken.None));
-        var adminRuns = await SendAsync("ext-root", sp => Executions(sp).Handle(new GetMigrationExecutionsQuery(), CancellationToken.None));
+        var operatorRuns = await SendAsync("ext-op", sp => Executions(sp).HandleAsync(new GetMigrationExecutionsQuery(), CancellationToken.None));
+        var adminRuns = await SendAsync("ext-root", sp => Executions(sp).HandleAsync(new GetMigrationExecutionsQuery(), CancellationToken.None));
 
         operatorRuns.Items.Select(x => x.ErrorMessage).Should().Equal("timeout", MigrationJobAccess.HiddenErrorMessage, null);
         adminRuns.Items.Select(x => x.ErrorMessage).Should().Equal("timeout", "relation secret.salaries: value 9000", null);
@@ -269,11 +269,11 @@ public class MigrationJobAccessTests
 
         var readable = await SendAsync("ext-op", async sp =>
         {
-            await Executions(sp).Handle(new GetMigrationExecutionsQuery { MigrationJobId = 4 }, CancellationToken.None);
+            await Executions(sp).HandleAsync(new GetMigrationExecutionsQuery { MigrationJobId = 4 }, CancellationToken.None);
 
             return (await sp.GetRequiredService<IProjectAccessEvaluator>().GetScopeAsync(CancellationToken.None)).For(ProjectAction.Read);
         });
-        await SendAsync("ext-root", sp => Executions(sp).Handle(new GetMigrationExecutionsQuery(), CancellationToken.None));
+        await SendAsync("ext-root", sp => Executions(sp).HandleAsync(new GetMigrationExecutionsQuery(), CancellationToken.None));
 
         sent.Should().HaveCount(2);
         sent[0].MigrationJobId.Should().Be(4);
@@ -300,8 +300,8 @@ public class MigrationJobAccessTests
         _world.Serve(jobs);
         _world.Serve(runs);
 
-        var operatorSummary = await SendAsync("ext-op", sp => Summary(sp).Handle(new GetHomeMigrationSummaryQuery(), CancellationToken.None));
-        var adminSummary = await SendAsync("ext-root", sp => Summary(sp).Handle(new GetHomeMigrationSummaryQuery(), CancellationToken.None));
+        var operatorSummary = await SendAsync("ext-op", sp => Summary(sp).HandleAsync(new GetHomeMigrationSummaryQuery(), CancellationToken.None));
+        var adminSummary = await SendAsync("ext-root", sp => Summary(sp).HandleAsync(new GetHomeMigrationSummaryQuery(), CancellationToken.None));
 
         operatorSummary.Should().Be(new GetHomeMigrationSummaryResult(2, 1, 2, 1));
         adminSummary.Should().Be(new GetHomeMigrationSummaryResult(3, 1, 3, 2));
@@ -417,7 +417,7 @@ public class MigrationJobAccessTests
             scope.ServiceProvider.GetRequiredService<MigrationJobAccess>(),
             scope.ServiceProvider.GetRequiredService<MigrationWritePolicy>());
 
-        return await handler.Handle(
+        return await handler.HandleAsync(
             new CreateMigrationJobCommand("copy", "copy rows", source, queryText, destination, "target"),
             CancellationToken.None);
     }
@@ -503,7 +503,7 @@ public class MigrationJobAccessTests
             scope.ServiceProvider.GetRequiredService<MigrationJobAccess>(),
             scope.ServiceProvider.GetRequiredService<MigrationWritePolicy>());
 
-        return await handler.Handle(new RunMigrationJobCommand(jobId), CancellationToken.None);
+        return await handler.HandleAsync(new RunMigrationJobCommand(jobId), CancellationToken.None);
     }
 
     private async Task<T> SendAsync<T>(string externalId, Func<IServiceProvider, Task<T>> send)

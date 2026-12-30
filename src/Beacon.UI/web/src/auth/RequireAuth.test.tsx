@@ -5,9 +5,10 @@ import { delay, http, HttpResponse } from 'msw';
 import { renderWithProviders } from '@/test/render';
 import { mswServer } from '../../vitest.setup';
 import { functionalOnly } from '@/test/permissions';
+import type { ExternalLogin } from './externalLogin';
 import { RequireAuth } from './RequireAuth';
 
-function serveUser(isAuthenticated: boolean) {
+function serveUser(isAuthenticated: boolean, externalLogin: ExternalLogin | null = null) {
   mswServer.use(
     http.get('*/beacon/api/auth/me', () =>
       HttpResponse.json({
@@ -17,14 +18,14 @@ function serveUser(isAuthenticated: boolean) {
         isAuthenticated,
         roles: [],
         realtimeEnabled: false,
-        externalLogin: null,
+        externalLogin,
       }),
     ),
   );
 }
 
-function serveSignedIn(canRead: boolean) {
-  serveUser(true);
+function serveSignedIn(canRead: boolean, externalLogin: ExternalLogin | null = null) {
+  serveUser(true, externalLogin);
   mswServer.use(http.get('*/beacon/api/auth/permissions', () => HttpResponse.json({ canRead, canWrite: false })));
 }
 
@@ -60,6 +61,18 @@ describe('RequireAuth for a signed-in user', () => {
     expect(await screen.findByText(/your account has no access yet/i)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /sign out/i })).toHaveAttribute('href', '/logout');
     expect(screen.queryByText('workspace')).toBeNull();
+  });
+
+  it.each([
+    ['offers', '/account/logout', 1],
+    ['does not offer', null, 0],
+  ])('%s Sign out to a user without a role when the host owns sign-in and its logout URL is %s', async (_, logoutUrl, links) => {
+    serveSignedIn(false, { loginUrl: '/account/login', returnUrlParameter: 'returnUrl', logoutUrl });
+
+    renderGuardedPage();
+
+    await screen.findByText(/your account has no access yet/i);
+    expect(screen.queryAllByRole('link', { name: /sign out/i })).toHaveLength(links);
   });
 
   it('lets in a user who holds functional roles only, for the pages those open', async () => {

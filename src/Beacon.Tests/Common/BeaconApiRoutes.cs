@@ -9,7 +9,7 @@ using Beacon.Core.Data;
 using Beacon.Core.Services;
 using Beacon.Core.Services.Embed;
 using Beacon.Core.Services.Security;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -48,12 +48,21 @@ internal sealed record BeaconApiRoute(
 }
 
 /// <summary>
-/// Every route <c>MapBeaconApi</c> maps, read from the endpoint data sources without starting a server, and the MediatR
+/// Every route <c>MapBeaconApi</c> maps, read from the endpoint data sources without starting a server, and the mediator
 /// request each one sends (its endpoint name is the request's name without <c>Command</c>/<c>Query</c>).
 /// </summary>
 internal static class BeaconApiRoutes
 {
     public static async Task<IReadOnlyList<BeaconApiRoute>> ReadAsync()
+    {
+        await using var app = CreateBuilder().Build();
+        app.MapBeaconApi();
+
+        return RoutesOf(app);
+    }
+
+    /// <summary>A test host whose <c>MapBeaconApi</c> maps the whole surface; its services are stand-ins a test may replace.</summary>
+    public static WebApplicationBuilder CreateBuilder()
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
         builder.WebHost.UseTestServer();
@@ -73,14 +82,18 @@ internal static class BeaconApiRoutes
         // turned it on).
         builder.Services.AddSingleton(Options.Create(new MigrationOptions { Enabled = true }));
         builder.Services.AddSingleton(Options.Create(new EmbedOptions { Enabled = true }));
-        builder.Services.AddSingleton(Options.Create(new KnowledgeSourceOptions { Enabled = true }));
+        builder.Services.AddSingleton(Options.Create(new KnowledgeSourceOptions { Enabled = true, Push = { Enabled = true }, QuestionAnswers = { Enabled = true }, Suggestions = { Enabled = true }, Upload = { Enabled = true }, Website = { Enabled = true } }));
         builder.Services.AddAntiforgery();
         builder.Services.AddRouting();
         builder.Services.AddBeaconApiAuthorization();
-        await using var app = builder.Build();
-        app.MapBeaconApi();
 
-        return ((IEndpointRouteBuilder)app).DataSources
+        return builder;
+    }
+
+    /// <summary>The <c>/beacon/api</c> routes <paramref name="endpoints"/> maps.</summary>
+    public static IReadOnlyList<BeaconApiRoute> RoutesOf(IEndpointRouteBuilder endpoints)
+    {
+        return endpoints.DataSources
             .SelectMany(x => x.Endpoints)
             .OfType<RouteEndpoint>()
             .Where(x => x.RoutePattern.RawText?.StartsWith("/beacon/api/", StringComparison.Ordinal) == true)
@@ -100,7 +113,7 @@ internal static class BeaconApiRoutes
             .ToList();
     }
 
-    /// <summary>Every MediatR request in the Beacon handler assemblies.</summary>
+    /// <summary>Every mediator request in the Beacon handler assemblies.</summary>
     public static IReadOnlyList<Type> RequestTypes()
     {
         return new[]
@@ -112,7 +125,7 @@ internal static class BeaconApiRoutes
             .Distinct()
             .SelectMany(x => x.GetTypes())
             .Where(x => x is { IsAbstract: false, IsInterface: false })
-            .Where(x => x.GetInterfaces().Any(y => y == typeof(IRequest) || (y.IsGenericType && y.GetGenericTypeDefinition() == typeof(IRequest<>))))
+            .Where(x => x.GetInterfaces().Any(y => y.IsGenericType && y.GetGenericTypeDefinition() == typeof(IRequest<>)))
             .OrderBy(x => x.FullName)
             .ToList();
     }

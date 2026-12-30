@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Beacon.Core.Authorization;
@@ -28,7 +28,7 @@ internal sealed class UpdateDataContractHandler(
     ISecurityAuditRecorder securityAudit,
     TimeProvider timeProvider,
     ILogger<UpdateDataContractHandler> logger,
-    ISubscriptionScheduleCheck? scheduleCheck = null) : IRequestHandler<UpdateDataContractCommand>
+    ISubscriptionScheduleCheck? scheduleCheck = null) : IRequestHandler<UpdateDataContractCommand, Unit>
 {
     /// <summary>Why a save is refused when the contract's Custom SQL rules changed while it was being saved.</summary>
     internal const string RulesChangedMessage =
@@ -38,7 +38,7 @@ internal sealed class UpdateDataContractHandler(
     internal const string RulesReplacedMessage =
         "The contract's rules were changed by another save while this one was being saved: reload it and save again.";
 
-    public async Task Handle(UpdateDataContractCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(UpdateDataContractCommand request, CancellationToken cancellationToken)
     {
         // A five-field cron expression on every save; the minimum interval is checked below, against the stored schedule.
         SubscriptionSchedule.EnsureValid(request.CronExpression);
@@ -253,6 +253,8 @@ internal sealed class UpdateDataContractHandler(
         {
             await scheduler.RemoveDataQualityJob(contract.Id, contract.Name);
         }
+
+        return Unit.Value;
     }
 
     private static bool SameDefinition(DataContractRule stored, DataContractRule proposed)
@@ -281,7 +283,7 @@ public record UpdateDataContractCommand(
     int FailureThresholdScore,
     List<DataContractRuleData> Rules,
     [property: ProjectScopeExempt("recipients are project-less; attaching them needs Write on the contract's data source, checked")] List<int>? RecipientIds = null
-) : IRequest, IProjectAuthorizedRequest
+) : IRequest<Unit>, IProjectAuthorizedRequest
 {
     IEnumerable<ProjectCheck> IProjectAuthorizedRequest.ProjectChecks =>
     [

@@ -88,7 +88,7 @@ export default function DocumentationTab({ projectId, canCurateHere }: { project
                 <div className="flex items-center gap-2">
                   <h3 className="m-0 text-sm font-semibold text-text">{section.title}</h3>
                   {section.editedTime && (
-                    <Pill tone="info" title={`Edited ${formatDateTime(section.editedTime)}; regenerating keeps this section`}>
+                    <Pill tone="info" title={`Edited ${formatDateTime(section.editedTime)}. Regenerating keeps this section, unless it may list data values and Beacon:Mcp:ForbidRowDataToLlm is on.`}>
                       Curated
                     </Pill>
                   )}

@@ -6,6 +6,7 @@ using Beacon.Core.Configuration;
 using Beacon.Core.Mcp;
 using Beacon.Core.Services;
 using Beacon.Core.Services.Embed;
+using Beacon.Core.Worker.Hosting;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Microsoft.AspNetCore.Antiforgery;
@@ -42,11 +43,13 @@ public static class BeaconApiEndpoints
     /// </summary>
     internal static AuthorizationPolicy HubAccessPolicy { get; } = new AuthorizationPolicyBuilder()
         .RequireAuthenticatedUser()
-        .RequireAssertion(async x => x.Resource is HttpContext httpContext && await BeaconHubAccess.AllowsAsync(httpContext))
+        .RequireAssertion(async x => x.Resource is HttpContext httpContext && await BeaconHubAccess.AdmitsAsync(httpContext))
         .Build();
 
     public static IServiceCollection AddBeaconApiAuthorization(this IServiceCollection services)
     {
+        BeaconWorkerHost.Refuse(services, "AddBeaconApiAuthorization");
+
         // The per-caller limits of /beacon/api and of the anonymous requests Beacon refuses (Beacon:RateLimits), here as
         // well as in AddBeaconApiServices: every host that maps Beacon's routes registers its policies.
         services.TryAddSingleton<BeaconApiRateLimiter>();
@@ -75,6 +78,11 @@ public static class BeaconApiEndpoints
                 .RequireAssertion(x => BeaconScopes.SatisfiesExecuteScope(x.User))
                 .Build());
         });
+
+        // The host's own sign-in schemes, when it names them (Authentication.HostSchemes), and Beacon's 401/403 bodies then,
+        // whatever the host's default challenge scheme is. After AddAuthorization, which registers the handler it wraps.
+        services.AddBeaconHostSchemes();
+        BeaconAuthorizationResultHandler.AddTo(services);
 
         // One policy per functional permission (and per pair a route admits): the Admin role, or the role each permission
         // is mapped to (Beacon:Authorization:Roles, names compared ignoring case), as the session's role claims carry them.
@@ -110,6 +118,12 @@ public static class BeaconApiEndpoints
         // Fails startup when Core would read no request's caller (its off-request principal is still registered).
         services.TryAddEnumerable(ServiceDescriptor.Transient<IStartupFilter, RequestPrincipalStartupCheck>());
 
+        // Fails startup when the host's mediator would run Beacon's handlers outside the request's scope.
+        services.TryAddEnumerable(ServiceDescriptor.Transient<IStartupFilter, MediatorScopeStartupCheck>());
+
+        // Fails startup when a host user resolver is registered but could not decide who uses Beacon.
+        services.TryAddEnumerable(ServiceDescriptor.Transient<IStartupFilter, HostUserResolverStartupCheck>());
+
         // Notes the active permission mapping and separation of duties at startup.
         services.TryAddEnumerable(ServiceDescriptor.Transient<IStartupFilter, BeaconPermissionStartupNote>());
 
@@ -134,7 +148,7 @@ public static class BeaconApiEndpoints
         services.TryAddEnumerable(ServiceDescriptor.Transient<IStartupFilter, RetentionStartupNote>());
         services.TryAddEnumerable(ServiceDescriptor.Transient<IStartupFilter, RetentionScheduleStartupCheck>());
 
-        // Warns at startup when knowledge sources are on with no AllowedHosts list (any https Confluence host is accepted).
+        // Warns at startup when knowledge sources are on with no AllowedHosts list (any https host is accepted).
         services.TryAddEnumerable(ServiceDescriptor.Transient<IStartupFilter, KnowledgeSourceStartupWarning>());
 
         // Warns at startup when the identity-provider access mappings are on but cannot take (full) effect.
@@ -180,10 +194,13 @@ public static class BeaconApiEndpoints
 
     public static IEndpointRouteBuilder MapBeaconApi(this IEndpointRouteBuilder endpoints)
     {
+        BeaconWorkerHost.Refuse(endpoints.ServiceProvider, "MapBeaconApi");
+
         // Group-level auth policy: every endpoint requires an authenticated cookie session.
         // Endpoints opt out via .AllowAnonymous() (health, auth/me, csrf).
         // The rate-limit filter is outermost: a caller over its Beacon:RateLimits:Api limit gets 429 before anything runs.
         // The access-exception filter is next: it maps refused and missing resources to 403/404 problems.
+        // The audience filter lets a caller served imported documents only through to the endpoints that serve them.
         // The scope filter runs next: a scoped caller (API key, mapped MCP caller) needs the Execute scope for
         // every request that is not GET/HEAD/OPTIONS and for GETs marked RequiresExecuteScope().
         // The permission filter enforces Viewer (read) vs Editor (write) when authorization or user
@@ -192,6 +209,7 @@ public static class BeaconApiEndpoints
             .RequireAuthorization(AuthPolicyName)
             .AddEndpointFilter<BeaconApiRateLimitFilter>()
             .AddEndpointFilter<BeaconAccessExceptionEndpointFilter>()
+            .AddEndpointFilter<DocumentAudienceEndpointFilter>()
             .AddEndpointFilter<BeaconScopeEndpointFilter>()
             .AddEndpointFilter<AntiforgeryEndpointFilter>()
             .AddEndpointFilter<BeaconPermissionEndpointFilter>()
@@ -231,12 +249,14 @@ public static class BeaconApiEndpoints
             endpoints.MapEmbedEndpoints();
         }
 
-        // Knowledge sources reach external documentation sites with stored credentials: their routes exist only on a host that
-        // turned them on (Beacon:KnowledgeSources:Enabled, a deployment lock no Admin setting lifts). Unmapped, every
+        // Knowledge sources reach external documentation sites with stored credentials, or take documents an external system
+        // pushes or a person writes or uploads: the routes of each type exist only on a host that turned it on
+        // (Beacon:KnowledgeSources:Enabled, :Push:Enabled, :QuestionAnswers:Enabled, :Suggestions:Enabled, :Upload:Enabled, :Website:Enabled, deployment locks no
+        // Admin setting lifts), and the ones they share while any is. Unmapped, a
         // knowledge-source route answers 404.
-        if (endpoints.ServiceProvider.GetService<IOptions<KnowledgeSourceOptions>>()?.Value.Enabled == true)
+        if (endpoints.ServiceProvider.GetService<IOptions<KnowledgeSourceOptions>>()?.Value is { } knowledgeSources)
         {
-            group.MapKnowledgeSourcesEndpoints();
+            group.MapKnowledgeSourcesEndpoints(knowledgeSources);
         }
 
         group.MapRecipientsEndpoints();
@@ -269,7 +289,8 @@ public static class BeaconApiEndpoints
         {
             endpoints.MapHub<BeaconHub>(HubPath, x => x.CloseOnAuthenticationExpiration = true)
                 .RequireAuthorization(AuthPolicyName)
-                .RequireAuthorization(HubAccessPolicy);
+                .RequireAuthorization(HubAccessPolicy)
+                .WithBeaconHostSchemes(endpoints.ServiceProvider);
         }
 
         return endpoints;

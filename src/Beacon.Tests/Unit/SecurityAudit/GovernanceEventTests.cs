@@ -55,8 +55,8 @@ public class GovernanceEventTests
             NullLogger<UpdateMcpSettingsHandler>.Instance);
         var data = new McpSettingsData { EnableLearning = false, MaxRowLimit = 250, AskSystemPrompt = "Answer as ops@corp.example would" };
 
-        await handler.Handle(new UpdateMcpSettingsCommand(data), CancellationToken.None);
-        await handler.Handle(new UpdateMcpSettingsCommand(data), CancellationToken.None);
+        await handler.HandleAsync(new UpdateMcpSettingsCommand(data), CancellationToken.None);
+        await handler.HandleAsync(new UpdateMcpSettingsCommand(data), CancellationToken.None);
 
         var changed = audit.Single("ops@corp.example", "Answer as", "250");
         changed.Should().BeEquivalentTo(
@@ -91,7 +91,7 @@ public class GovernanceEventTests
             audit,
             NullLogger<UpdateMcpProjectSettingsHandler>.Instance);
 
-        await handler.Handle(new UpdateMcpProjectSettingsCommand(4, new McpProjectSettingsData { RetainQueryContent = false }), CancellationToken.None);
+        await handler.HandleAsync(new UpdateMcpProjectSettingsCommand(4, new McpProjectSettingsData { RetainQueryContent = false }), CancellationToken.None);
 
         var changed = audit.Single();
         changed.Should().BeEquivalentTo(

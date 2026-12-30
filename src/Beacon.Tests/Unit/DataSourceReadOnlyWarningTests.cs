@@ -80,9 +80,9 @@ public class DataSourceReadOnlyWarningTests
     public async Task TheLocksQuery_ListsWhatTheDeploymentPins()
     {
         var locked = await new GetMcpDeploymentLocksHandler(Options.Create(new McpDeploymentOptions()))
-            .Handle(new GetMcpDeploymentLocksQuery(), CancellationToken.None);
+            .HandleAsync(new GetMcpDeploymentLocksQuery(), CancellationToken.None);
         var unlocked = await new GetMcpDeploymentLocksHandler(Options.Create(new McpDeploymentOptions { ForceReadOnly = false, ForcePiiDetection = false, ForceNoContentRetention = true }))
-            .Handle(new GetMcpDeploymentLocksQuery(), CancellationToken.None);
+            .HandleAsync(new GetMcpDeploymentLocksQuery(), CancellationToken.None);
 
         locked.LockedFields.Should().Equal("EnablePiiDetection", "EnforceReadOnly");
         unlocked.LockedFields.Should().Equal("RetainQueryContent");

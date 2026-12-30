@@ -5,7 +5,7 @@ using Beacon.Core.Data.Entities.Metadata;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.SecurityAudit;
 using Beacon.Core.Services.Metadata;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 
 namespace Beacon.Core.Handlers.Metadata;
@@ -25,7 +25,7 @@ internal sealed class CreateSchemaRelationshipHandler(
     ISecurityAuditRecorder securityAudit)
     : IRequestHandler<CreateSchemaRelationshipCommand, CreateSchemaRelationshipResult>
 {
-    public async Task<CreateSchemaRelationshipResult> Handle(CreateSchemaRelationshipCommand request, CancellationToken cancellationToken)
+    public async Task<CreateSchemaRelationshipResult> HandleAsync(CreateSchemaRelationshipCommand request, CancellationToken cancellationToken)
     {
         if (request.DataSourceId <= 0)
         {

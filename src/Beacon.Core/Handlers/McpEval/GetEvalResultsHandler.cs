@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.Extensions.Logging;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Data;
@@ -14,7 +14,7 @@ internal sealed class GetEvalResultsHandler(IDbContextFactory<BeaconContext> con
     ILogger<GetEvalResultsHandler>? logger = null)
     : IRequestHandler<GetEvalResultsQuery, List<EvalResultItem>>
 {
-    public async Task<List<EvalResultItem>> Handle(GetEvalResultsQuery request, CancellationToken cancellationToken)
+    public async Task<List<EvalResultItem>> HandleAsync(GetEvalResultsQuery request, CancellationToken cancellationToken)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 

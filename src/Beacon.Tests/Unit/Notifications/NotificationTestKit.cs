@@ -1,7 +1,7 @@
 using Beacon.Api.Authentication;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;

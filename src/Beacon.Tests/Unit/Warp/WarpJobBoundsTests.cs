@@ -1,10 +1,14 @@
 using System.Reflection;
+using Beacon.SampleProject.Services;
 using Beacon.SampleProject.Warp;
 using Beacon.SampleProject.Warp.Jobs;
 using FluentAssertions;
+using Moq;
 using NUnit.Framework;
+using Warp.Core;
 using Warp.Core.Concurrency;
 using Warp.Core.Handlers;
+using Warp.Core.Helper;
 
 
 namespace Beacon.Tests.Unit.Warp;
@@ -21,6 +25,7 @@ public class WarpJobBoundsTests
         (typeof(CleanupOldSignalsJob), 900, "mcp-learning-cleanup", "recurring purge"),
         (typeof(ReindexEmbeddingsJob), 3600, "mcp-embedding-reindex", "recurring full re-embed"),
         (typeof(ReindexDocChunksJob), 3600, "mcp-docchunk-reindex", "recurring full re-chunk and re-embed"),
+        (typeof(IndexImportedDocumentsJob), 3600, "imported-document-indexing", "per project: the scheduler gives each job its project's own key"),
         (typeof(PurgeExpiredMcpAuditLogsJob), 1800, "mcp-audit-retention", "recurring purge"),
         (typeof(PurgeExpiredExecutionLogsJob), 1800, "execution-log-retention", "recurring purge"),
         (typeof(PurgeExpiredSecurityAuditEventsJob), 1800, "security-audit-retention", "recurring purge"),
@@ -80,5 +85,21 @@ public class WarpJobBoundsTests
         using var boot = new BootCancellation(TimeSpan.FromMinutes(10));
 
         boot.Token.IsCancellationRequested.Should().BeFalse();
+    }
+
+    // Skip would drop a run whose documents the running one has already passed.
+    [Test]
+    public async Task DocumentIndexing_QueuesPerProject_AndIsNeverDropped()
+    {
+        typeof(IndexImportedDocumentsJob).GetCustomAttribute<MutexAttribute>()!.Mode.Should().Be(ConcurrencyMode.Wait);
+        var publisher = new Mock<IPublisher> { DefaultValue = DefaultValue.Mock };
+
+        await new BeaconScheduler(publisher.Object, new Mock<IRecurringJobPublisher>().Object, null!).EnqueueDocumentIndexing(7);
+
+        var enqueue = publisher.Invocations.Single(x => x.Method.Name == nameof(IPublisher.Enqueue));
+        enqueue.Arguments.OfType<IndexImportedDocumentsJob>().Single().ProjectId.Should().Be(7);
+        var limits = System.Text.Json.JsonSerializer.Serialize(enqueue.Arguments.OfType<JobParameters>().Single());
+        limits.Should().Contain("imported-document-indexing-7");
+        publisher.Invocations.Last().Method.Name.Should().Be(nameof(IPublisher.SaveChangesAsync));
     }
 }

@@ -6,7 +6,7 @@ namespace Beacon.Core.Services;
 /// <summary>
 /// Stand-ins registered when <see cref="BeaconConfiguration.UseAI"/> is false.
 ///
-/// Core registers its MediatR handlers by unconditional assembly scanning, but
+/// Core registers its request handlers unconditionally, but
 /// <c>TestLlmConnectionHandler</c> and <c>RunEvalHandler</c> take dependencies whose only real
 /// implementations live in Beacon.AI and are wired by <c>AddBeaconAI</c>. Without these a host
 /// that leaves AI off cannot pass DI validation at all, which made UseAI = false unusable.

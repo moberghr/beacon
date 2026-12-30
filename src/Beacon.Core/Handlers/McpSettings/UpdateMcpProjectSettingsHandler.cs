@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -21,9 +21,9 @@ internal sealed class UpdateMcpProjectSettingsHandler(
     IBeaconActorAccessor actorAccessor,
     ISecurityAuditRecorder securityAudit,
     ILogger<UpdateMcpProjectSettingsHandler> logger)
-    : IRequestHandler<UpdateMcpProjectSettingsCommand>
+    : IRequestHandler<UpdateMcpProjectSettingsCommand, Unit>
 {
-    public async Task Handle(UpdateMcpProjectSettingsCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(UpdateMcpProjectSettingsCommand request, CancellationToken cancellationToken)
     {
         var data = request.Data;
 
@@ -63,6 +63,9 @@ internal sealed class UpdateMcpProjectSettingsHandler(
         var entity = await context.McpProjectSettings
             .Where(x => x.ProjectId == request.ProjectId)
             .FirstOrDefaultAsync(cancellationToken);
+
+        // A document chunk override above its maximum passes only as the stored override sent back unchanged.
+        McpSettingsRanges.CheckAgainstStored(data, entity);
 
         // The same checks as the global handler on a custom PII pattern the save adds; one already stored, for the project
         // or globally (the page may start an override from the global list), is not checked again.
@@ -127,6 +130,8 @@ internal sealed class UpdateMcpProjectSettingsHandler(
             cancellationToken);
         settingsProvider.InvalidateCache();
         McpSettingsChangeAudit.Log(logger, changes, actor.LogId, request.ProjectId);
+
+        return Unit.Value;
     }
 
     private static async Task<bool> LoosensSafetyAsync(
@@ -175,4 +180,4 @@ internal sealed class UpdateMcpProjectSettingsHandler(
 /// (<see cref="McpSettingsChangeAudit"/>).
 /// </summary>
 [ProjectScopeExempt("security configuration, gated by the SecurityAdmin permission", Policy = BeaconPermissions.SecurityAdminPolicy)]
-public record UpdateMcpProjectSettingsCommand(int ProjectId, McpProjectSettingsData Data) : IRequest;
+public record UpdateMcpProjectSettingsCommand(int ProjectId, McpProjectSettingsData Data) : IRequest<Unit>;

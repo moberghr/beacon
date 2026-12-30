@@ -1,9 +1,20 @@
+using Beacon.Core.Configuration;
+
 namespace Beacon.Core.Mcp;
 
-/// <summary>Options of <see cref="HostUserMcpCallerMapper"/>: which delegated Entra tokens may use MCP.</summary>
+/// <summary>
+/// Options of <see cref="HostUserMcpCallerMapper"/>: which delegated Entra tokens, or which tokens of another OpenID Connect
+/// provider (<see cref="Oidc"/>), may use MCP.
+/// </summary>
 public sealed class HostUserMcpCallerOptions
 {
-    /// <summary>The only tenant whose tokens are accepted (<c>tid</c>). Required.</summary>
+    /// <summary>
+    /// The OpenID Connect provider whose tokens are accepted instead of Entra's. When set, <see cref="TenantId"/>,
+    /// <see cref="RequiredScope"/> and <see cref="AllowedClientIds"/> are not read: it has its own.
+    /// </summary>
+    public McpOidcOptions? Oidc { get; set; }
+
+    /// <summary>The only tenant whose tokens are accepted (<c>tid</c>). Required unless <see cref="Oidc"/> is set.</summary>
     public string TenantId { get; set; } = string.Empty;
 
     /// <summary>
@@ -23,12 +34,12 @@ public sealed class HostUserMcpCallerOptions
 
     internal void Validate()
     {
-        if (string.IsNullOrWhiteSpace(TenantId))
+        if (Oidc == null && string.IsNullOrWhiteSpace(TenantId))
         {
             throw new InvalidOperationException("MCP host-user callers: the tenant id is required.");
         }
 
-        if (string.IsNullOrWhiteSpace(RequiredScope))
+        if (Oidc == null && string.IsNullOrWhiteSpace(RequiredScope))
         {
             throw new InvalidOperationException("MCP host-user callers: the required scope must not be empty.");
         }

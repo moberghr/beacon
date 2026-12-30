@@ -59,7 +59,7 @@ While no super admin has ever existed in the database (an archived super admin c
 
 1. Open Beacon. You are redirected to **setup**.
 2. Enter the **setup token**: the value of `Beacon:UserManagement:SetupToken`, or, when none is configured, the token Beacon prints once to the **process console** (standard error) at startup. The generated token is never written to the log; a log Warning only says that it was printed.
-3. Create the super admin (user name, e-mail address, password). The system roles and the functional roles are seeded.
+3. Create the super admin (user name, e-mail address, password). The system roles and the functional roles are added if [migration](/integrate/database/#system-roles) has not added them already.
 4. Sign in with the new account.
 
 A configured `SetupToken` must be at least 32 characters, or the host does not start. Each replica generates its own token, so a deployment with several replicas must configure one. The token is compared in constant time; creation is atomic (a request that loses a race gets `409` and can retry). A wrong or missing token answers `403`.
@@ -80,13 +80,68 @@ options.EnableUserManagement(x =>
 
 It is set in code only, never from configuration: a configuration value that turned it on would let the first caller of a fresh installation be provisioned without setup.
 
+The system roles exist once Beacon is [migrated](/integrate/database/#system-roles) with `UseBeacon` or a standalone migrator, so the host can read their ids (`IRoleService.GetRolesAsync()`) and create users with roles without seeding them first.
+
+#### Keep users in step from host code
+
+Register an `IBeaconHostUserResolver` and the host decides, in one place, who may use Beacon and with which roles. Without one, nothing changes.
+
+```csharp
+public sealed class AppBeaconUsers(AppDbContext db) : IBeaconHostUserResolver
+{
+    public async Task<BeaconHostUser?> ResolveAsync(ClaimsPrincipal principal, CancellationToken cancellationToken)
+    {
+        var id = principal.FindFirstValue(ClaimTypes.NameIdentifier)!;
+        var person = await db.People
+            .Where(x => x.Id == id)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return person is not { MayUseReports: true }
+            ? null                                   // may not use Beacon
+            : new BeaconHostUser(id, person.UserName, person.Email, person.DisplayName, ["Viewer"]);
+    }
+}
+
+// next to AddBeaconServices(…), on the BeaconBuilder it returns:
+beacon.AddHostUserResolver<AppBeaconUsers>(x => x.CacheDuration = TimeSpan.FromMinutes(2));
+```
+
+Beacon asks the resolver about every session on its own routes, before anything reads the session's user, and brings the stored user in line. When your session belongs to a scheme that is neither your default nor named `Cookies`, [name it](/integrate/authentication/#name-your-sign-in-scheme) in `Authentication.HostSchemes` first:
+
+| The resolver | Beacon |
+|---|---|
+| returns a person Beacon does not know | creates the user, with identity provider `host` |
+| returns a person Beacon knows | updates the user name, e-mail address, display name and the roles **it** gave; writes nothing when nothing changed |
+| returns `null` | answers `403`; disables the stored user and revokes their API keys, as an administrator would |
+| returns a person it refused before | enables the user again; revoked API keys stay revoked |
+| throws, or returns something that cannot be stored | answers `503` and changes nothing |
+
+**Throw when your own store cannot be read; never return `null` for a failure.** `null` disables the user and revokes their API keys for good.
+
+- **The id.** `ExternalId` must be the session's `ClaimTypes.NameIdentifier`, which is how Beacon finds the user on every request. Any other value refuses the request.
+- **The user name** must be unique. One that another user holds refuses the request (`503`; the log says `user_name_taken`).
+- **Roles.** `Viewer` and `Editor` are given as named. `Admin` needs `AllowAdminRole = true`, and the functional roles need `AllowFunctionalRoles = true`; both are off, so passing your identity provider's role names straight through makes nobody an Admin. Any other name, a role you created in Beacon included, gives nothing. The resolver never gives project membership. Roles it could not give are logged once per user and process as a Warning, by count.
+- **While the [approval workflow](/security/approvals/) reviews grants of the Admin role** (`CoversAdminRoleGrants`), the resolver gives `Admin` to nobody who does not hold it already: there is no person to review it against. Startup warns. Give the first Admins the role before you turn the review on; an `Admin` role the resolver gave earlier stays while it still names it.
+- **With separation of duties on**, functional roles that would give a person both halves of a conflicting pair are all left out.
+- **Roles assigned in Beacon stay.** The resolver removes only the roles it gave. On the Users page those are marked **Host**; removing one by hand answers `409`, unless an Admin removes it anyway, and then the resolver gives it back at its next answer.
+- **A user disabled in Beacon stays disabled**, whatever the resolver says, until someone enables them in Beacon. An archived user is refused and never created again. An internal (password) user with the same id is refused and left alone, and a super admin the resolver answers `null` for is refused but never disabled.
+- **Sessions.** A change of roles, user name, e-mail address or enabled state renews the user's security stamp, as in Beacon's own user management. A host's own session goes on; a session in the `Beacon.Auth` cookie signs in again.
+- **How soon.** An answer is kept per person for `CacheDuration` (2 minutes by default, 15 at most, zero asks on every request) in each process. A failure is never kept.
+- **Who is not asked about.** API keys, bearer tokens, mapped MCP callers and embed tokens. A person who never comes back is therefore never disabled by the resolver, and their API keys keep working: disable or archive people who leave in Beacon too.
+- **MCP callers with a token** (Entra, or [another OpenID Connect provider](/mcp/oidc-callers/)) get a user of their own, by the token's object id or subject. That user and the resolver's are never merged, and their roles never add up: with the same id or the same user name, whichever arrives second is refused. The resolver refuses a session whose id belongs to a user that such a token, or single sign-on, created (`403`, reason `other_identity_provider`), and changes and disables nothing. Beacon tells such a user by its identity provider: `entra:…` or an `http(s)` address. If your code passed an address like that to `GetOrCreateExternalUserAsync`, the resolver refuses those users too.
+- **Audit.** Every change is a [security event](/security/audit-trail/) by the system with `source` = `host_resolver`, ids and counts only. A refusal is logged as event 7125 and a failure as 7126 (Error).
+
+The host does not start when a resolver is registered without `HostOwnsSignIn`, without `UseBeaconAuthentication` (or `UseBeaconPipeline`), in the MCP gateway, or in another way than `AddHostUserResolver`. In a [worker process](/integrate/worker/), which serves no session, `AddHostUserResolver` throws: leave it out there. The users it wrote are in the shared database, so the worker checks their access like anyone's.
+
+The resolver runs in a DI scope of its own, before Beacon knows the user: read your own store in it, and do not call Beacon.
+
 ## Managing users
 
 An Admin or a UserAdmin manages users on **Users** (`/beacon/users`):
 
 - **Add user** creates an internal or an external user with roles. Internal users are an Admin's to create; a UserAdmin creates external users only. A password an Admin sets must be replaced at first sign-in (see [Passwords set by an administrator](#passwords-set-by-an-administrator)).
 - **Edit user** changes the display name, enabled state and roles. The user name and e-mail address are an Admin's to change.
-- **Sign out everywhere** ends every session of the user.
+- **Sign out everywhere** ends every session of the user. It is not shown while you are signed in with a session of the host's own sign-in, which Beacon cannot end ([Ending your app's session](/integrate/authentication/#ending-your-apps-session)).
 - **User names and e-mail addresses** are trimmed. A user name needs 3 to 100 characters and no control characters; an e-mail address is optional, but when given it must be one plain address (no display name, no list) of at most 255 characters. Otherwise creating the user answers `400`. Editing a user keeps a user name or e-mail address sent back exactly as stored, surrounding whitespace included, and trims and checks only the fields that change, so an account stored before these rules, or provisioned at an identity-provider sign-in, can still be saved or disabled. First-run setup applies the same rules and refuses a password confirmation that differs. Users provisioned at an identity-provider sign-in keep the provider's values.
 - Disabling or archiving a user revokes their [API keys](/security/api-keys/#when-the-owner-leaves); re-enabling revokes any key still active instead of restoring one.
 
@@ -307,7 +362,7 @@ A `Beacon.Auth` session is checked on the server, not only by its cookie:
 
 - **Revalidation.** With user management on, a session is checked against the user store at most every `Beacon:Authentication:Session:RevalidateMinutes` (default `5`; `0` checks every request). The user must exist, be enabled, not archived, and carry the security stamp the session signed in with; otherwise the session is signed out (`401` on the API). The session's roles are replaced by the stored roles (plus any identity-provider mapped permissions within their lifetime). A host without user management keeps its own principals: only the absolute lifetime applies.
 - **Security stamp.** It changes when a password is changed or reset, when the user is disabled, re-enabled or archived, when their roles, user name or e-mail address change, and on **Sign out everywhere**. Changing your own password keeps the current session and ends the others.
-- **Sign out everywhere.** An Admin, or a UserAdmin for a user they may change, ends every session of a user from the user dialog (`POST /beacon/api/users/{id}/sign-out-everywhere`). A user ends all their own sessions from the account menu (`POST /beacon/api/auth/logout?everywhere=true`), offered when `/auth/me` reports `signOutEverywhereEnabled`. When the sessions cannot be signed out (user management off, or an API key or MCP caller) the answer is `409`. The user's bearer tokens issued before it are refused from then on (REST API and `/beacon/mcp`, by the token's `iat`, with no clock-skew allowance; an MCP caller's sign-out time is cached for up to a minute). A client must then obtain a new token; an identity provider whose clock runs behind Beacon's can have tokens it issues right after the sign-out refused for as long as that lag. API keys are not affected.
+- **Sign out everywhere.** An Admin, or a UserAdmin for a user they may change, ends every session of a user from the user dialog (`POST /beacon/api/users/{id}/sign-out-everywhere`). A user ends all their own sessions from the account menu (`POST /beacon/api/auth/logout?everywhere=true`), offered when `/auth/me` reports `signOutEverywhereEnabled`: the caller's session is one Beacon issued, not the host's own. When the sessions cannot be signed out (user management off, or an API key or MCP caller) the answer is `409`. The user's bearer tokens issued before it are refused from then on (REST API and `/beacon/mcp`, by the token's `iat`, with no clock-skew allowance; an MCP caller's sign-out time is cached for up to a minute). A client must then obtain a new token; an identity provider whose clock runs behind Beacon's can have tokens it issues right after the sign-out refused for as long as that lag. API keys are not affected.
 - **Absolute lifetime.** A session ends `Beacon:Authentication:Session:AbsoluteLifetimeHours` (default **12**) after sign-in, however often sliding expiration or "remember me" renews its cookie. The requested cookie lifetimes (`options.Authentication.CookieExpirationHours`, default 24, and `RememberMeExpirationDays`, default 30, for "remember me") are capped by it.
 - **Single sign-on cookie.** A single sign-on session gets a browser-session cookie: closing the browser ends it, and the next visit signs in through the identity provider again. `Beacon:Authentication:Session:PersistSsoCookie: true` keeps the cookie until it expires instead, within the absolute lifetime.
 - **Realtime.** A SignalR connection is checked when opened and closed when the session's next check is due (at least one minute); the shell reconnects through a new check.
@@ -331,7 +386,7 @@ The cookie is `HttpOnly`, `SameSite=Lax` and `Secure` when the request is HTTPS.
 
 ## Who assigned a role
 
-Every `user_roles` row records when the role was assigned (`AssignedAt`) and who assigned it (`AssignedByUserId`, the assigner's external id): when an Admin or UserAdmin creates a user, changes a user's roles, or calls `IUserManagementService.AssignRoleAsync`. It is empty where Beacon grants the role itself: the default role at a first SSO or MCP sign-in, and the super admin's Admin role at setup. Identity-provider mapped permissions are never stored.
+Every `user_roles` row records when the role was assigned (`AssignedAt`) and who assigned it (`AssignedByUserId`, the assigner's external id): when an Admin or UserAdmin creates a user, changes a user's roles, or calls `IUserManagementService.AssignRoleAsync`. It is empty where Beacon grants the role itself: the default role at a first SSO or MCP sign-in, a role the [host's resolver](#keep-users-in-step-from-host-code) gave, and the super admin's Admin role at setup. Identity-provider mapped permissions are never stored.
 
 ## Owned resources
 

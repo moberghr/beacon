@@ -12,7 +12,8 @@ using Beacon.Core.Authorization.ProjectAccess;
 using Beacon.Core.Handlers.Users;
 using Beacon.Core.Models;
 using Beacon.Core.Services;
-using MediatR;
+using Beacon.Core.Worker.Hosting;
+using Warp.Core.Handlers;
 
 namespace Beacon.Api.Endpoints;
 
@@ -34,6 +35,8 @@ public static partial class LoginEndpoints
         string basePath,
         BeaconConfiguration configuration)
     {
+        BeaconWorkerHost.Refuse(endpoints.ServiceProvider, "MapLoginEndpoints");
+
         MapCookieAuth(endpoints, basePath, configuration);
         MapSsoChallenge(endpoints, basePath, configuration);
         return endpoints;

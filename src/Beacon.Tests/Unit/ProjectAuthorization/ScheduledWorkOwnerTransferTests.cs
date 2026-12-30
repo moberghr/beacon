@@ -10,12 +10,13 @@ using Beacon.Core.Models;
 using Beacon.Core.Services;
 using Beacon.Tests.Common;
 using FluentAssertions;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
 using ActorEntity = Beacon.Core.Data.Entities.AiActor;
 using Beacon.Core.SecurityAudit;
+using NoResult = Warp.Core.Handlers.Unit;
 
 namespace Beacon.Tests.Unit.ProjectAuthorization;
 
@@ -254,7 +255,7 @@ public class ScheduledWorkOwnerTransferTests
         await act.Should().ThrowAsync<BeaconForbiddenException>().WithMessage("Only an Admin or a UserAdmin*");
     }
 
-    private async Task SendAsync(IRequest request, bool admin = true, string? externalId = null)
+    private async Task SendAsync(IRequest<NoResult> request, bool admin = true, string? externalId = null)
     {
         var claims = new List<Claim> { new(ClaimTypes.NameIdentifier, externalId ?? (admin ? "ext-admin" : "ext-editor")) };
         if (admin && externalId == null)
@@ -277,13 +278,13 @@ public class ScheduledWorkOwnerTransferTests
         switch (request)
         {
             case SetSubscriptionOwnerCommand x:
-                await sp.GetRequiredService<SetSubscriptionOwnerHandler>().Handle(x, CancellationToken.None);
+                await sp.GetRequiredService<SetSubscriptionOwnerHandler>().HandleAsync(x, CancellationToken.None);
                 break;
             case SetDataContractOwnerCommand x:
-                await sp.GetRequiredService<SetDataContractOwnerHandler>().Handle(x, CancellationToken.None);
+                await sp.GetRequiredService<SetDataContractOwnerHandler>().HandleAsync(x, CancellationToken.None);
                 break;
             case SetAiActorOwnerCommand x:
-                await sp.GetRequiredService<SetAiActorOwnerHandler>().Handle(x, CancellationToken.None);
+                await sp.GetRequiredService<SetAiActorOwnerHandler>().HandleAsync(x, CancellationToken.None);
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(request));

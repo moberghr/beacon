@@ -117,7 +117,7 @@ Some guarantees should not depend on an individual Admin's actions. These keys c
 | `Beacon:Mcp:ForceReadOnly` | `true` | Read-only SQL everywhere the gate runs. |
 | `Beacon:Mcp:ForcePiiDetection` | `true` | PII detection and masking on. |
 | `Beacon:Mcp:ForceNoContentRetention` | `false` | No question, SQL or error text stored with MCP audit rows. |
-| `Beacon:Mcp:ForbidRowDataToLlm` | `false` | No row values (samples, value grounding, eval judging) sent to the LLM provider. |
+| `Beacon:Mcp:ForbidRowDataToLlm` | `false` | No sample values, value matches or eval-judge rows sent to the LLM provider. Literals in stored SQL and learned patterns are not covered. |
 | `Beacon:Mcp:Audit:RequireContent` | `false` | Content retention on: MCP audit rows keep the question and the SQL of every statement a call ran. Cannot be combined with `ForceNoContentRetention`. |
 | `Beacon:Mcp:Ceilings:MaxRowLimit` | none | Upper bound for every project's MCP row limit. |
 | `Beacon:Migrations:Enabled` | `false` | The only write path. Off: no migration endpoints, no jobs, for anyone. |
@@ -132,6 +132,6 @@ For a typical company deployment:
 - SSO with `AllowedTenants`, `RequiredGroups`, `RequireMfa`; local login off with one break-glass account
 - Two or more Approvers, one Auditor, one SecurityAdmin; `SeparationOfDuties` on
 - Approval workflow on, with `RequireApprovedVersionToRun`
-- Locks left at their defaults; `ForbidRowDataToLlm` on if row values must never reach your LLM provider
+- Locks left at their defaults; `ForbidRowDataToLlm` on if rows and sampled values must not reach your LLM provider ([what it does not cover](/security/llm-data-safety/#what-the-lock-does-not-cover))
 - Migrations off unless you need them
 - `Beacon:Audit:IntegrityKey` set from a secret store, and the security audit verification and retention jobs scheduled

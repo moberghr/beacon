@@ -1,5 +1,5 @@
 using System.Globalization;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Beacon.Core.Authorization;
@@ -45,7 +45,7 @@ internal sealed class ExportExecutionLogHandler(
         "resultCount", "executionTimeMs", "errorMessage", "queryText"
     ];
 
-    public async Task<ExecutionLogExport> Handle(ExportExecutionLogQuery request, CancellationToken cancellationToken)
+    public async Task<ExecutionLogExport> HandleAsync(ExportExecutionLogQuery request, CancellationToken cancellationToken)
     {
         var (from, to) = SecurityAuditWindow.Validate(request.From, request.To, GetExecutionLogHandler.MaxRangeDays);
 

@@ -3,6 +3,7 @@ using System.Text;
 using Beacon.Core.Authorization;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Enums;
+using Beacon.Core.Helpers;
 using Beacon.Core.HostData;
 using Beacon.Core.HostEndpoints;
 using Beacon.Core.SavedQueries;
@@ -123,13 +124,14 @@ internal sealed class ProjectBriefService(
             .Where(x => x.IsActive)
             .CountAsync(cancellationToken);
 
-        var documents = await ImportedDocumentQueries.ListForProject(context, projectId)
+        // The brief lists tables, masked columns and glossary terms, so it only ever serves callers of the whole project.
+        var documents = await ImportedDocumentQueries.ListForProject(context, projectId, DocumentAudienceScope.Project)
             .Take(MaxDocuments)
             .ToListAsync(cancellationToken);
 
         var totalDocuments = await context.ProjectImportedDocuments
             .Where(x => x.ProjectId == projectId)
-            .WhereServed()
+            .WhereServed(DocumentAudienceScope.Project)
             .CountAsync(cancellationToken);
 
         var data = new ProjectBriefData(
@@ -314,7 +316,7 @@ internal sealed class ProjectBriefService(
             _ => "4. `query` — run the validated SQL; results are row-capped. PII detection is switched off for this project, so personal data may come back unmasked.\n\n"
         });
         sb.Append("Also available: `get_context` (project overview), `get_documentation` (documentation, table detail");
-        sb.Append(data.TotalDocumentCount > 0 ? ", and the documents below via `document: \"<path>\"`)" : ")");
+        sb.Append(data.TotalDocumentCount > 0 ? ", and the documents below via `document: \"<name>\"`)" : ")");
         sb.Append(", `ask` (natural-language question, when AI is enabled on the Beacon host) and `feedback` (report whether an `ask` answer was correct).\n\n");
         sb.Append("Rules:\n\n");
         sb.Append("- Masked columns stay masked: never try to unmask, reconstruct or infer their values.\n");
@@ -336,7 +338,7 @@ internal sealed class ProjectBriefService(
         });
         sb.Append("- `get_context` — the project overview.\n");
         sb.Append("- `search` — find documents by keyword.\n");
-        sb.Append("- `get_documentation` — read one document with `document: \"<path>\"`.\n\n");
+        sb.Append("- `get_documentation` — read one document with `document: \"<name>\"`.\n\n");
         sb.Append("Rules:\n\n");
         sb.Append("- Pass `project_id` on every call when your credentials reach more than one project.\n\n");
     }
@@ -568,10 +570,10 @@ internal sealed class ProjectBriefService(
         }
 
         sb.Append("## Documents\n\n");
-        sb.Append("Fetch one with `get_documentation` and `document: \"<path>\"`; `search` also matches their text.\n\n");
+        sb.Append("Fetch one with `get_documentation` and `document: \"<name>\"`; `search` also matches their text.\n\n");
         foreach (var document in data.Documents)
         {
-            sb.Append("- ").Append(Text(document.Title)).Append(" — ").Append(Code(document.Path));
+            sb.Append("- ").Append(Text(document.Title)).Append(" — ").Append(Code(ImportedDocumentName.Of(document.SourceKey, document.Path)));
 
             // A knowledge source's page link, only an https one (it never holds a backtick, so the span stays closed).
             var link = document.KnowledgeSourceId == null ? null : ImportedDocumentSource.LinkOf(document.SourceUrl);
@@ -637,23 +639,10 @@ internal sealed class ProjectBriefService(
         return builder.ToString();
     }
 
-    // Catalog text as one code span: on one line, nothing hidden, fenced by more backticks than the longest run inside it
-    // (padded with a space when it starts or ends with one) so no backtick in it can close the span.
+    // Catalog text as one code span: on one line, nothing hidden.
     private static string Code(string? value)
     {
-        var content = OneLine(value);
-        var longestRun = 0;
-        var run = 0;
-        foreach (var character in content)
-        {
-            run = character == '`' ? run + 1 : 0;
-            longestRun = Math.Max(longestRun, run);
-        }
-
-        var fence = new string('`', longestRun + 1);
-        var padding = content.StartsWith('`') || content.EndsWith('`') ? " " : string.Empty;
-
-        return fence + padding + content + padding + fence;
+        return MarkdownCode.Span(OneLine(value));
     }
 
     // A code span in a table cell: a pipe splits the cell even inside the span unless it is escaped.

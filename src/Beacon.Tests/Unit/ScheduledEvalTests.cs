@@ -294,7 +294,7 @@ public class ScheduledEvalTests
                 new Dictionary<Type, object> { [typeof(McpEvalRun)] = RecordingBeaconContext.MemorySet(runs, []) },
                 []));
 
-        var items = await new GetEvalRunsHandler(factory.Object).Handle(new GetEvalRunsQuery { ProjectId = 5 }, CancellationToken.None);
+        var items = await new GetEvalRunsHandler(factory.Object).HandleAsync(new GetEvalRunsQuery { ProjectId = 5 }, CancellationToken.None);
 
         items.Select(x => (x.Id, x.Trigger, x.TriggeredByUserId))
             .Should()

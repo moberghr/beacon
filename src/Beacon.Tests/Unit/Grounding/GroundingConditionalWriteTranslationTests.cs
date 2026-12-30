@@ -48,7 +48,7 @@ public class GroundingConditionalWriteTranslationTests
             .ThenRowsAffected(1);
         var handler = new UpdateSchemaRelationshipHandler(capture.Factory(), Mock.Of<ISchemaGraphService>(), TestProjectAccess.Evaluator(EditorOfBoth), TestPermissions.None, TestProjectAccess.Actors(), new RecordingSecurityAudit());
 
-        var result = await handler.Handle(Relabel("buyer"), CancellationToken.None);
+        var result = await handler.HandleAsync(Relabel("buyer"), CancellationToken.None);
 
         result.IsVerified.Should().BeFalse();
         capture.Commands.Should().HaveCount(2, "the read, then one conditional write");
@@ -70,7 +70,7 @@ public class GroundingConditionalWriteTranslationTests
         var graph = new Mock<ISchemaGraphService>();
         var handler = new UpdateSchemaRelationshipHandler(capture.Factory(), graph.Object, TestProjectAccess.Evaluator(EditorOfBoth), TestPermissions.None, TestProjectAccess.Actors(), new RecordingSecurityAudit());
 
-        var act = () => handler.Handle(Relabel("buyer"), CancellationToken.None);
+        var act = () => handler.HandleAsync(Relabel("buyer"), CancellationToken.None);
 
         (await act.Should().ThrowAsync<BeaconConflictException>()).Which.Message.Should().Be(UpdateSchemaRelationshipHandler.ChangedSinceLoadedMessage);
         graph.Verify(x => x.Invalidate(It.IsAny<int>()), Times.Never);
@@ -87,7 +87,7 @@ public class GroundingConditionalWriteTranslationTests
         var handler = new DeleteSchemaRelationshipHandler(
             capture.Factory(), Mock.Of<ISchemaGraphService>(), TestProjectAccess.Evaluator(EditorOfBoth), TestPermissions.None, TestProjectAccess.Actors(), new RecordingSecurityAudit(), NullLogger<DeleteSchemaRelationshipHandler>.Instance);
 
-        await handler.Handle(new DeleteSchemaRelationshipCommand(10, 41), CancellationToken.None);
+        await handler.HandleAsync(new DeleteSchemaRelationshipCommand(10, 41), CancellationToken.None);
 
         capture.Commands.Should().HaveCount(2);
         capture.Commands[1].Should().Contain(archive).And.Contain(label).And.Contain(cardinality).And.Contain(verified).And.Contain(live);
@@ -103,7 +103,7 @@ public class GroundingConditionalWriteTranslationTests
             .ThenRowsAffected(1);
         var handler = new VerifySchemaRelationshipHandler(capture.Factory(), Mock.Of<ISchemaGraphService>(), TestProjectAccess.Actors(), new RecordingSecurityAudit(), NullLogger<VerifySchemaRelationshipHandler>.Instance);
 
-        await handler.Handle(
+        await handler.HandleAsync(
             new VerifySchemaRelationshipCommand(10, 41, true) { ReviewedLabel = "customer", ReviewedCardinality = SchemaRelationshipCardinality.OneToMany },
             CancellationToken.None);
 
@@ -122,7 +122,7 @@ public class GroundingConditionalWriteTranslationTests
             .ThenRow(2, 7, (int)McpPatternStatus.Pending, Content, Question, Sql, digest, DBNull.Value)
             .ThenRowsAffected(1);
 
-        await StatusHandler(capture).Handle(Decide(McpPatternStatus.Rejected, digest), CancellationToken.None);
+        await StatusHandler(capture).HandleAsync(Decide(McpPatternStatus.Rejected, digest), CancellationToken.None);
 
         capture.Commands.Should().HaveCount(2, "the read, then the decision");
         var decision = capture.Commands[1];
@@ -144,7 +144,7 @@ public class GroundingConditionalWriteTranslationTests
             .ThenRowsAffected(1)
             .ThenRowsAffected(1);
 
-        await StatusHandler(capture).Handle(Decide(McpPatternStatus.Rejected, digest), CancellationToken.None);
+        await StatusHandler(capture).HandleAsync(Decide(McpPatternStatus.Rejected, digest), CancellationToken.None);
 
         capture.Commands.Should().HaveCount(3, "the read, the digest, then the decision");
         capture.Commands[1].Should().Contain(store).And.Contain(withoutDigest).And.Contain(content).And.Contain(question).And.Contain(sql);
@@ -166,7 +166,7 @@ public class GroundingConditionalWriteTranslationTests
             .ThenRow(2, 7, (int)McpPatternStatus.Pending, Content, Question, Sql, reviewed, DBNull.Value)
             .ThenRowsAffected(0);
 
-        var act = () => StatusHandler(capture).Handle(Decide(McpPatternStatus.Rejected, reviewed), CancellationToken.None);
+        var act = () => StatusHandler(capture).HandleAsync(Decide(McpPatternStatus.Rejected, reviewed), CancellationToken.None);
 
         (await act.Should().ThrowAsync<BeaconConflictException>()).Which.Message.Should().Be(UpdatePatternStatusHandler.ChangedSinceReviewedMessage);
         ComparedWith(capture, 1, sqlServer ? "[m].[ContentHash]" : "m.content_hash").Should().Be(reviewed)

@@ -76,7 +76,7 @@ public class AiActorOwnershipTests
             new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
         var handler = new CreateAiActorHandler(_service.Service, NullLogger<CreateAiActorHandler>.Instance, Actor(Interactive("ext-ben")), new BeaconConfiguration());
 
-        await handler.Handle(command, CancellationToken.None);
+        await handler.HandleAsync(command, CancellationToken.None);
 
         var created = _service.Added.OfType<AiActor>().Should().ContainSingle().Subject;
         created.CreatedByUserId.Should().Be("ext-ben");
@@ -94,7 +94,7 @@ public class AiActorOwnershipTests
             new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
         var handler = new CreateAiActorHandler(_service.Service, NullLogger<CreateAiActorHandler>.Instance, Actor(Interactive(caller, role)), new BeaconConfiguration());
 
-        var result = await handler.Handle(command, CancellationToken.None);
+        var result = await handler.HandleAsync(command, CancellationToken.None);
 
         var created = _service.Added.OfType<AiActor>().Should().ContainSingle().Subject;
         created.RequiresApproval.Should().Be(expected);
@@ -109,7 +109,7 @@ public class AiActorOwnershipTests
         var command = new CreateAiActorCommand { Name = "watcher", Instructions = "watch", DataSourceId = 1, RequiresApproval = false };
         var handler = new CreateAiActorHandler(_service.Service, NullLogger<CreateAiActorHandler>.Instance, Actor(Interactive("ext-ben")), new BeaconConfiguration());
 
-        var act = () => handler.Handle(command, CancellationToken.None);
+        var act = () => handler.HandleAsync(command, CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>().WithMessage(CreateAiActorHandler.ApprovalOffRefusal);
         AssertServiceNotReached();
@@ -120,7 +120,7 @@ public class AiActorOwnershipTests
     {
         var handler = new CreateAiActorHandler(_service.Service, NullLogger<CreateAiActorHandler>.Instance, Actor(Interactive("ext-cid")), new BeaconConfiguration());
 
-        var act = () => handler.Handle(new CreateAiActorCommand { Name = "watcher", Instructions = "watch", DataSourceId = 1 }, CancellationToken.None);
+        var act = () => handler.HandleAsync(new CreateAiActorCommand { Name = "watcher", Instructions = "watch", DataSourceId = 1 }, CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>().WithMessage(ScheduledWorkOwner.OwnerRequiredMessage);
         AssertServiceNotReached();
@@ -216,7 +216,7 @@ public class AiActorOwnershipTests
     {
         var handler = new RequestPlanRevisionHandler(_service.Service, NullLogger<RequestPlanRevisionHandler>.Instance, Actor(Interactive(caller, role)), Factory());
 
-        var act = () => handler.Handle(new RequestPlanRevisionCommand { PlanId = PlanId, Feedback = "narrower" }, CancellationToken.None);
+        var act = () => handler.HandleAsync(new RequestPlanRevisionCommand { PlanId = PlanId, Feedback = "narrower" }, CancellationToken.None);
 
         if (allowed)
         {
@@ -235,7 +235,7 @@ public class AiActorOwnershipTests
     {
         var handler = new RequestPlanRevisionHandler(_service.Service, NullLogger<RequestPlanRevisionHandler>.Instance, Actor(Interactive("ext-ben", RoleService.RoleNames.Editor)), Factory());
 
-        var act = () => handler.Handle(new RequestPlanRevisionCommand { PlanId = 404, Feedback = "narrower" }, CancellationToken.None);
+        var act = () => handler.HandleAsync(new RequestPlanRevisionCommand { PlanId = 404, Feedback = "narrower" }, CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>();
         AssertServiceNotReached();
@@ -246,7 +246,7 @@ public class AiActorOwnershipTests
     [TestCase("ext-ben", RoleService.RoleNames.Editor, false)]
     public async Task ApprovePlan_IsTheCreatorsOrAnAdmins(string caller, string? role, bool allowed)
     {
-        var act = () => ApproveHandler(Interactive(caller, role)).Handle(new ApproveAiActorPlanCommand { PlanId = PlanId, UserId = caller }, CancellationToken.None);
+        var act = () => ApproveHandler(Interactive(caller, role)).HandleAsync(new ApproveAiActorPlanCommand { PlanId = PlanId, UserId = caller }, CancellationToken.None);
 
         if (allowed)
         {
@@ -271,7 +271,7 @@ public class AiActorOwnershipTests
     {
         var workflowOn = new BeaconConfiguration { ApprovalWorkflow = new ApprovalWorkflowOptions { Enabled = true } };
 
-        var act = () => ApproveHandler(Interactive(caller, role), workflowOn).Handle(new ApproveAiActorPlanCommand { PlanId = PlanId, UserId = caller }, CancellationToken.None);
+        var act = () => ApproveHandler(Interactive(caller, role), workflowOn).HandleAsync(new ApproveAiActorPlanCommand { PlanId = PlanId, UserId = caller }, CancellationToken.None);
 
         if (allowed)
         {
@@ -295,7 +295,7 @@ public class AiActorOwnershipTests
         var workflowOn = new BeaconConfiguration { ApprovalWorkflow = new ApprovalWorkflowOptions { Enabled = true } };
         var role = caller == "ext-admin" ? RoleService.RoleNames.Admin : "Approver";
 
-        var act = () => ApproveHandler(Interactive(caller, role), workflowOn).Handle(new ApproveAiActorPlanCommand { PlanId = PlanId, UserId = caller }, CancellationToken.None);
+        var act = () => ApproveHandler(Interactive(caller, role), workflowOn).HandleAsync(new ApproveAiActorPlanCommand { PlanId = PlanId, UserId = caller }, CancellationToken.None);
 
         if (allowed)
         {
@@ -318,7 +318,7 @@ public class AiActorOwnershipTests
         _actors[0].CreatedByUserId = recordedCreator;
         var creator = new BeaconActor("ext-ana", false) { Kind = BeaconPrincipalKind.User, BeaconUserId = 1, IsActiveUser = true, SessionIds = ["session-ana"] };
 
-        var act = () => PlanApproval(FixedActor(creator)).Handle(new ApproveAiActorPlanCommand { PlanId = PlanId }, CancellationToken.None);
+        var act = () => PlanApproval(FixedActor(creator)).HandleAsync(new ApproveAiActorPlanCommand { PlanId = PlanId }, CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>();
         AssertServiceNotReached();
@@ -328,7 +328,7 @@ public class AiActorOwnershipTests
     [Test]
     public async Task ApprovePlan_WithTheWorkflowOn_ByACallerWithoutAUserId_IsRefused()
     {
-        var act = () => PlanApproval(FixedActor(BeaconActor.Nobody)).Handle(new ApproveAiActorPlanCommand { PlanId = PlanId }, CancellationToken.None);
+        var act = () => PlanApproval(FixedActor(BeaconActor.Nobody)).HandleAsync(new ApproveAiActorPlanCommand { PlanId = PlanId }, CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>();
         AssertServiceNotReached();
@@ -340,7 +340,7 @@ public class AiActorOwnershipTests
         _revisionRequester = "ext-ben";
         var selfApproval = new BeaconConfiguration { ApprovalWorkflow = new ApprovalWorkflowOptions { Enabled = true, AllowSelfApproval = true } };
 
-        var act = () => ApproveHandler(Interactive("ext-ben", "Approver"), selfApproval).Handle(new ApproveAiActorPlanCommand { PlanId = PlanId, UserId = "ext-ben" }, CancellationToken.None);
+        var act = () => ApproveHandler(Interactive("ext-ben", "Approver"), selfApproval).HandleAsync(new ApproveAiActorPlanCommand { PlanId = PlanId, UserId = "ext-ben" }, CancellationToken.None);
 
         await act.Should().NotThrowAsync();
     }
@@ -350,10 +350,10 @@ public class AiActorOwnershipTests
     [Test]
     public async Task DecidingAPlan_RecordsTheCallerAsBeaconNamesThem_NotTheIdTheRequestCarries()
     {
-        await ApproveHandler(Interactive("ext-ana")).Handle(new ApproveAiActorPlanCommand { PlanId = PlanId, UserId = "someone-else" }, CancellationToken.None);
-        await RejectHandler(Interactive("ext-ana")).Handle(new RejectAiActorPlanCommand { PlanId = PlanId, UserId = "someone-else", Reason = "no" }, CancellationToken.None);
+        await ApproveHandler(Interactive("ext-ana")).HandleAsync(new ApproveAiActorPlanCommand { PlanId = PlanId, UserId = "someone-else" }, CancellationToken.None);
+        await RejectHandler(Interactive("ext-ana")).HandleAsync(new RejectAiActorPlanCommand { PlanId = PlanId, UserId = "someone-else", Reason = "no" }, CancellationToken.None);
         await new RequestPlanRevisionHandler(_service.Service, NullLogger<RequestPlanRevisionHandler>.Instance, Actor(Interactive("ext-ana")), Factory())
-            .Handle(new RequestPlanRevisionCommand { PlanId = PlanId, UserId = "someone-else", Feedback = "narrower" }, CancellationToken.None);
+            .HandleAsync(new RequestPlanRevisionCommand { PlanId = PlanId, UserId = "someone-else", Feedback = "narrower" }, CancellationToken.None);
 
         AssertDecided(AiActorPlanStatus.Executed, "ext-ana");
         AssertDecided(AiActorPlanStatus.Rejected, "ext-ana");
@@ -365,7 +365,7 @@ public class AiActorOwnershipTests
     {
         var selfApproval = new BeaconConfiguration { ApprovalWorkflow = new ApprovalWorkflowOptions { Enabled = true, AllowSelfApproval = true } };
 
-        var act = () => ApproveHandler(Interactive("ext-ana", "Approver"), selfApproval).Handle(new ApproveAiActorPlanCommand { PlanId = PlanId, UserId = "ext-ana" }, CancellationToken.None);
+        var act = () => ApproveHandler(Interactive("ext-ana", "Approver"), selfApproval).HandleAsync(new ApproveAiActorPlanCommand { PlanId = PlanId, UserId = "ext-ana" }, CancellationToken.None);
 
         await act.Should().NotThrowAsync();
         AssertDecided(AiActorPlanStatus.Executed, "ext-ana");
@@ -376,7 +376,7 @@ public class AiActorOwnershipTests
     [TestCase("ext-ben", RoleService.RoleNames.Editor, false)]
     public async Task RejectPlan_IsTheCreatorsOrAnAdmins(string caller, string? role, bool allowed)
     {
-        var act = () => RejectHandler(Interactive(caller, role)).Handle(new RejectAiActorPlanCommand { PlanId = PlanId, UserId = caller, Reason = "no" }, CancellationToken.None);
+        var act = () => RejectHandler(Interactive(caller, role)).HandleAsync(new RejectAiActorPlanCommand { PlanId = PlanId, UserId = caller, Reason = "no" }, CancellationToken.None);
 
         if (allowed)
         {
@@ -395,9 +395,9 @@ public class AiActorOwnershipTests
     {
         _actors[0].CreatedByUserId = null;
 
-        var approve = () => ApproveHandler(Interactive("ext-ana", RoleService.RoleNames.Editor)).Handle(new ApproveAiActorPlanCommand { PlanId = PlanId, UserId = "ext-ana" }, CancellationToken.None);
-        var reject = () => RejectHandler(Interactive("ext-ana", RoleService.RoleNames.Editor)).Handle(new RejectAiActorPlanCommand { PlanId = PlanId, UserId = "ext-ana", Reason = "no" }, CancellationToken.None);
-        var adminApprove = () => ApproveHandler(Interactive("ext-admin", RoleService.RoleNames.Admin)).Handle(new ApproveAiActorPlanCommand { PlanId = PlanId, UserId = "ext-admin" }, CancellationToken.None);
+        var approve = () => ApproveHandler(Interactive("ext-ana", RoleService.RoleNames.Editor)).HandleAsync(new ApproveAiActorPlanCommand { PlanId = PlanId, UserId = "ext-ana" }, CancellationToken.None);
+        var reject = () => RejectHandler(Interactive("ext-ana", RoleService.RoleNames.Editor)).HandleAsync(new RejectAiActorPlanCommand { PlanId = PlanId, UserId = "ext-ana", Reason = "no" }, CancellationToken.None);
+        var adminApprove = () => ApproveHandler(Interactive("ext-admin", RoleService.RoleNames.Admin)).HandleAsync(new ApproveAiActorPlanCommand { PlanId = PlanId, UserId = "ext-admin" }, CancellationToken.None);
 
         await approve.Should().ThrowAsync<BeaconForbiddenException>();
         await reject.Should().ThrowAsync<BeaconForbiddenException>();
@@ -409,9 +409,9 @@ public class AiActorOwnershipTests
     [Test]
     public async Task DecidingAMissingPlan_IsRefusedToAnEditor_AndReportedAsMissingToAnAdmin()
     {
-        var editorApprove = () => ApproveHandler(Interactive("ext-ben", RoleService.RoleNames.Editor)).Handle(new ApproveAiActorPlanCommand { PlanId = 404, UserId = "ext-ben" }, CancellationToken.None);
-        var editorReject = () => RejectHandler(Interactive("ext-ben", RoleService.RoleNames.Editor)).Handle(new RejectAiActorPlanCommand { PlanId = 404, UserId = "ext-ben", Reason = "no" }, CancellationToken.None);
-        var adminApprove = () => ApproveHandler(Interactive("ext-admin", RoleService.RoleNames.Admin)).Handle(new ApproveAiActorPlanCommand { PlanId = 404, UserId = "ext-admin" }, CancellationToken.None);
+        var editorApprove = () => ApproveHandler(Interactive("ext-ben", RoleService.RoleNames.Editor)).HandleAsync(new ApproveAiActorPlanCommand { PlanId = 404, UserId = "ext-ben" }, CancellationToken.None);
+        var editorReject = () => RejectHandler(Interactive("ext-ben", RoleService.RoleNames.Editor)).HandleAsync(new RejectAiActorPlanCommand { PlanId = 404, UserId = "ext-ben", Reason = "no" }, CancellationToken.None);
+        var adminApprove = () => ApproveHandler(Interactive("ext-admin", RoleService.RoleNames.Admin)).HandleAsync(new ApproveAiActorPlanCommand { PlanId = 404, UserId = "ext-admin" }, CancellationToken.None);
 
         await editorApprove.Should().ThrowAsync<BeaconForbiddenException>().WithMessage("*creator or an Admin*");
         await editorReject.Should().ThrowAsync<BeaconForbiddenException>().WithMessage("*creator or an Admin*");
@@ -443,7 +443,7 @@ public class AiActorOwnershipTests
         var jobs = new Mock<IJobService>();
         var handler = new TestSubscriptionHandler(jobs.Object, Factory(), Actor(Interactive(caller, role)), TestProjectAccess.Authorizer(TestProjectAccess.Unrestricted), NullLogger<TestSubscriptionHandler>.Instance);
 
-        var act = () => handler.Handle(new TestSubscriptionCommand(ActorSubscriptionId), CancellationToken.None);
+        var act = () => handler.HandleAsync(new TestSubscriptionCommand(ActorSubscriptionId), CancellationToken.None);
 
         if (allowed)
         {
@@ -463,7 +463,7 @@ public class AiActorOwnershipTests
         var jobs = new Mock<IJobService>();
         var handler = new TestSubscriptionHandler(jobs.Object, Factory(), Actor(Interactive("ext-ben", RoleService.RoleNames.Editor)), TestProjectAccess.Authorizer(TestProjectAccess.Unrestricted), NullLogger<TestSubscriptionHandler>.Instance);
 
-        await handler.Handle(new TestSubscriptionCommand(PlainSubscriptionId), CancellationToken.None);
+        await handler.HandleAsync(new TestSubscriptionCommand(PlainSubscriptionId), CancellationToken.None);
 
         jobs.Verify(x => x.ExecuteQuery(PlainSubscriptionId, It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -475,7 +475,7 @@ public class AiActorOwnershipTests
     {
         _actors[0].CreatedByUserId = null;
 
-        await SetOwnerHandler(Interactive("ext-admin", RoleService.RoleNames.Admin)).Handle(new SetAiActorOwnerCommand(ActorId, 2), CancellationToken.None);
+        await SetOwnerHandler(Interactive("ext-admin", RoleService.RoleNames.Admin)).HandleAsync(new SetAiActorOwnerCommand(ActorId, 2), CancellationToken.None);
 
         _actors[0].CreatedByUserId.Should().Be("ext-ben");
     }
@@ -483,7 +483,7 @@ public class AiActorOwnershipTests
     [Test]
     public async Task SetOwner_ByTheCreator_IsForbidden()
     {
-        var act = () => SetOwnerHandler(Interactive("ext-ana", RoleService.RoleNames.Editor)).Handle(new SetAiActorOwnerCommand(ActorId, 2), CancellationToken.None);
+        var act = () => SetOwnerHandler(Interactive("ext-ana", RoleService.RoleNames.Editor)).HandleAsync(new SetAiActorOwnerCommand(ActorId, 2), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>();
         _actors[0].CreatedByUserId.Should().Be("ext-ana");
@@ -494,11 +494,11 @@ public class AiActorOwnershipTests
     {
         var userAdmin = Interactive("ext-ula", BeaconPermissions.UserAdmin);
 
-        var self = () => SetOwnerHandler(userAdmin).Handle(new SetAiActorOwnerCommand(ActorId, 6), CancellationToken.None);
+        var self = () => SetOwnerHandler(userAdmin).HandleAsync(new SetAiActorOwnerCommand(ActorId, 6), CancellationToken.None);
         await self.Should().ThrowAsync<BeaconForbiddenException>().WithMessage(OwnerTransfer.SelfMessage);
         _actors[0].CreatedByUserId.Should().Be("ext-ana");
 
-        await SetOwnerHandler(userAdmin).Handle(new SetAiActorOwnerCommand(ActorId, 2), CancellationToken.None);
+        await SetOwnerHandler(userAdmin).HandleAsync(new SetAiActorOwnerCommand(ActorId, 2), CancellationToken.None);
 
         _actors[0].CreatedByUserId.Should().Be("ext-ben");
     }
@@ -507,7 +507,7 @@ public class AiActorOwnershipTests
     [TestCase(BeaconPermissions.SecurityAdmin)]
     public async Task SetOwner_ByAHolderOfAnotherPermission_IsForbidden(string permission)
     {
-        var act = () => SetOwnerHandler(Interactive("ext-ula", permission)).Handle(new SetAiActorOwnerCommand(ActorId, 2), CancellationToken.None);
+        var act = () => SetOwnerHandler(Interactive("ext-ula", permission)).HandleAsync(new SetAiActorOwnerCommand(ActorId, 2), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconForbiddenException>().WithMessage("Only an Admin or a UserAdmin*");
         _actors[0].CreatedByUserId.Should().Be("ext-ana");
@@ -517,7 +517,7 @@ public class AiActorOwnershipTests
     [TestCase(99)]
     public async Task SetOwner_ToSomeoneWhoIsNotAnActiveUser_IsRejected(int owner)
     {
-        var act = () => SetOwnerHandler(Interactive("ext-admin", RoleService.RoleNames.Admin)).Handle(new SetAiActorOwnerCommand(ActorId, owner), CancellationToken.None);
+        var act = () => SetOwnerHandler(Interactive("ext-admin", RoleService.RoleNames.Admin)).HandleAsync(new SetAiActorOwnerCommand(ActorId, owner), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>();
         _actors[0].CreatedByUserId.Should().Be("ext-ana");
@@ -526,7 +526,7 @@ public class AiActorOwnershipTests
     [Test]
     public async Task SetOwner_OfAMissingActor_IsReportedAsMissing()
     {
-        var act = () => SetOwnerHandler(Interactive("ext-admin", RoleService.RoleNames.Admin)).Handle(new SetAiActorOwnerCommand(404, 2), CancellationToken.None);
+        var act = () => SetOwnerHandler(Interactive("ext-admin", RoleService.RoleNames.Admin)).HandleAsync(new SetAiActorOwnerCommand(404, 2), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconNotFoundException>().WithMessage("AI actor 404 not found.");
     }
@@ -541,7 +541,7 @@ public class AiActorOwnershipTests
     {
         var workflowOn = new BeaconConfiguration { ApprovalWorkflow = new ApprovalWorkflowOptions { Enabled = true } };
 
-        var result = await PlanView(Interactive(caller, role), workflowOn).Handle(new GetAiActorPlanQuery { PlanId = PlanId }, CancellationToken.None);
+        var result = await PlanView(Interactive(caller, role), workflowOn).HandleAsync(new GetAiActorPlanQuery { PlanId = PlanId }, CancellationToken.None);
 
         result!.MayApprove.Should().Be(mayApprove);
         result.MayRejectOrRevise.Should().Be(mayRejectOrRevise);
@@ -560,7 +560,7 @@ public class AiActorOwnershipTests
     [TestCase("ext-ben", "Approver", false)]
     public async Task PlanView_WithTheWorkflowOff_LetsTheCreatorOrAnAdminApprove(string caller, string? role, bool allowed)
     {
-        var result = await PlanView(Interactive(caller, role)).Handle(new GetAiActorPlanQuery { PlanId = PlanId }, CancellationToken.None);
+        var result = await PlanView(Interactive(caller, role)).HandleAsync(new GetAiActorPlanQuery { PlanId = PlanId }, CancellationToken.None);
 
         result!.MayApprove.Should().Be(allowed);
         result.MayRejectOrRevise.Should().Be(allowed);
@@ -570,7 +570,7 @@ public class AiActorOwnershipTests
     [Test]
     public async Task PlanView_ForACallerWhoMayNotWriteTheActorsDataSource_OffersNoDecision()
     {
-        var result = await PlanView(Interactive("ext-ana"), scope: ProjectAccessScope.None).Handle(new GetAiActorPlanQuery { PlanId = PlanId }, CancellationToken.None);
+        var result = await PlanView(Interactive("ext-ana"), scope: ProjectAccessScope.None).HandleAsync(new GetAiActorPlanQuery { PlanId = PlanId }, CancellationToken.None);
 
         result!.MayApprove.Should().BeFalse();
         result.MayRejectOrRevise.Should().BeFalse();
@@ -583,7 +583,7 @@ public class AiActorOwnershipTests
         _actors[0].CreatedByUserId = "ext-ana";
         var decided = new AiActorPlan { Id = PlanId, AiActorId = ActorId, AiActor = _actors[0], Status = AiActorPlanStatus.Rejected, Analysis = "a", ActionsJson = "[]", ProposedAt = DateTime.UtcNow };
 
-        var result = await PlanView(Interactive("ext-ana"), plan: decided).Handle(new GetAiActorPlanQuery { PlanId = PlanId }, CancellationToken.None);
+        var result = await PlanView(Interactive("ext-ana"), plan: decided).HandleAsync(new GetAiActorPlanQuery { PlanId = PlanId }, CancellationToken.None);
 
         result!.MayApprove.Should().BeFalse();
         result.MayRejectOrRevise.Should().BeFalse();
@@ -596,11 +596,11 @@ public class AiActorOwnershipTests
     {
         var factory = Factory();
 
-        yield return () => Run(AiActorStatus.Active, () => new PauseAiActorHandler(_service.Service, NullLogger<PauseAiActorHandler>.Instance, caller, factory).Handle(new PauseAiActorCommand { ActorId = ActorId }, CancellationToken.None));
-        yield return () => Run(AiActorStatus.Paused, () => new ResumeAiActorHandler(_service.Service, NullLogger<ResumeAiActorHandler>.Instance, caller, factory).Handle(new ResumeAiActorCommand { ActorId = ActorId }, CancellationToken.None));
-        yield return () => Run(AiActorStatus.Active, () => new ArchiveAiActorHandler(_service.Service, NullLogger<ArchiveAiActorHandler>.Instance, caller, factory).Handle(new ArchiveAiActorCommand { ActorId = ActorId }, CancellationToken.None));
-        yield return () => Run(AiActorStatus.Active, () => new RefineAiActorHandler(_service.Service, NullLogger<RefineAiActorHandler>.Instance, caller, factory).Handle(new RefineAiActorCommand { ActorId = ActorId, Feedback = "more" }, CancellationToken.None), false);
-        yield return () => Run(AiActorStatus.Active, () => new ExecuteAiActorThinkCycleHandler(_service.Service, NullLogger<ExecuteAiActorThinkCycleHandler>.Instance, caller, factory).Handle(new ExecuteAiActorThinkCycleCommand { ActorId = ActorId }, CancellationToken.None), false);
+        yield return () => Run(AiActorStatus.Active, () => new PauseAiActorHandler(_service.Service, NullLogger<PauseAiActorHandler>.Instance, caller, factory).HandleAsync(new PauseAiActorCommand { ActorId = ActorId }, CancellationToken.None));
+        yield return () => Run(AiActorStatus.Paused, () => new ResumeAiActorHandler(_service.Service, NullLogger<ResumeAiActorHandler>.Instance, caller, factory).HandleAsync(new ResumeAiActorCommand { ActorId = ActorId }, CancellationToken.None));
+        yield return () => Run(AiActorStatus.Active, () => new ArchiveAiActorHandler(_service.Service, NullLogger<ArchiveAiActorHandler>.Instance, caller, factory).HandleAsync(new ArchiveAiActorCommand { ActorId = ActorId }, CancellationToken.None));
+        yield return () => Run(AiActorStatus.Active, () => new RefineAiActorHandler(_service.Service, NullLogger<RefineAiActorHandler>.Instance, caller, factory).HandleAsync(new RefineAiActorCommand { ActorId = ActorId, Feedback = "more" }, CancellationToken.None), false);
+        yield return () => Run(AiActorStatus.Active, () => new ExecuteAiActorThinkCycleHandler(_service.Service, NullLogger<ExecuteAiActorThinkCycleHandler>.Instance, caller, factory).HandleAsync(new ExecuteAiActorThinkCycleCommand { ActorId = ActorId }, CancellationToken.None), false);
     }
 
     private async Task Run(AiActorStatus from, Func<Task> call, bool requiresApproval = true)

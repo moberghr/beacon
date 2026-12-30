@@ -5,7 +5,7 @@ using Beacon.Core.Data.Enums;
 using Beacon.Core.Models;
 using Beacon.Core.SecurityAudit;
 using Beacon.Core.Services;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 
 namespace Beacon.Core.Handlers.DataMigration;
@@ -18,7 +18,7 @@ internal sealed class StartMigrationJobRunHandler(
     BackgroundTaskRequesterPermissions permissions)
     : IRequestHandler<StartMigrationJobRunCommand, BackgroundTaskTicket>
 {
-    public async Task<BackgroundTaskTicket> Handle(StartMigrationJobRunCommand request, CancellationToken cancellationToken)
+    public async Task<BackgroundTaskTicket> HandleAsync(StartMigrationJobRunCommand request, CancellationToken cancellationToken)
     {
         writePolicy.DemandEnabled();
 

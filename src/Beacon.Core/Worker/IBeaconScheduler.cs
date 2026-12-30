@@ -40,4 +40,16 @@ public interface IBeaconScheduler
     // started it.
     Task<string?> EnqueueBackgroundTask(int taskId, string? notifyUserId)
         => Task.FromResult<string?>(null);
+
+    // Whether this host runs EnqueueDocumentIndexing. False (the default): a write of imported documents embeds them in
+    // its own request.
+    bool IndexesDocumentsInBackground => false;
+
+    // Fire-and-forget embedding of a project's written documents: the host's job calls
+    // IImportedDocumentIndexer.RunAsync(projectId), which embeds everything pending in the project. Beacon hands over one
+    // job per project at a time; two runs of the same project must not overlap, and a run that finds another one going has
+    // to wait for it, never be dropped: it may cover documents the running one has already passed. Returns the job id;
+    // null (or a throw) makes the write embed in its request. Called only while IndexesDocumentsInBackground is true.
+    Task<string?> EnqueueDocumentIndexing(int projectId)
+        => Task.FromResult<string?>(null);
 }

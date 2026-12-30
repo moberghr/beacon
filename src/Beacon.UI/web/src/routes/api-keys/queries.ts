@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { unwrap } from '@/lib/api';
 import { beaconApi, apiResult } from '@/api/client';
+import type { DocumentAudience } from '@/lib/enums';
 import { usePagedList } from '@/lib/usePagedList';
 import { createSimpleMutation } from '@/lib/mutations';
 
@@ -15,6 +16,8 @@ export interface ApiKeyEntry {
   scopes: string[];
   /** `null` when the key is not restricted to projects. */
   allowedProjectIds: number[] | null;
+  /** The highest document audience the key is served, fixed when it was issued. */
+  maxDocumentAudience: DocumentAudience;
   createdAt: string;
   lastUsedAt: string | null;
   expiresAt: string | null;
@@ -34,6 +37,7 @@ export interface CreateApiKeyPayload {
   name: string;
   scopes: string[];
   allowedProjectIds: number[] | null;
+  maxDocumentAudience: DocumentAudience;
   expiresAt: Date | null;
 }
 

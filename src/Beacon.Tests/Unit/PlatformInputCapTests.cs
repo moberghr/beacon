@@ -35,7 +35,7 @@ public class PlatformInputCapTests
             .ReturnsAsync([]);
 
         await new GetEvaluationHistoryHandler(service.Object)
-            .Handle(new GetEvaluationHistoryQuery(7, take), CancellationToken.None);
+            .HandleAsync(new GetEvaluationHistoryQuery(7, take), CancellationToken.None);
 
         service.Verify(x => x.GetEvaluationHistoryAsync(7, expected, It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -50,9 +50,9 @@ public class PlatformInputCapTests
             null!,
             NullLogger<UpdateGoldenCaseHandler>.Instance);
 
-        var question = () => handler.Handle(new UpdateGoldenCaseCommand { Id = 1, Question = new string('q', InputLimits.GoldenQuestionMaxLength + 1) }, CancellationToken.None);
-        var sql = () => handler.Handle(new UpdateGoldenCaseCommand { Id = 1, GoldSql = new string('s', InputLimits.GoldenSqlMaxLength + 1) }, CancellationToken.None);
-        var notes = () => handler.Handle(new UpdateGoldenCaseCommand { Id = 1, Notes = new string('n', InputLimits.GoldenNotesMaxLength + 1) }, CancellationToken.None);
+        var question = () => handler.HandleAsync(new UpdateGoldenCaseCommand { Id = 1, Question = new string('q', InputLimits.GoldenQuestionMaxLength + 1) }, CancellationToken.None);
+        var sql = () => handler.HandleAsync(new UpdateGoldenCaseCommand { Id = 1, GoldSql = new string('s', InputLimits.GoldenSqlMaxLength + 1) }, CancellationToken.None);
+        var notes = () => handler.HandleAsync(new UpdateGoldenCaseCommand { Id = 1, Notes = new string('n', InputLimits.GoldenNotesMaxLength + 1) }, CancellationToken.None);
 
         await question.Should().ThrowAsync<BeaconValidationException>();
         await sql.Should().ThrowAsync<BeaconValidationException>();
@@ -70,7 +70,7 @@ public class PlatformInputCapTests
             null!,
             NullLogger<PromoteSignalToGoldenHandler>.Instance);
 
-        var act = () => handler.Handle(new PromoteSignalToGoldenCommand(1, "hash", new string('n', InputLimits.GoldenNotesMaxLength + 1)), CancellationToken.None);
+        var act = () => handler.HandleAsync(new PromoteSignalToGoldenCommand(1, "hash", new string('n', InputLimits.GoldenNotesMaxLength + 1)), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconValidationException>();
     }
@@ -94,7 +94,7 @@ public class PlatformInputCapTests
     [TestCase("   ", "A project name is required.")]
     public async Task ProjectCreate_WithoutAName_IsRefused(string? name, string message)
     {
-        var act = () => ProjectHandler().Handle(new CreateProjectCommand(name!, null, null, null), CancellationToken.None);
+        var act = () => ProjectHandler().HandleAsync(new CreateProjectCommand(name!, null, null, null), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconValidationException>().WithMessage(message);
     }
@@ -106,9 +106,9 @@ public class PlatformInputCapTests
         var description = new string('d', InputLimits.ProjectDescriptionMaxLength + 1);
         var url = "https://example.com/" + new string('u', InputLimits.RepositoryUrlMaxLength);
 
-        var longName = () => ProjectHandler().Handle(new CreateProjectCommand(name, null, null, null), CancellationToken.None);
-        var longDescription = () => ProjectHandler().Handle(new CreateProjectCommand("orders", description, null, null), CancellationToken.None);
-        var longUrl = () => ProjectHandler().Handle(new CreateProjectCommand("orders", null, null, ["https://example.com/a", url]), CancellationToken.None);
+        var longName = () => ProjectHandler().HandleAsync(new CreateProjectCommand(name, null, null, null), CancellationToken.None);
+        var longDescription = () => ProjectHandler().HandleAsync(new CreateProjectCommand("orders", description, null, null), CancellationToken.None);
+        var longUrl = () => ProjectHandler().HandleAsync(new CreateProjectCommand("orders", null, null, ["https://example.com/a", url]), CancellationToken.None);
 
         (await longName.Should().ThrowAsync<BeaconValidationException>()).Which.Message
             .Should().Be($"The project name is longer than {InputLimits.ProjectNameMaxLength} characters.");
@@ -132,7 +132,7 @@ public class PlatformInputCapTests
             null!);
         var requested = name == "oversized" ? new string('k', InputLimits.ApiKeyNameMaxLength + 1) : name;
 
-        var act = () => handler.Handle(new CreateApiKeyCommand(requested!, ["Read"], [1], null), CancellationToken.None);
+        var act = () => handler.HandleAsync(new CreateApiKeyCommand(requested!, ["Read"], [1], null), CancellationToken.None);
 
         await act.Should().ThrowAsync<BeaconValidationException>().WithMessage(message);
     }

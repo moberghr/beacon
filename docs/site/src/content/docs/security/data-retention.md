@@ -22,12 +22,13 @@ By default Beacon deletes nothing. A window of `0`, or no window, means "keep fo
 | Migration runs (`migration-runs`) | Finished data migration runs | `Beacon:Retention` | forever |
 | MCP eval runs (`mcp-eval-runs`) | Finished eval runs with per-case results | `Beacon:Retention` | forever |
 | Execution log (`execution-log`) | Statements Beacon ran for its own features | `Beacon:Retention` target, or `Beacon:Audit:ExecutionLog:RetentionDays` | forever |
+| Knowledge suggestions (`knowledge-suggestions`) | Reported gaps and suggested answers waiting for a curator | `Beacon:Retention` target | forever |
 | MCP audit | One row per MCP tool call, with its statements | `Beacon:Mcp:Audit:RetentionDays` | forever |
 | Security audit trail | Sign-ins, role and settings changes, approvals | `Beacon:Audit:RetentionDays` | forever |
 | MCP learning signals | What the learning system learned from calls | Per-setting `LearningSignalRetentionDays` | 90 days |
 | Settings history | Every change of the admin and MCP settings | Never purged | forever |
 
-The first nine rows (all but the MCP audit, the security audit trail, the learning signals and the settings history) are the **retention targets**: one job, `IDataRetentionService`, purges them all. The other rows have their own purge, described in [Purges that are not retention targets](#purges-that-are-not-retention-targets).
+The first ten rows (all but the MCP audit, the security audit trail, the learning signals and the settings history) are the **retention targets**: one job, `IDataRetentionService`, purges them all. The other rows have their own purge, described in [Purges that are not retention targets](#purges-that-are-not-retention-targets).
 
 Never purged by any job: configuration and governance records (projects, data sources, metadata, queries, subscriptions, tasks, glossary, golden eval cases, learned patterns) and the query step change history.
 
@@ -59,6 +60,7 @@ A name in `Targets` that is not registered fails startup. These are the names Be
 | `migration-runs` | Only finished runs. A run that a retry names as its parent stays until the retry goes. |
 | `mcp-eval-runs` | Only finished runs. The golden cases are never purged. |
 | `execution-log` | Statements run by Beacon features. |
+| `knowledge-suggestions` | By the day a gap was first reported. A row still waiting for a review goes too. |
 
 A component or host can register another target (`IRetentionTarget`), and its name then becomes a valid key.
 
@@ -112,7 +114,7 @@ A value outside the range, or a name that is not a target, fails startup:
 
 ```text
 Beacon:Retention:Days must be between 0 (keep forever) and 36500 days.
-Beacon:Retention:Targets:subscription-run names no retention target; known targets: ai-actor-executions, ai-actor-plans, anomaly-baselines, anomaly-events, execution-log, mcp-eval-runs, migration-runs, notifications, subscription-runs.
+Beacon:Retention:Targets:subscription-run names no retention target; known targets: ai-actor-executions, ai-actor-plans, anomaly-baselines, anomaly-events, execution-log, knowledge-suggestions, mcp-eval-runs, migration-runs, notifications, subscription-runs.
 ```
 
 ## Content clearing and row deletion
@@ -134,7 +136,7 @@ Clearing first means a long row window can keep evidence that something ran, wit
 | Error class | Free-text error replaced by its class. |
 | Structural | Always kept: names, flags, timings, hashes, configuration. |
 
-The content stores outside MCP (`ContentStores`) are `QueryExecutionHistory`, `Notification`, `ManualQueryExecutionLog`, `AiActorExecution`, `AiActorConversation` and `MigrationExecutionHistory`. A test fails when a string property is not classified, so a new store cannot ship unclassified.
+The content stores outside MCP (`ContentStores`) are `QueryExecutionHistory`, `Notification`, `ManualQueryExecutionLog`, `AiActorExecution`, `AiActorConversation`, `MigrationExecutionHistory`, `ProjectDocumentUpload` (an uploaded file waiting to be read, stored encrypted and deleted when its task ends) and `ProjectKnowledgeSuggestion` (a reported gap or suggested answer, which follows the content lock of its own project). A test fails when a string property is not classified, so a new store cannot ship unclassified.
 
 ### Error text becomes its class
 
@@ -164,7 +166,7 @@ It is on when the effective MCP setting `RetainQueryContent` is off:
 
 While it is on:
 
-- `ContentRetentionInterceptor` strips content-classified properties from every added or modified `Mcp*` row of a locked project, and from every content store outside MCP under the **global** decision (their rows carry no single project).
+- `ContentRetentionInterceptor` strips content-classified properties from every added or modified `Mcp*` row of a locked project, and from every content store outside MCP under the **global** decision (their rows carry no single project). An uploaded file waiting to be read is left alone while it is encrypted, or no file could be uploaded under the lock.
 - It never touches structural properties.
 - If the settings cannot be resolved, it fails closed and treats the row as locked.
 - The retention job clears every stored result snapshot (subscription run results and notifications) whatever its age, in addition to `ContentDays`.
@@ -323,7 +325,7 @@ Maintenance job mcp-audit-retention last ran at 2026-11-20T03:30:02.0000000Z, lo
 Maintenance job security-audit-retention has no recorded run (expected at least every 36 hours). Beacon does not schedule it: the host must (the sample host does with a Warp recurring job).
 ```
 
-The `data-retention` job and the execution log purge leave no heartbeat, so this warning does not cover them. Watch for events 9120 and 9122 instead.
+The `data-retention` job and the execution log purge leave no heartbeat, so this warning does not cover them. Watch for events 9120 and 9122 (`data-retention`) and 9117 (`ExecutionLogPurged`, the execution log purge) instead.
 
 When no retention is configured at all, Beacon logs one Information at startup (event 9123) that names the keys and the recommended values: 90 days for rows, 365 for the MCP audit, 30 for content in regulated deployments.
 

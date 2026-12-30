@@ -90,7 +90,7 @@ public class ScheduledWorkVisibilityTests
         });
 
         var answer = await new GetHomeActivityHandler(factory, TestProjectAccess.Evaluator(TestProjectAccess.ReadableIn(1)))
-            .Handle(new GetHomeActivityQuery(50), CancellationToken.None);
+            .HandleAsync(new GetHomeActivityQuery(50), CancellationToken.None);
 
         answer.Items.Should().ContainSingle(x => x.Title == "Late payments was skipped")
             .Which.Should().BeEquivalentTo(new { Tone = "warn", Icon = "Alert", Meta = NotificationFailureReasons.OwnerNotAuthorized, Timestamp = runs[0].CreatedTime });
@@ -128,7 +128,7 @@ public class ScheduledWorkVisibilityTests
                 NotApproved = !skipped
             });
 
-        var result = await new GetSubscriptionDetailHandler(service.Object, TestChangeApprovals.Deliveries()).Handle(new GetSubscriptionDetailQuery(5), CancellationToken.None);
+        var result = await new GetSubscriptionDetailHandler(service.Object, TestChangeApprovals.Deliveries()).HandleAsync(new GetSubscriptionDetailQuery(5), CancellationToken.None);
 
         result.Detail.OwnerNotAuthorized.Should().Be(skipped);
         result.Detail.NotApproved.Should().Be(!skipped);
@@ -154,7 +154,7 @@ public class ScheduledWorkVisibilityTests
     {
         var handler = ActorDetails(new BeaconUser { Id = 5, ExternalId = "ext-ada", UserName = "ada@example.com", DisplayName = displayName }, "ext-ada");
 
-        var result = await handler.Handle(new GetAiActorDetailsQuery { ActorId = 9 }, CancellationToken.None);
+        var result = await handler.HandleAsync(new GetAiActorDetailsQuery { ActorId = 9 }, CancellationToken.None);
 
         result!.HasOwner.Should().BeTrue();
         result.OwnerDisplayName.Should().Be(expected);
@@ -165,7 +165,7 @@ public class ScheduledWorkVisibilityTests
     {
         var handler = ActorDetails(new BeaconUser { Id = 5, ExternalId = "ext-ada", UserName = "ada" }, null);
 
-        var result = await handler.Handle(new GetAiActorDetailsQuery { ActorId = 9 }, CancellationToken.None);
+        var result = await handler.HandleAsync(new GetAiActorDetailsQuery { ActorId = 9 }, CancellationToken.None);
 
         result!.HasOwner.Should().BeFalse();
         result.OwnerDisplayName.Should().BeNull();

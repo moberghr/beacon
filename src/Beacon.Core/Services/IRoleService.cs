@@ -13,7 +13,8 @@ public interface IRoleService
     Task<List<BeaconRoleData>> GetRolesAsync(CancellationToken ct = default);
 
     /// <summary>
-    /// Seeds the predefined system roles (Admin, Editor, Viewer) if they don't exist.
+    /// Seeds the system roles (Admin, Editor, Viewer and the functional roles) that don't exist. Migration
+    /// (<c>UseBeacon</c>, the standalone migrators) does the same, so a host that migrates that way need not call this.
     /// </summary>
     Task SeedSystemRolesAsync(CancellationToken ct = default);
 }

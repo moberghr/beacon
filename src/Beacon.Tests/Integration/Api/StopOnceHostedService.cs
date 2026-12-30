@@ -27,21 +27,25 @@ internal sealed class StopOnceHostedService(IHostedService inner) : IHostedServi
         }
     }
 
-    /// <summary>Wraps the registered hosted service of type <typeparamref name="TService"/>, keeping its start order.</summary>
-    public static void Wrap<TService>(IServiceCollection services)
-        where TService : class, IHostedService
+    /// <summary>
+    /// Wraps the registered hosted service whose class is named <paramref name="typeName"/> (without the arity of a generic
+    /// one), keeping its start order. By name, because Warp's classes are internal.
+    /// </summary>
+    public static void Wrap(IServiceCollection services, string typeName)
     {
         for (var i = 0; i < services.Count; i++)
         {
-            if (services[i].ServiceType == typeof(IHostedService) && services[i].ImplementationType == typeof(TService))
+            if (services[i].ServiceType == typeof(IHostedService)
+                && services[i].ImplementationType is { } implementation
+                && implementation.Name.Split('`')[0] == typeName)
             {
                 services[i] = ServiceDescriptor.Singleton<IHostedService>(
-                    x => new StopOnceHostedService(ActivatorUtilities.CreateInstance<TService>(x)));
+                    x => new StopOnceHostedService((IHostedService)ActivatorUtilities.CreateInstance(x, implementation)));
 
                 return;
             }
         }
 
-        throw new InvalidOperationException($"{typeof(TService).Name} is not registered as a hosted service.");
+        throw new InvalidOperationException($"{typeName} is not registered as a hosted service.");
     }
 }

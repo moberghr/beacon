@@ -6,7 +6,7 @@ using Beacon.Core.Data.Enums;
 using Beacon.Core.Handlers.Queries;
 using Beacon.Core.Models.Queries;
 using Beacon.Core.Services;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Beacon.Api.Endpoints;

@@ -60,7 +60,7 @@ With a connection string, Beacon builds its own data source with `SearchPath=bea
 ```csharp
 var app = builder.Build();
 
-// Creates the beacon schema if missing, then applies pending EF Core migrations.
+// Creates the beacon schema if missing, applies pending EF Core migrations, then adds missing system roles.
 Beacon.Core.ServiceConfiguration.UseBeacon(app.Services, createSchema: true);
 ```
 
@@ -81,8 +81,23 @@ await Beacon.Core.PostgreSql.BeaconPostgreSqlMigrator.MigrateAsync(dataSource);
 await Beacon.Core.SqlServer.BeaconSqlServerMigrator.MigrateAsync(connectionString);
 ```
 
-Both create the `beacon` schema when it is missing and apply the pending migrations; both are idempotent. Over a shared PostgreSQL data source the migrator refuses one with `Multiplexing` or `No Reset On Close`, as `UsePostgreSql` does.
+Both create the `beacon` schema when it is missing, apply the pending migrations and add the missing [system roles](#system-roles); both are idempotent. Over a shared PostgreSQL data source the migrator refuses one with `Multiplexing` or `No Reset On Close`, as `UsePostgreSql` does.
 | The application login cannot create schemas or extensions | Pre-create the `beacon` schema (and on PostgreSQL the `vector` extension) as an administrator, grant the application login ownership of the schema, then call `UseBeacon(app.Services)` without `createSchema`. |
+
+### System roles
+
+`UseBeacon` and the standalone migrators end by adding the system roles that are missing: Admin, Editor, Viewer and the six [functional roles](/security/authorization/#holding-a-permission). They exist before the first request on every host, also with user management off or with `HostOwnsSignIn` on, so a host that provisions its own users does not call `IRoleService.SeedSystemRolesAsync()` first. Existing roles are never changed, nothing is written when none is missing, and instances that seed at the same time add each role once.
+
+`UseBeacon` reads the functional roles' names from `Beacon:Authorization:Roles`. A standalone migrator reads no configuration and uses the default names. If you rename functional roles, pass it your mapping; otherwise it also adds each renamed role under its default name, a role that grants nothing:
+
+```csharp
+var roleMapping = configuration.GetSection(RoleMappingOptions.SectionName).Get<RoleMappingOptions>() ?? new();
+await Beacon.Core.PostgreSql.BeaconPostgreSqlMigrator.MigrateAsync(dataSource, roleMapping);
+```
+
+`RoleMappingOptions` is in `Beacon.Core.Configuration`. An invalid mapping throws before the database is touched. `UseBeacon` logs a warning when a role of yours already has a functional role's name; a standalone migrator does not log, and leaves that role as it is too.
+
+Migrations applied from a SQL script or with `dotnet ef database update` add no roles: run a migrator or `UseBeacon` afterwards.
 
 ### pgvector on PostgreSQL
 
@@ -91,6 +106,20 @@ One migration runs `CREATE EXTENSION IF NOT EXISTS vector;` and adds a `vector(3
 - Azure Database for PostgreSQL – Flexible Server: add `VECTOR` to the `azure.extensions` server parameter.
 - Amazon RDS / Aurora PostgreSQL: pgvector is available on current engine versions.
 - Self-hosted: install the pgvector package for your PostgreSQL major version, then restart.
+
+**Searches for signed-in or public documents compare every vector they may return.** When a caller is served a narrower [document audience](/mcp/confluence/#audience) than the project, Beacon does not use the HNSW index: the index knows no audience and can leave out documents, most of all on a site of pages made from one template. The search finds every document, and its time grows with the number of text chunks the project's documents have. Measured on PostgreSQL 17 with default settings on a laptop, one search at a time, in a database of 950,000 vectors:
+
+| Chunks the caller may read | Typical search | Without parallel workers |
+|---|---|---|
+| 1,000 | 15 ms | 25 ms |
+| 10,000 | 40 ms | 40 ms |
+| 50,000 | 0.25 s | 0.25 s |
+| 200,000 | 0.3 s | 0.65 s |
+| 500,000 | 0.4 s | 2.6 s |
+
+A chunk is a few sentences. The first search after a restart takes longer, as the vectors are read from disk. Searches at the same time share the server's processors: with 8 at once, 50,000 chunks took 0.2 s each and 200,000 took 1.3 s. For a public assistant with many visitors, keep its project well below 100,000 chunks, or put documents that belong to other readers in a project of their own.
+
+**Under the row-data lock, the documentation search compares every vector too.** While `Beacon:Mcp:ForbidRowDataToLlm` is on, a documentation chunk that may list values read from the data is left out of prompts. So that such chunks do not take the places of the ones that may be sent, Beacon reads more of the nearest chunks than it sends: 16 times the limit, up to 256 chunks. With a limit of 16 or more that is 256, and with a limit above 256 it reads only as many as the limit, so a chunk that is left out then does take a place. It ranks them without the HNSW index, which returns too few rows for that, so the times above apply to the number of chunks in the project. A chunk that may be sent but lies further down than those candidates is not found. Without the lock the search uses the index, as before.
 
 If the extension is installed in `public`, Beacon's search path (`beacon, public`) finds it.
 

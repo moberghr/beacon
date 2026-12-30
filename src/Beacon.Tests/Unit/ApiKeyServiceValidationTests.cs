@@ -1,3 +1,4 @@
+using Beacon.Core.Data.Enums;
 using System.Security.Cryptography;
 using System.Text;
 using Beacon.Core.Configuration;
@@ -83,6 +84,18 @@ public class ApiKeyServiceValidationTests
         credential.Should().NotBeNull();
         credential!.Name.Should().Be("test key");
         credential.User!.UserName.Should().Be("alice");
+    }
+
+    // The row is read by a projection: an audience it left out would come back as Project, the widest.
+    [Test]
+    public async Task AValidatedKey_KeepsItsHighestAudience([Values] DocumentAudience audience)
+    {
+        var stored = Credential(user: EnabledUser());
+        stored.MaxDocumentAudience = audience;
+
+        var credential = await BuildService(stored).ValidateApiKeyAsync(PlainTextKey);
+
+        credential!.MaxDocumentAudience.Should().Be(audience);
     }
 
     [Test]

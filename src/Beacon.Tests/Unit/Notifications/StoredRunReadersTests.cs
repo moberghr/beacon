@@ -84,7 +84,7 @@ public class StoredRunReadersTests
     {
         var handler = new GetControlTowerSubscriptionDetailHandler(ControlTower(), TestProjectAccess.ForPrincipal(ApiKey("[2]")));
 
-        var result = await handler.Handle(new GetControlTowerSubscriptionDetailQuery(SubscriptionId), CancellationToken.None);
+        var result = await handler.HandleAsync(new GetControlTowerSubscriptionDetailQuery(SubscriptionId), CancellationToken.None);
 
         result.Detail.RecentExecutions.Select(x => x.ExecutionId).Should().Equal(3);
     }
@@ -172,7 +172,7 @@ public class StoredRunReadersTests
     {
         var access = TestProjectAccess.ForPrincipal(caller);
 
-        return await new GetHomeActivityHandler(Factory(), access).Handle(new GetHomeActivityQuery(50), CancellationToken.None);
+        return await new GetHomeActivityHandler(Factory(), access).HandleAsync(new GetHomeActivityQuery(50), CancellationToken.None);
     }
 
     private static ControlTowerService ControlTower()
@@ -184,14 +184,14 @@ public class StoredRunReadersTests
     {
         var access = TestProjectAccess.ForPrincipal(caller);
 
-        return await new GetTaskExecutionsHandler(Factory(), access).Handle(new GetTaskExecutionsQuery(TaskId), CancellationToken.None);
+        return await new GetTaskExecutionsHandler(Factory(), access).HandleAsync(new GetTaskExecutionsQuery(TaskId), CancellationToken.None);
     }
 
     private static async Task<TaskResultHistoryResult> TaskResultHistory(ClaimsPrincipal caller)
     {
         var access = TestProjectAccess.ForPrincipal(caller);
 
-        return await new GetTaskResultHistoryHandler(Factory(), access).Handle(new GetTaskResultHistoryQuery(TaskId), CancellationToken.None);
+        return await new GetTaskResultHistoryHandler(Factory(), access).HandleAsync(new GetTaskResultHistoryQuery(TaskId), CancellationToken.None);
     }
 
     private static async Task<GetSubscriptionAnomalyChartResult> AnomalyChart(ClaimsPrincipal caller)
@@ -199,7 +199,7 @@ public class StoredRunReadersTests
         var access = TestProjectAccess.ForPrincipal(caller);
         var service = new AnomalyDetectionService(Factory(), NullLogger<AnomalyDetectionService>.Instance);
 
-        return await new GetSubscriptionAnomalyChartHandler(service, access).Handle(new GetSubscriptionAnomalyChartQuery(SubscriptionId), CancellationToken.None);
+        return await new GetSubscriptionAnomalyChartHandler(service, access).HandleAsync(new GetSubscriptionAnomalyChartQuery(SubscriptionId), CancellationToken.None);
     }
 
     // The run must have recorded data sources, at least one, and some allowed project must hold each of them.

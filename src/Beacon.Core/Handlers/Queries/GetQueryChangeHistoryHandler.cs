@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Enums;
@@ -15,7 +15,7 @@ internal sealed class GetQueryChangeHistoryHandler(
     IProjectAccessEvaluator projectAccess)
     : IRequestHandler<GetQueryChangeHistoryQuery, PagedList<QueryChangeHistoryItem>>
 {
-    public async Task<PagedList<QueryChangeHistoryItem>> Handle(
+    public async Task<PagedList<QueryChangeHistoryItem>> HandleAsync(
         GetQueryChangeHistoryQuery request,
         CancellationToken cancellationToken)
     {

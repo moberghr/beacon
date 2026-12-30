@@ -174,7 +174,7 @@ export function KnowledgeSourceDialog({ open, projectId, source, onClose }: Know
         ? {
             ...EMPTY,
             name: source.name,
-            baseUrl: source.baseUrl,
+            baseUrl: source.baseUrl ?? '',
             spaceKeys: source.spaceKeys.join(', '),
             labels: source.labelFilter.join(', '),
             rootPageId: source.rootPageId ?? '',

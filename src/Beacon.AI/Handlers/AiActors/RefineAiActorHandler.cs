@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Beacon.Core.Data.Enums;
@@ -28,7 +28,7 @@ internal sealed class RefineAiActorHandler : IRequestHandler<RefineAiActorComman
         _contextFactory = contextFactory;
     }
 
-    public async Task<RefineAiActorResult> Handle(
+    public async Task<RefineAiActorResult> HandleAsync(
         RefineAiActorCommand request,
         CancellationToken cancellationToken)
     {

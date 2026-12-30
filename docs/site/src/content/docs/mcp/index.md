@@ -23,7 +23,7 @@ Ask me before every decision the docs mark as one, and never put an API key or s
 | | **Beacon's MCP server** over your databases | **MCP gateway** for your own application |
 |---|---|---|
 | Agents reach | Your data: the catalog, documentation, read-only SQL, approved saved queries, and optionally your endpoints | Your application: a set of its endpoints, run as the signed-in person, and its documents |
-| Who connects | API keys with the Execute scope, limited to projects, or mapped Microsoft Entra callers | Your application's own users, signed in with Microsoft Entra (delegated tokens) |
+| Who connects | API keys with the Execute scope, limited to projects, or mapped Microsoft Entra callers | Your application's own users, signed in with Microsoft Entra (delegated tokens) or [another OpenID Connect provider](/mcp/oidc-callers/) |
 | SQL | Yes, read-only, through the execution gate | None: no data sources, no SQL tools |
 | Package | `Moberg.Beacon.MCP` on a full Beacon | `Moberg.Beacon.Gateway`, about thirty lines of `Program.cs` |
 | Start with | [Connect a coding agent](/cookbooks/connect-coding-agent/) | [MCP gateway for your application](/mcp/gateway/) |
@@ -137,6 +137,7 @@ Then ask it something. Example prompts for the first session are in the [prompt 
 - [Server & tools](/mcp/server/): every tool, argument, guardrail, limit and setting
 - [Connect AI clients](/mcp/connect/): wiring, discovery documents, API keys or Entra, client set-up, checking by hand
 - [Entra ID callers](/mcp/entra-callers/): user and system callers from Microsoft Entra, and Claude's custom connector
+- [OpenID Connect callers](/mcp/oidc-callers/): user callers from another OpenID Connect provider, in the gateway or a full host
 - [Observability & audit](/mcp/observability-and-audit/): audit rows, log events, spans, metrics, retention
 - [MCP gateway for your app](/mcp/gateway/): the whole gateway recipe
 - [Saved query tools](/mcp/saved-query-tools/), [Host endpoint tools](/mcp/host-endpoint-tools/),

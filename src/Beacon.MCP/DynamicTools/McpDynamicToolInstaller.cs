@@ -98,7 +98,8 @@ internal static class McpDynamicToolInstaller
 
 /// <summary>
 /// One source's list/call handlers: its tools are listed after those of the handlers installed before, and a call it
-/// serves goes to it, any other to the handler installed before.
+/// serves goes to it, any other to the handler installed before. For a caller served imported documents only the source is
+/// not asked at all (<see cref="McpDocumentAudienceFilter"/> refuses the call before that).
 /// </summary>
 internal sealed class McpDynamicToolHandlers<TSource>(IEnumerable<IMcpDynamicToolSource> sources) : IConfigureOptions<McpServerOptions>
     where TSource : class, IMcpDynamicToolSource
@@ -119,7 +120,7 @@ internal sealed class McpDynamicToolHandlers<TSource>(IEnumerable<IMcpDynamicToo
                 : new ListToolsResult();
 
             var services = request.Services;
-            if (services == null)
+            if (services == null || McpDocumentAudienceFilter.IsDocumentsOnly(request.User, services))
             {
                 return result;
             }
@@ -139,7 +140,10 @@ internal sealed class McpDynamicToolHandlers<TSource>(IEnumerable<IMcpDynamicToo
         {
             var name = request.Params?.Name;
             var services = request.Services;
-            if (services != null && !string.IsNullOrEmpty(name) && _source.Handles(services, name))
+            if (services != null
+                && !string.IsNullOrEmpty(name)
+                && !McpDocumentAudienceFilter.IsDocumentsOnly(request.User, services)
+                && _source.Handles(services, name))
             {
                 return await _source.CallAsync(services, name, request.Params?.Arguments, cancellationToken);
             }

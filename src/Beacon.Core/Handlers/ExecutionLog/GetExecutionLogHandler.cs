@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Beacon.Core.Authorization;
@@ -32,7 +32,7 @@ internal sealed class GetExecutionLogHandler(
 {
     internal const int MaxRangeDays = 93;
 
-    public async Task<PagedList<ExecutionLogEntry>> Handle(GetExecutionLogQuery request, CancellationToken cancellationToken)
+    public async Task<PagedList<ExecutionLogEntry>> HandleAsync(GetExecutionLogQuery request, CancellationToken cancellationToken)
     {
         var (from, to) = SecurityAuditWindow.Validate(request.From, request.To, MaxRangeDays);
 

@@ -3,7 +3,7 @@ using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text.Json;
 using FluentAssertions;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -44,7 +44,7 @@ public class RecipientSecretExposureTests
     {
         var handler = Handler(NotificationTestKit.Interactive(RoleService.RoleNames.Editor));
 
-        var result = await handler.Handle(new GetRecipientsQuery { PageSize = 200 }, CancellationToken.None);
+        var result = await handler.HandleAsync(new GetRecipientsQuery { PageSize = 200 }, CancellationToken.None);
 
         result.Items.Select(x => x.Name).Should().BeEquivalentTo("jira", "webhook", "slack", "legacy-slack");
         result.Items.Should().OnlyContain(x => x.Destination == null && x.HeadersJson == null && x.BodyTemplate == null && !x.SecretsUnreadable);
@@ -57,7 +57,7 @@ public class RecipientSecretExposureTests
     {
         var handler = Handler(NotificationTestKit.Interactive(role));
 
-        var result = await handler.Handle(new GetRecipientsQuery { PageSize = 200 }, CancellationToken.None);
+        var result = await handler.HandleAsync(new GetRecipientsQuery { PageSize = 200 }, CancellationToken.None);
 
         var byName = result.Items.ToDictionary(x => x.Name);
         byName["jira"].Destination.Should().Be("bank;SEC;svc@bank.eu;********");
@@ -73,7 +73,7 @@ public class RecipientSecretExposureTests
     {
         var handler = Handler(NotificationTestKit.Admin());
 
-        var result = await handler.Handle(new GetRecipientsQuery { PageSize = 200, Search = "LEGACYSECRET" }, CancellationToken.None);
+        var result = await handler.HandleAsync(new GetRecipientsQuery { PageSize = 200, Search = "LEGACYSECRET" }, CancellationToken.None);
 
         result.Items.Should().BeEmpty("the search covers names and descriptions, never the stored destination");
     }
@@ -86,7 +86,7 @@ public class RecipientSecretExposureTests
     {
         var handler = Handler(NotificationTestKit.Interactive(RoleService.RoleNames.Editor));
 
-        var result = await handler.Handle(new GetRecipientsQuery { PageSize = 200, Sort = sort }, CancellationToken.None);
+        var result = await handler.HandleAsync(new GetRecipientsQuery { PageSize = 200, Sort = sort }, CancellationToken.None);
 
         result.Items.Select(x => x.Name).Should().Equal(
             ["jira", "legacy-slack", "slack", "webhook"],
@@ -101,7 +101,7 @@ public class RecipientSecretExposureTests
         store.Recipients.Add(new Recipient { Id = 7, Name = "rotated", NotificationType = NotificationType.Slack, Destination = foreign.Protect(SlackWebhook) });
         var handler = new GetRecipientsHandler(NotificationTestKit.Factory(store), TestPermissions.ForPrincipal(NotificationTestKit.Admin()), NotificationTestKit.Editor(), TestChangeApprovals.Deliveries(), NotificationTestKit.Protector(), TestChangeApprovals.Hasher);
 
-        var result = await handler.Handle(new GetRecipientsQuery { PageSize = 200 }, CancellationToken.None);
+        var result = await handler.HandleAsync(new GetRecipientsQuery { PageSize = 200 }, CancellationToken.None);
 
         var entry = result.Items.Should().ContainSingle().Subject;
         entry.SecretsUnreadable.Should().BeTrue();
@@ -117,7 +117,7 @@ public class RecipientSecretExposureTests
         mediator
             .Setup(x => x.Send(It.IsAny<GetRecipientsQuery>(), It.IsAny<CancellationToken>()))
             .Returns((GetRecipientsQuery query, CancellationToken ct) =>
-                Handler(NotificationTestKit.ReadScopedApiKey()).Handle(query, ct));
+                Handler(NotificationTestKit.ReadScopedApiKey()).HandleAsync(query, ct));
 
         await using var app = await NotificationTestKit.StartApiAsync(mediator.Object, NotificationTestKit.ReadScopedApiKey(), x => x.MapRecipientsEndpoints());
 
@@ -164,7 +164,7 @@ public class RecipientSecretExposureTests
         var protector = NotificationTestKit.Protector();
         var handler = new CreateRecipientHandler(NotificationTestKit.Factory(store), NotificationTestKit.Editor(), TestChangeApprovals.Recipients(NotificationTestKit.Protector()), TestProjectAccess.Actors(), new RecordingSecurityAudit());
 
-        await handler.Handle(
+        await handler.HandleAsync(
             new CreateRecipientCommand("hook", null, "https://hooks.example.com/in/" + JiraToken, (int)NotificationType.Webhook, WebhookHeaders, null),
             CancellationToken.None);
 

@@ -1,6 +1,6 @@
 using Beacon.Core.Data;
 using Beacon.Core.Data.Enums;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Authorization;
 using Beacon.Core.Notifications;
@@ -14,7 +14,7 @@ namespace Beacon.Core.Handlers.Home;
 internal sealed class GetExecutionUptimeHandler(IDbContextFactory<BeaconContext> contextFactory, IProjectAccessEvaluator projectAccess)
     : IRequestHandler<GetExecutionUptimeQuery, GetExecutionUptimeResult>
 {
-    public async Task<GetExecutionUptimeResult> Handle(GetExecutionUptimeQuery request, CancellationToken cancellationToken)
+    public async Task<GetExecutionUptimeResult> HandleAsync(GetExecutionUptimeQuery request, CancellationToken cancellationToken)
     {
         var hours = Math.Clamp(request.Hours, 1, 168);
         var runScope = await StoredRunAccess.ScopeOfAsync(projectAccess, cancellationToken);

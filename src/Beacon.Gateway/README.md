@@ -67,6 +67,8 @@ each call. `principal.IsBeaconMcpCall()` tells your own permission checks that a
 - **Entra:** v2 tokens, the exact MCP URL in `identifierUris`, a delegated `mcp.access` scope, and a client
   registration for Claude with `offline_access`. See the
   [checklist](https://moberghr.github.io/beacon/mcp/gateway/#6-entra-app-registration).
+- **Another OpenID Connect provider:** `x.Oidc(...)` in place of `x.Entra(...)`; your resolver then gets the issuer and the
+  subject (`sub`). See [OpenID Connect callers](https://moberghr.github.io/beacon/mcp/oidc-callers/).
 - **Test:** `Moberg.Beacon.Testing` gives Entra-shaped test tokens, test users and a real MCP client over your test
   server (`McpTestTokens`, `McpTestUsers`, `McpTestClient`).
 - **Verify:** `dotnet tool install -g Moberg.Beacon.Doctor`, then

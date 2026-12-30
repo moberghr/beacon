@@ -265,7 +265,7 @@ flowchart TB
     API["REST + SignalR · /beacon/api<br/>Moberg.Beacon.Api"]
     MCP["MCP server · /beacon/mcp<br/>Moberg.Beacon.MCP"]
     AI["LLM providers, grounding, learning<br/>Moberg.Beacon.AI"]
-    Core["Beacon.Core: MediatR handlers · project access ·<br/>SQL execution gate · notifications · scheduling contract"]
+    Core["Beacon.Core: request handlers · project access ·<br/>SQL execution gate · notifications · scheduling contract"]
     Jobs["Your job runner<br/>implements IBeaconScheduler"]
     UI --> API --> Core
     MCP --> AI --> Core
@@ -278,7 +278,7 @@ flowchart TB
   AI --> LLM["OpenAI · Anthropic · Azure OpenAI · Bedrock"]
 ```
 
-All project references point to `Beacon.Core`. One MediatR handler backs each REST endpoint, and CI checks that every handler is reachable over HTTP.
+All project references point to `Beacon.Core`. One request handler backs each REST endpoint, and CI checks that every handler is reachable over HTTP.
 
 | Project | Role |
 |---|---|
@@ -298,7 +298,7 @@ All project references point to `Beacon.Core`. One MediatR handler backs each RE
 | `Beacon.SampleGateway` | The reference gateway host (never shipped): an orders application whose customers ask an AI client about their own orders |
 | `Beacon.Tests` | NUnit 4, Moq, FluentAssertions; EF translation tests and SQL goldens |
 
-**Stack:** .NET 10 and .NET 11 · C# 14 · ASP.NET Core · EF Core 10 and 11 (dual provider) · Dapper · MediatR · ModelContextProtocol · React 18 · Vite · TypeScript · Tailwind CSS · Vitest · more than 9,000 backend test cases.
+**Stack:** .NET 10 and .NET 11 · C# 14 · ASP.NET Core · EF Core 10 and 11 (dual provider) · Dapper · Moberg.Warp · ModelContextProtocol · React 18 · Vite · TypeScript · Tailwind CSS · Vitest · more than 9,000 backend test cases.
 
 ## Requirements
 

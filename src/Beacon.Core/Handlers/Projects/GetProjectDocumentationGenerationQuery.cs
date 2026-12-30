@@ -1,14 +1,14 @@
 using Beacon.Core.Authorization;
 using Beacon.Core.BackgroundTasks;
 using Beacon.Core.Data.Enums;
-using MediatR;
+using Warp.Core.Handlers;
 
 namespace Beacon.Core.Handlers.Projects;
 
 internal sealed class GetProjectDocumentationGenerationHandler(IBackgroundTaskService backgroundTasks)
     : IRequestHandler<GetProjectDocumentationGenerationQuery, BackgroundTaskStatus?>
 {
-    public Task<BackgroundTaskStatus?> Handle(GetProjectDocumentationGenerationQuery request, CancellationToken cancellationToken)
+    public Task<BackgroundTaskStatus?> HandleAsync(GetProjectDocumentationGenerationQuery request, CancellationToken cancellationToken)
         => backgroundTasks.GetStatusAsync(BackgroundTaskKind.DocumentationGeneration, request.ProjectId, request.TaskId, cancellationToken);
 }
 

@@ -9,6 +9,7 @@ using Beacon.Core.Authorization;
 using Beacon.Core.Configuration;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Entities;
+using Beacon.Core.Data.Enums;
 using Beacon.Core.SecurityAudit;
 
 namespace Beacon.Core.Services.Security;
@@ -46,6 +47,7 @@ internal sealed class ApiKeyService(
         int[]? allowedProjectIds = null,
         DateTime? expiresAt = null,
         int ownerGeneration = 0,
+        DocumentAudience maxDocumentAudience = DocumentAudience.Project,
         CancellationToken ct = default)
     {
         var grantedScopes = ApiKeyGrants.ParseRequestedScopes(scopes);
@@ -68,7 +70,8 @@ internal sealed class ApiKeyService(
             Scopes = JsonSerializer.Serialize(grantedScopes),
             AllowedProjectIds = allowedProjectIds != null ? JsonSerializer.Serialize(allowedProjectIds) : null,
             ExpiresAt = expiry,
-            OwnerGeneration = ownerGeneration
+            OwnerGeneration = ownerGeneration,
+            MaxDocumentAudience = maxDocumentAudience
         };
 
         // Scopes, projects and expiry: what the key may do, never key material (§1.3).
@@ -84,7 +87,8 @@ internal sealed class ApiKeyService(
                         .Add("readScope", grantedScopes.Contains(BeaconScopes.Read))
                         .Add("executeScope", grantedScopes.Contains(BeaconScopes.Execute))
                         .Add("allowedProjectIds", allowedProjectIds)
-                        .Add("expiresAt", expiry))
+                        .Add("expiresAt", expiry)
+                        .Add("maxDocumentAudience", maxDocumentAudience))
             ],
             ct);
 
@@ -126,6 +130,7 @@ internal sealed class ApiKeyService(
                     IsRevoked = x.IsRevoked,
                     RevokedAt = x.RevokedAt,
                     OwnerGeneration = x.OwnerGeneration,
+                    MaxDocumentAudience = x.MaxDocumentAudience,
                     CreatedTime = x.CreatedTime,
                     Owner = x.User == null
                         ? null
@@ -327,6 +332,7 @@ internal sealed class ApiKeyService(
         public bool IsRevoked { get; init; }
         public DateTime? RevokedAt { get; init; }
         public int OwnerGeneration { get; init; }
+        public DocumentAudience MaxDocumentAudience { get; init; }
         public DateTime CreatedTime { get; init; }
         public OwnerRow? Owner { get; init; }
 
@@ -345,6 +351,7 @@ internal sealed class ApiKeyService(
                 IsRevoked = IsRevoked,
                 RevokedAt = RevokedAt,
                 OwnerGeneration = OwnerGeneration,
+                MaxDocumentAudience = MaxDocumentAudience,
                 CreatedTime = CreatedTime,
                 User = Owner == null
                     ? null

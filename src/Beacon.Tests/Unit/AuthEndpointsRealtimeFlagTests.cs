@@ -67,6 +67,8 @@ public class AuthEndpointsRealtimeFlagTests
     }
 
     [TestCase("session", true)]
+    [TestCase("host-session", false)]
+    [TestCase("foreign-stamp", false)]
     [TestCase("api-key", false)]
     [TestCase("no-id", false)]
     public async Task GetCurrentUser_TellsASignedInSessionWhetherItCanSignOutEverywhere(string caller, bool enabled)
@@ -77,7 +79,14 @@ public class AuthEndpointsRealtimeFlagTests
         userContext.SetupGet(x => x.IsAuthenticated).Returns(true);
         var claims = caller switch
         {
-            "session" => new[] { new Claim(ClaimTypes.NameIdentifier, "ext-ana") },
+            // As BeaconSessionEvents issues it: a user without a stamp yet has an empty one.
+            "session" => new[]
+            {
+                new Claim(ClaimTypes.NameIdentifier, "ext-ana"),
+                new Claim(BeaconClaims.SessionStamp, string.Empty, ClaimValueTypes.String, BeaconClaims.Issuer)
+            },
+            "host-session" => [new Claim(ClaimTypes.NameIdentifier, "ext-ana")],
+            "foreign-stamp" => [new Claim(ClaimTypes.NameIdentifier, "ext-ana"), new Claim(BeaconClaims.SessionStamp, "s1")],
             "api-key" => [new Claim(ClaimTypes.NameIdentifier, "7"), new Claim(McpCallerClaimTypes.AuthMethod, McpCallerClaimTypes.ApiKeyAuthMethod)],
             _ => []
         };

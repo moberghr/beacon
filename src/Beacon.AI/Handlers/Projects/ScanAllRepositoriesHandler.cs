@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Beacon.AI.Services.GitHub;
@@ -17,7 +17,7 @@ internal sealed class ScanAllRepositoriesHandler(
     ILogger<ScanAllRepositoriesHandler> logger)
     : IRequestHandler<ScanAllRepositoriesCommand, ScanAllRepositoriesResult>
 {
-    public async Task<ScanAllRepositoriesResult> Handle(
+    public async Task<ScanAllRepositoriesResult> HandleAsync(
         ScanAllRepositoriesCommand request,
         CancellationToken cancellationToken)
     {

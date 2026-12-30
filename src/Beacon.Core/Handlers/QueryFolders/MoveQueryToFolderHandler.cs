@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Data;
 using Beacon.Core.Authorization;
@@ -13,7 +13,7 @@ internal sealed class MoveQueryToFolderHandler(
     TimeProvider timeProvider)
     : IRequestHandler<MoveQueryToFolderCommand, Unit>
 {
-    public async Task<Unit> Handle(MoveQueryToFolderCommand request, CancellationToken cancellationToken)
+    public async Task<Unit> HandleAsync(MoveQueryToFolderCommand request, CancellationToken cancellationToken)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 

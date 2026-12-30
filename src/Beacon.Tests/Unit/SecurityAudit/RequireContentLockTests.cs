@@ -60,7 +60,7 @@ public class RequireContentLockTests
             new RecordingSecurityAudit(),
             NullLogger<UpdateMcpSettingsHandler>.Instance);
 
-        var act = () => handler.Handle(new UpdateMcpSettingsCommand(new McpSettingsData { RetainQueryContent = false }), CancellationToken.None);
+        var act = () => handler.HandleAsync(new UpdateMcpSettingsCommand(new McpSettingsData { RetainQueryContent = false }), CancellationToken.None);
 
         var refused = (await act.Should().ThrowAsync<SettingLockedException>()).Which;
         refused.FieldName.Should().Be(nameof(McpSettingsData.RetainQueryContent));
@@ -80,7 +80,7 @@ public class RequireContentLockTests
             new RecordingSecurityAudit(),
             NullLogger<UpdateMcpProjectSettingsHandler>.Instance);
 
-        var act = () => handler.Handle(new UpdateMcpProjectSettingsCommand(3, new McpProjectSettingsData { RetainQueryContent = value }), CancellationToken.None);
+        var act = () => handler.HandleAsync(new UpdateMcpProjectSettingsCommand(3, new McpProjectSettingsData { RetainQueryContent = value }), CancellationToken.None);
 
         (await act.Should().ThrowAsync<SettingLockedException>()).Which.FieldName.Should().Be(nameof(McpSettingsData.RetainQueryContent));
     }
@@ -89,7 +89,7 @@ public class RequireContentLockTests
     public async Task TheLocksQuery_ListsTheFieldAndTheLock()
     {
         var locks = await new GetMcpDeploymentLocksHandler(Options.Create(new McpDeploymentOptions { ForceReadOnly = false, ForcePiiDetection = false, Audit = new McpAuditOptions { RequireContent = true } }))
-            .Handle(new GetMcpDeploymentLocksQuery(), CancellationToken.None);
+            .HandleAsync(new GetMcpDeploymentLocksQuery(), CancellationToken.None);
 
         locks.LockedFields.Should().Equal(nameof(McpSettingsData.RetainQueryContent));
         locks.Locks.Should().Equal(new McpDeploymentLock(nameof(McpSettingsData.RetainQueryContent), "Audit:RequireContent"));

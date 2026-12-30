@@ -1516,6 +1516,7 @@ const mcpHandlers = [
       issuers: [],
       audiences: [],
       allowedTenants: [],
+      oidc: null,
       users: {
         enabled: false,
         requiredRoles: [],
@@ -1812,6 +1813,7 @@ const adminHandlers = [
           prefix: 'sk-sem_demo',
           scopes: ['Read', 'Execute'],
           allowedProjectIds: null,
+          maxDocumentAudience: 0,
           createdAt: '2026-06-01T09:00:00Z',
           lastUsedAt: '2026-06-24T14:30:00Z',
           expiresAt: null,

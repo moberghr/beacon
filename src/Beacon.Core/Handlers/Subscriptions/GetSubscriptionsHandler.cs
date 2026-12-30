@@ -2,7 +2,7 @@ using System.Linq.Expressions;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Entities;
 using Beacon.Core.Helpers;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Query;
 using Beacon.Core.Authorization;
@@ -13,7 +13,7 @@ namespace Beacon.Core.Handlers.Subscriptions;
 internal sealed class GetSubscriptionsHandler(IDbContextFactory<BeaconContext> contextFactory, IProjectAccessEvaluator projectAccess)
     : IRequestHandler<GetSubscriptionsQuery, PagedList<SubscriptionEntry>>
 {
-    public async Task<PagedList<SubscriptionEntry>> Handle(GetSubscriptionsQuery request, CancellationToken cancellationToken)
+    public async Task<PagedList<SubscriptionEntry>> HandleAsync(GetSubscriptionsQuery request, CancellationToken cancellationToken)
     {
         var readable = (await projectAccess.GetScopeAsync(cancellationToken)).For(ProjectAction.Read);
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);

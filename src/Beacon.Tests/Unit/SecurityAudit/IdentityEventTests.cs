@@ -361,7 +361,7 @@ public class IdentityEventTests
         var token = new FirstRunSetupToken(configuration, NullLogger<FirstRunSetupToken>.Instance, TextWriter.Null);
         _audit = new RecordingSecurityAudit(BeaconActor.Nobody);
 
-        var result = await new CreateSuperAdminHandler(users.Object, token, _audit, NullLogger<CreateSuperAdminHandler>.Instance).Handle(
+        var result = await new CreateSuperAdminHandler(users.Object, token, _audit, NullLogger<CreateSuperAdminHandler>.Instance).HandleAsync(
             new CreateSuperAdminCommand(new CreateSuperAdminRequest { UserName = "takeover.name", Password = Password, ConfirmPassword = Password, SetupToken = "guessed-token-value-0001" }),
             CancellationToken.None);
 
@@ -381,7 +381,7 @@ public class IdentityEventTests
 
         var minted = _audit.Single(plainText, plainText[..16], "ben's laptop key", credential.KeyHash);
         minted.Should().BeEquivalentTo(new { Action = SecurityAuditActions.ApiKeyCreated, ActorUserId = (int?)BenId, ResourceType = SecurityAuditResources.ApiKey }, x => x.ExcludingMissingMembers());
-        minted.DetailsJson.Should().StartWith("{\"ownerUserId\":7,\"readScope\":true,\"executeScope\":true,\"allowedProjectIds\":[4],\"expiresAt\":\"2027-01-12T09:00:00Z\"}");
+        minted.DetailsJson.Should().StartWith("{\"ownerUserId\":7,\"readScope\":true,\"executeScope\":true,\"allowedProjectIds\":[4],\"expiresAt\":\"2027-01-12T09:00:00Z\",\"maxDocumentAudience\":\"Project\"}");
     }
 
     [TestCase(BenId, SecurityAuditActions.ApiKeyRevoked)]

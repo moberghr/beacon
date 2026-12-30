@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Beacon.Core.Services;
 using Beacon.Core.Authorization;
 using Beacon.Core.Mcp;
@@ -9,7 +9,7 @@ internal sealed class RunMcpToolHandler(
     IMcpPlaygroundService? playgroundService = null)
     : IRequestHandler<RunMcpToolCommand, RunMcpToolResult>
 {
-    public async Task<RunMcpToolResult> Handle(RunMcpToolCommand request, CancellationToken cancellationToken)
+    public async Task<RunMcpToolResult> HandleAsync(RunMcpToolCommand request, CancellationToken cancellationToken)
     {
         if (playgroundService == null)
         {
@@ -44,7 +44,7 @@ internal sealed class GetMcpToolsHandler(
     IMcpPlaygroundService? playgroundService = null)
     : IRequestHandler<GetMcpToolsQuery, GetMcpToolsResult>
 {
-    public Task<GetMcpToolsResult> Handle(GetMcpToolsQuery request, CancellationToken cancellationToken)
+    public Task<GetMcpToolsResult> HandleAsync(GetMcpToolsQuery request, CancellationToken cancellationToken)
     {
         if (playgroundService == null)
         {
@@ -56,7 +56,7 @@ internal sealed class GetMcpToolsHandler(
 }
 
 /// <summary>
-/// Core scans its MediatR handlers in by unconditional assembly scanning, but the only real
+/// Core registers its request handlers unconditionally, but the only real
 /// <see cref="IMcpPlaygroundService"/> lives in Beacon.MCP and is wired by <c>AddBeaconMcp()</c>.
 /// Injecting it optionally keeps a host that never calls <c>AddBeaconMcp()</c> able to pass DI
 /// validation; reaching one of these handlers anyway is a real misconfiguration, so it throws

@@ -747,6 +747,11 @@ internal class UserManagementService(
             user.Email = request.Email;
             user.DisplayName = request.DisplayName;
             user.IsEnabled = request.IsEnabled;
+            if (wasEnabled != user.IsEnabled)
+            {
+                // A person decided now: the host user resolver no longer enables the user again.
+                user.HostDisabledTime = null;
+            }
 
             var revokedKeys = !wasEnabled || !user.IsEnabled
                 ? await RevokeApiKeysAsync(context, user, ct)
@@ -837,7 +842,9 @@ internal class UserManagementService(
             }
 
             // Either transition revokes: disabling, and re-enabling too (see RevokeApiKeysAsync), and signs out every session.
+            // A person decided it: the host user resolver no longer enables the user again.
             user.IsEnabled = !user.IsEnabled;
+            user.HostDisabledTime = null;
             user.SecurityStamp = SecurityStamps.New();
             var superseded = await SupersedeAdminGrantsAsync(context, user.Id, ct);
             var revokedKeys = await RevokeApiKeysAsync(context, user, ct);
@@ -1612,23 +1619,9 @@ internal class UserManagementService(
         return adminRoleGrants?.NotifySupersededAsync(superseded, ct) ?? Task.CompletedTask;
     }
 
-    private async Task<int> RevokeApiKeysAsync(BeaconContext context, BeaconUser user, CancellationToken ct)
+    private Task<int> RevokeApiKeysAsync(BeaconContext context, BeaconUser user, CancellationToken ct)
     {
-        user.ApiKeyGeneration++;
-
-        var keys = await context.ApiKeyCredentials
-            .Where(x => x.UserId == user.Id)
-            .Where(x => !x.IsRevoked)
-            .ToListAsync(ct);
-
-        var revokedAt = timeProvider.GetUtcNow().UtcDateTime;
-        foreach (var key in keys)
-        {
-            key.IsRevoked = true;
-            key.RevokedAt = revokedAt;
-        }
-
-        return keys.Count;
+        return UserApiKeys.RevokeAllAsync(context, user, timeProvider.GetUtcNow().UtcDateTime, ct);
     }
 
     private static Task<List<NewUserRole>> NewUserRolesAsync(BeaconContext context, IEnumerable<int> roleIds, CancellationToken ct)

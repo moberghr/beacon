@@ -14,8 +14,41 @@ namespace Beacon.Core.Services;
 /// </summary>
 public static class DocChunkReindex
 {
-    public static async Task<bool> AfterWriteAsync(
+    public static Task<bool> AfterWriteAsync(
         IDocChunkIndexingService? indexing,
+        int projectId,
+        ILogger logger,
+        CancellationToken cancellationToken)
+    {
+        return RunAsync(indexing, x => x.ReindexProjectAsync(projectId, cancellationToken), projectId, logger, cancellationToken);
+    }
+
+    /// <summary>As <see cref="AfterWriteAsync"/>, after a write that added or rewrote these imported documents: only their chunks are read and embedded.</summary>
+    public static Task<bool> AfterImportAsync(
+        IDocChunkIndexingService? indexing,
+        int projectId,
+        IReadOnlyCollection<int> documentIds,
+        ILogger logger,
+        CancellationToken cancellationToken)
+    {
+        return documentIds.Count == 0
+            ? Task.FromResult(true)
+            : RunAsync(indexing, x => x.ReindexImportedDocumentsAsync(projectId, documentIds, cancellationToken), projectId, logger, cancellationToken);
+    }
+
+    /// <summary>As <see cref="AfterWriteAsync"/>, for everything pending in the project: other writes may have left theirs to a job that was not handed over.</summary>
+    internal static Task<bool> PendingAsync(
+        IDocChunkIndexingService indexing,
+        int projectId,
+        ILogger logger,
+        CancellationToken cancellationToken)
+    {
+        return RunAsync(indexing, x => x.IndexPendingImportedDocumentsAsync(projectId, cancellationToken), projectId, logger, cancellationToken);
+    }
+
+    private static async Task<bool> RunAsync(
+        IDocChunkIndexingService? indexing,
+        Func<IDocChunkIndexingService, Task> reindex,
         int projectId,
         ILogger logger,
         CancellationToken cancellationToken)
@@ -27,7 +60,7 @@ public static class DocChunkReindex
 
         try
         {
-            await indexing.ReindexProjectAsync(projectId, cancellationToken);
+            await reindex(indexing);
 
             return true;
         }

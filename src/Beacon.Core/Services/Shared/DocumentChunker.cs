@@ -31,12 +31,7 @@ public static class DocumentChunker
             return [];
         }
 
-        // Clamp so the window is always at least one sentence and the step is always positive:
-        // overlap is forced below the window (overlap >= window collapses to window - 1), so
-        // step = window - overlap >= 1 and the sliding loop can never spin forever.
-        var window = Math.Max(1, windowSentences);
-        var overlap = Math.Clamp(overlapSentences, 0, window - 1);
-        var step = window - overlap;
+        var (window, step) = WindowAndStep(windowSentences, overlapSentences);
 
         var chunks = new List<string>();
         var start = 0;
@@ -56,6 +51,60 @@ public static class DocumentChunker
         }
 
         return chunks;
+    }
+
+    /// <summary>
+    /// How many chunks <see cref="Chunk"/> makes of the content and how many characters they hold together, without building
+    /// one: with a large overlap the chunks together take many times the content's size.
+    /// </summary>
+    public static (int Count, long Characters) Measure(string content, int windowSentences, int overlapSentences)
+    {
+        if (string.IsNullOrWhiteSpace(content))
+        {
+            return (0, 0);
+        }
+
+        var sentences = SplitSentences(content);
+        if (sentences.Count == 0)
+        {
+            return (0, 0);
+        }
+
+        // The characters of the sentences before each one, so a window's are one subtraction.
+        var before = new long[sentences.Count + 1];
+        for (var i = 0; i < sentences.Count; i++)
+        {
+            before[i + 1] = before[i] + sentences[i].Length;
+        }
+
+        var (window, step) = WindowAndStep(windowSentences, overlapSentences);
+        var count = 0;
+        var characters = 0L;
+        var start = 0;
+        while (true)
+        {
+            // The same windows as Chunk's, each joined with one space between its sentences.
+            var take = Math.Min(window, sentences.Count - start);
+            count++;
+            characters += before[start + take] - before[start] + take - 1;
+            if (take == sentences.Count - start)
+            {
+                return (count, characters);
+            }
+
+            start += step;
+        }
+    }
+
+    // Clamped so the window is always at least one sentence and the step is always positive: overlap is forced below the
+    // window (overlap >= window collapses to window - 1), so step = window - overlap >= 1 and the sliding loop can never
+    // spin forever.
+    private static (int Window, int Step) WindowAndStep(int windowSentences, int overlapSentences)
+    {
+        var window = Math.Max(1, windowSentences);
+        var overlap = Math.Clamp(overlapSentences, 0, window - 1);
+
+        return (window, window - overlap);
     }
 
     private static List<string> SplitSentences(string content)

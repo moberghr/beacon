@@ -125,6 +125,7 @@ Set in the `AddBeaconServices` lambda. None of these are read from configuration
 | `Authorization.Enabled` | `false` | Enforces global roles on `/beacon/api` (see [Authorization](/security/authorization/)) |
 | `AddAuthorizationProvider<T>()` | `DefaultAuthorizationProvider` (allows all); `DatabaseAuthorizationProvider` with user management | The global-permission provider |
 | `Authentication.EnableLoginForm` | `false` | The login form and the login redirect |
+| `Authentication.HostSchemes` | empty | Authentication schemes of your application whose signed-in user Beacon accepts on its own routes; an entry that is not a registered scheme of yours fails startup (see [Name your sign-in scheme](/integrate/authentication/#name-your-sign-in-scheme)) |
 | `AddAuthenticationProvider<T>()` | none | How a login-form password is checked (`DatabaseAuthenticationProvider`, `JwtExternalApiAuthenticationProvider`, `HybridAuthenticationProvider` or your own) |
 | `Authentication.LoginRedirectPath` | `/beacon/home` | Where a sign-in lands (a full browser path) |
 | `Authentication.LoginPath` | `/login` | The login page, under the base path |
@@ -171,7 +172,7 @@ builder.Services.AddBeaconServices(builder.Configuration, options =>
 | `Beacon:ForwardedHeaders:Enabled` | bool | `false` | Sample host: apply `X-Forwarded-For` and `X-Forwarded-Proto` from known proxies |
 | `Beacon:ForwardedHeaders:KnownProxies` | string[] | empty | Sample host: proxy IP addresses to trust; entries that are not IP addresses are skipped, and an empty list trusts none |
 | `AllowedHosts` | string | None | Standard ASP.NET Core host filtering |
-| `Logging:*` | n/a | n/a | Standard logging. For JSON console logs with trace ids: `Logging:Console:FormatterName=json`, `Logging:Console:FormatterOptions:IncludeScopes=true` |
+| `Logging:*` | n/a | n/a | Standard logging. For JSON console logs with trace ids: `Logging:Console:FormatterName=json`, `Logging:Console:FormatterOptions:IncludeScopes=true`. Set `Logging:LogLevel:Microsoft.AspNetCore=Warning`: at `Information`, the default, ASP.NET Core logs each request's full URL. Scopes also add each request's full path; dropping `RequestPath` in the log pipeline keeps the trace ids, turning its scope off removes `TraceId` and `SpanId` unless OpenTelemetry tracing is on: [Request paths in log scopes](/mcp/observability-and-audit/#request-paths-in-log-scopes) |
 
 ```json
 {
@@ -1332,6 +1333,7 @@ retention target older than the target's window.
 | `migration-runs` | Data migration runs | Queued or running runs, and a run a retry names as its parent |
 | `mcp-eval-runs` | MCP eval runs and their per-case results | Running evals; the golden cases are never purged |
 | `execution-log` | The execution log of previews and ad-hoc runs | |
+| `knowledge-suggestions` | Reported gaps and suggested answers waiting for a curator | |
 
 What goes with a purged row: a task keeps its row, but its notifications (the runs that raised it) go with their window;
 a plan that named a deleted AI actor execution has that id cleared; an anomaly event that named a deleted notification
@@ -1345,7 +1347,8 @@ While the content lock is on (`RetainQueryContent` off in the **global** MCP set
 they stored before, whatever their age. The content lock reaches these stores only globally: a project's own
 `RetainQueryContent` override does not, because their rows belong to no single project (a multi-step preview logs no
 data source, notifications and AI actor turns carry none, and a data source can be linked to several projects, or to
-others after the row was written). Turn content retention off globally, or set `ForceNoContentRetention`, where any
+others after the row was written). Reported gaps and suggested answers belong to one project, so its own lock covers them:
+nothing new is stored while it is on. For the other stores, turn content retention off globally, or set `ForceNoContentRetention`, where any
 project needs it off for them.
 
 The windows are read once at startup. Each step (the content, then each target) gets an equal share of the time left in
@@ -1382,7 +1385,7 @@ Settings that bind Admins too and that nothing at runtime can change; only host 
 | `Beacon:Mcp:ForcePiiDetection` | **`true`** | PII detection on. `false` logs a startup Warning |
 | `Beacon:Mcp:ForceNoContentRetention` | `false` | Content retention off: questions, SQL, result snapshots, model output and free-text errors are never persisted, in MCP and in the content stores outside it (subscription runs, notifications, the execution log, AI actor runs, migration runs; see [Data retention](#data-retention-beaconretention)) |
 | `Beacon:Mcp:Audit:RequireContent` | `false` | Content retention on, globally and per project, so the MCP audit keeps the question and the SQL of every statement a call ran. Cannot be combined with `ForceNoContentRetention`: with both on the host fails to start. See [Keeping audit content](/mcp/observability-and-audit/#keeping-audit-content-the-requirecontent-lock) |
-| `Beacon:Mcp:ForbidRowDataToLlm` | `false` | Sample-value collection, value grounding and the eval judge off: no value read from a data source goes to the LLM provider |
+| `Beacon:Mcp:ForbidRowDataToLlm` | `false` | Sample-value collection, value grounding and the eval judge off, and documentation that can list values left out of prompts. Stored SQL and learned patterns are [not covered](/security/llm-data-safety/#what-the-lock-does-not-cover) |
 | `Beacon:Mcp:Ceilings:*` | none | Cap the MCP row limit and the SQL and question lengths; the other ceilings clamp recorded settings (see [MCP](#mcp-beaconmcp)) |
 | `Beacon:Mcp:Audit:Required` | `false` | Withhold an MCP tool result whose audit row could not be written |
 | `Beacon:Migrations:Enabled` | `false` | Data migration, the only write path |
@@ -1707,6 +1710,14 @@ public interface IBeaconScheduler
 
 Beacon calls `AddOrUpdate` when a subscription is created or its cron changes and `Remove` when it is deleted or disabled; your implementation maps them onto recurring jobs that call `IJobService.ExecuteQuery(subscriptionId)`. The `Enqueue…` methods return the job id the UI correlates `JobStatusChanged` events by. A host that runs Beacon's jobs on its own job host must mark each job's DI scope as system work (`ISystemWorkScope.MarkAsSystemWork()`). See [Background jobs](/integrate/background-jobs/).
 
+## Worker process (`Beacon:Worker`)
+
+Read only by a process registered with `AddBeaconWorker`. See [Worker process](/integrate/worker/).
+
+| Key | Type | Default | What it does |
+|---|---|---|---|
+| `AllowWithoutUserManagement` | bool | `false` | The worker starts with user management off. Set it only when the web host runs without user management too |
+
 ## Data-source connectors
 
 Register a connector per engine on the builder: `.AddPostgreSqlConnector()`, `.AddSqlServerConnector()`, `.AddMySqlConnector()`, `.AddBigQueryConnector()`, `.AddSnowflakeConnector()`, `.AddDatabricksConnector()`, `.AddAzureSynapseConnector()`, `.AddCloudWatchConnector()`, `.AddApiConnector()`. Data-source connections are entered in the UI and encrypted at rest. Give every data source Beacon reads a read-only login. On PostgreSQL and MySQL, Beacon also runs each read in a read-only transaction. See [Data-source connectors](/integrate/connectors/) and [Data sources](/features/data-sources/).
@@ -1767,7 +1778,7 @@ Not configurable, on every deployment:
 }
 ```
 
-Beacon logs identifiers and counts, never query text, connection strings, row data or tokens. Security log events are structured log events 7101 to 7123; route them to your log pipeline, together with the `Beacon.Audit` category, which carries the MCP audit events and a copy of every committed [security audit](/security/audit-trail/#shipping-to-a-siem) event (9104 to 9115).
+Beacon logs identifiers and counts, never query text, connection strings, row data or tokens. Security log events are structured log events 7101 to 7126; route them to your log pipeline, together with the `Beacon.Audit` category, which carries the MCP audit events and a copy of every committed [security audit](/security/audit-trail/#shipping-to-a-siem) event (9104 to 9115).
 
 ## Complete example
 

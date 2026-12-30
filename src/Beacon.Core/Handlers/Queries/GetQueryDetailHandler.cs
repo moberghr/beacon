@@ -1,5 +1,5 @@
 using Beacon.Core.Services;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Authorization;
 using Beacon.Core.Authorization.ProjectAccess;
@@ -16,7 +16,7 @@ internal sealed class GetQueryDetailHandler(
 {
     internal const string UnreadableRunnableVersionIssue = "Its approved version reads data sources you cannot read.";
 
-    public async Task<QueryDetailsData> Handle(GetQueryDetailQuery request, CancellationToken cancellationToken)
+    public async Task<QueryDetailsData> HandleAsync(GetQueryDetailQuery request, CancellationToken cancellationToken)
     {
         var details = await queryService.GetQueryDetails(request.QueryId, cancellationToken);
 

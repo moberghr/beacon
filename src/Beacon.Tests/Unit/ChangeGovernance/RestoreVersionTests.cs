@@ -273,7 +273,7 @@ public class RestoreVersionTests
         var authorizer = TestProjectAccess.Authorizer(editor, new LockedQueryResolver(lockedBy), store.Factory());
         var handler = new RestoreQueryVersionHandler(versions.Object, store.Factory(), TestProjectAccess.Actors(), authorizer);
 
-        var act = () => handler.Handle(new RestoreQueryVersionCommand { VersionId = old.Id }, CancellationToken.None);
+        var act = () => handler.HandleAsync(new RestoreQueryVersionCommand { VersionId = old.Id }, CancellationToken.None);
 
         if (allowed)
         {
@@ -297,7 +297,7 @@ public class RestoreVersionTests
             .ReturnsAsync(new QueryVersionChange(new QueryVersion { Id = 500, QueryId = GovernanceStore.QueryId, VersionNumber = 4, Status = QueryVersionStatus.PendingApproval, Name = "Orders", StepsJson = "[]" }, 1));
         var handler = new RestoreQueryVersionHandler(versions.Object, store.Factory(), TestProjectAccess.Actors(), TestProjectAccess.Authorizer(TestProjectAccess.Unrestricted));
 
-        var result = await handler.Handle(new RestoreQueryVersionCommand { VersionId = old.Id }, CancellationToken.None);
+        var result = await handler.HandleAsync(new RestoreQueryVersionCommand { VersionId = old.Id }, CancellationToken.None);
 
         result.Should().Be(new RestoreQueryVersionResult(4, true, 1), "it says how many pending requests the restore replaced");
     }

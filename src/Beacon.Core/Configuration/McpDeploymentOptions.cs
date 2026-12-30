@@ -31,9 +31,10 @@ public sealed class McpDeploymentOptions
 
     /// <summary>
     /// Pins <c>EnableSampleValueCollection</c>, <c>EnableValueGrounding</c> and <c>EnableEvalJudge</c> to <c>false</c>
-    /// everywhere, so no row value read from a data source goes to the LLM provider: no sample values are collected or
-    /// shown, no value is probed for grounding, documentation discovers no column values, and no eval judge sees result
-    /// rows. Off by default.
+    /// everywhere: no sample values are collected or shown, no value is probed for grounding, documentation discovers no
+    /// column values, and no eval judge sees result rows. Documentation sections that can list such values stay out of
+    /// prompts too. Not covered: stored SQL and learned patterns are still sent to the LLM provider with their literals,
+    /// which can be values read from a data source, and that is not logged. Off by default.
     /// </summary>
     public bool ForbidRowDataToLlm { get; set; }
 

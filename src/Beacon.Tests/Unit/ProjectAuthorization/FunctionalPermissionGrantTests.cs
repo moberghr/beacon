@@ -78,9 +78,9 @@ public class FunctionalPermissionGrantTests
         var member = TestProjectAccess.ReadableIn(1);
 
         await new GetPendingApprovalsHandler(service.Object, TestProjectAccess.Evaluator(member), TestPermissions.Holding(BeaconPermissions.Approver))
-            .Handle(new GetPendingApprovalsQuery(), CancellationToken.None);
+            .HandleAsync(new GetPendingApprovalsQuery(), CancellationToken.None);
         await new GetPendingApprovalsHandler(service.Object, TestProjectAccess.Evaluator(member), TestPermissions.None)
-            .Handle(new GetPendingApprovalsQuery(), CancellationToken.None);
+            .HandleAsync(new GetPendingApprovalsQuery(), CancellationToken.None);
 
         service.Verify(x => x.GetPendingApprovalsAsync(It.IsAny<ListRequest>(), null, It.Is<ProjectSet>(y => y.Ids == null), It.IsAny<CancellationToken>()), Times.Once);
         service.Verify(x => x.GetPendingApprovalsAsync(It.IsAny<ListRequest>(), null, It.Is<ProjectSet>(y => y.Ids != null && y.Ids.SequenceEqual(new[] { 1 })), It.IsAny<CancellationToken>()), Times.Once);
@@ -120,7 +120,7 @@ public class FunctionalPermissionGrantTests
             TestProjectAccess.Evaluator(TestProjectAccess.FastPath),
             TestPermissions.Holding(BeaconPermissions.MigrationOperator));
 
-        var summary = await handler.Handle(new GetHomeMigrationSummaryQuery(), CancellationToken.None);
+        var summary = await handler.HandleAsync(new GetHomeMigrationSummaryQuery(), CancellationToken.None);
 
         summary.Should().Be(new GetHomeMigrationSummaryResult(1, 1, 1, 1));
         capture.Commands.Should().HaveCount(4);

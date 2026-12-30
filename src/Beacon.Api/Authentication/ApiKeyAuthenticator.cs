@@ -103,7 +103,8 @@ internal static class ApiKeyAuthenticator
             new(ClaimTypes.NameIdentifier, credential.UserId.Value.ToString()),
             new(McpCallerClaimTypes.ApiKeyId, credential.Id.ToString()),
             new(McpCallerClaimTypes.ApiKeyName, credential.Name),
-            new(McpCallerClaimTypes.AuthMethod, McpCallerClaimTypes.ApiKeyAuthMethod)
+            new(McpCallerClaimTypes.AuthMethod, McpCallerClaimTypes.ApiKeyAuthMethod),
+            new(McpCallerClaimTypes.MaxDocumentAudience, credential.MaxDocumentAudience.ToString())
         };
 
         foreach (var scope in scopes)

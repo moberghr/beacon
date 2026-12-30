@@ -15,6 +15,7 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
+import { redirectToExternalLogout } from '@/auth/externalLogin';
 import { useAccess, useAuth } from '@/auth/useAuth';
 import { beaconApi, apiResult } from '@/api/client';
 import { BuildBadge } from '@/components/beacon/BuildBadge';
@@ -74,9 +75,11 @@ export function Sidebar({ onOpenPalette, drawerOpen = false, onCloseDrawer }: Si
   const { sections, attention } = useVisibleNav();
   const { theme, setTheme } = useTheme();
   const [sectionState, setSectionState] = useState(readSectionState);
-  // The MCP gateway serves no user settings, and a host that owns sign-in also owns sign-out: with neither, no menu.
+  // A host that owns sign-in also owns sign-out: offered when it names its sign-out page. The MCP gateway serves no user
+  // settings. With neither, no menu.
   const offersSettings = !access.gatewayMode;
-  const hasMenu = offersSettings || !user?.externalLogin;
+  const offersSignOut = !user?.externalLogin || !!user.externalLogin.logoutUrl;
+  const hasMenu = offersSettings || offersSignOut;
   const [menuOpen, setMenuOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -135,6 +138,12 @@ export function Sidebar({ onOpenPalette, drawerOpen = false, onCloseDrawer }: Si
   const handleSignOut = async (everywhere: boolean) => {
     if (signingOut) return;
     setSigningOut(true);
+    // The session is the host's: Beacon's own sign-out would only clear Beacon's cookie.
+    const hostLogoutUrl = user?.externalLogin?.logoutUrl;
+    if (hostLogoutUrl) {
+      redirectToExternalLogout(hostLogoutUrl);
+      return;
+    }
     try {
       await apiResult(beaconApi().POST('/beacon/api/auth/logout', { params: { query: { everywhere: everywhere ? true : undefined } } }));
     } catch {
@@ -303,8 +312,7 @@ export function Sidebar({ onOpenPalette, drawerOpen = false, onCloseDrawer }: Si
                 <span>Settings</span>
               </Link>
             )}
-            {/* A host that owns sign-in also owns sign-out; Beacon's would only clear its own cookie. */}
-            {!user?.externalLogin && (
+            {offersSignOut && (
               <button
                 type="button"
                 role="menuitem"

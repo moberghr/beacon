@@ -6,6 +6,7 @@ using NUnit.Framework;
 using Beacon.AI.Services.Embeddings;
 using Beacon.AI.Services.Knowledge;
 using Beacon.Core.Data;
+using Beacon.Core.HostDocs;
 using Beacon.Core.Models;
 using Beacon.Core.Services;
 using Beacon.Core.Services.Metadata;
@@ -92,7 +93,7 @@ public class SearchFusionTests
         await using var context = NpgsqlTestContext.Create();
 
         var result = await service.ApplyProjectSemanticFusionAsync(
-            context, keywordRanked, "customer", ProjectId, [1, 2], maxResults: 5, CancellationToken.None);
+            context, keywordRanked, "customer", ProjectId, [1, 2], DocumentAudienceScope.Project, maxResults: 5, CancellationToken.None);
 
         result.Should().BeSameAs(keywordRanked, "no embedder => the keyword-only result is returned unchanged");
         result.Select(x => x.TableName).Should().Equal("orders", "customers", "invoices");
@@ -110,7 +111,7 @@ public class SearchFusionTests
         await using var context = NpgsqlTestContext.Create();
 
         await service.ApplyProjectSemanticFusionAsync(
-            context, KeywordRankedList(), query, ProjectId, [1, 2], maxResults: 5, CancellationToken.None);
+            context, KeywordRankedList(), query, ProjectId, [1, 2], DocumentAudienceScope.Project, maxResults: 5, CancellationToken.None);
 
         recorder.ReceivedTexts.Should().ContainSingle("the semantic arm embeds the query exactly once")
             .Which.Should().Be(query, "the semantic arm must embed the raw query text, not the masked form");
@@ -129,7 +130,7 @@ public class SearchFusionTests
         await using var context = NpgsqlTestContext.Create();
 
         var result = await service.ApplyProjectSemanticFusionAsync(
-            context, keywordRanked, "customer", ProjectId, [1, 2], maxResults: 5, CancellationToken.None);
+            context, keywordRanked, "customer", ProjectId, [1, 2], DocumentAudienceScope.Project, maxResults: 5, CancellationToken.None);
 
         result.Should().BeSameAs(keywordRanked, "EnableSemanticRetrieval=false => the keyword-only result is returned unchanged");
         recorder.ReceivedTexts.Should().BeEmpty("the semantic arm must not run at all when retrieval is disabled");
@@ -143,7 +144,7 @@ public class SearchFusionTests
         await using var context = NpgsqlTestContext.Create();
 
         var result = await service.ApplyProjectSemanticFusionAsync(
-            context, keywordRanked, "customer", ProjectId, [1, 2], maxResults: 5, CancellationToken.None);
+            context, keywordRanked, "customer", ProjectId, [1, 2], DocumentAudienceScope.Project, maxResults: 5, CancellationToken.None);
 
         result.Should().BeSameAs(keywordRanked, "a semantic-arm failure must fail open onto the keyword-only result");
         result.Select(x => x.TableName).Should().Equal("orders", "customers", "invoices");

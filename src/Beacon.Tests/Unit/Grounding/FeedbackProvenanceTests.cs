@@ -50,7 +50,7 @@ public class FeedbackProvenanceTests
     {
         var store = new Store(Signal(1, askedBy: caller.BeaconUserId));
 
-        await Handler(store, caller).Handle(new RecordQueryFeedbackCommand(1, McpUserVerdict.Correct), CancellationToken.None);
+        await Handler(store, caller).HandleAsync(new RecordQueryFeedbackCommand(1, McpUserVerdict.Correct), CancellationToken.None);
 
         store.Signals.Single().Should().BeEquivalentTo(
             new { UserVerdict = McpUserVerdict.Correct, FeedbackByUserId = caller.BeaconUserId, FeedbackFromCurator = fromCurator },
@@ -63,7 +63,7 @@ public class FeedbackProvenanceTests
     public async Task AVerdict_WeighsInMining_OnlyAsACuratorsVerdict(BeaconActor caller, bool fromCurator)
     {
         var store = new Store(Signal(1, askedBy: 99, question: "orders by region"), Signal(2, askedBy: caller.BeaconUserId, question: "the rated question"), Signal(3, askedBy: 99, question: "orders by week"));
-        await Handler(store, caller).Handle(new RecordQueryFeedbackCommand(2, McpUserVerdict.Correct), CancellationToken.None);
+        await Handler(store, caller).HandleAsync(new RecordQueryFeedbackCommand(2, McpUserVerdict.Correct), CancellationToken.None);
         var saved = new List<object>();
         var context = new RecordingBeaconContext(
             new Dictionary<Type, object> { [typeof(McpLearnedPattern)] = RecordingBeaconContext.MemorySet(new List<McpLearnedPattern>(), saved) },
@@ -86,7 +86,7 @@ public class FeedbackProvenanceTests
             var caller = Session(ProjectAdminUserId) with { Kind = kind };
             var store = new Store(Signal(1, askedBy: ProjectAdminUserId));
 
-            await Handler(store, caller, TestProjectAccess.Evaluator(TestProjectAccess.Unrestricted)).Handle(new RecordQueryFeedbackCommand(1, McpUserVerdict.Correct), CancellationToken.None);
+            await Handler(store, caller, TestProjectAccess.Evaluator(TestProjectAccess.Unrestricted)).HandleAsync(new RecordQueryFeedbackCommand(1, McpUserVerdict.Correct), CancellationToken.None);
 
             store.Signals.Single().Should().BeEquivalentTo(
                 new { FeedbackByUserId = (int?)ProjectAdminUserId, FeedbackFromCurator = false },
@@ -101,9 +101,9 @@ public class FeedbackProvenanceTests
     {
         var store = new Store(Signal(1, askedBy: EditorUserId));
 
-        await Handler(store, Session(ProjectAdminUserId)).Handle(new RecordQueryFeedbackCommand(1, McpUserVerdict.Correct), CancellationToken.None);
+        await Handler(store, Session(ProjectAdminUserId)).HandleAsync(new RecordQueryFeedbackCommand(1, McpUserVerdict.Correct), CancellationToken.None);
         var byCurator = store.Signals.Single().FeedbackFromCurator;
-        await Handler(store, Session(EditorUserId)).Handle(new RecordQueryFeedbackCommand(1, McpUserVerdict.Correct), CancellationToken.None);
+        await Handler(store, Session(EditorUserId)).HandleAsync(new RecordQueryFeedbackCommand(1, McpUserVerdict.Correct), CancellationToken.None);
 
         byCurator.Should().BeTrue();
         store.Signals.Single().Should().BeEquivalentTo(new { FeedbackByUserId = (int?)EditorUserId, FeedbackFromCurator = false }, x => x.ExcludingMissingMembers());

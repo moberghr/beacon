@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Entities;
@@ -16,7 +16,7 @@ namespace Beacon.Core.Handlers.QueryFolders;
 internal sealed class ListQueryFoldersHandler(IDbContextFactory<BeaconContext> contextFactory, IProjectAccessEvaluator projectAccess)
     : IRequestHandler<ListQueryFoldersQuery, PagedList<QueryFolderData>>
 {
-    public async Task<PagedList<QueryFolderData>> Handle(ListQueryFoldersQuery request, CancellationToken cancellationToken)
+    public async Task<PagedList<QueryFolderData>> HandleAsync(ListQueryFoldersQuery request, CancellationToken cancellationToken)
     {
         var readable = (await projectAccess.GetScopeAsync(cancellationToken)).For(ProjectAction.Read);
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);

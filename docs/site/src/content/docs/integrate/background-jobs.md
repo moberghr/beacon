@@ -31,7 +31,7 @@ public interface IBeaconScheduler
 
     // The members below have default bodies that throw NotImplementedException.
     // Implement them to enable the feature that calls them.
-    // EnqueueMetadataRefresh and EnqueueBackgroundTask are the exceptions: their defaults return null instead of throwing.
+    // EnqueueMetadataRefresh, EnqueueBackgroundTask and EnqueueDocumentIndexing are the exceptions: their defaults return null instead of throwing.
     Task AddOrUpdateDataQualityJob(int contractId, string contractName, string cron);   // data contracts
     Task RemoveDataQualityJob(int contractId, string contractName);
     Task<string> EnqueueProjectDocumentation(int projectId, int userId, string? notifyUserId); // AI documentation
@@ -39,6 +39,8 @@ public interface IBeaconScheduler
     Task<string> EnqueueMcpEval(int runId);                                              // MCP evaluation runs
     Task<string?> EnqueueMetadataRefresh(int dataSourceId);                              // metadata re-scan after a connection target change
     Task<string?> EnqueueBackgroundTask(int taskId, string? notifyUserId);               // a task a user started and follows (metadata refresh, migration run, repository scan)
+    bool IndexesDocumentsInBackground { get; }                                           // true: Beacon calls EnqueueDocumentIndexing (default false)
+    Task<string?> EnqueueDocumentIndexing(int projectId);                                // embedding of a project's written documents
 }
 ```
 
@@ -53,9 +55,24 @@ access, does). Return the job id (the UI follows
 session's external id, or `null` for an API key or an MCP caller), or `null` (the default): Beacon then runs the task in
 the request that started it, as before.
 
+`EnqueueDocumentIndexing` is optional and goes with `IndexesDocumentsInBackground`. While that is `false` (the default), a
+write of imported documents (a push, a question-and-answer pair, an upload, a sync, `IImportedDocumentWriter`) embeds them
+before it answers. Return `true` and Beacon answers once the documents are stored, and hands their embedding to this method:
+
+- Your job calls `IImportedDocumentIndexer.RunAsync(projectId, ct)` (`Beacon.Core.HostDocs`), which embeds everything
+  pending in the project. Beacon hands over one job per project at a time: writes while a job waits add no other.
+- **Two runs of one project must not overlap, and the later one must wait, never be dropped.** It may cover documents the
+  running one has already passed. Give the job a lock per project that queues.
+- Return the job id. When you return `null` or throw, the write embeds in its request.
+- The recurring `mcp-docchunk-reindex` job stays the safety net: it embeds what a failed or lost job left, so keep it.
+
+Until its embeddings are there a document is found by keyword only. `GET /beacon/api/projects/{id}/imported-documents` and
+`…/imported-documents/{documentId}` say so per document in `indexing`: `0` keyword only (no embedder, or semantic retrieval
+off for the project), `1` pending, `2` indexed.
+
 `EnqueueMetadataRefresh` is optional. Beacon calls it after a data source's connection is pointed at another target, to re-scan its metadata in the background. Return the job id, or `null` (the default) when your host runs no such job; Beacon then logs that the old schema stays until a manual refresh.
 
-Register it with `options.AddBeaconScheduler<YourScheduler>()`. Without one, `AddBeaconServices` throws `Implementation of IBeaconScheduler is required.`
+Register it with `options.AddBeaconScheduler<YourScheduler>()`. Without one, `AddBeaconServices` throws `Implementation of IBeaconScheduler is required.` (A [worker process](/integrate/worker/) can do without.)
 
 - `cron` is a standard **5-field** expression (validated by Beacon before it reaches you).
 - Key recurring jobs by the **entity id** (`subscription-{id}`, `dq-{id}`), never by the name. Names change, ids do not.
@@ -73,6 +90,7 @@ Each job opens a **new DI scope**, marks it as system work, and calls one Beacon
 | AI actor think cycle | `AiActorService.ExecuteThinkCycleBackgroundAsync(actorId, subscriptionId)` (Beacon.AI) | `EnqueueAiActorThinkCycle` |
 | MCP evaluation run | `IJobService.RunMcpEval(runId, ct)` | `EnqueueMcpEval` |
 | Background task (metadata refresh, AI actor think-now, migration run, repository scan, documentation generation) | `IBackgroundTaskService.ExecuteAsync(taskId, ct)` | `EnqueueBackgroundTask` |
+| Embedding of written documents | `IImportedDocumentIndexer.RunAsync(projectId, ct)` | `EnqueueDocumentIndexing` |
 
 ### Recurring maintenance jobs
 
@@ -87,7 +105,7 @@ Register these yourself at startup (the reference host's schedule):
 | `security-audit-retention` | `45 3 * * *` | `ISecurityAuditRetentionService.PurgeExpiredAsync` | Purge security audit events older than `Beacon:Audit:RetentionDays` (no-op when unset: events are kept forever). |
 | `security-audit-verify` | `15 * * * *` | `ISecurityAuditVerificationService.VerifyNewEventsAsync` | Check events, then MCP audit, execution log and settings history rows, written since the last run against their integrity hashes; failures are logged at Error. |
 | `mcp-embedding-reindex` | `0 */12 * * *` | `IJobService.ReindexEmbeddings` | Re-embed metadata and examples for semantic retrieval. Content that did not change since the last run (same text, model and version) is skipped, so a run costs what changed. |
-| `mcp-docchunk-reindex` | `0 */12 * * *` | `IJobService.ReindexDocChunks` | Re-chunk and re-embed project documentation. |
+| `mcp-docchunk-reindex` | `0 */12 * * *` | `IJobService.ReindexDocChunks` | Re-chunk and re-embed project documentation, and embed what a document write left without embeddings. |
 
 One-off operator jobs:
 
@@ -123,13 +141,13 @@ Do this in the job's scope **before** Beacon code runs. An unmarked scope withou
 
 ## Reference implementation: Moberg Warp
 
-[Moberg Warp](https://moberghr.github.io/warp/) is a PostgreSQL-backed job runner with recurring jobs and a dashboard. The reference host (`src/Beacon.SampleProject`) uses Warp 8.5; the code below matches it. Warp 8.3 and later ship a `net10.0` and a `net11.0` build, so a .NET 11 host needs at least that.
+[Moberg Warp](https://moberghr.github.io/warp/) is a PostgreSQL-backed job runner with recurring jobs and a dashboard. The reference host (`src/Beacon.SampleProject`) uses Warp 11.0; the code below matches it. Beacon needs Warp 11.0 or later in a host that uses Warp: Beacon's own requests run on Warp's in-memory mediator, which is a package of its own (`Moberg.Warp.Mediator`) from that version. Keep all Warp packages on one version.
 
 ```bash
-dotnet add package Moberg.Warp.Core --version 8.5.1
-dotnet add package Moberg.Warp.Worker --version 8.5.1
-dotnet add package Moberg.Warp.Provider.PostgreSql --version 8.5.1
-dotnet add package Moberg.Warp.Dashboard --version 8.5.1   # optional dashboard
+dotnet add package Moberg.Warp.Core --version 11.0.0
+dotnet add package Moberg.Warp.Worker --version 11.0.0
+dotnet add package Moberg.Warp.Provider.PostgreSql --version 11.0.0
+dotnet add package Moberg.Warp.Dashboard --version 11.0.0   # optional dashboard
 dotnet add package EFCore.NamingConventions                 # UseSnakeCaseNamingConvention
 dotnet add package Microsoft.EntityFrameworkCore.Design     # for dotnet ef (the EF Core version of your target framework)
 dotnet tool install --global dotnet-ef
@@ -150,6 +168,8 @@ Create its initial migration once in your project: `dotnet ef migrations add War
 ```csharp
 using Microsoft.EntityFrameworkCore;
 using Warp.Core;
+using Warp.Core.Concurrency;
+using Warp.Core.Timeout;
 using Warp.Provider.PostgreSql;
 using Warp.Worker;
 
@@ -167,6 +187,8 @@ public static class BeaconWarpSetup
             x.UsePostgreSql();
             x.PollingInterval = TimeSpan.FromSeconds(1);
             x.WorkerCount = Math.Min(Environment.ProcessorCount * 2, 20);   // protects the connection pool
+            x.AddConcurrency();                                             // enforces [Mutex]
+            x.AddTimeout();                                                 // enforces [Timeout]
             // No x.AddRetry(): failed Beacon jobs are investigated, not retried blindly.
         });
 
@@ -199,7 +221,7 @@ using Warp.Core.Handlers;
 
 public sealed class SystemWorkBehavior<TRequest, TResponse>(ISystemWorkScope systemWork)
     : IPipelineBehavior<TRequest, TResponse>
-    where TRequest : IRequest<TResponse>
+    where TRequest : IJob, IRequest<TResponse>   // jobs only, never an in-memory request
 {
     public Task<TResponse> HandleAsync(TRequest request, RequestHandlerDelegate<TRequest, TResponse> next, CancellationToken cancellationToken)
     {
@@ -209,13 +231,18 @@ public sealed class SystemWorkBehavior<TRequest, TResponse>(ISystemWorkScope sys
 }
 ```
 
+Keep the `IJob` constraint. Warp runs one pipeline for jobs and in-memory requests, and Beacon's own requests use it too: without the constraint, a request your code sends with no signed-in caller would count as system work.
+
 **4. One job + handler per Beacon entry point:**
 
 ```csharp
+using Beacon.Core.HostDocs;
 using Beacon.Core.SecurityAudit;
 using Beacon.Core.Services.Retention;
 using Beacon.Core.Worker;
+using Warp.Core.Concurrency;
 using Warp.Core.Handlers;
+using Warp.Core.Timeout;
 
 public sealed class ExecuteSubscriptionQueryJob : IJob { public int SubscriptionId { get; init; } }
 public sealed class ExecuteSubscriptionQueryJobHandler(IJobService jobs) : IJobHandler<ExecuteSubscriptionQueryJob>
@@ -264,6 +291,20 @@ public sealed class ReindexDocChunksJobHandler(IJobService jobs) : IJobHandler<R
 {
     public Task HandleAsync(ReindexDocChunksJob message, CancellationToken cancellationToken)
         => jobs.ReindexDocChunks(cancellationToken);
+}
+
+// Wait, not Mutex's default: a run that finds the project's previous one still going is queued again, never dropped.
+[Timeout(3600)]
+[Mutex(IndexImportedDocumentsJob.Name, Mode = ConcurrencyMode.Wait)]
+public sealed class IndexImportedDocumentsJob : IJob
+{
+    public const string Name = "imported-document-indexing";
+    public int ProjectId { get; init; }
+}
+public sealed class IndexImportedDocumentsJobHandler(IImportedDocumentIndexer indexer) : IJobHandler<IndexImportedDocumentsJob>
+{
+    public Task HandleAsync(IndexImportedDocumentsJob message, CancellationToken cancellationToken)
+        => indexer.RunAsync(message.ProjectId, cancellationToken);
 }
 
 public sealed class PurgeExpiredMcpAuditLogsJob : IJob;
@@ -328,7 +369,9 @@ The reference host's versions are in `src/Beacon.SampleProject/Warp/Jobs/`.
 using Beacon.Core.Worker;
 using Microsoft.EntityFrameworkCore;
 using Warp.Core;
+using Warp.Core.Concurrency;
 using Warp.Core.Data.Entities;
+using Warp.Core.Helper;
 
 public sealed class BeaconScheduler(
     IPublisher publisher,
@@ -368,6 +411,18 @@ public sealed class BeaconScheduler(
         return id.ToString();
     }
 
+    public bool IndexesDocumentsInBackground => true;
+
+    public async Task<string?> EnqueueDocumentIndexing(int projectId)
+    {
+        // One lock per project, in place of the job's own.
+        var id = await publisher.Enqueue(
+            new IndexImportedDocumentsJob { ProjectId = projectId },
+            new JobParameters().WithMutex($"{IndexImportedDocumentsJob.Name}-{projectId}", ConcurrencyMode.Wait));
+        await publisher.SaveChangesAsync();
+        return id.ToString();
+    }
+
     private async Task RemoveRecurring(string name)
     {
         var job = await warp.Set<RecurringJob>()
@@ -397,7 +452,7 @@ The policy reads the Beacon session, which applies to `/beacon` and the prefixes
 
 ### Live job status in the UI
 
-The reference host also pushes `JobStatusChanged` (Processing / Succeeded / Failed) to the user who started a documentation job or a background task, through the SignalR hub. It tags the job with `BeaconUserId` metadata (the `notifyUserId` Beacon passes: the enqueuing user's hub user id, their `Users.ExternalId`) and a second pipeline behaviour sends the event to `Clients.User` with it; see `src/Beacon.SampleProject/Warp/JobStatusChangedBehavior.cs`. Without it everything works; the UI just does not show live progress for those jobs.
+The reference host also pushes `JobStatusChanged` (Processing / Succeeded / Failed) to the user who started a documentation job or a background task, through the SignalR hub. It tags the job with `BeaconUserId` metadata (the `notifyUserId` Beacon passes: the enqueuing user's hub user id, their `Users.ExternalId`) and a second pipeline behaviour, for jobs only as well, sends the event to `Clients.User` with it; see `src/Beacon.SampleProject/Warp/JobStatusChangedBehavior.cs`. Without it everything works; the UI just does not show live progress for those jobs.
 
 ## Other job runners
 
@@ -446,4 +501,4 @@ Hangfire activates `BeaconHangfireJobs` in a scope per job when you use its ASP.
 - **No automatic retries.** A failed run is recorded and visible in the UI; investigate it rather than retrying blindly. If one of your own jobs needs retries, configure them on that job only.
 - **Worker count vs connection pool.** Each subscription run opens a Beacon context plus a connection to the monitored database. Cap workers so you do not exhaust the pool (the reference host uses `min(2 × CPU, 20)`).
 - **Several instances.** Your runner must make sure a recurring job fires once across the cluster. Warp and Hangfire do this through their database.
-- **A worker host without `Beacon.Api`.** A service that runs Beacon's jobs but serves no Beacon endpoints (a .NET Worker host referencing `Moberg.Beacon.Core` and a database provider only) keeps Core's request principal (`IBeaconRequestPrincipal`), which serves no request; every scope there runs off-request, so mark each job's scope as system work or set the owner it runs as. `Beacon.Api` registers `IBeaconUserContext`; such a host registers its own.
+- **Jobs in a process of their own.** Register it with `AddBeaconWorker`: no `Moberg.Beacon.Api`, no scheduler required, and none of Beacon's routes. → [Worker process](/integrate/worker/)

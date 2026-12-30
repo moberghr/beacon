@@ -5,8 +5,10 @@ using System.Text.Json.Serialization;
 using Beacon.Core.Configuration;
 using Beacon.Core.Data;
 using Beacon.Core.Data.Entities.Projects;
+using Beacon.Core.Data.Enums;
 using Beacon.Core.Helpers;
 using Beacon.Core.HostDocs;
+using Beacon.Core.KnowledgeSources.Websites;
 using Beacon.Core.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -71,7 +73,7 @@ internal static class KnowledgeSourceSyncCodes
     /// <summary>A full pass whose read of the pages to import stopped early (the log names why).</summary>
     public const string ReimportStopped = "reimport_stopped";
 
-    /// <summary>The deployment lock (<c>Beacon:KnowledgeSources:Enabled</c>) is off.</summary>
+    /// <summary>The deployment lock of the source's type (<c>Beacon:KnowledgeSources:Enabled</c>, <c>:Website:Enabled</c>) is off.</summary>
     public const string FeatureOff = "knowledge_sources_off";
 
     public const string NotFound = "not_found";
@@ -138,10 +140,19 @@ internal sealed record KnowledgeSourceSyncResult(string Code)
     /// <summary>The pages whose restriction this run could not tell (and that no listing found restricted).</summary>
     public int UnverifiedPages { get; init; }
 
+    /// <summary>The pages of a website its robots.txt keeps Beacon from: not requested, a stored document archived.</summary>
+    public int ExcludedByRobotsPages { get; init; }
+
     /// <summary>The pages left out because even alone their answer exceeded the client's response size cap.</summary>
     public int OversizedPages { get; init; }
 
     public int PlainTextPages { get; init; }
+
+    /// <summary>
+    /// The new or changed pages left out because their search chunks would be too many or too large together
+    /// (<see cref="HostDocs.ImportedDocumentChunkBudget.Synced"/>); a document stored for such a page is kept as it was.
+    /// </summary>
+    public int OverChunkLimitPages { get; init; }
 
     /// <summary>The pages the full pass imported because they were listed and had no live document.</summary>
     public int ReimportedPages { get; init; }
@@ -149,6 +160,12 @@ internal sealed record KnowledgeSourceSyncResult(string Code)
     public bool ListingComplete { get; init; }
 
     public ConfluenceListingStop ListingStop { get; init; }
+
+    /// <summary>Why the read of a website stopped; null for a Confluence sync.</summary>
+    public WebsiteListingStop? WebsiteStop { get; init; }
+
+    /// <summary>The stable code of why the listing stopped, whatever the source's type.</summary>
+    public string ListingStopCode => WebsiteStop is { } stop ? WebsiteListingStops.CodeOf(stop) : ConfluenceListingStops.CodeOf(ListingStop);
 
     public KnowledgeSourceFullPass FullPass { get; init; }
 
@@ -185,6 +202,7 @@ internal sealed record KnowledgeSourceSyncResult(string Code)
         || CursorCode != null
         || UnverifiedPages > 0
         || OversizedPages > 0
+        || OverChunkLimitPages > 0
         || PlainTextPages > 0;
 
     /// <summary>The code a sync's security event carries: <see cref="KnowledgeSourceSyncCodes.SyncedPartial"/> for a partial one.</summary>
@@ -198,6 +216,7 @@ internal sealed record KnowledgeSourceSyncResult(string Code)
     public int WarningCount => RestrictedPages
         + UnverifiedPages
         + OversizedPages
+        + OverChunkLimitPages
         + PlainTextPages
         + (ListingComplete ? 0 : 1)
         + (FullPass is KnowledgeSourceFullPass.Incomplete or KnowledgeSourceFullPass.Suspect ? 1 : 0)
@@ -311,35 +330,9 @@ internal sealed class KnowledgeSourceSyncService(
     /// </summary>
     internal const int SuspectListingFloor = 10;
 
-    /// <summary>
-    /// The start of every knowledge source's source key, reserved for them: a host documentation source may not use it
-    /// (<see cref="HostDocs.HostDocsRegistration"/>, compared ignoring case).
-    /// </summary>
-    internal const string SourceKeyPrefix = "confluence:";
-
-    /// <summary>The source key of a knowledge source's imported documents.</summary>
+    /// <summary>The source key of a Confluence source's imported documents.</summary>
     internal static string SourceKeyOf(int knowledgeSourceId) =>
-        string.Create(CultureInfo.InvariantCulture, $"{SourceKeyPrefix}{knowledgeSourceId}");
-
-    /// <summary>
-    /// The knowledge source a source key belongs to, or null for a key without <see cref="SourceKeyPrefix"/> (compared
-    /// ignoring case, as host registration refuses it). A reserved key that names no source id is refused, never read as a
-    /// host key.
-    /// </summary>
-    internal static int? KnowledgeSourceIdOf(string sourceKey)
-    {
-        if (!sourceKey.StartsWith(SourceKeyPrefix, StringComparison.OrdinalIgnoreCase))
-        {
-            return null;
-        }
-
-        if (int.TryParse(sourceKey.AsSpan(SourceKeyPrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var id))
-        {
-            return id;
-        }
-
-        throw new ArgumentException("A source key reserved for knowledge sources names no knowledge source.", nameof(sourceKey));
-    }
+        KnowledgeSourceKeys.Of(KnowledgeSourceType.Confluence, knowledgeSourceId);
 
     public async Task<KnowledgeSourceSyncResult> SyncAsync(int knowledgeSourceId, CancellationToken cancellationToken)
     {
@@ -354,15 +347,16 @@ internal sealed class KnowledgeSourceSyncService(
             source = await context.ProjectKnowledgeSources
                 .IgnoreQueryFilters()
                 .Where(x => x.Id == knowledgeSourceId)
+                .Where(x => x.Type == KnowledgeSourceType.Confluence)
                 .Select(x =>
                     new SourceState(
                         x.Id,
                         x.ProjectId,
-                        x.BaseUrl,
-                        x.SpaceKeys,
+                        x.BaseUrl!,
+                        x.SpaceKeys!,
                         x.LabelFilter,
                         x.RootPageId,
-                        x.EncryptedCredentials,
+                        x.EncryptedCredentials!,
                         x.LastSyncedTime,
                         x.LastFullPassTime,
                         x.DisabledTime,
@@ -518,7 +512,13 @@ internal sealed class KnowledgeSourceSyncService(
             stage = "write";
             var written = await writer.WriteAsync(
                 source.ProjectId,
-                [new ImportedDocumentSet(sourceKey, documents, ImportedDocumentRemoval.PartialSet) { RemovePaths = removePaths }],
+                [
+                    new ImportedDocumentSet(sourceKey, documents, ImportedDocumentRemoval.PartialSet)
+                    {
+                        RemovePaths = removePaths,
+                        LeaveOutOver = ImportedDocumentChunkBudget.Synced
+                    }
+                ],
                 cancellationToken);
             if (written.KnowledgeSourceGone)
             {
@@ -553,6 +553,7 @@ internal sealed class KnowledgeSourceSyncService(
                 UnverifiedPages = unverified.Count,
                 OversizedPages = oversized,
                 PlainTextPages = plainText,
+                OverChunkLimitPages = written.LeftOutForChunks,
                 ReimportedPages = reimported,
                 ListingComplete = changed.IsComplete,
                 ListingStop = changed.Stop,
@@ -713,10 +714,11 @@ internal sealed class KnowledgeSourceSyncService(
             || result.CursorCode != null
             || result.UnverifiedPages > 0
             || result.OversizedPages > 0
+            || result.OverChunkLimitPages > 0
             || result.Code == KnowledgeSourceSyncCodes.ListingStalled;
         logger.Log(
             abnormal ? LogLevel.Warning : LogLevel.Information,
-            "Knowledge source {KnowledgeSourceId} synced into project {ProjectId} ({Result}): {Added} added, {Updated} updated, {Unchanged} unchanged, {Removed} archived, {Restricted} restricted, {Unverified} unverified, {Oversized} oversized, {PlainText} kept as plain text, {Reimported} re-imported; listing {ListingStop}, full pass {FullPass} ({FullPassReason}), re-import {ReimportStop}, cursor moved {CursorMoved} ({CursorCode}).",
+            "Knowledge source {KnowledgeSourceId} synced into project {ProjectId} ({Result}): {Added} added, {Updated} updated, {Unchanged} unchanged, {Removed} archived, {Restricted} restricted, {Unverified} unverified, {Oversized} oversized, {OverChunkLimit} over the chunk limit, {PlainText} kept as plain text, {Reimported} re-imported; listing {ListingStop}, full pass {FullPass} ({FullPassReason}), re-import {ReimportStop}, cursor moved {CursorMoved} ({CursorCode}).",
             source.Id,
             source.ProjectId,
             result.ResultCode,
@@ -727,6 +729,7 @@ internal sealed class KnowledgeSourceSyncService(
             result.RestrictedPages,
             result.UnverifiedPages,
             result.OversizedPages,
+            result.OverChunkLimitPages,
             result.PlainTextPages,
             result.ReimportedPages,
             ConfluenceListingStops.CodeOf(result.ListingStop),

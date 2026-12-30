@@ -29,7 +29,8 @@ says the fix. Follow the guide, not memory:
      `Moberg.Beacon.MCP` for MCP;
    - secrets: `ConnectionStrings:BeaconContext` and `Beacon:EncryptionKey` (`openssl rand -base64 32`) in user secrets
      or the secret store, never in a committed file;
-   - an `IBeaconScheduler` on the job runner, with every job marking its scope as system work;
+   - an `IBeaconScheduler` on the job runner, with every job marking its scope as system work (jobs in a process of
+     their own: `AddBeaconWorker`, page `integrate/worker`);
    - `AddBeaconServices(...)` with connectors chained, `UsePostgreSql()` / `UseSqlServer()` last, then the cookie
      authentication (base path `/beacon`), Data Protection, `AddBeaconApiAuthorization()`, `AddBeaconApiServices()`,
      antiforgery, AI and MCP registrations from the guide's `Program.cs`;

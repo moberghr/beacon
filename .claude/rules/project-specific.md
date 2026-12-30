@@ -10,7 +10,7 @@ paths:
 
 ## LLM provider swapping
 
-§9.4 **LLM provider is runtime-swappable.** `LlmProviderManager` holds the active provider; `DelegatingLlmProvider` proxies calls. Provider can change at runtime via admin settings — do NOT bake provider-specific assumptions (model names, token limits, response shape) into handlers. Read provider capabilities through the abstraction.
+§9.4 **LLM provider is runtime-swappable.** `LlmProviderManager` holds the active provider; `DelegatingLlmProvider` proxies calls. Provider can change at runtime via admin settings — do NOT bake provider-specific assumptions (model names, token limits, response shape) into handlers. Read provider capabilities through the abstraction: `ILlmProvider.SupportsTools(tier)` says whether the active model takes tools (a wrapper of `ILlmProvider` forwards it, or its callers get the default `false`). Which models do is kept per provider (`OpenAiTools`, `ClaudeTools`, `BedrockTools`); `OpenAiTools` also picks the API of each OpenAI and Azure OpenAI request (Chat Completions, or the Responses API of `OpenAiResponses`, always sent with `store: false`; a caller never sees which); an unknown OpenAI or Bedrock model is reported as taking none, an unknown Claude model or an Azure deployment name that does not say its model as taking them.
 
 ## Result objects and errors
 

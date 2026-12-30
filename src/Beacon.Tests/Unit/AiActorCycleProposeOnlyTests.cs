@@ -619,7 +619,7 @@ public partial class AiActorCycleProposeOnlyTests
             ActorContexts(actor),
             new Beacon.Core.BeaconConfiguration());
 
-        var result = await handler.Handle(new GetAiActorPlanQuery { PlanId = 40 }, CancellationToken.None);
+        var result = await handler.HandleAsync(new GetAiActorPlanQuery { PlanId = 40 }, CancellationToken.None);
 
         result!.ExpiresAt.Should().Be(Now.AddDays(proposedDaysAgo + 7));
         result.IsExpired.Should().Be(expired);

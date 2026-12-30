@@ -1,7 +1,7 @@
 using Beacon.Core.Authorization;
 using Beacon.Core.Notifications;
 using Beacon.Core.Services;
-using MediatR;
+using Warp.Core.Handlers;
 
 namespace Beacon.Core.Handlers.Subscriptions;
 
@@ -10,7 +10,7 @@ internal sealed class GetSubscriptionAnomalyChartHandler(
     IProjectAccessEvaluator projectAccess)
     : IRequestHandler<GetSubscriptionAnomalyChartQuery, GetSubscriptionAnomalyChartResult>
 {
-    public async Task<GetSubscriptionAnomalyChartResult> Handle(GetSubscriptionAnomalyChartQuery request, CancellationToken cancellationToken)
+    public async Task<GetSubscriptionAnomalyChartResult> HandleAsync(GetSubscriptionAnomalyChartQuery request, CancellationToken cancellationToken)
     {
         // The chart's points are the stored runs the caller may read (StoredRunAccess).
         var data = await anomalyDetectionService.GetAnomalyChartDataAsync(

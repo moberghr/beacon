@@ -4,7 +4,7 @@ using Beacon.Core.Data;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.Models;
 using Beacon.Core.Services.Metadata;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.SecurityAudit;
 
@@ -32,7 +32,7 @@ internal sealed class UpdateSchemaRelationshipHandler(
     internal const string ChangedSinceLoadedMessage =
         "The relationship changed since you loaded it: reload the relationships and try again.";
 
-    public async Task<UpdateSchemaRelationshipResult> Handle(UpdateSchemaRelationshipCommand request, CancellationToken cancellationToken)
+    public async Task<UpdateSchemaRelationshipResult> HandleAsync(UpdateSchemaRelationshipCommand request, CancellationToken cancellationToken)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
 

@@ -94,7 +94,8 @@ Every action belongs to one category, the part of its name before the dot.
 | `auth.session_ended` | Beacon ended a session: refused at sign-in or at a check against the user store (the user was disabled, archived or their sessions revoked), with the reason. |
 | `auth.sso_signed_in` | A single sign-on was admitted. |
 | `auth.sso_refused` | A single sign-on was refused, with the reason; the subject only as its keyed hash. |
-| `auth.mcp_caller_refused` | A validated bearer token on `/beacon/mcp` was mapped to no caller (`refused`), with the reason code (`tenant_not_allowed`, `audience_not_allowed`, `subject_missing`, `not_access_token`, `system_not_configured`, `user_callers_off`, `role_or_group_missing`, `provisioning_refused`, `access_reconciler_missing`, `access_not_updated`); the caller only as its keyed hash. At most 60 a minute per instance are recorded; every refusal is logged (event 9129). |
+| `auth.mcp_caller_refused` | A validated bearer token on `/beacon/mcp` was mapped to no caller (`refused`), with the reason code (`tenant_not_allowed`, `audience_not_allowed`, `subject_missing`, `not_access_token`, `issuer_not_allowed`, `scope_missing`, `client_not_allowed`, `system_not_configured`, `user_callers_off`, `role_or_group_missing`, `provisioning_refused`, `access_reconciler_missing`, `access_not_updated`); the caller only as its keyed hash. At most 60 a minute per instance are recorded; every refusal is logged (event 9129). |
+| `auth.mcp_request_refused` | An MCP request other than a tool call (`tools/list`, resources, prompts, completions) was refused inside the MCP server (`refused`) because the caller has no Execute scope (`no_execute_scope`), is a browser session (`browser_session`) or is not signed in (`not_signed_in`); the method as a fixed code (`tools_list`, `resources_list`, `resources_templates_list`, `resources_read`, `resources_subscribe`, `resources_unsubscribe`, `prompts_list`, `prompts_get`, `completion_complete`, `logging_set_level`, `server_discover`) or `other`, never the text the caller sent. One caller leaves at most one event per reason and method in 10 minutes (all callers that are not signed in count as one), and at most 120 events are recorded in that time, per instance; every refusal is logged. A refused tool call is a row of the MCP audit instead, and a request refused because the caller is served imported documents only is `access.document_audience_refused`. |
 | `auth.setup_token_refused` | First-run setup was attempted with a setup token that does not match. |
 | `auth.user_locked_out` | An internal user's password sign-in was locked after too many wrong passwords in a row (`Beacon:RateLimits:Lockout`); names the user, with the number of attempts, the lockout length in minutes and when it ends. With `Beacon:RateLimits:BreakGlassThrottle` on, also a break-glass account's delay (`breakGlassDelay`, `delaySeconds`), recorded in place of that wrong password's `auth.password_sign_in_failed`. |
 
@@ -104,7 +105,7 @@ Every action belongs to one category, the part of its name before the dot.
 |---|---|
 | `identity.super_admin_created` | First-run setup created the super admin. |
 | `identity.user_created` | An administrator created a user. |
-| `identity.user_provisioned` | Single sign-on created a user at their first sign-in. |
+| `identity.user_provisioned` | Single sign-on created a user at their first sign-in, or the [host's user resolver](/security/user-management/#keep-users-in-step-from-host-code) created one (`source` = `host_resolver`, as on every change it makes). |
 | `identity.user_updated` | A user's account changed (which fields changed, as flags, and whether their sessions and API keys ended with it). |
 | `identity.user_enabled`, `identity.user_disabled`, `identity.user_archived` | A user was enabled, disabled or archived (with how many of their API keys were revoked). |
 | `identity.last_super_admin_change_refused` | Disabling or archiving the last (enabled) super admin was refused; the event is `refused` and carries the attempt as a code. |
@@ -119,7 +120,9 @@ Every action belongs to one category, the part of its name before the dot.
 **Project access** (`access`): `access.project_created`, `access.member_added`, `access.member_role_changed`,
 `access.member_removed`, `access.access_mode_changed` (a project opened or restricted), `access.data_sources_linked`,
 `access.data_source_unlinked`, `access.repository_token_changed` (whether a token is now set, never the token),
-`access.repository_scan_requested`, `access.repository_scan_ran` (a background scan ended: its task, the ids of the
+`access.document_audience_refused` (a caller served imported documents only asked for anything else over REST, for the
+realtime hub, or for something over MCP that is not a tool call, such as resources or prompts; its refused tool calls are
+in the MCP audit), `access.repository_scan_requested`, `access.repository_scan_ran` (a background scan ended: its task, the ids of the
 repositories it scanned and how many failed, were partial or were not scanned; `refused` with the reason when the task
 was skipped). Events recorded before dashboards were removed keep their
 `access.dashboard_shared` and `access.dashboard_share_revoked` actions and the `dashboard` resource type, and the page
@@ -480,7 +483,7 @@ data contract rule. (MCP calls have their own [audit](/mcp/observability-and-aud
   break with a leading `'`, so a spreadsheet reads it as text.
 - **Retention.** Rows are kept forever unless `Beacon:Audit:ExecutionLog:RetentionDays` is set (greater than zero);
   schedule `IExecutionLogRetentionService.PurgeExpiredAsync` daily (the sample host's `execution-log-retention` job),
-  which deletes the older rows and logs `Beacon.Audit` event 9111. The log grows with every statement Beacon runs, one row
+  which deletes the older rows and logs `Beacon.Audit` event 9117. The log grows with every statement Beacon runs, one row
   per column value sample of a metadata scan included, so set a retention that fits your storage.
 - **Not sealed.** The execution log is evidence, not signed like the trail.
 
@@ -506,6 +509,7 @@ to keep a copy Beacon's database cannot change.
 | 9114 | `AuditTableCheckpoint` | Information | Each run of the verification, once per sealed table. | `Store`, `FromRowId`, `MaxRowId`, `Checked`, `Failed`, `Unsealed`, `LastHmac`, `KeyId`, `SealedFromRowId`, `NeverCommitted`, `WaitingForRowId` |
 | 9115 | `SecurityAuditRequiredEventNotWritten` | Error | While `Beacon:Audit:Required` is on, a successful sign-in was refused because its event could not be written. | `Action` |
 | 9116 | `SecurityAuditExemptEventNotWritten` | Error | While `Beacon:Audit:Required` is on, a break-glass sign-in was admitted although its event could not be written. | `Action` |
+| 9117 | `ExecutionLogPurged` | Information | The execution log's retention purge ran. | Deleted count, cutoff |
 
 Match a log-stream copy to its row by `EventGuid`. The copy holds the same identifiers, codes and digests as the row,
 nothing more.
@@ -731,7 +735,7 @@ lets a deployment pin the MCP audit's content on. See
 - **Alert on two counters.** `beacon.security_audit.write_failures` (an event written on its own was not stored, and the
   log stream holds it as 9107 with `Persisted=False`; or a purge did not run, 9110) and
   `beacon.security_audit.verification_failures` (stored events failed verification, 9108). Ship the `Beacon.Audit` events
-  9104 to 9116 to your SIEM; the database stays the source of truth, the 9104 copy is best-effort.
+  9104 to 9117 to your SIEM; the database stays the source of truth, the 9104 copy is best-effort.
 - **Reads of audit data fail closed.** `GET /security-audit`, `POST /security-audit/verify`, `GET /mcp/audit` and
   `GET /users/{id}/owned-resources` are recorded in the trail before they return anything and fail when that record
   cannot be written (so they fail while the database cannot take writes). An identical read by the same actor within 60

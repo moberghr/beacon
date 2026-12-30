@@ -16,6 +16,7 @@ using Beacon.Core.Services;
 using Beacon.Core.SqlServer;
 using Beacon.Core.Worker;
 using Beacon.Tests.Common;
+using Warp.Core.Handlers;
 
 namespace Beacon.Tests.Unit.Hosting;
 
@@ -44,7 +45,7 @@ public class WorkerHostResolutionTests
     [Test]
     public void AWorkerHostWithUserManagement_PassesContainerValidation()
     {
-        // The generic host validates the container on build in Development: every registered service, Core's MediatR
+        // The generic host validates the container on build in Development: every registered service, Core's request
         // handlers too, must be constructible without an HTTP context accessor.
         var act = () => WorkerHost(new Mock<IUserManagementService>().Object, validate: true).Dispose();
 
@@ -204,6 +205,19 @@ public class WorkerHostResolutionTests
         if (users != null)
         {
             services.AddSingleton(users);
+        }
+
+        // The mediator registers the handlers and behaviours of every assembly whose code has run in the process. This host
+        // uses Beacon.Core only, but other tests of this run use Beacon.AI and the sample host.
+        var foreignRegistrations = services
+            .Where(x => !x.IsKeyedService)
+            .Where(x => x.ServiceType.Namespace == typeof(IMediator).Namespace)
+            .Where(x => x.ImplementationType?.Assembly.GetName().Name?.StartsWith("Beacon.", StringComparison.Ordinal) == true)
+            .Where(x => x.ImplementationType!.Assembly != typeof(ServiceConfiguration).Assembly)
+            .ToList();
+        foreach (var registration in foreignRegistrations)
+        {
+            services.Remove(registration);
         }
 
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = validate });

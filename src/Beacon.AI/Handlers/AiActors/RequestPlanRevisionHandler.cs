@@ -1,4 +1,4 @@
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Beacon.AI.Services.Ai.AiActor;
@@ -16,7 +16,7 @@ internal sealed class RequestPlanRevisionHandler(
     IDbContextFactory<BeaconContext> contextFactory)
     : IRequestHandler<RequestPlanRevisionCommand, RequestPlanRevisionResult>
 {
-    public async Task<RequestPlanRevisionResult> Handle(
+    public async Task<RequestPlanRevisionResult> HandleAsync(
         RequestPlanRevisionCommand request,
         CancellationToken cancellationToken)
     {

@@ -65,7 +65,7 @@ public class DeliveryEventTests
     {
         var store = new ChangeApprovalStore();
 
-        var created = await CreateHandler(store, new BeaconConfiguration()).Handle(Create(Destination), CancellationToken.None);
+        var created = await CreateHandler(store, new BeaconConfiguration()).HandleAsync(Create(Destination), CancellationToken.None);
 
         var recipientCreated = _audit.Single(Destination, Secret, "hooks.example.com", "ops hook");
         recipientCreated.Should().BeEquivalentTo(
@@ -81,7 +81,7 @@ public class DeliveryEventTests
     {
         var store = new ChangeApprovalStore();
 
-        await CreateHandler(store, TestChangeApprovals.On()).Handle(Create(Destination), CancellationToken.None);
+        await CreateHandler(store, TestChangeApprovals.On()).HandleAsync(Create(Destination), CancellationToken.None);
         store.Commit();
 
         var request = store.Requests.Should().ContainSingle().Subject;
@@ -106,7 +106,7 @@ public class DeliveryEventTests
         var store = new ChangeApprovalStore();
         var recipient = store.AddRecipient(Destination);
 
-        await UpdateHandler(store).Handle(Update(recipient, Moved), CancellationToken.None);
+        await UpdateHandler(store).HandleAsync(Update(recipient, Moved), CancellationToken.None);
 
         var updated = _audit.Single(Destination, Moved, Secret, "elsewhere");
         updated.Should().BeEquivalentTo(
@@ -125,7 +125,7 @@ public class DeliveryEventTests
         var store = new ChangeApprovalStore();
         var recipient = store.AddRecipient(Destination, headersJson: "{\"X-Api-Key\":\"old-value-123\"}");
 
-        await UpdateHandler(store).Handle(Update(recipient, null, headersJson: "{\"X-Api-Key\":\"new-value-456\"}"), CancellationToken.None);
+        await UpdateHandler(store).HandleAsync(Update(recipient, null, headersJson: "{\"X-Api-Key\":\"new-value-456\"}"), CancellationToken.None);
 
         var updated = _audit.Single("old-value-123", "new-value-456", Destination);
         updated.DetailsJson.Should().Contain("\"destinationChanged\":false,\"secretChanged\":true");
@@ -137,7 +137,7 @@ public class DeliveryEventTests
         var store = new ChangeApprovalStore();
         var recipient = store.AddRecipient(Destination);
 
-        await UpdateHandler(store).Handle(Update(recipient, null), CancellationToken.None);
+        await UpdateHandler(store).HandleAsync(Update(recipient, null), CancellationToken.None);
 
         _audit.Events.Should().BeEmpty();
         recipient.ModifiedByUserId.Should().BeNull();
@@ -149,7 +149,7 @@ public class DeliveryEventTests
         var store = new ChangeApprovalStore();
         var recipient = store.AddRecipient(Destination);
 
-        await UpdateHandler(store).Handle(Update(recipient, null, name: "night shift pager"), CancellationToken.None);
+        await UpdateHandler(store).HandleAsync(Update(recipient, null, name: "night shift pager"), CancellationToken.None);
 
         _audit.Single("night shift pager", "ops hook").DetailsJson.Should().Contain("\"destinationChanged\":false,\"secretChanged\":false,\"nameChanged\":true");
     }
@@ -160,7 +160,7 @@ public class DeliveryEventTests
         var store = new ChangeApprovalStore();
         var recipient = store.AddRecipient(Destination);
 
-        await DeleteHandler(store).Handle(new DeleteRecipientCommand(recipient.Id), CancellationToken.None);
+        await DeleteHandler(store).HandleAsync(new DeleteRecipientCommand(recipient.Id), CancellationToken.None);
 
         _audit.Single(Destination).Should().BeEquivalentTo(
             new { Action = SecurityAuditActions.RecipientDeleted, ResourceId = recipient.Id.ToString(), DetailsJson = (string?)null },
@@ -179,7 +179,7 @@ public class DeliveryEventTests
         var store = new ChangeApprovalStore();
         var recipient = store.AddRecipient(Destination);
 
-        await WorkflowUpdateHandler(store).Handle(Update(recipient, Moved), CancellationToken.None);
+        await WorkflowUpdateHandler(store).HandleAsync(Update(recipient, Moved), CancellationToken.None);
         store.Commit();
 
         var request = store.Requests.Should().ContainSingle().Subject;
@@ -224,7 +224,7 @@ public class DeliveryEventTests
         var recipient = store.AddRecipient(Destination);
         recipient.Subscriptions.Add(new Subscription { Id = 70, QueryId = 3, CronExpression = "0 * * * *" });
 
-        var act = () => DeleteHandler(store).Handle(new DeleteRecipientCommand(recipient.Id), CancellationToken.None);
+        var act = () => DeleteHandler(store).HandleAsync(new DeleteRecipientCommand(recipient.Id), CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>();
         _audit.Events.Should().BeEmpty();
@@ -401,10 +401,10 @@ public class DeliveryEventTests
         subscription.SlaHours = 24;
         var handler = new SetSubscriptionSlaHandler(world.Factory(), RecordingSecurityAudit.Accessor(RecordingSecurityAudit.User(AdaId, Ada)), _audit, _time);
 
-        await handler.Handle(new SetSubscriptionSlaCommand(subscription.Id, 24), CancellationToken.None);
+        await handler.HandleAsync(new SetSubscriptionSlaCommand(subscription.Id, 24), CancellationToken.None);
         _audit.Events.Should().BeEmpty();
 
-        await handler.Handle(new SetSubscriptionSlaCommand(subscription.Id, 8), CancellationToken.None);
+        await handler.HandleAsync(new SetSubscriptionSlaCommand(subscription.Id, 8), CancellationToken.None);
 
         var changed = _audit.Single();
         changed.Action.Should().Be(SecurityAuditActions.SubscriptionSlaChanged);
@@ -413,7 +413,7 @@ public class DeliveryEventTests
     }
 
     // Attribution is always the caller's: no command, request or DTO a client or a host sends can carry who created or
-    // changed a resource, or when. Scanned, not listed: every MediatR request, every body an endpoint binds, the inputs of
+    // changed a resource, or when. Scanned, not listed: every mediator request, every body an endpoint binds, the inputs of
     // the services a host calls, and every Beacon type reachable from their properties.
     [Test]
     public void NoRequestShape_CarriesAttribution()

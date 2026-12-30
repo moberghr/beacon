@@ -1,5 +1,5 @@
 using Beacon.Core.Data;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Authorization;
 using Beacon.Core.Authorization.ProjectAccess;
@@ -10,7 +10,7 @@ namespace Beacon.Core.Handlers.Home;
 internal sealed class GetHomeTrendsHandler(IDbContextFactory<BeaconContext> contextFactory, IProjectAccessEvaluator projectAccess)
     : IRequestHandler<GetHomeTrendsQuery, GetHomeTrendsResult>
 {
-    public async Task<GetHomeTrendsResult> Handle(GetHomeTrendsQuery request, CancellationToken cancellationToken)
+    public async Task<GetHomeTrendsResult> HandleAsync(GetHomeTrendsQuery request, CancellationToken cancellationToken)
     {
         var days = request.WindowDays;
         var readable = (await projectAccess.GetScopeAsync(cancellationToken)).For(ProjectAction.Read);

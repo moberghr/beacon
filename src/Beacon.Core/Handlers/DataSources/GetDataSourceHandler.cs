@@ -1,5 +1,5 @@
 using Beacon.Core.Data;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Authorization;
 using Beacon.Core.ChangeApprovals;
@@ -18,7 +18,7 @@ internal sealed class GetDataSourceHandler(
     BeaconConfiguration configuration)
     : IRequestHandler<GetDataSourceQuery, DataSourceEntry?>
 {
-    public async Task<DataSourceEntry?> Handle(GetDataSourceQuery request, CancellationToken cancellationToken)
+    public async Task<DataSourceEntry?> HandleAsync(GetDataSourceQuery request, CancellationToken cancellationToken)
     {
         var scope = await projectAccess.GetScopeAsync(cancellationToken);
         var readable = scope.For(ProjectAction.Read);

@@ -40,10 +40,17 @@ the event id, category, level and trace ids with no OpenTelemetry needed:
     "Console": {
       "FormatterName": "json",
       "FormatterOptions": { "IncludeScopes": true }
-    }
+    },
+    "LogLevel": { "Microsoft.AspNetCore": "Warning" }
   }
 }
 ```
+
+The `Warning` level keeps out ASP.NET Core's own request messages, which contain the full URL of each request.
+
+Scopes carry the trace ids, and also the full path of each request (`RequestPath`), which can hold text a caller wrote.
+Drop that field in your log pipeline, or turn its scope off, which also removes `TraceId` and `SpanId` unless
+OpenTelemetry tracing is on: [Request paths in log scopes](/mcp/observability-and-audit/#request-paths-in-log-scopes).
 
 Make sure the log level for the category lets Information through (`"Beacon.Audit": "Information"` under
 `Logging:LogLevel`): the copies of committed events are Information, and a filtered category drops them.
@@ -73,11 +80,12 @@ Ship the stream with whatever reads your container's stdout, such as the `awslog
 | 9114 | `AuditTableCheckpoint` | Information | One per sealed table per verification run: keep these with the 9109 checkpoints |
 | 9115 | `SecurityAuditRequiredEventNotWritten` | Error | A successful sign-in was refused because its event could not be written (`Beacon:Audit:Required` on): alert on it |
 | 9116 | `SecurityAuditExemptEventNotWritten` | Error | A break-glass sign-in was admitted although its event could not be written (`Beacon:Audit:Required` on): alert on it |
+| 9117 | `ExecutionLogPurged` | Information | The execution log's retention purge ran |
 
 The full field list is in [MCP observability and audit](/mcp/observability-and-audit/#the-beaconaudit-log-event-catalogue)
 and [Shipping to a SIEM](/security/audit-trail/#shipping-to-a-siem).
 
-The structured security log events 7101 to 7123 (membership and role changes, sessions, break-glass sign-ins, refused
+The structured security log events 7101 to 7126 (membership and role changes, sessions, break-glass sign-ins, refused
 access, row data sent to an LLM, and more) have their own ids: route them too. The list is in the
 [security model](/security/#12-audit-and-security-events). Alert at least on 7119 (break-glass), 7113 and 7114 (role
 changes, new users), 7115 (write targets) and 7116 (a statement tried to end SQL Server's read-only transaction).
@@ -123,7 +131,8 @@ Beacon registers no exporter. Reference the OpenTelemetry packages your platform
 builder.Services.AddOpenTelemetry()
     .ConfigureResource(x => x.AddService(serviceName: "your-app"))
     .WithTracing(x => x
-        .AddAspNetCoreInstrumentation()
+        // No HTTP span for pushed documents: their URLs hold the document's path (Beacon.Api.Telemetry).
+        .AddAspNetCoreInstrumentation(y => y.Filter = z => !PushedDocumentRequests.IsPushedDocumentRequest(z.Request))
         .AddBeaconInstrumentation()      // source: "Beacon"
         .AddBeaconMcpSdkTracing()        // source: "Experimental.ModelContextProtocol", status descriptions cleared
         .AddOtlpExporter())

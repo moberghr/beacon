@@ -88,7 +88,7 @@ When your key reaches more than one project, the client must pass `project_id` o
 | **Authentication** | Required: `Authorization: Bearer sk-sem_…` (an API key with the `Execute` scope) or a mapped [Entra ID](/mcp/entra-callers/) bearer token |
 | **Sessions** | Hybrid: stateless-protocol clients need no session; initialize-handshake clients get an `Mcp-Session-Id` (idle timeout 30 minutes) |
 
-Map the server with `app.MapBeaconMcp()`, which mounts `/beacon/mcp` behind the Execute-scope policy (registered by `AddBeaconApiAuthorization()`): an API key or mapped Entra caller without the `Execute` scope gets `403`. Do not map it with `app.MapMcp("/beacon/mcp").RequireAuthorization()`, because the default policy admits any authenticated caller. The MCP layer also refuses a caller that lacks the `Execute` scope and a caller that is not authenticated, over HTTP or over a transport without an HTTP request (such as stdio). A host that maps the route with a weaker policy therefore still fails closed, but it loses the `403` at the door. A tool call answers a tool error (no tool runs, and the refusal is audited like any tool call), and every other request except `initialize` and `ping` (`tools/list`, resources, prompts, completions) answers a JSON-RPC error. Clients exchange JSON-RPC messages with the single `/beacon/mcp` endpoint over the Streamable HTTP transport; the server streams responses back on the same connection.
+Map the server with `app.MapBeaconMcp()`, which mounts `/beacon/mcp` behind the Execute-scope policy (registered by `AddBeaconApiAuthorization()`): an API key or mapped Entra caller without the `Execute` scope gets `403`. Do not map it with `app.MapMcp("/beacon/mcp").RequireAuthorization()`, because the default policy admits any authenticated caller. The MCP layer also refuses a caller that lacks the `Execute` scope and a caller that is not authenticated, over HTTP or over a transport without an HTTP request (such as stdio). A host that maps the route with a weaker policy therefore still fails closed, but it loses the `403` at the door. A tool call answers a tool error (no tool runs, and the refusal is audited like any tool call), and every other request except `initialize` and `ping` (`tools/list`, resources, prompts, completions) answers a JSON-RPC error. Such a refused request is recorded in the [security audit trail](/security/audit-trail/) as `auth.mcp_request_refused`, at most once per caller, reason and method in 10 minutes. Clients exchange JSON-RPC messages with the single `/beacon/mcp` endpoint over the Streamable HTTP transport; the server streams responses back on the same connection.
 
 **Sessions and load balancers.** Clients that speak the stateless protocol are served without a session, so any instance behind a plain load balancer can answer any request. Clients that start with the `initialize` handshake get an `Mcp-Session-Id`, and their follow-up requests must reach the instance that holds that session: run several instances behind session affinity for them. A session idle for 30 minutes is closed, and the client starts a new one.
 
@@ -109,7 +109,7 @@ https://<host>/beacon/mcp
 
 Authentication is a bearer token in the `Authorization` header: a Beacon API key with the `Execute` scope (`Read` keys cannot reach the MCP tools), for clients that let you set a header. Clients that sign in with OAuth find the discovery documents below; Beacon does not run an OAuth server, so those clients sign users in with Microsoft Entra ID (see [Connect Claude](/mcp/entra-callers/#connect-claude-claudeai--claude-desktop-custom-connector)).
 
-Agent platforms can instead call with **Microsoft Entra ID tokens**, either on behalf of a user or as a system identity. Beacon configuration decides their projects and scope. See [Entra ID callers on MCP](/mcp/entra-callers/).
+Agent platforms can instead call with **Microsoft Entra ID tokens**, either on behalf of a user or as a system identity. Beacon configuration decides their projects and scope. See [Entra ID callers on MCP](/mcp/entra-callers/). Users of another OpenID Connect provider can call the same way: [OpenID Connect callers](/mcp/oidc-callers/).
 
 ### Discovery endpoints
 
@@ -159,6 +159,9 @@ Get an overview of the project: data sources, schemas, tables, quality scores, a
 |-----------|------|----------|-------------|
 | `project_id` | integer | No | Specify project if your API key has access to multiple projects |
 | `format` | string | No | `overview` (default) or `agents_md`: a deterministic project brief for an agent workspace's `AGENTS.md` (see [Host Docs](/mcp/host-docs/#on-the-mcp-surface)) |
+| `audience` | string | No | Whom the answer is for: `project`, `signed_in` or `public`. The last two return only [imported documents](/mcp/host-docs/) that audience may read. Omit it for the most the credential allows; a wider audience than that is refused |
+
+For `signed_in` and `public` the overview is the project's name and its documents for that audience; `agents_md` is refused.
 
 **Example response** (markdown):
 ```markdown
@@ -295,7 +298,10 @@ Retrieve AI-generated documentation at three levels of detail.
 | `table_name` | string | No | Get detailed docs for a specific table or API endpoint |
 | `schema_name` | string | No | Schema name or API tag (optional qualifier for table_name) |
 | `response_format` | string | No | (any response is also cut at the project's `MaxResultBytes` with a truncation note) `concise` (summary sections) or `detailed` (everything). Project level defaults to `concise`; data-source, table and document level default to `detailed` |
-| `document` | string | No | Path (or exact title) of a [host-imported document](/mcp/host-docs/); returns it in full |
+| `document` | string | No | [Name](/mcp/host-docs/#document-names) of an imported document, as the listing and `search` show it; returns it in full. Its path or exact title works too while no other document shares it, otherwise the answer is an error that lists the names |
+| `audience` | string | No | Whom the answer is for: `project`, `signed_in` or `public`. The last two return only [imported documents](/mcp/host-docs/) that audience may read. Omit it for the most the credential allows; a wider audience than that is refused |
+
+For `signed_in` and `public` only the document listing and `document` are available; a data source, schema or table is refused.
 
 **Three levels:**
 
@@ -307,11 +313,11 @@ Table documentation, code references and lineage come from the resolved project 
 
 The quality rules on table level are those of the table's enabled data contracts, each as its contract's latest evaluation found it: a disabled rule, a Custom SQL rule waiting for approval and a rule added since are not listed. Each result is shown as a status Beacon writes itself, never the result's stored text: the rule's outcome in words (`3 duplicate values found`, `Data is stale`, `The rule did not complete`) with, for a failed built-in rule, the number its actual value starts with. A Custom SQL rule shows only `Custom check passed` or `Custom check failed`: its `message` and `actual_value` are whatever its query returned, and never reach the model.
 
-When the host ships documents with [`ExposeDocs`](/mcp/host-docs/), the project-level response ends with an *Imported documents* listing (title + path) and `document: "<path>"` returns one of them.
+When the host ships documents with [`ExposeDocs`](/mcp/host-docs/), the project-level response ends with an *Imported documents* listing (title + [name](/mcp/host-docs/#document-names)) and `document: "<name>"` returns one of them.
 
 ### `search`
 
-Search tables, columns, and documentation across all data sources in the project. The keyword arm matches the words of the query, not the query as one string: "how do I request annual leave" looks for `request`, `annual` and `leave` (function words and single characters are dropped, at most 8 words, and words keep their underscores, so `order_items` stays one), and a result holding more of the words ranks higher. Keyword matching is fused with embedding-based semantic matching (reciprocal rank fusion) when a [local embedder](/mcp/knowledge-base/#local-embeddings) is configured; without one, search falls back to keyword-only rather than failing.
+Search tables, columns, and documentation across all data sources in the project. The keyword arm matches the words of the query, not the query as one string: "how do I request annual leave" looks for `request`, `annual` and `leave` (function words and single characters are dropped, at most 8 words, and words keep their underscores, so `order_items` stays one), and a result holding more of the words ranks higher. A word that begins or ends with an underscore, such as `__init__`, is also found in a document whose Markdown escapes it (`\_\_init\_\_`), as the text of an uploaded Word file does. Keyword matching is fused with embedding-based semantic matching (reciprocal rank fusion) when a [local embedder](/mcp/knowledge-base/#local-embeddings) is configured; without one, search falls back to keyword-only rather than failing.
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
@@ -319,8 +325,9 @@ Search tables, columns, and documentation across all data sources in the project
 | `project_id` | integer | No | None | Specify project if needed |
 | `max_results` | integer | No | `20` | Maximum results to return (max: 50) |
 | `offset` | integer | No | `0` | Result offset for paging, max `200`. Use it with `max_results` to page through large result sets |
+| `audience` | string | No | None | Whom the answer is for: `project`, `signed_in` or `public`. The last two return only [imported documents](/mcp/host-docs/) that audience may read. Omit it for the most the credential allows; a wider audience than that is refused |
 
-Each result line includes the item type (`[TABLE]`, `[COLUMN]`, `[DOC]`, or `[IMPORTED_DOC]` with the document path for [host-imported documents](/mcp/host-docs/)), the data source and schema-qualified table (plus the column name for column hits), and the description, ordered by relevance. When more matches exist beyond the current page, the response ends with an explicit note giving the `offset` to request next.
+Each result line includes the item type (`[TABLE]`, `[COLUMN]`, `[DOC]`, or `[IMPORTED_DOC]` with the [document name](/mcp/host-docs/#document-names) for [imported documents](/mcp/host-docs/)), the data source and schema-qualified table (plus the column name for column hits), and the description, ordered by relevance. When more matches exist beyond the current page, the response ends with an explicit note giving the `offset` to request next.
 
 ### `feedback`
 
@@ -493,8 +500,12 @@ The tabs:
 | `learningSignalRetentionDays` | 1–36,500 |
 | `learningAutoApproveThreshold` | 0–1 |
 | `maxExplainCost` | blank (no limit), or 0–9,999,999,999,999,999.99 |
-| `maxResultBytes`, `maxConcurrentQueriesPerKey`, `selfConsistencyCandidateCount`, `selfConsistencyMinTables`, `exemplarTopK`, `glossaryTopK`, `docChunkTopK`, `goldenExemplarTopK`, `docChunkWindowSentences`, `learningReplayMinFlips` | at least 1 |
-| `learningInjectionBudgetChars`, `goldenExemplarBudgetChars`, `valueGroundingMaxProbes`, `docChunkOverlapSentences` | at least 0 (0 = none) |
+| `maxResultBytes`, `maxConcurrentQueriesPerKey`, `selfConsistencyCandidateCount`, `selfConsistencyMinTables`, `exemplarTopK`, `glossaryTopK`, `goldenExemplarTopK`, `learningReplayMinFlips` | at least 1 |
+| `docChunkWindowSentences`, `docChunkTopK` | 1–50 |
+| `docChunkOverlapSentences` | 0–49 (0 = none) |
+| `learningInjectionBudgetChars`, `goldenExemplarBudgetChars`, `valueGroundingMaxProbes` | at least 0 (0 = none) |
+
+A document chunk setting (`docChunkWindowSentences`, `docChunkOverlapSentences`, `docChunkTopK`) stored above its maximum before these maximums existed is read as the maximum, globally and as a project's override, and reported as clamped. The stored value is not rewritten, and a save that sends it back unchanged is accepted, so it does not block a save of other settings; a save that changes it must bring it into the range.
 
 A statement timeout, result size or concurrency limit of 0 or less stored before these checks is read as its default (30 seconds, 262,144 bytes, 4) globally, and as no override (the global value) for a project; a statement timeout above 3600 seconds is read as 3600. Each such field is reported as clamped. The **Max result size** here bounds what an MCP tool returns; the deployment's `Beacon:Query:MaxResultBytes` bounds what is read from the data source.
 
@@ -559,7 +570,7 @@ or screened, and each is logged:
 | Distinct column values in documentation prompts (`column-values`, enum discovery) | sample-value collection on for the project and every project sharing the source | the same name and value rules |
 | Result rows in the eval judge's prompt (`result-rows`) | the eval judge on (off by default) and content retention on | PII columns masked, at most 20 rows |
 | Database errors in repair prompts and in lesson extraction (`database-errors` for lesson extraction) | an `ask` or cross-source `ask` repair after a failed dry run or execution; the learning job mining failed `ask` signals | redacted by class ([Database errors](#database-errors)); under the lock repair prompts and lesson extraction send only the class and code |
-| Stored documentation of the business-domain, data-model and glossary sections (`stored-documentation`), which can list values discovered in the data | knowledge answers: the documentation, its chunks and the project search results cut from these sections (keyword and semantic); documentation chunks in the `ask` prompt (`EnableDocChunksInAsk`, off by default); contextual-retrieval blurbs of documentation chunks; a documentation instruction on such a section | under the lock these sections, their chunks and their search results are left out of knowledge answers, the `ask` prompt and blurbs, and an instruction on one is refused (`400`); regenerate the documentation instead |
+| Stored documentation of the business-domain, data-model and glossary sections (`stored-documentation`), which can list values discovered in the data | knowledge answers: the documentation, its chunks and the project search results cut from these sections (keyword and semantic); documentation chunks in the `ask` prompt (`EnableDocChunksInAsk`, off by default); contextual-retrieval blurbs of documentation chunks; a documentation instruction on such a section | under the lock these sections, their chunks and their search results are left out of knowledge answers, the `ask` prompt and blurbs, and an instruction on one is refused (`400`); regenerate the documentation instead. A section whose type cannot be told or is unknown counts as one of these |
 
 - **The deployment lock `Beacon:Mcp:ForbidRowDataToLlm`** (off by default) pins sample-value collection, value grounding
   and the eval judge off for the global settings and every project: no sample is collected or shown, no value is probed,
@@ -568,9 +579,14 @@ or screened, and each is logged:
   request that would turn one of the three settings on answers `409`, and a project override of one is refused even when
   it agrees with the lock; a save under the lock keeps the values stored before it (globally and per project), so
   lifting the lock restores them. After startup the host logs one warning listing the stored rows the lock overrides
-  (global row and project ids), and one naming the projects whose stored documentation still has value-listing sections;
-  values discovered before the lock stay in that documentation until it is regenerated (a curated section, one a
-  person edited, is kept by regeneration: edit it to remove them).
+  (global row and project ids), and one naming the projects whose stored documentation has value-listing sections or
+  sections of an unknown type, in any stored version. Regenerating under the lock writes a new latest version,
+  where the sections of these types hold no values discovered before it. A curated section (one a person edited) of these
+  types is not copied into that version, so save the edits you need first. A curated section of any other type is copied
+  unchanged: if someone put a data value into one, remove it by hand. Older versions stay stored with their values, and
+  the warning goes by section type, not content, so it repeats after regenerating. The lock does not cover stored SQL
+  and learned patterns, which can hold literal values: they are still sent, and not in the egress log. See
+  [What the lock does not cover](/security/llm-data-safety/#what-the-lock-does-not-cover).
 - **Egress log.** Every request whose prompt carries row data is logged at Information with event id `7123`
   (`RowDataSentToLlm`) as it is handed to the provider. The data may leave even when the provider then fails, so a
   failure adds a Warning under the same event with the failure's type and code. Each record names the categories, the
@@ -700,7 +716,7 @@ MCP now uses the same [project access](/security/authorization/#project-access) 
 - **Database names must be the data source's own.** SQL naming another database, catalog or project than the one the data source's connection configures is refused (`cross_database`), and a data source without a configured database accepts no database qualifier. SQL the gate cannot parse is refused even with read-only enforcement off.
 - **The engine's catalog is not queryable.** SQL reading `information_schema`, `pg_catalog`, `sys` or another catalog, statistics or query-history relation is refused (`system_catalog`); use `get_context` for tables and columns.
 - **Shared data sources take the strictest guardrails** of the live projects that link them: a project with a looser row limit, PII, read-only, value-grounding or sample-value setting gets the stricter one on a data source it shares.
-- **Sample values and value grounding are off by default** for a new installation, and the deployment lock `Beacon:Mcp:ForbidRowDataToLlm` keeps all row data from the LLM provider; see [What reaches the LLM provider](#what-reaches-the-llm-provider).
+- **Sample values and value grounding are off by default** for a new installation, and the deployment lock `Beacon:Mcp:ForbidRowDataToLlm` keeps result rows, sample values, value matches and discovered column values from the LLM provider, leaves out documentation that can list such values (a section of an unknown type included), and cuts database errors to their class and code. Stored SQL and learned patterns are still sent, and can hold literal values. See [What reaches the LLM provider](#what-reaches-the-llm-provider) and [What the lock does not cover](/security/llm-data-safety/#what-the-lock-does-not-cover).
 - **`get_query_context` runs live value probes only for callers who may query the project**; a Viewer's context resolves values from the stored samples alone.
 
 ## See also

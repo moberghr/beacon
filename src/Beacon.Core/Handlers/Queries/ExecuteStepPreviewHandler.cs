@@ -3,7 +3,7 @@ using Beacon.Core.Authorization.ProjectAccess;
 using Beacon.Core.Helpers;
 using Beacon.Core.Models.Queries;
 using Beacon.Core.Services;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.Extensions.Logging;
 
 namespace Beacon.Core.Handlers.Queries;
@@ -14,7 +14,7 @@ internal sealed class ExecuteStepPreviewHandler(
     ILogger<ExecuteStepPreviewHandler> logger)
     : IRequestHandler<ExecuteStepPreviewCommand, QueryPreviewResult>
 {
-    public async Task<QueryPreviewResult> Handle(ExecuteStepPreviewCommand request, CancellationToken cancellationToken)
+    public async Task<QueryPreviewResult> HandleAsync(ExecuteStepPreviewCommand request, CancellationToken cancellationToken)
     {
         var result = await RunAsync(
             storedPreview,

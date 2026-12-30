@@ -1,6 +1,7 @@
 using Beacon.Core.Data;
 using Beacon.Core.Data.Entities;
 using Beacon.Core.Data.Entities.Projects;
+using Beacon.Core.Data.Enums;
 using Beacon.Core.HostData;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -24,10 +25,11 @@ internal sealed record HostDocsSyncOutcome(
 /// so the keyword arm of <c>search</c> finds it with no embedder. When embeddings are available the project's doc-chunk
 /// re-index then embeds the new chunks. The project comes from <see cref="IHostProjectResolver"/> (by
 /// <c>Project.HostManagedKey</c>, never by name). Every registered source is written as a complete set, and so is every
-/// host source no longer registered (empty, so its documents are archived), all in one write; documents of a knowledge
-/// source are never touched. (SourceKey, Path) is matched case-insensitively, as SQL Server's unique index compares it:
+/// <c>ExposeDocs</c> source no longer registered (empty, so its documents are archived), all in one write; documents of a
+/// knowledge source, and those host code wrote under a source key of its own, are never touched. (SourceKey, Path) is matched case-insensitively, as SQL Server's unique index compares it:
 /// a file renamed only by case updates its row, and two files whose paths differ only by case keep the first and skip
-/// the other with a warning. Called by the host at startup through <c>SyncBeaconHostAsync</c> — deliberately not a
+/// the other with a warning. A project without a registration is not visited, so its host documents stay as they are; a
+/// Warning counts those that callers outside the project may read. Called by the host at startup through <c>SyncBeaconHostAsync</c> — deliberately not a
 /// hosted service (§2.15).
 /// </summary>
 internal sealed class HostDocsSynchronizer(
@@ -38,6 +40,11 @@ internal sealed class HostDocsSynchronizer(
     string contentRoot,
     ILogger<HostDocsSynchronizer> logger)
 {
+    internal static readonly EventId OpenDocumentsLeftEvent = new(9134, "HostDocsOpenDocumentsLeft");
+
+    // How many project ids the Warning names; it always carries the full counts.
+    private const int MaxLoggedProjects = 20;
+
     public async Task<IReadOnlyList<HostDocsSyncOutcome>> SyncAllAsync(CancellationToken cancellationToken)
     {
         var outcomes = new List<HostDocsSyncOutcome>();
@@ -49,6 +56,8 @@ internal sealed class HostDocsSynchronizer(
         {
             outcomes.Add(await SyncProjectAsync(project.Key, project.ToList(), cancellationToken));
         }
+
+        await WarnAboutOpenDocumentsLeftAsync(outcomes.Select(x => x.ProjectId).ToList(), cancellationToken);
 
         return outcomes;
     }
@@ -67,7 +76,13 @@ internal sealed class HostDocsSynchronizer(
 
         var desiredKeys = new HashSet<(string SourceKey, string Path)>(DocumentKeyComparer.Instance);
         var skipped = 0;
-        foreach (var registration in projectRegistrations)
+
+        // A file two registrations find (the same folder spelled in another case) is imported once, for the first: the one
+        // whose documents fewer callers may read goes first.
+        var restrictedFirst = projectRegistrations
+            .OrderByDescending(x => DocumentAudienceScope.Of(x.Options.Audience).Served.Count)
+            .ToList();
+        foreach (var registration in restrictedFirst)
         {
             var discovery = HostDocsDiscovery.Discover(registration, contentRoot);
             foreach (var skip in discovery.Skipped)
@@ -90,7 +105,8 @@ internal sealed class HostDocsSynchronizer(
                 var parsed = HostDocumentParser.Parse(document.Path, document.RawContent);
                 documentsByKey[document.SourceKey].Add(new ImportedDocumentInput(document.Path, parsed.Title, parsed.Body, parsed.FrontmatterJson)
                 {
-                    ContentHash = document.ContentHash
+                    ContentHash = document.ContentHash,
+                    HostAudience = registration.Options.Audience
                 });
             }
         }
@@ -98,24 +114,34 @@ internal sealed class HostDocsSynchronizer(
         var projectId = await projectResolver.EnsureAsync(projectName, null, cancellationToken);
 
         var sets = documentsByKey
-            .Select(x => new ImportedDocumentSet(x.Key, x.Value, ImportedDocumentRemoval.CompleteSet))
+            .Select(x =>
+                new ImportedDocumentSet(x.Key, x.Value, ImportedDocumentRemoval.CompleteSet)
+                {
+                    LeaveOutOver = ImportedDocumentChunkBudget.Synced,
+                    FromExposeDocs = true
+                })
             .ToList();
 
-        // A host source that is no longer registered is written as an empty complete set, so its documents are archived
-        // as every unmatched host document always was. Documents of a knowledge source are not host documents.
+        // An ExposeDocs source that is no longer registered is written as an empty complete set, so its documents are
+        // archived. A key host code chose for its own imports is not one of them, nor is a knowledge source's.
         var storedSourceKeys = await ReadStoredHostSourceKeysAsync(projectId, cancellationToken);
         var registeredSourceKeys = documentsByKey.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var unregisteredSourceKeys = storedSourceKeys
+            .Where(HostDocsSource.OwnsKey)
             .Where(x => !registeredSourceKeys.Contains(x))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
         foreach (var sourceKey in unregisteredSourceKeys)
         {
-            sets.Add(new ImportedDocumentSet(sourceKey, [], ImportedDocumentRemoval.CompleteSet));
+            sets.Add(new ImportedDocumentSet(sourceKey, [], ImportedDocumentRemoval.CompleteSet) { FromExposeDocs = true });
         }
 
         var result = await documentWriter.WriteAsync(projectId, sets, cancellationToken);
+
+        // A document whose chunks would be too many or too large together is skipped like an unreadable file: the others
+        // are imported, and the writer logged the count.
+        skipped += result.LeftOutForChunks;
 
         if (result.Added == 0 && result.Updated == 0 && result.Removed == 0)
         {
@@ -141,6 +167,45 @@ internal sealed class HostDocsSynchronizer(
         return new HostDocsSyncOutcome(projectId, result.Added, result.Updated, result.Removed, result.Unchanged, skipped, result.ChunksWritten);
     }
 
+    /// <summary>
+    /// Per project outside <paramref name="syncedProjectIds"/>, how many live host documents callers outside the project may
+    /// read. An archived project serves nothing and is left out.
+    /// </summary>
+    internal static IQueryable<OpenHostDocuments> OpenDocumentsOutside(BeaconContext context, IReadOnlyCollection<int> syncedProjectIds)
+    {
+        return context.ProjectImportedDocuments
+            .Where(x => x.KnowledgeSourceId == null)
+            .Where(x => x.HostAudience != DocumentAudience.Project)
+            .Where(x => !syncedProjectIds.Contains(x.ProjectId))
+            .Where(x => x.Project.ArchivedTime == null)
+            .GroupBy(x => x.ProjectId)
+            .Select(x =>
+                new OpenHostDocuments
+                {
+                    ProjectId = x.Key,
+                    Documents = x.Count()
+                })
+            .OrderBy(x => x.ProjectId);
+    }
+
+    private async Task WarnAboutOpenDocumentsLeftAsync(IReadOnlyCollection<int> syncedProjectIds, CancellationToken cancellationToken)
+    {
+        await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var left = await OpenDocumentsOutside(context, syncedProjectIds).ToListAsync(cancellationToken);
+        if (left.Count == 0)
+        {
+            return;
+        }
+
+        logger.LogWarning(
+            OpenDocumentsLeftEvent,
+            "{Documents} host documents in {Projects} projects without an ExposeDocs registration in this host are still served to callers outside their project (SignedIn or Public). Project ids, at most {MaxProjects}: {ProjectIds}.",
+            left.Sum(x => x.Documents),
+            left.Count,
+            MaxLoggedProjects,
+            string.Join(", ", left.Take(MaxLoggedProjects).Select(x => x.ProjectId)));
+    }
+
     private async Task<List<string>> ReadStoredHostSourceKeysAsync(int projectId, CancellationToken cancellationToken)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
@@ -152,6 +217,14 @@ internal sealed class HostDocsSynchronizer(
             .Distinct()
             .ToListAsync(cancellationToken);
     }
+}
+
+/// <summary>How many of a project's host documents callers outside the project may read.</summary>
+internal sealed record OpenHostDocuments
+{
+    public required int ProjectId { get; init; }
+
+    public required int Documents { get; init; }
 }
 
 /// <summary>(SourceKey, Path) compared ignoring case — the comparison SQL Server's unique index applies.</summary>

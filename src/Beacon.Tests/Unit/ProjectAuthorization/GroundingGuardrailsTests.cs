@@ -218,11 +218,11 @@ public class GroundingGuardrailsTests
         var settings = Shared(new McpSettingsData { EnableValueGrounding = true, EnableSampleValueCollection = true });
 
         var asAdmin = await new GetDataSourceMetadataHandler(metadata, new MetadataSampleView(TestPermissions.Admin, settings.SharedSources(DataSourceId), new QueryGuardrailService()))
-            .Handle(new GetDataSourceMetadataQuery(DataSourceId), CancellationToken.None);
+            .HandleAsync(new GetDataSourceMetadataQuery(DataSourceId), CancellationToken.None);
         var asViewer = await new GetDataSourceMetadataHandler(metadata, new MetadataSampleView(TestPermissions.None, settings.SharedSources(DataSourceId), new QueryGuardrailService()))
-            .Handle(new GetDataSourceMetadataQuery(DataSourceId), CancellationToken.None);
+            .HandleAsync(new GetDataSourceMetadataQuery(DataSourceId), CancellationToken.None);
         var asDataSourceAdmin = await new GetDataSourceMetadataHandler(metadata, new MetadataSampleView(TestPermissions.Holding(Beacon.Core.Authorization.BeaconPermissions.DataSourceAdmin), settings.SharedSources(DataSourceId), new QueryGuardrailService()))
-            .Handle(new GetDataSourceMetadataQuery(DataSourceId), CancellationToken.None);
+            .HandleAsync(new GetDataSourceMetadataQuery(DataSourceId), CancellationToken.None);
 
         asAdmin.Tables.Single().Columns.Single().SampleValues.Should().Equal("PAID");
         asAdmin.Tables.Single().Columns.Single().SampleValuesComplete.Should().BeTrue();
@@ -259,7 +259,7 @@ public class GroundingGuardrailsTests
             metadata,
             new MetadataSampleView(TestPermissions.Admin, settings.SharedSources(DataSourceId), new QueryGuardrailService()));
 
-        var read = await handler.Handle(new GetDataSourceMetadataQuery(DataSourceId), CancellationToken.None);
+        var read = await handler.HandleAsync(new GetDataSourceMetadataQuery(DataSourceId), CancellationToken.None);
 
         var columns = read.Tables.Single().Columns;
         columns[0].SampleValues.Should().Equal("PAID");

@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Moq;
 using NUnit.Framework;
 using Beacon.Core.Data.Entities;
+using Beacon.Core.Data.Entities.Projects;
 using Beacon.Core.Data.Interceptors;
 using Beacon.Core.Services.Retention;
 using Beacon.Tests.Common;
@@ -96,6 +97,35 @@ public class ContentRetentionInterceptorTests
         statement.Should().BeEquivalentTo(
             new { Sql = (string?)null, SqlHash = new string('a', 64), Purpose = "initial", TablesJson = "[\"users\"]", ErrorClass = McpContentRedactor.ClassPermission },
             x => x.ExcludingMissingMembers());
+    }
+
+    // A file waiting to be read is stored encrypted for the minutes its task takes, or no file could be uploaded under the
+    // lock; anything else in its place is cleared.
+    [TestCase(ProjectDocumentUpload.EncryptedPrefix + "file", ProjectDocumentUpload.EncryptedPrefix + "file")]
+    [TestCase("the file as it is", "")]
+    public async Task UnderTheLock_AWaitingFileStaysOnlyWhileItIsEncrypted(string payload, string expected)
+    {
+        using var context = NpgsqlTestContext.Create();
+        var upload = new ProjectDocumentUpload { KnowledgeSourceId = 3, Payload = payload };
+        context.Add(upload);
+
+        await _interceptor.RedactTrackedEntriesAsync(context.ChangeTracker, (_, _) => Task.FromResult(new ContentRetentionDecision(false, false)));
+
+        upload.Payload.Should().Be(expected);
+    }
+
+    // A gap or suggestion carries its project, so that project's lock clears it, not the global one alone.
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task AKnowledgeSuggestion_IsClearedUnderItsOwnProjectsLock(bool locked)
+    {
+        using var context = NpgsqlTestContext.Create();
+        var suggestion = new ProjectKnowledgeSuggestion { ProjectId = 42, Question = "q", Answer = "a", Link = "https://example.com" };
+        context.Add(suggestion);
+
+        await _interceptor.RedactTrackedEntriesAsync(context.ChangeTracker, (projectId, _) => Task.FromResult(new ContentRetentionDecision(!(locked && projectId == 42), false)));
+
+        (suggestion.Question, suggestion.Answer, suggestion.Link).Should().Be(locked ? (string.Empty, null, null) : ("q", "a", "https://example.com"));
     }
 
     [Test]

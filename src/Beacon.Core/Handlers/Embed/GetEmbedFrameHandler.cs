@@ -1,6 +1,6 @@
 using Beacon.Core.Authorization;
 using Beacon.Core.Services.Embed;
-using MediatR;
+using Warp.Core.Handlers;
 
 namespace Beacon.Core.Handlers.Embed;
 
@@ -11,7 +11,7 @@ namespace Beacon.Core.Handlers.Embed;
 /// </summary>
 internal sealed class GetEmbedFrameHandler(EmbedGrantResolver grants) : IRequestHandler<GetEmbedFrameQuery, GetEmbedFrameResult>
 {
-    public async Task<GetEmbedFrameResult> Handle(GetEmbedFrameQuery request, CancellationToken cancellationToken)
+    public async Task<GetEmbedFrameResult> HandleAsync(GetEmbedFrameQuery request, CancellationToken cancellationToken)
     {
         var resolution = await grants.ResolvePublicIdAsync(request.PublicId, cancellationToken);
 

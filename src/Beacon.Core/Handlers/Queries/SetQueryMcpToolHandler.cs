@@ -1,7 +1,7 @@
 using Beacon.Core.Data;
 using Beacon.Core.Data.Enums;
 using Beacon.Core.SavedQueries;
-using MediatR;
+using Warp.Core.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Beacon.Core.Authorization;
@@ -32,7 +32,7 @@ internal sealed class SetQueryMcpToolHandler(
     ILogger<SetQueryMcpToolHandler> logger)
     : IRequestHandler<SetQueryMcpToolCommand, SetQueryMcpToolResult>
 {
-    public async Task<SetQueryMcpToolResult> Handle(SetQueryMcpToolCommand request, CancellationToken cancellationToken)
+    public async Task<SetQueryMcpToolResult> HandleAsync(SetQueryMcpToolCommand request, CancellationToken cancellationToken)
     {
         await authorizer.DemandAsync(new ProjectCheck(ProjectResource.Query(request.QueryId), ProjectAction.Read), cancellationToken);
 

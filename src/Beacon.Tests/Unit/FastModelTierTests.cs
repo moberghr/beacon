@@ -1,7 +1,9 @@
+using System.Runtime.CompilerServices;
 using Beacon.AI.Models.Configuration;
 using Beacon.AI.Services.LlmProviders;
 using Beacon.AI.Services.Mcp;
 using Beacon.Core.Data.Enums;
+using Beacon.Core.Exceptions;
 using Beacon.Core.Models.Ai;
 using Beacon.Core.Models.Settings;
 using Beacon.Tests.Common;
@@ -373,8 +375,268 @@ public class FastModelTierTests
         return new DelegatingLlmProvider(NewManager(registration, config), new LlmRequestQueue(1, 1), logger);
     }
 
+    [Test]
+    public async Task AFastStreamThatFailsBeforeAnyText_IsServedByTheMainModel()
+    {
+        var registration = new FakeRegistration { FastSetup = x => x.Failure = new AiServiceException("down") };
+
+        var updates = await ReadFastStreamAsync(NewDelegating(registration, Config("small")));
+
+        updates.Select(x => x.Delta).Should().Equal("main", string.Empty);
+        registration.Fast.Requests.Should().ContainSingle();
+        registration.Main.Requests.Should().ContainSingle();
+    }
+
+    [Test]
+    public async Task AFastStreamThatFailsAfterText_IsNotStartedAgainOnTheMainModel()
+    {
+        var registration = new FakeRegistration { FastSetup = x => x.FailsAfterText = true };
+        var received = new List<LlmStreamUpdate>();
+
+        await FluentActions.Awaiting(() => ReadFastStreamAsync(NewDelegating(registration, Config("small")), received))
+            .Should().ThrowExactlyAsync<AiServiceException>();
+
+        received.Select(x => x.Delta).Should().Equal("fast");
+        registration.Main.Requests.Should().BeEmpty();
+    }
+
+    [TestCase(true, true, true, true, "fast")]
+    [TestCase(true, false, true, true, "main")]
+    [TestCase(false, true, false, true, "fast")]
+    [TestCase(false, false, false, false, null)]
+    public async Task ToolSupport_IsReportedPerTier_AndAFastRequestWithToolsGoesToAModelThatTakesThem(
+        bool main,
+        bool fast,
+        bool expectedDefault,
+        bool expectedFast,
+        string? servedBy)
+    {
+        var registration = new FakeRegistration { MainSetup = x => x.TakesTools = main, FastSetup = x => x.TakesTools = fast };
+        var delegating = NewDelegating(registration, Config("small"));
+        var request = LlmProviders.LlmToolCallingTests.ToolRequest() with { Tier = LlmTier.Fast };
+
+        delegating.SupportsTools().Should().Be(expectedDefault);
+        delegating.SupportsTools(LlmTier.Fast).Should().Be(expectedFast);
+        if (servedBy is null)
+        {
+            await FluentActions.Awaiting(() => delegating.CompleteAsync(request)).Should().ThrowExactlyAsync<LlmToolsNotSupportedException>();
+
+            return;
+        }
+
+        (await delegating.CompleteAsync(request)).Content.Should().Be(servedBy);
+    }
+
+    [Test]
+    public async Task AFastCallWithToolsThatFails_ReportsItsOwnFailure_WhenTheMainModelTakesNoTools()
+    {
+        var registration = new FakeRegistration
+        {
+            FastSetup = x =>
+            {
+                x.TakesTools = true;
+                x.Failure = new AiServiceException("down");
+            }
+        };
+        var request = LlmProviders.LlmToolCallingTests.ToolRequest() with { Tier = LlmTier.Fast };
+
+        await FluentActions.Awaiting(() => NewDelegating(registration, Config("small")).CompleteAsync(request))
+            .Should().ThrowExactlyAsync<AiServiceException>().WithMessage("down");
+
+        registration.Main.Requests.Should().BeEmpty();
+    }
+
+    // A host's own provider may answer per tier: what it is asked is what the queue then checks.
+    [TestCase(LlmTier.Default, false)]
+    [TestCase(LlmTier.Fast, true)]
+    public async Task TheMainModel_IsAskedForTheRequestedTier(LlmTier takes, bool served)
+    {
+        var registration = new FakeRegistration
+        {
+            MainSetup = x =>
+            {
+                x.TakesTools = true;
+                x.OnlyTier = takes;
+            }
+        };
+        var delegating = NewDelegating(registration, Config(fastModel: null));
+
+        delegating.SupportsTools(LlmTier.Fast).Should().Be(served);
+        var send = () => delegating.CompleteAsync(LlmProviders.LlmToolCallingTests.ToolRequest() with { Tier = LlmTier.Fast });
+        if (served)
+        {
+            (await send()).Content.Should().Be("main");
+
+            return;
+        }
+
+        await send.Should().ThrowExactlyAsync<LlmToolsNotSupportedException>();
+    }
+
+    [Test]
+    public async Task AReplacedFastModel_HandsItsUnsentRequestToTheNewOne([Values] bool tools)
+    {
+        var gate = new TaskCompletionSource();
+        var built = 0;
+        var registration = new FakeRegistration
+        {
+            FastSetup = x =>
+            {
+                x.TakesTools = true;
+                if (built++ == 0)
+                {
+                    x.Gate = gate.Task;
+                    x.Failure = new LlmProviderRetiredException("replaced");
+                }
+            }
+        };
+        var manager = NewManager(registration, Config("small"));
+        var delegating = new DelegatingLlmProvider(manager, new LlmRequestQueue(1, 1));
+        var request = (tools ? LlmProviders.LlmToolCallingTests.ToolRequest() : new LlmRequest()) with { Tier = LlmTier.Fast };
+
+        var call = delegating.CompleteAsync(request);
+        manager.UpdateConfiguration(Settings(fastModel: "small", apiKey: TestCredentials.ProviderSecretKey + "2"));
+        gate.SetResult();
+
+        (await call).Content.Should().Be("fast");
+        registration.Fast.Requests.Should().ContainSingle();
+        registration.Main.Requests.Should().BeEmpty();
+    }
+
+    // The replacement is tried once; without one the main model serves the request, as after any other failure.
+    [TestCase("small", 2)]
+    [TestCase(null, 1)]
+    public async Task AFastModelThatStaysReplaced_FallsBackOnTheMainModel(string? newFastModel, int fastBuilt)
+    {
+        var gate = new TaskCompletionSource();
+        var built = 0;
+        var registration = new FakeRegistration
+        {
+            FastSetup = x =>
+            {
+                built++;
+                x.Gate = gate.Task;
+                x.Failure = new LlmProviderRetiredException("replaced");
+            }
+        };
+        var manager = NewManager(registration, Config("small"));
+        var delegating = new DelegatingLlmProvider(manager, new LlmRequestQueue(1, 1));
+
+        var call = delegating.CompleteAsync(new LlmRequest { Tier = LlmTier.Fast });
+        manager.UpdateConfiguration(Settings(newFastModel, apiKey: TestCredentials.ProviderSecretKey + "2"));
+        gate.SetResult();
+
+        (await call).Content.Should().Be("main");
+        built.Should().Be(fastBuilt);
+        registration.Main.Requests.Should().ContainSingle();
+    }
+
+    // Waiting on the main model, because the old fast one takes no tools.
+    [Test]
+    public async Task AReplacedMainModel_HandsItsUnsentRequestToTheNewFastModel_WhenOnlyThatTakesTools([Values] bool stream)
+    {
+        var gate = new TaskCompletionSource();
+        var mains = new List<RecordingProvider>();
+        var fastBuilt = 0;
+        var registration = new FakeRegistration
+        {
+            FastSetup = x => x.TakesTools = fastBuilt++ > 0,
+            MainSetup = x =>
+            {
+                mains.Add(x);
+                if (mains.Count == 1)
+                {
+                    x.TakesTools = true;
+                    x.Gate = gate.Task;
+                    x.Failure = new LlmProviderRetiredException("replaced");
+                }
+            }
+        };
+        var manager = NewManager(registration, Config("small"));
+        var delegating = new DelegatingLlmProvider(manager, new LlmRequestQueue(1, 1));
+        var request = LlmProviders.LlmToolCallingTests.ToolRequest() with { Tier = LlmTier.Fast };
+
+        var call = stream
+            ? ContentOfStreamAsync(delegating, request)
+            : ContentAsync(delegating, request);
+        manager.UpdateConfiguration(Settings(fastModel: "small", apiKey: TestCredentials.ProviderSecretKey + "2"));
+        gate.SetResult();
+
+        (await call).Should().Be("fast");
+        mains[0].Requests.Should().ContainSingle();
+        mains[^1].Requests.Should().BeEmpty();
+    }
+
+    // The configuration changes again and again: the request is routed twice, never a third time.
+    [Test]
+    public async Task AProviderReplacedAgainAfterTheSecondRouting_EndsInItsFailure([Values] bool stream)
+    {
+        LlmProviderManager? manager = null;
+        var changes = 0;
+        var mains = new List<RecordingProvider>();
+        var registration = new FakeRegistration
+        {
+            MainSetup = x =>
+            {
+                mains.Add(x);
+                x.Failure = new LlmProviderRetiredException("replaced");
+                x.OnCall = () => manager!.UpdateConfiguration(Settings(fastModel: null, apiKey: TestCredentials.ProviderSecretKey + (++changes + 1)));
+            }
+        };
+        manager = NewManager(registration, Config(null));
+        var delegating = new DelegatingLlmProvider(manager, new LlmRequestQueue(1, 1));
+
+        await FluentActions.Awaiting(() => stream ? ContentOfStreamAsync(delegating, new LlmRequest()) : ContentAsync(delegating, new LlmRequest()))
+            .Should().ThrowExactlyAsync<LlmProviderRetiredException>();
+
+        mains.Should().HaveCount(3, "the configuration changed during both attempts");
+        mains.Select(x => x.Requests.Count).Should().Equal(1, 1, 0);
+    }
+
+    private static async Task<string> ContentAsync(ILlmProvider provider, LlmRequest request)
+    {
+        return (await provider.CompleteAsync(request)).Content;
+    }
+
+    private static async Task<string> ContentOfStreamAsync(ILlmProvider provider, LlmRequest request)
+    {
+        return (await LlmProviders.LlmProviderStreamTests.ReadAsync(provider, null, request))[^1].Completion!.Content;
+    }
+
+    private static Task<List<LlmStreamUpdate>> ReadFastStreamAsync(ILlmProvider provider, List<LlmStreamUpdate>? into = null)
+    {
+        return LlmProviders.LlmProviderStreamTests.ReadAsync(provider, into, new LlmRequest { Tier = LlmTier.Fast });
+    }
+
     private sealed class RecordingProvider(string name) : ILlmProvider
     {
+        public bool FailsAfterText { get; set; }
+
+        public bool TakesTools { get; set; }
+
+        public LlmTier? OnlyTier { get; set; }
+
+        public bool SupportsTools(LlmTier tier = LlmTier.Default)
+        {
+            return TakesTools && (OnlyTier ?? tier) == tier;
+        }
+
+        public async IAsyncEnumerable<LlmStreamUpdate> StreamAsync(
+            LlmRequest request,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            var response = await CompleteAsync(request, cancellationToken);
+
+            yield return new LlmStreamUpdate { Delta = response.Content };
+
+            if (FailsAfterText)
+            {
+                throw new AiServiceException("cut");
+            }
+
+            yield return new LlmStreamUpdate { Completion = response };
+        }
+
         public List<LlmRequest> Requests { get; } = [];
 
         public Exception? Failure { get; set; }

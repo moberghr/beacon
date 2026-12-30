@@ -2,7 +2,7 @@ using Beacon.Core.Data.Enums;
 using Beacon.Core.Helpers;
 using Beacon.Core.Models.ControlTower;
 using Beacon.Core.Services;
-using MediatR;
+using Warp.Core.Handlers;
 using Beacon.Core.Authorization;
 
 namespace Beacon.Core.Handlers.ControlTower;
@@ -10,7 +10,7 @@ namespace Beacon.Core.Handlers.ControlTower;
 internal sealed class GetControlTowerHealthHandler(ControlTowerService controlTowerService, IProjectAccessEvaluator projectAccess)
     : IRequestHandler<GetControlTowerHealthQuery, PagedList<ControlTowerSubscriptionHealthData>>
 {
-    public async Task<PagedList<ControlTowerSubscriptionHealthData>> Handle(
+    public async Task<PagedList<ControlTowerSubscriptionHealthData>> HandleAsync(
         GetControlTowerHealthQuery request,
         CancellationToken cancellationToken)
     {

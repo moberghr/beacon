@@ -1,3 +1,5 @@
+using Beacon.Core.HostDocs;
+using Beacon.Core.Data.Enums;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
@@ -139,9 +141,13 @@ public class JwtBearerMcpCallerMiddlewareTests
     }
 
     [Test]
-    public async Task OtherRoute_IsTheBeaconUser_WithNoTokenClaims_AndSkipsTheMapper()
+    public async Task OtherRoute_IsTheBeaconUser_WithNoTokenClaims_AndIsNotMapped()
     {
+        // Strict: MapAsync fails the test's session, only the audience is asked.
         var mapper = new Mock<IMcpCallerMapper>(MockBehavior.Strict);
+        mapper
+            .Setup(x => x.GetMaxDocumentAudienceAsync(It.IsAny<ClaimsPrincipal>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(DocumentAudience.Project);
         var userService = new Mock<IUserManagementService>();
         userService
             .Setup(x => x.GetBearerUserCandidatesAsync("pairwise-sub", Issuer, true, It.IsAny<CancellationToken>()))
@@ -175,6 +181,27 @@ public class JwtBearerMcpCallerMiddlewareTests
         user.FindFirst(ClaimTypes.NameIdentifier)!.Value.Should().Be("pairwise-sub");
         user.FindAll(ClaimTypes.Role).Select(x => x.Value).Should().Equal("Editor");
         (await AuthorizeExecuteAsync(user)).Should().BeTrue("a Beacon user's REST session is governed by role, not scope");
+    }
+
+    // The token cannot state an audience: a user's and a system's come from configuration only.
+    [Test]
+    public async Task ATokensAudienceClaim_IsReplacedByTheConfiguredOne([Values] DocumentAudience configured, [Values] bool system)
+    {
+        var options = new McpCallerOptions
+        {
+            AllowedTenants = [TenantId],
+            Users = new McpUserCallerOptions { Enabled = true, AllowAnyTenantUser = true, ProjectIds = [3], Scope = McpCallerScope.Execute, MaxDocumentAudience = configured },
+            Systems = [new McpSystemCallerOptions { Name = "site", ClientId = AiProxyClientId, ProjectIds = [7], Scope = McpCallerScope.Execute, MaxDocumentAudience = configured }]
+        };
+        var token = MintToken(
+            system ? AppOnlyClaims(AiProxyClientId) : DelegatedClaims(),
+            new Claim("max_document_audience", "Public"),
+            new Claim("max_document_audience", "Project"));
+
+        var (_, user) = await RunAsync("/beacon/mcp", token, options);
+
+        user.FindAll("max_document_audience").Select(x => x.Value).Should().Equal(configured.ToString());
+        DocumentAudienceResolver.HighestOf(user).Audience.Should().Be(configured);
     }
 
     private static async Task<(HttpContext Context, ClaimsPrincipal User)> RunAsync(

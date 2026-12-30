@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using Beacon.Core.Configuration;
 using Beacon.Core.Data;
 using Beacon.Core.PostgreSql.Data;
 
@@ -10,8 +11,9 @@ namespace Beacon.Core.PostgreSql;
 /// Applies Beacon's schema on PostgreSQL without composing Beacon: for a host's migration process (a migrator job, a
 /// deploy step) that shares the application's database but not its service container, where
 /// <c>Beacon.Core.ServiceConfiguration.UseBeacon</c> would need Beacon's whole application layer registered. Creates the
-/// schema when missing and applies the pending migrations; idempotent. One migration installs the <c>vector</c> extension,
-/// so the server must allow it (on Azure Database for PostgreSQL, <c>VECTOR</c> in <c>azure.extensions</c>).
+/// schema when missing, applies the pending migrations and adds the system roles that are missing; idempotent. One
+/// migration installs the <c>vector</c> extension, so the server must allow it (on Azure Database for PostgreSQL,
+/// <c>VECTOR</c> in <c>azure.extensions</c>).
 /// </summary>
 public static class BeaconPostgreSqlMigrator
 {
@@ -22,13 +24,22 @@ public static class BeaconPostgreSqlMigrator
     /// path on each connection as the web application does. The data source must reset connections on return to the pool
     /// and must not multiplex, or the search path would leak into the host's own work on it.
     /// </summary>
-    public static async Task MigrateAsync(NpgsqlDataSource dataSource, CancellationToken cancellationToken = default)
+    public static Task MigrateAsync(NpgsqlDataSource dataSource, CancellationToken cancellationToken = default)
+    {
+        return MigrateAsync(dataSource, new RoleMappingOptions(), cancellationToken);
+    }
+
+    /// <summary>
+    /// As the overload without a mapping, for a host that renames the functional roles: pass its <c>Beacon:Authorization</c>
+    /// section (<see cref="RoleMappingOptions.SectionName"/>), so the roles are seeded under those names.
+    /// </summary>
+    public static async Task MigrateAsync(NpgsqlDataSource dataSource, RoleMappingOptions roleMapping, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(dataSource);
         ServiceCollectionExtensions.RequireConnectionResetOnReturn(dataSource);
 
-        await using var context = new PostgreSqlBeaconContext(ContextOptions(dataSource, setSearchPathOnOpen: true));
-        await BeaconSchema.MigrateAsync(context, createSchema: true, cancellationToken);
+        var options = ContextOptions(dataSource, setSearchPathOnOpen: true);
+        await BeaconSchema.MigrateAndSeedAsync(() => new PostgreSqlBeaconContext(options), roleMapping, cancellationToken);
     }
 
     /// <summary>Beacon's schema is fixed to <c>beacon</c>: the argument is checked and otherwise ignored.</summary>
@@ -43,7 +54,16 @@ public static class BeaconPostgreSqlMigrator
     }
 
     /// <summary>Migrates over a connection string, with Beacon's search path in it, as <c>UsePostgreSql(connectionString)</c> connects.</summary>
-    public static async Task MigrateAsync(string connectionString, CancellationToken cancellationToken = default)
+    public static Task MigrateAsync(string connectionString, CancellationToken cancellationToken = default)
+    {
+        return MigrateAsync(connectionString, new RoleMappingOptions(), cancellationToken);
+    }
+
+    /// <summary>
+    /// As the overload without a mapping, for a host that renames the functional roles: pass its <c>Beacon:Authorization</c>
+    /// section (<see cref="RoleMappingOptions.SectionName"/>), so the roles are seeded under those names.
+    /// </summary>
+    public static async Task MigrateAsync(string connectionString, RoleMappingOptions roleMapping, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
 
@@ -52,8 +72,8 @@ public static class BeaconPostgreSqlMigrator
             ConnectionStringBuilder = { SearchPath = $"{Schema},public" }
         }.Build();
 
-        await using var context = new PostgreSqlBeaconContext(ContextOptions(dataSource, setSearchPathOnOpen: false));
-        await BeaconSchema.MigrateAsync(context, createSchema: true, cancellationToken);
+        var options = ContextOptions(dataSource, setSearchPathOnOpen: false);
+        await BeaconSchema.MigrateAndSeedAsync(() => new PostgreSqlBeaconContext(options), roleMapping, cancellationToken);
     }
 
     /// <summary>Beacon's schema is fixed to <c>beacon</c>: the argument is checked and otherwise ignored.</summary>
