@@ -549,6 +549,61 @@ means failed MCP audit verification only.
 - [ ] **Log filters, alerts or dashboards that read the execution log purge by event id:** change 9111 to 9117. Alerts on
       failed MCP audit verification keep 9111.
 
+### SQL Server driver 8
+
+Beacon's SQL Server and Azure Synapse connectors (`Moberg.Beacon.Connector.SqlServer`,
+`Moberg.Beacon.Connector.AzureSynapse`) now use `Microsoft.Data.SqlClient` 8.0.0 on .NET 10 and .NET 11. In a host that
+has either, Beacon's own SQL Server store (`Moberg.Beacon.Core.SqlServer`) runs on that driver too; without them, the
+store keeps the driver EF Core brings. What the driver changes:
+
+- **`MultiSubnetFailover` is on for TCP** when the connection string does not set it. The driver tries every address the
+  server name resolves to at once and keeps the first that answers. On Windows, a remote server without a protocol prefix
+  is no longer retried over Named Pipes. It stays off with a failover partner, Named Pipes, Shared Memory and LocalDB.
+- **Waiting for a pooled connection counts against `Connect Timeout`** on every open (`Connect Timeout=0` still waits
+  without limit), so under pool contention an open can time out sooner.
+- **SQL Server `float16` vector columns are read as native vectors**, not JSON text. `Vector Type Support=v1` in the
+  connection string keeps text.
+- **`Type System Version=SQL Server 2005` is removed.** A connection that sets it fails to open.
+
+Data sources under connection approval keep their approval. The approval still compares `MultiSubnetFailover` with the
+driver's earlier default (off), so a connection approved before the upgrade still matches. The same rule means that
+adding `MultiSubnetFailover=False` to a connection string that did not name it needs no new approval.
+
+When you upgrade:
+
+- [ ] **Keep the earlier behaviour where you need it:** set `MultiSubnetFailover=False` in that connection string, which
+      also keeps the Named Pipes fallback. For the whole process, set the driver's switches before anything uses
+      SqlClient. Beacon sets neither, because they apply to every SqlClient connection in the process, yours included:
+
+  ```csharp
+  AppContext.SetSwitch("Switch.Microsoft.Data.SqlClient.EnableMultiSubnetFailoverByDefault", false);
+  AppContext.SetSwitch("Switch.Microsoft.Data.SqlClient.UseOverallConnectTimeoutForPoolWait", false);
+  ```
+
+- [ ] **Your own SqlClient reference:** next to one of these connectors, a direct reference to `Microsoft.Data.SqlClient`
+      7.x fails restore with `NU1605`. Raise it to 8.0.0, and `Microsoft.Data.SqlClient.Extensions.Azure` with it
+      (mismatched versions warn `SQLCLIENT001`). With the Azure extension, a direct `Azure.Identity` reference needs
+      1.21.0 or later.
+
+### .NET 11 packages in .NET 10 builds
+
+The MCP SDK (2.5) and OpenTelemetry (1.22) now depend on the .NET 11 releases of the `Microsoft.Extensions.*`
+abstractions and `System.Diagnostics.DiagnosticSource`, also on .NET 10. A .NET 10 host therefore gets those packages
+in place of the framework's 10.0 copies. EF Core, ASP.NET Core and Npgsql stay on 10.0 there.
+
+- [ ] **A direct reference to one of those packages at 10.x** fails restore with `NU1605`: raise it to the version
+      restore names, or remove it.
+
+### API result paths read `^` and `$` literally
+
+The JSONPath of an API data source's result mapping (`ArrayPath` and the column paths) now reads `^` and `$` inside
+`match()` and `search()` as literal characters, as the regular-expression format JSONPath uses (RFC 9485) requires. A
+filter that used them as anchors now matches differently without an error: it returns fewer rows, or a negated filter
+returns rows it used to leave out.
+
+- [ ] **API data sources with `^` or `$` in a `match()` or `search()` filter:** `match()` already matches the whole
+      value, so drop the anchors there. Write `search(@.name, '^abc')` as `match(@.name, 'abc.*')`.
+
 ## Release notes
 
 The full list of changes is on the [5.0.0.0 release](https://github.com/moberghr/beacon/releases/tag/5.0.0.0).

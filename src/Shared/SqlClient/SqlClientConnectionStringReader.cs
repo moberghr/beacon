@@ -23,8 +23,15 @@ internal static class SqlClientConnectionStringReader
 
         return new SqlClientTransportSettings(EncryptOf(builder.Encrypt), builder.TrustServerCertificate, builder.DataSource, builder.InitialCatalog)
         {
-            Definition = DataSourceConnectionDefinition.FromBuilder(builder, new SqlConnectionStringBuilder(), SecretKeys, Login(builder))
+            Definition = DataSourceConnectionDefinition.FromBuilder(builder, DefinitionDefaults(), SecretKeys, Login(builder))
         };
+    }
+
+    // SqlClient 8 reports MultiSubnetFailover as true by default; every approved definition hash was computed with false,
+    // so the definition keeps that baseline and an approval made before the driver change still matches.
+    private static SqlConnectionStringBuilder DefinitionDefaults()
+    {
+        return new SqlConnectionStringBuilder { MultiSubnetFailover = false };
     }
 
     private static string? Login(SqlConnectionStringBuilder builder)

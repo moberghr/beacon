@@ -302,6 +302,7 @@ public class DataSourceTransportInspectorTests
         {
             const string SqlClient = $"Server={Host};User ID={User};Password=one;Database={Database}";
             yield return Pair(engine, "failover partner", SqlClient, SqlClient + ";Failover Partner=standby-2c1d.internal");
+            yield return Pair(engine, "multi-subnet failover", SqlClient, SqlClient + ";MultiSubnetFailover=True");
             yield return Pair(engine, "application intent", SqlClient, SqlClient + ";ApplicationIntent=ReadOnly");
             yield return Pair(engine, "encrypt", SqlClient, SqlClient + ";Encrypt=Strict");
             yield return Pair(engine, "authentication", SqlClient, SqlClient + ";Authentication=Active Directory Password");
@@ -345,6 +346,28 @@ public class DataSourceTransportInspectorTests
         one.Should().NotBeNull();
         other.Should().NotBeNull();
         other.Should().NotBe(one);
+    }
+
+    // A stored string with the driver's defaults written out, as portals copy it, keeps only its target, its login and the
+    // one value that is not a default (Connection Timeout=30, under its canonical name): a driver upgrade that changes a
+    // default or renames a key must not change the definition an approval was recorded for.
+    [TestCase(DatabaseEngineType.MSSQL)]
+    [TestCase(DatabaseEngineType.AzureSynapse)]
+    public void ASqlClientDefinition_WithTheDefaultsWrittenOut_HoldsOnlyWhatIsNotADefault(DatabaseEngineType engine)
+    {
+        var connectionString = $"Server=tcp:{Host},1433;Initial Catalog={Database};Persist Security Info=False;User ID={User};"
+            + $"Password={Password};MultipleActiveResultSets=False;Encrypt=True;TrustServerCertificate=False;Connection Timeout=30;"
+            + "MultiSubnetFailover=False;Application Intent=ReadWrite;Pooling=True;Max Pool Size=100;Min Pool Size=0;Connect Retry Count=1";
+
+        var definition = TestTransport.Policy().Inspect(DataSourceType.Database, engine, connectionString).Definition;
+
+        definition.Should().NotBeNull();
+        definition!.Login.Should().Be(User);
+        definition.Settings.Should().Equal(
+            new KeyValuePair<string, string>("Connect Timeout", "30"),
+            new KeyValuePair<string, string>("Data Source", $"tcp:{Host},1433"),
+            new KeyValuePair<string, string>("Initial Catalog", Database),
+            new KeyValuePair<string, string>("User ID", User));
     }
 
     [TestCase(DatabaseEngineType.PostgreSQL, $"Host={Host};Username={User};Password={{0}};SSL Password={{0}};Database={Database};SSL Mode=Require")]
