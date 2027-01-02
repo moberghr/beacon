@@ -45,4 +45,10 @@ public interface IDocChunkIndexingService
     /// retrieval is off for the project, whose documents are then found by keyword only.
     /// </summary>
     Task<bool> IndexesProjectAsync(int projectId, CancellationToken ct) => Task.FromResult(true);
+
+    /// <summary>
+    /// The model fingerprint this service stores with its vectors (<c>McpEmbedding.ModelFingerprint</c>): a document whose
+    /// vectors carry another one is reported as waiting to be indexed. Empty when it stores none; a wrapper forwards it.
+    /// </summary>
+    string StoredModelFingerprint => string.Empty;
 }

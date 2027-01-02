@@ -25,8 +25,10 @@ public interface IBeaconEmbeddingService
 
     /// <summary>
     /// Identifies the model behind the vectors (for the ONNX service a hash of the model and tokenizer files).
-    /// It goes into the content hash the indexer compares, so swapping the model re-embeds what was stored by
-    /// the old one. Empty (the default) means the vectors never change under the same name.
+    /// Its hash is stored with every vector and every search reads only the vectors of the model that is running, so
+    /// after a swap those of the old model are never compared with the new one's; the indexing jobs embed them again.
+    /// It must not change while the process runs. Empty (the default) means the vectors never change: a service that
+    /// can change its model has to report one.
     /// </summary>
     string ModelFingerprint => string.Empty;
 

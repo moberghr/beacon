@@ -181,6 +181,7 @@ Semantic retrieval (finding the right tables, examples and documentation chunks 
 - Embeddings are used only when `Enabled` is `true` **and** both files exist. Otherwise Beacon falls back to keyword retrieval.
 - On PostgreSQL vectors live in a `pgvector` column with an HNSW index; on SQL Server they are compared in memory.
 - Schedule the re-index jobs (`mcp-embedding-reindex`, `mcp-docchunk-reindex`); see [Background jobs](/integrate/background-jobs/#recurring-maintenance-jobs).
+- After replacing the model files, restart and run both jobs: until then retrieval falls back to keywords, as vectors of another model are never searched. See [Changing the model](/mcp/knowledge-base/#changing-the-model).
 
 ## What reaches the LLM provider
 

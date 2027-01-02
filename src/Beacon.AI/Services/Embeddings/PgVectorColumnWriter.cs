@@ -12,7 +12,17 @@ namespace Beacon.AI.Services.Embeddings;
 /// </summary>
 internal interface IEmbeddingVectorColumnWriter
 {
-    Task WriteAsync(BeaconContext context, IReadOnlyList<(int Id, float[] Vector)> writes, CancellationToken ct);
+    /// <summary>
+    /// Writes the vectors of rows already saved under <paramref name="modelFingerprint"/>; a row that another process has
+    /// since saved under another model's is left to that process.
+    /// </summary>
+    Task WriteAsync(BeaconContext context, IReadOnlyList<(int Id, float[] Vector)> writes, string modelFingerprint, CancellationToken ct);
+
+    /// <summary>
+    /// Empties the vector column of rows about to be saved under another model, before that save: otherwise the row would
+    /// name the new model while the column still holds the old one's vector, until (or unless) the new one is written.
+    /// </summary>
+    Task ClearAsync(BeaconContext context, IReadOnlyList<int> ids, CancellationToken ct);
 }
 
 /// <summary>
@@ -29,7 +39,7 @@ internal sealed class PgVectorColumnWriter : IEmbeddingVectorColumnWriter
     // opaque cast failure deep inside the batch UPDATE.
     private const int VectorDimensions = 384;
 
-    public async Task WriteAsync(BeaconContext context, IReadOnlyList<(int Id, float[] Vector)> writes, CancellationToken ct)
+    public async Task WriteAsync(BeaconContext context, IReadOnlyList<(int Id, float[] Vector)> writes, string modelFingerprint, CancellationToken ct)
     {
         if (writes.Count == 0 || context.Database.ProviderName != NpgsqlProviderName)
         {
@@ -59,7 +69,21 @@ internal sealed class PgVectorColumnWriter : IEmbeddingVectorColumnWriter
             $@"UPDATE mcp_embeddings AS m
                SET embedding = data.emb::vector(384)
                FROM unnest({ids}, {literals}) AS data(id, emb)
-               WHERE m.id = data.id",
+               WHERE m.id = data.id
+                 AND m.model_fingerprint = {modelFingerprint}",
+            ct);
+    }
+
+    public async Task ClearAsync(BeaconContext context, IReadOnlyList<int> ids, CancellationToken ct)
+    {
+        if (ids.Count == 0 || context.Database.ProviderName != NpgsqlProviderName)
+        {
+            return;
+        }
+
+        var rowIds = ids.ToArray();
+        await context.Database.ExecuteSqlInterpolatedAsync(
+            $"UPDATE mcp_embeddings SET embedding = NULL WHERE id = ANY({rowIds})",
             ct);
     }
 }

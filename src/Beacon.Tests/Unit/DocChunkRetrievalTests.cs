@@ -361,6 +361,28 @@ public class DocChunkRetrievalTests
         hits.Should().BeEmpty("no embedder => the caller falls back to char-truncated documentation");
     }
 
+    // The in-memory search reads the running model's vectors only: the old model's are the nearest and would take every place.
+    [Test]
+    public async Task GetRelevantDocChunks_AfterAChangeOfModel_GivesNoPlaceToTheOldModelsVectors([Values] DocumentAudience audience, [Values("fingerprint", "name", "version")] string changed)
+    {
+        var running = new FakeEmbeddingService { ModelFingerprint = "model-b" };
+        var question = await running.EmbedAsync(Question, CancellationToken.None);
+        var old = NewDocChunkEmbedding(1, question);
+        old.ModelFingerprint = CurrentEmbedding.StoredFingerprint(changed == "fingerprint" ? "model-a" : "model-b");
+        old.Model = changed == "name" ? "another-model" : CurrentEmbedding.Model;
+        old.EmbeddingVersion = changed == "version" ? CurrentEmbedding.Version + 1 : CurrentEmbedding.Version;
+        var current = NewDocChunkEmbedding(2, question.Select(x => -x).ToArray());
+        current.ModelFingerprint = CurrentEmbedding.StoredFingerprint("model-b");
+
+        var one = await BuildService(running, TwoChunks(audience), [old, current])
+            .GetRelevantDocChunksAsync(ProjectId, Question, DocumentAudienceScope.Of(audience), topK: 1, CancellationToken.None);
+        var none = await BuildService(running, TwoChunks(audience), [old])
+            .GetRelevantDocChunksAsync(ProjectId, Question, DocumentAudienceScope.Of(audience), topK: 5, CancellationToken.None);
+
+        one.Select(x => x.ChunkId).Should().Equal(2);
+        none.Should().BeEmpty("what is not embedded by the running model is not indexed");
+    }
+
     // Two chunks the audience is served: of generated documentation for Project, of a document open to it for the others.
     private static List<McpDocChunk> TwoChunks(DocumentAudience audience)
     {

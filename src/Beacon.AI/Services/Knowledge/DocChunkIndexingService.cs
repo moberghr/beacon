@@ -64,6 +64,8 @@ internal sealed class DocChunkIndexingService(
         and where it sits in the section. Answer with ONLY the situating context, no preamble, no quotes.
         """ + "\n" + PromptData.Rule;
 
+    public string StoredModelFingerprint => CurrentEmbedding.StoredFingerprint(embeddingService.ModelFingerprint);
+
     public async Task ReindexAsync(CancellationToken ct)
     {
         if (!embeddingService.IsAvailable)
@@ -231,7 +233,7 @@ internal sealed class DocChunkIndexingService(
     private async Task<PendingPortion> IndexPendingPortionAsync(int projectId, int afterChunkId, CancellationToken ct)
     {
         await using var context = await contextFactory.CreateDbContextAsync(ct);
-        var pending = await BuildPendingChunksQuery(context, projectId, afterChunkId)
+        var pending = await BuildPendingChunksQuery(context, projectId, afterChunkId, StoredModelFingerprint)
             .ToListAsync(ct);
         if (pending.Count == 0)
         {
@@ -530,10 +532,15 @@ internal sealed class DocChunkIndexingService(
 
         var vectors = await embeddingService.EmbedBatchAsync(texts, ct);
         var dimensions = embeddingService.Dimensions;
+        var fingerprint = StoredModelFingerprint;
 
         var embeddingByOwnerId = existingEmbeddings
             .Where(x => !staleChunkIds.Contains(x.OwnerId))
             .ToDictionary(x => x.OwnerId);
+        var chunkRowIds = chunkRows
+            .Select(x => x.Id)
+            .ToHashSet();
+        await ClearOtherModelVectorsAsync(context, embeddingByOwnerId.Values.Where(x => chunkRowIds.Contains(x.OwnerId)), fingerprint, ct);
 
         var newEmbeddings = new List<McpEmbedding>();
         // (Row, vector) pairs to push into the DB-managed pgvector column after SaveChanges assigns ids.
@@ -549,6 +556,7 @@ internal sealed class DocChunkIndexingService(
                 row.Model = EmbeddingModelName;
                 row.Dimensions = dimensions;
                 row.EmbeddingVersion = CurrentEmbeddingVersion;
+                row.ModelFingerprint = fingerprint;
                 vectorWrites.Add((row, vectors[i]));
             }
             else
@@ -563,7 +571,8 @@ internal sealed class DocChunkIndexingService(
                     EmbeddingBytes = bytes,
                     Model = EmbeddingModelName,
                     Dimensions = dimensions,
-                    EmbeddingVersion = CurrentEmbeddingVersion
+                    EmbeddingVersion = CurrentEmbeddingVersion,
+                    ModelFingerprint = fingerprint
                 };
                 newEmbeddings.Add(newRow);
                 vectorWrites.Add((newRow, vectors[i]));
@@ -581,6 +590,7 @@ internal sealed class DocChunkIndexingService(
         await vectorWriter.WriteAsync(
             context,
             vectorWrites.Select(x => (x.Row.Id, x.Vector)).ToList(),
+            fingerprint,
             ct);
 
         var withBlurb = blurbs.Count(x => x != null);
@@ -652,6 +662,7 @@ internal sealed class DocChunkIndexingService(
             .Where(x => !duplicateEmbeddingIds.Contains(x.Id))
             .ToDictionary(x => x.OwnerId);
 
+        var fingerprint = StoredModelFingerprint;
         var newEmbeddings = new List<McpEmbedding>();
         // (Row, vector) pairs to push into the DB-managed pgvector column after SaveChanges assigns ids.
         var vectorWrites = new List<(McpEmbedding Row, float[] Vector)>();
@@ -663,6 +674,7 @@ internal sealed class DocChunkIndexingService(
 
             var vectors = await embeddingService.EmbedBatchAsync(texts, ct);
             var dimensions = embeddingService.Dimensions;
+            await ClearOtherModelVectorsAsync(context, embeddingByOwnerId.Values, fingerprint, ct);
 
             for (var i = 0; i < terms.Count; i++)
             {
@@ -673,6 +685,7 @@ internal sealed class DocChunkIndexingService(
                     row.Model = EmbeddingModelName;
                     row.Dimensions = dimensions;
                     row.EmbeddingVersion = CurrentEmbeddingVersion;
+                    row.ModelFingerprint = fingerprint;
                     vectorWrites.Add((row, vectors[i]));
                 }
                 else
@@ -687,7 +700,8 @@ internal sealed class DocChunkIndexingService(
                         EmbeddingBytes = bytes,
                         Model = EmbeddingModelName,
                         Dimensions = dimensions,
-                        EmbeddingVersion = CurrentEmbeddingVersion
+                        EmbeddingVersion = CurrentEmbeddingVersion,
+                        ModelFingerprint = fingerprint
                     };
                     newEmbeddings.Add(newRow);
                     vectorWrites.Add((newRow, vectors[i]));
@@ -718,11 +732,23 @@ internal sealed class DocChunkIndexingService(
         await vectorWriter.WriteAsync(
             context,
             vectorWrites.Select(x => (x.Row.Id, x.Vector)).ToList(),
+            fingerprint,
             ct);
 
         logger.LogInformation(
             "Glossary re-index for project {ProjectId}: {Terms} active term(s) embedded ({New} new), {Pruned} stale vector(s) pruned.",
             projectId, terms.Count, newEmbeddings.Count, staleEmbeddings.Count);
+    }
+
+    // The rows' vectors are written after the save that names the new model, so the old ones go first.
+    private async Task ClearOtherModelVectorsAsync(BeaconContext context, IEnumerable<McpEmbedding> rows, string fingerprint, CancellationToken ct)
+    {
+        var otherModelIds = rows
+            .Where(x => !CurrentEmbedding.IsCurrent(x, fingerprint))
+            .Select(x => x.Id)
+            .ToList();
+
+        await vectorWriter.ClearAsync(context, otherModelIds, ct);
     }
 
     // The project-wide pass also removes vectors whose chunk is gone. A knowledge source's documents leave none
@@ -791,7 +817,8 @@ internal sealed class DocChunkIndexingService(
                     x.Id,
                     x.OwnerId,
                     x.Model,
-                    x.EmbeddingVersion
+                    x.EmbeddingVersion,
+                    x.ModelFingerprint
                 })
             .ToListAsync(ct);
 
@@ -812,8 +839,9 @@ internal sealed class DocChunkIndexingService(
             LogDuplicatesRemoved(projectId, duplicateIds.Count);
         }
 
+        var fingerprint = StoredModelFingerprint;
         var pending = chunks
-            .Where(x => !kept.TryGetValue(x.Id, out var row) || row.Model != EmbeddingModelName || row.EmbeddingVersion != CurrentEmbeddingVersion)
+            .Where(x => !kept.TryGetValue(x.Id, out var row) || !CurrentEmbedding.IsCurrent(row.Model, row.EmbeddingVersion, row.ModelFingerprint, fingerprint))
             .ToList();
         if (pending.Count == 0)
         {
@@ -921,6 +949,7 @@ internal sealed class DocChunkIndexingService(
             .GroupBy(x => x.OwnerId)
             .ToDictionary(x => x.Key, x => x.MinBy(y => y.Id)!);
 
+        var fingerprint = StoredModelFingerprint;
         var added = new List<McpEmbedding>();
         var writes = new List<(McpEmbedding Row, float[] Vector)>();
         foreach (var vector in vectors.Where(x => liveIds.Contains(x.ChunkId)))
@@ -932,6 +961,7 @@ internal sealed class DocChunkIndexingService(
                 row.Model = EmbeddingModelName;
                 row.Dimensions = embeddingService.Dimensions;
                 row.EmbeddingVersion = CurrentEmbeddingVersion;
+                row.ModelFingerprint = fingerprint;
             }
             else
             {
@@ -944,7 +974,8 @@ internal sealed class DocChunkIndexingService(
                     EmbeddingBytes = bytes,
                     Model = EmbeddingModelName,
                     Dimensions = embeddingService.Dimensions,
-                    EmbeddingVersion = CurrentEmbeddingVersion
+                    EmbeddingVersion = CurrentEmbeddingVersion,
+                    ModelFingerprint = fingerprint
                 };
                 added.Add(row);
             }
@@ -964,6 +995,7 @@ internal sealed class DocChunkIndexingService(
         await vectorWriter.WriteAsync(
             context,
             writes.Select(x => (x.Row.Id, x.Vector)).ToList(),
+            fingerprint,
             ct);
 
         return writes.Count;
@@ -985,9 +1017,9 @@ internal sealed class DocChunkIndexingService(
     }
 
     // Internal for translation tests. The next portion of the project's imported chunks without a current vector.
-    internal static IQueryable<ImportedChunkSource> BuildPendingChunksQuery(BeaconContext context, int projectId, int afterChunkId)
+    internal static IQueryable<ImportedChunkSource> BuildPendingChunksQuery(BeaconContext context, int projectId, int afterChunkId, string modelFingerprint)
     {
-        var chunks = ImportedDocumentIndexing.PendingChunksQuery(context, projectId)
+        var chunks = ImportedDocumentIndexing.PendingChunksQuery(context, projectId, modelFingerprint)
             .Where(x => x.Id > afterChunkId)
             .OrderBy(x => x.Id)
             .Take(PendingBatchSize);

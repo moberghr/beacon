@@ -193,8 +193,8 @@ internal sealed partial class KnowledgeGraphService
         var queryVector = await embeddingService.EmbedAsync(query, ct);
 
         var hits = context.Database.ProviderName == NpgsqlProviderName
-            ? await GetNearestPostgresAsync(context, queryVector, [dataSourceId], MetadataOwnerTypes, DocumentAudienceScope.Project, limit, ct, projectId: null)
-            : await GetNearestInMemoryAsync(context, queryVector, [dataSourceId], MetadataOwnerTypes, DocumentAudienceScope.Project, limit, ct, projectId: null);
+            ? await GetNearestPostgresAsync(context, queryVector, StoredModelFingerprint, [dataSourceId], MetadataOwnerTypes, DocumentAudienceScope.Project, limit, ct, projectId: null)
+            : await GetNearestInMemoryAsync(context, queryVector, StoredModelFingerprint, [dataSourceId], MetadataOwnerTypes, DocumentAudienceScope.Project, limit, ct, projectId: null);
 
         return await MapMetadataHitsToResultsAsync(context, hits, ct);
     }
@@ -306,7 +306,7 @@ internal sealed partial class KnowledgeGraphService
     }
 
     private static async Task<List<EmbeddingHit>> GetNearestPostgresAsync(
-        BeaconContext context, float[] queryVector, int[] dataSourceIds, int[] ownerTypes, DocumentAudienceScope audience, int limit, CancellationToken ct, int? projectId = null)
+        BeaconContext context, float[] queryVector, string modelFingerprint, int[] dataSourceIds, int[] ownerTypes, DocumentAudienceScope audience, int limit, CancellationToken ct, int? projectId = null)
     {
         EnsureServes(audience, ownerTypes);
 
@@ -321,7 +321,7 @@ internal sealed partial class KnowledgeGraphService
                 throw new InvalidOperationException("A search that serves documents only goes by project, not by data source.");
             }
 
-            return await ReadHitsAsync(context, NearestServedChunksStatement(vectorLiteral, projectId.Value, audience, limit), queryVector, ct);
+            return await ReadHitsAsync(context, NearestServedChunksStatement(vectorLiteral, modelFingerprint, projectId.Value, audience, limit), queryVector, ct);
         }
 
         // Only the EF-mapped columns are selected — the DB-managed `embedding` vector column is left out so
@@ -344,6 +344,8 @@ internal sealed partial class KnowledgeGraphService
         // condition unchanged. A chunk that names a section and a document is no valid chunk and is never served. A call that
         // serves documents only has its own statement (NearestServedChunksStatement). A row whose vector is not written yet
         // has no distance: it would sort last and fill a short list, so it is left out.
+        // And every statement, the two exact ones included, reads the vectors of the running model only (CurrentEmbedding):
+        // distances between two models' vectors mean nothing, so a row of another one is as if it were not indexed.
         var docChunk = (int)McpEmbeddingOwnerType.DocChunk;
         var generatedServed = !audience.DocumentsOnly;
         var audiences = audience.Served
@@ -353,12 +355,15 @@ internal sealed partial class KnowledgeGraphService
         if (projectId.HasValue && dataSourceIds.Length > 0)
         {
             sql = $@"
-                SELECT id, data_source_id, project_id, owner_type, owner_id, embedding_bytes, model, dimensions, embedding_version, content_hash, created_time
+                SELECT id, data_source_id, project_id, owner_type, owner_id, embedding_bytes, model, dimensions, embedding_version, model_fingerprint, content_hash, created_time
                 FROM mcp_embeddings
                 WHERE data_source_id = ANY({dataSourceIds})
                   AND project_id = {projectId.Value}
                   AND owner_type = ANY({ownerTypes})
                   AND embedding IS NOT NULL
+                  AND model = {CurrentEmbedding.Model}
+                  AND embedding_version = {CurrentEmbedding.Version}
+                  AND model_fingerprint = {modelFingerprint}
                   AND (owner_type <> {docChunk} OR EXISTS (
                       SELECT 1
                       FROM mcp_doc_chunks c
@@ -376,11 +381,14 @@ internal sealed partial class KnowledgeGraphService
         else if (projectId.HasValue)
         {
             sql = $@"
-                SELECT id, data_source_id, project_id, owner_type, owner_id, embedding_bytes, model, dimensions, embedding_version, content_hash, created_time
+                SELECT id, data_source_id, project_id, owner_type, owner_id, embedding_bytes, model, dimensions, embedding_version, model_fingerprint, content_hash, created_time
                 FROM mcp_embeddings
                 WHERE project_id = {projectId.Value}
                   AND owner_type = ANY({ownerTypes})
                   AND embedding IS NOT NULL
+                  AND model = {CurrentEmbedding.Model}
+                  AND embedding_version = {CurrentEmbedding.Version}
+                  AND model_fingerprint = {modelFingerprint}
                   AND (owner_type <> {docChunk} OR EXISTS (
                       SELECT 1
                       FROM mcp_doc_chunks c
@@ -398,11 +406,14 @@ internal sealed partial class KnowledgeGraphService
         else
         {
             sql = $@"
-                SELECT id, data_source_id, project_id, owner_type, owner_id, embedding_bytes, model, dimensions, embedding_version, content_hash, created_time
+                SELECT id, data_source_id, project_id, owner_type, owner_id, embedding_bytes, model, dimensions, embedding_version, model_fingerprint, content_hash, created_time
                 FROM mcp_embeddings
                 WHERE data_source_id = ANY({dataSourceIds})
                   AND owner_type = ANY({ownerTypes})
                   AND embedding IS NOT NULL
+                  AND model = {CurrentEmbedding.Model}
+                  AND embedding_version = {CurrentEmbedding.Version}
+                  AND model_fingerprint = {modelFingerprint}
                   AND (owner_type <> {docChunk} OR EXISTS (
                       SELECT 1
                       FROM mcp_doc_chunks c
@@ -441,7 +452,7 @@ internal sealed partial class KnowledgeGraphService
     // template), so documents would be missing without a word. "+ 0" keeps the planner off that index whatever its costs say.
     // The project is stated for the chunks too, and the served ones are a plain EXISTS, so they are joined, not read for
     // every project. The time grows with the project's chunks; the docs give measured ones.
-    private static FormattableString NearestServedChunksStatement(string vectorLiteral, int projectId, DocumentAudienceScope audience, int limit)
+    private static FormattableString NearestServedChunksStatement(string vectorLiteral, string modelFingerprint, int projectId, DocumentAudienceScope audience, int limit)
     {
         var docChunk = (int)McpEmbeddingOwnerType.DocChunk;
         var audiences = audience.Served
@@ -449,11 +460,14 @@ internal sealed partial class KnowledgeGraphService
             .ToArray();
 
         return $@"
-            SELECT id, data_source_id, project_id, owner_type, owner_id, embedding_bytes, model, dimensions, embedding_version, content_hash, created_time
+            SELECT id, data_source_id, project_id, owner_type, owner_id, embedding_bytes, model, dimensions, embedding_version, model_fingerprint, content_hash, created_time
             FROM mcp_embeddings
             WHERE project_id = {projectId}
               AND owner_type = {docChunk}
               AND embedding IS NOT NULL
+              AND model = {CurrentEmbedding.Model}
+              AND embedding_version = {CurrentEmbedding.Version}
+              AND model_fingerprint = {modelFingerprint}
               AND EXISTS (
                   SELECT 1
                   FROM mcp_doc_chunks c
@@ -474,22 +488,22 @@ internal sealed partial class KnowledgeGraphService
     // conditions are applied to it, so asking the index for more rows would find no chunk further down. A call that serves
     // documents only is exact already. The served condition is the one of GetNearestPostgresAsync, in the statement itself.
     private static async Task<List<EmbeddingHit>> GetNearestChunksExactPostgresAsync(
-        BeaconContext context, float[] queryVector, int projectId, DocumentAudienceScope audience, int limit, CancellationToken ct)
+        BeaconContext context, float[] queryVector, string modelFingerprint, int projectId, DocumentAudienceScope audience, int limit, CancellationToken ct)
     {
         if (audience.DocumentsOnly)
         {
-            return await GetNearestPostgresAsync(context, queryVector, dataSourceIds: [], DocChunkOwnerTypes, audience, limit, ct, projectId: projectId);
+            return await GetNearestPostgresAsync(context, queryVector, modelFingerprint, dataSourceIds: [], DocChunkOwnerTypes, audience, limit, ct, projectId: projectId);
         }
 
         var vectorLiteral = "[" + string.Join(",", queryVector.Select(x => x.ToString("R", CultureInfo.InvariantCulture))) + "]";
 
-        return await ReadHitsAsync(context, NearestProjectChunksExactStatement(vectorLiteral, projectId, audience, limit), queryVector, ct);
+        return await ReadHitsAsync(context, NearestProjectChunksExactStatement(vectorLiteral, modelFingerprint, projectId, audience, limit), queryVector, ct);
     }
 
     // As NearestServedChunksStatement, for a call that is also served the generated documentation: the project's served
     // chunks first, then their distances, sorted by an expression the HNSW index cannot answer ("+ 0"). The time grows with
     // the project's chunks.
-    private static FormattableString NearestProjectChunksExactStatement(string vectorLiteral, int projectId, DocumentAudienceScope audience, int limit)
+    private static FormattableString NearestProjectChunksExactStatement(string vectorLiteral, string modelFingerprint, int projectId, DocumentAudienceScope audience, int limit)
     {
         var docChunk = (int)McpEmbeddingOwnerType.DocChunk;
         var audiences = audience.Served
@@ -497,11 +511,14 @@ internal sealed partial class KnowledgeGraphService
             .ToArray();
 
         return $@"
-            SELECT id, data_source_id, project_id, owner_type, owner_id, embedding_bytes, model, dimensions, embedding_version, content_hash, created_time
+            SELECT id, data_source_id, project_id, owner_type, owner_id, embedding_bytes, model, dimensions, embedding_version, model_fingerprint, content_hash, created_time
             FROM mcp_embeddings
             WHERE project_id = {projectId}
               AND owner_type = {docChunk}
               AND embedding IS NOT NULL
+              AND model = {CurrentEmbedding.Model}
+              AND embedding_version = {CurrentEmbedding.Version}
+              AND model_fingerprint = {modelFingerprint}
               AND EXISTS (
                   SELECT 1
                   FROM mcp_doc_chunks c
@@ -529,7 +546,7 @@ internal sealed partial class KnowledgeGraphService
     }
 
     private static async Task<List<EmbeddingHit>> GetNearestInMemoryAsync(
-        BeaconContext context, float[] queryVector, int[] dataSourceIds, int[] ownerTypes, DocumentAudienceScope audience, int limit, CancellationToken ct, int? projectId = null)
+        BeaconContext context, float[] queryVector, string modelFingerprint, int[] dataSourceIds, int[] ownerTypes, DocumentAudienceScope audience, int limit, CancellationToken ct, int? projectId = null)
     {
         EnsureServes(audience, ownerTypes);
 
@@ -555,7 +572,9 @@ internal sealed partial class KnowledgeGraphService
                 .Where(x => dataSourceIds.Contains(x.DataSourceId!.Value));
         }
 
-        scoped = scoped.Where(x => ownerTypeFilter.Contains(x.OwnerType));
+        scoped = scoped
+            .Where(x => ownerTypeFilter.Contains(x.OwnerType))
+            .WhereCurrent(modelFingerprint);
 
         // A doc-chunk vector only while its chunk is served (ImportedDocumentServing), as in the Postgres statement.
         // Only a search that asks for doc chunks reads the chunk table.
@@ -818,15 +837,15 @@ internal sealed partial class KnowledgeGraphService
         var metadataHits = audience.DocumentsOnly
             ? []
             : context.Database.ProviderName == NpgsqlProviderName
-                ? await GetNearestPostgresAsync(context, queryVector, dataSourceIds, MetadataOwnerTypes, audience, limit, ct, projectId: null)
-                : await GetNearestInMemoryAsync(context, queryVector, dataSourceIds, MetadataOwnerTypes, audience, limit, ct, projectId: null);
+                ? await GetNearestPostgresAsync(context, queryVector, StoredModelFingerprint, dataSourceIds, MetadataOwnerTypes, audience, limit, ct, projectId: null)
+                : await GetNearestInMemoryAsync(context, queryVector, StoredModelFingerprint, dataSourceIds, MetadataOwnerTypes, audience, limit, ct, projectId: null);
 
         var semantic = await MapMetadataHitsToResultsAsync(context, metadataHits, ct);
 
         var docLimit = Math.Max(1, limit / 2);
         var docHits = context.Database.ProviderName == NpgsqlProviderName
-            ? await GetNearestPostgresAsync(context, queryVector, [], DocChunkOwnerTypes, audience, docLimit, ct, projectId: projectId)
-            : await GetNearestInMemoryAsync(context, queryVector, [], DocChunkOwnerTypes, audience, docLimit, ct, projectId: projectId);
+            ? await GetNearestPostgresAsync(context, queryVector, StoredModelFingerprint, [], DocChunkOwnerTypes, audience, docLimit, ct, projectId: projectId)
+            : await GetNearestInMemoryAsync(context, queryVector, StoredModelFingerprint, [], DocChunkOwnerTypes, audience, docLimit, ct, projectId: projectId);
 
         semantic.AddRange(await MapDocChunkHitsToResultsAsync(context, docHits, projectId, audience, ct));
 

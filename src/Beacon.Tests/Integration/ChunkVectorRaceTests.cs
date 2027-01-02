@@ -13,6 +13,9 @@ using Beacon.Core.HostDocs;
 using Beacon.Core.KnowledgeSources;
 using Beacon.Core.Models;
 using Beacon.Core.PostgreSql;
+using Beacon.Core.Services;
+using Beacon.Core.Services.Metadata;
+using Beacon.Core.Services.Security;
 using Beacon.Core.Worker;
 using Beacon.Tests.Common;
 using FluentAssertions;
@@ -162,6 +165,63 @@ public class ChunkVectorRaceTests
         (await PendingAsync()).Should().ContainSingle();
     }
 
+    // The whole change of model on Beacon's own schema: index, switch, search, index again.
+    [Test]
+    public async Task AfterAChangeOfModel_TheOldVectorsAreNotSearched_AndThePendingRunReplacesThem()
+    {
+        var before = new FakeEmbeddingService { ModelFingerprint = "model-a" };
+        var after = new FakeEmbeddingService { ModelFingerprint = "model-b" };
+        await Indexing(before).ReindexImportedDocumentsAsync(_projectId, [_documentId], CancellationToken.None);
+        (await SearchAsync(before)).Should().ContainSingle();
+
+        (await SearchAsync(after)).Should().BeEmpty();
+        (await PendingAsync("model-b")).Should().Equal(_documentId);
+
+        await Indexing(after).IndexPendingImportedDocumentsAsync(_projectId, CancellationToken.None);
+
+        (await PendingAsync("model-b")).Should().BeEmpty();
+        (await SearchAsync(after)).Should().ContainSingle();
+        (await SearchAsync(before)).Should().BeEmpty();
+        (await VectorsAsync("AND embedding IS NOT NULL")).Should().Be(1, "the row is rewritten, not added");
+    }
+
+    [Test]
+    public async Task AVectorIsWrittenOnlyToARowOfItsOwnModel_AndClearedBeforeTheRowChangesItsModel()
+    {
+        await Indexing(new FakeEmbeddingService { ModelFingerprint = "model-a" }).ReindexImportedDocumentsAsync(_projectId, [_documentId], CancellationToken.None);
+        await using var context = await _contexts.CreateDbContextAsync();
+        var id = await context.McpEmbeddings.Where(x => x.ProjectId == _projectId).Select(x => x.Id).SingleAsync();
+        var writer = new PgVectorColumnWriter();
+        var vector = new float[384];
+        vector[0] = 1;
+
+        await writer.ClearAsync(context, [id], CancellationToken.None);
+        (await VectorsAsync("AND embedding IS NULL")).Should().Be(1);
+
+        await writer.WriteAsync(context, [(id, vector)], CurrentEmbedding.StoredFingerprint("model-b"), CancellationToken.None);
+        (await VectorsAsync("AND embedding IS NULL")).Should().Be(1, "the row is another model's");
+
+        await writer.WriteAsync(context, [(id, vector)], CurrentEmbedding.StoredFingerprint("model-a"), CancellationToken.None);
+        (await VectorsAsync("AND embedding IS NOT NULL")).Should().Be(1);
+    }
+
+    private async Task<IReadOnlyList<DocChunkHit>> SearchAsync(FakeEmbeddingService embeddings)
+    {
+        var settings = SettingsProviderMock.Create(Settings());
+        var service = new KnowledgeGraphService(
+            _contexts,
+            settings.Object,
+            SettingsProviderMock.Unshared(settings.Object),
+            embeddings,
+            Mock.Of<ISchemaGraphService>(),
+            Mock.Of<IValueGroundingService>(),
+            TestConfiguredDatabases.None,
+            new QueryGuardrailService(),
+            NullLogger<KnowledgeGraphService>.Instance);
+
+        return await service.GetRelevantDocChunksAsync(_projectId, "when are loans paid?", DocumentAudienceScope.Project, topK: 3, CancellationToken.None);
+    }
+
     private Task<ImportedDocumentWriteResult> WriteHostDocumentAsync(ImportedDocumentWriter writer, int number)
     {
         return writer.WriteAsync(
@@ -170,11 +230,11 @@ public class ChunkVectorRaceTests
             CancellationToken.None);
     }
 
-    private async Task<List<int>> PendingAsync()
+    private async Task<List<int>> PendingAsync(string modelFingerprint = "")
     {
         await using var context = await _contexts.CreateDbContextAsync();
 
-        return await ImportedDocumentIndexing.PendingDocumentIdsQuery(context, _projectId, null).ToListAsync();
+        return await ImportedDocumentIndexing.PendingDocumentIdsQuery(context, _projectId, null, CurrentEmbedding.StoredFingerprint(modelFingerprint)).ToListAsync();
     }
 
     // True once a backend of this database waits for a lock; false when the pass ends without ever waiting.

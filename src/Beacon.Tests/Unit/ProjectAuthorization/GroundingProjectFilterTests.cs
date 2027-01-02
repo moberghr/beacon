@@ -304,6 +304,7 @@ public class GroundingProjectFilterTests
                 "model" => "bge-small-en-v1.5",
                 "dimensions" => 384,
                 "embedding_version" => 1,
+                "model_fingerprint" => string.Empty,
                 "created_time" => DateTime.UtcNow,
                 _ => DBNull.Value
             }))

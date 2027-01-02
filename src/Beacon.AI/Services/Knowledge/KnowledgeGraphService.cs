@@ -71,6 +71,9 @@ internal sealed partial class KnowledgeGraphService(
     // The number a built-in data-quality rule's actual value starts with ("3", "9.25%", "90 minutes").
     private static readonly Regex LeadingNumber = new("^[0-9]{1,20}(?:[.,][0-9]{1,6})?", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
 
+    // What the vectors a search may read carry: the running model's (CurrentEmbedding.WhereCurrent).
+    private string StoredModelFingerprint => CurrentEmbedding.StoredFingerprint(embeddingService.ModelFingerprint);
+
     public Task<TableKnowledge> GetTableKnowledgeAsync(int dataSourceId, int projectId, string schemaName, string tableName, CancellationToken ct = default)
     {
         return BuildTableKnowledgeAsync(dataSourceId, projectId, schemaName, tableName, ct);

@@ -41,8 +41,8 @@ public class NarrowSearchPostgresTests
         CREATE TEMP TABLE project_imported_documents (id int PRIMARY KEY, knowledge_source_id int, host_audience int NOT NULL, archived_time timestamptz);
         CREATE TEMP TABLE mcp_doc_chunks (id int PRIMARY KEY, project_id int NOT NULL, imported_document_id int, source_section_id int NOT NULL DEFAULT 0);
         CREATE TEMP TABLE mcp_embeddings (id int GENERATED ALWAYS AS IDENTITY PRIMARY KEY, data_source_id int, project_id int, owner_type int NOT NULL, owner_id int NOT NULL,
-            embedding_bytes bytea NOT NULL DEFAULT '', model varchar(200) NOT NULL DEFAULT 'test', dimensions int NOT NULL DEFAULT 384, embedding_version int NOT NULL DEFAULT 1,
-            content_hash varchar(64), created_time timestamptz NOT NULL DEFAULT now(), embedding vector(384));
+            embedding_bytes bytea NOT NULL DEFAULT '', model varchar(200) NOT NULL DEFAULT 'bge-small-en-v1.5', dimensions int NOT NULL DEFAULT 384, embedding_version int NOT NULL DEFAULT 1,
+            model_fingerprint varchar(64) NOT NULL DEFAULT 'running', content_hash varchar(64), created_time timestamptz NOT NULL DEFAULT now(), embedding vector(384));
 
         INSERT INTO project_knowledge_sources VALUES (1, 0, NULL, NULL), (2, 1, NULL, NULL), (3, 2, NULL, NULL), (4, 2, now(), NULL), (5, 2, NULL, now());
         INSERT INTO project_imported_documents VALUES (1, 1, 2, NULL), (2, 2, 0, NULL), (3, 3, 0, NULL), (4, 4, 2, NULL), (5, 5, 2, NULL), (6, NULL, 2, NULL), (7, NULL, 0, NULL), (8, 3, 0, now()), (9, 3, 0, NULL);
@@ -155,6 +155,56 @@ public class NarrowSearchPostgresTests
         hits.Select(x => x.OwnerId).Should().Equal(2);
     }
 
+    // Every statement after a change of model: chunk 2's (or, for the public, chunk 3's) vector is the nearest and of another
+    // model, so with room for one hit the place goes to the next chunk; with room for all it is in none.
+    [TestCase("model_fingerprint = 'before'")]
+    [TestCase("model_fingerprint = ''")]
+    [TestCase("model = 'another-model'")]
+    [TestCase("embedding_version = 2")]
+    public async Task NoStatement_GivesAPlaceToAVectorOfAnotherModel(string change)
+    {
+        await using var context = await ConnectAsync();
+        await using var transaction = await context.Database.BeginTransactionAsync();
+        foreach (var sql in new[] { Extension, Tables, Rows, "UPDATE mcp_embeddings SET data_source_id = 7;", $"UPDATE mcp_embeddings SET {change} WHERE owner_id IN (2, 3);", FavourTheIndex })
+        {
+            await context.Database.ExecuteSqlRawAsync(sql);
+        }
+
+        await WriteEmbeddingBytesAsync(context);
+        McpEmbeddingOwnerType[] chunks = [McpEmbeddingOwnerType.DocChunk];
+        var searches = new Func<int, Task<List<(int OwnerId, double? Similarity)>>>[]
+        {
+            x => NearestAsync(context, [], chunks, DocumentAudienceScope.Project, ProjectId, x),
+            x => NearestAsync(context, [7], chunks, DocumentAudienceScope.Project, null, x),
+            x => NearestAsync(context, [7], chunks, DocumentAudienceScope.Project, ProjectId, x),
+            x => NearestAsync(context, [], chunks, DocumentAudienceScope.Public, ProjectId, x),
+            x => NearestExactAsync(context, DocumentAudienceScope.Project, x)
+        };
+        foreach (var search in searches)
+        {
+            (await search(1)).Select(x => x.OwnerId).Should().Equal(6);
+            (await search(10)).Select(x => x.OwnerId).Should().NotContain([2, 3]);
+        }
+    }
+
+    // The narrow search stays exact among the vectors of another model too: 5,000 of them nearer the question.
+    [Test]
+    public async Task ANarrowSearch_FindsItsDocuments_Among5000VectorsOfAnotherModel()
+    {
+        await using var context = await ConnectAsync();
+        await using var transaction = await context.Database.BeginTransactionAsync();
+        foreach (var sql in new[] { Extension, Tables, Crowd, "UPDATE mcp_doc_chunks SET imported_document_id = 3;", Rows, "UPDATE mcp_embeddings SET model_fingerprint = 'before' WHERE owner_id > 10000;", FavourTheIndex })
+        {
+            await context.Database.ExecuteSqlRawAsync(sql);
+        }
+
+        await WriteEmbeddingBytesAsync(context);
+
+        var hits = await NearestAsync(context, [], [McpEmbeddingOwnerType.DocChunk], DocumentAudienceScope.Public, ProjectId);
+
+        hits.Select(x => x.OwnerId).Should().Equal(3, 6);
+    }
+
     // The retrieval of the row-data lock asks for more rows than it returns, to find the chunks it may send below the ones
     // it drops. Among 5,000 near copies the indexed statement hands back only its own short candidate list, whatever the
     // limit; the exact one returns every served chunk of the project, nearest first, and nothing the project statement
@@ -210,7 +260,7 @@ public class NarrowSearchPostgresTests
         var question = new float[384];
         question[0] = 1;
         var nearest = typeof(KnowledgeGraphService).GetMethod("GetNearestChunksExactPostgresAsync", BindingFlags.NonPublic | BindingFlags.Static)!;
-        var search = (Task)nearest.Invoke(null, [context, question, ProjectId, audience, limit, CancellationToken.None])!;
+        var search = (Task)nearest.Invoke(null, [context, question, "running", ProjectId, audience, limit, CancellationToken.None])!;
         await search;
 
         return ((System.Collections.IEnumerable)search.GetType().GetProperty("Result")!.GetValue(search)!)
@@ -226,7 +276,7 @@ public class NarrowSearchPostgresTests
         question[0] = 1;
         var types = ownerTypes.Select(x => (int)x).ToArray();
         var nearest = typeof(KnowledgeGraphService).GetMethod("GetNearestPostgresAsync", BindingFlags.NonPublic | BindingFlags.Static)!;
-        var search = (Task)nearest.Invoke(null, [context, question, dataSourceIds, types, audience, limit, CancellationToken.None, projectId])!;
+        var search = (Task)nearest.Invoke(null, [context, question, "running", dataSourceIds, types, audience, limit, CancellationToken.None, projectId])!;
         await search;
 
         return ((System.Collections.IEnumerable)search.GetType().GetProperty("Result")!.GetValue(search)!)

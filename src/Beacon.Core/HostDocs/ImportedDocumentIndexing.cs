@@ -103,16 +103,15 @@ internal static class ImportedDocumentIndexing
         return InRequest(await DocChunkReindex.PendingAsync(indexing, projectId, logger, cancellationToken));
     }
 
-    /// <summary>The imported chunks of a project without a vector of the current model and version.</summary>
-    public static IQueryable<McpDocChunk> PendingChunksQuery(BeaconContext context, int projectId)
+    /// <summary>The imported chunks of a project without a vector of the running model and the current version.</summary>
+    public static IQueryable<McpDocChunk> PendingChunksQuery(BeaconContext context, int projectId, string modelFingerprint)
     {
         // A chunk's vector carries no data source: naming that lets the lookup use the unique owner index.
         var embeddings = context.McpEmbeddings
             .Where(x => x.DataSourceId == null)
             .Where(x => x.ProjectId == projectId)
             .Where(x => x.OwnerType == McpEmbeddingOwnerType.DocChunk)
-            .Where(x => x.Model == CurrentEmbedding.Model)
-            .Where(x => x.EmbeddingVersion == CurrentEmbedding.Version);
+            .WhereCurrent(modelFingerprint);
 
         return context.McpDocChunks
             .Where(x => x.ProjectId == projectId)
@@ -121,9 +120,9 @@ internal static class ImportedDocumentIndexing
     }
 
     /// <summary>The ids of a project's pending imported documents, or only <paramref name="documentId"/> when it is one.</summary>
-    public static IQueryable<int> PendingDocumentIdsQuery(BeaconContext context, int projectId, int? documentId)
+    public static IQueryable<int> PendingDocumentIdsQuery(BeaconContext context, int projectId, int? documentId, string modelFingerprint)
     {
-        var chunks = PendingChunksQuery(context, projectId);
+        var chunks = PendingChunksQuery(context, projectId, modelFingerprint);
         if (documentId != null)
         {
             chunks = chunks.Where(x => x.ImportedDocumentId == documentId);
@@ -147,7 +146,7 @@ internal static class ImportedDocumentIndexing
             return new DocumentIndexingStates(null);
         }
 
-        var pending = await PendingDocumentIdsQuery(context, projectId, documentId)
+        var pending = await PendingDocumentIdsQuery(context, projectId, documentId, indexing.StoredModelFingerprint)
             .ToListAsync(cancellationToken);
 
         return new DocumentIndexingStates(pending.ToHashSet());

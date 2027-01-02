@@ -39,6 +39,7 @@ public class ImportedDocumentIndexingTests
 
         _indexing = new Mock<IDocChunkIndexingService>();
         _indexing.Setup(x => x.IndexesProjectAsync(ProjectId, It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        _indexing.Setup(x => x.StoredModelFingerprint).Returns(string.Empty);
         _indexing.Setup(x => x.IndexPendingImportedDocumentsAsync(ProjectId, It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
 
         _scheduler = new Mock<IBeaconScheduler>();
@@ -186,6 +187,11 @@ public class ImportedDocumentIndexingTests
         (await StateAsync()).Should().Be(DocumentIndexingState.Pending, "a vector of another version is made again");
 
         vector.EmbeddingVersion = CurrentEmbedding.Version;
+        _indexing.Setup(x => x.StoredModelFingerprint).Returns("model-b");
+        (await StateAsync()).Should().Be(DocumentIndexingState.Pending, "the model changed");
+        vector.ModelFingerprint = "model-b";
+        (await StateAsync()).Should().Be(DocumentIndexingState.Indexed);
+
         await WriteAsync("a.md", "Loans are paid weekly.");
         _store.Embeddings.Should().BeEmpty("the vector of the replaced text goes with it, before anything new is embedded");
         (await StateAsync()).Should().Be(DocumentIndexingState.Pending);
