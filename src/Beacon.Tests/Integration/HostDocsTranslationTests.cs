@@ -34,16 +34,17 @@ public class HostDocsTranslationTests : QueryTranslationTestBase
     {
         using BeaconContext context = sqlServer ? SqlServerTestContext.Create() : NpgsqlTestContext.Create();
 
-        var sql = ImportedDocumentIndexing.PendingDocumentIdsQuery(context, 1, 5).ToQueryString();
+        var sql = ImportedDocumentIndexing.PendingDocumentIdsQuery(context, 1, 5, "running").ToQueryString();
 
         sql.Should().Contain("SELECT DISTINCT").And.Contain("NOT EXISTS").And.MatchRegex(@"(project_id|\[ProjectId\]) = @projectId");
+        sql.Should().MatchRegex(@"(model_fingerprint|\[ModelFingerprint\]) = @", "a vector of another model does not count");
         sql.Should().NotContainAny("embedding_bytes", "EmbeddingBytes", "chunk_text", "ChunkText");
     }
 
     [Test]
     public void PendingChunksPortion_Translates()
     {
-        var sql = DocChunkIndexingService.BuildPendingChunksQuery(Context, 1, 40).ToQueryString();
+        var sql = DocChunkIndexingService.BuildPendingChunksQuery(Context, 1, 40, "running").ToQueryString();
 
         sql.Should().Contain("NOT EXISTS").And.Contain("LIMIT").And.Contain("ORDER BY").And.Contain("project_id = @projectId");
     }

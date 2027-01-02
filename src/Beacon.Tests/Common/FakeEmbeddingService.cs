@@ -16,15 +16,18 @@ public sealed class FakeEmbeddingService : IBeaconEmbeddingService
 
     public bool IsAvailable => true;
 
+    /// <summary>Which model it stands for: the same text gets other vectors under another fingerprint.</summary>
+    public string ModelFingerprint { get; init; } = string.Empty;
+
     public Task<float[]> EmbedAsync(string text, CancellationToken ct) =>
         Task.FromResult(Embed(text));
 
     public Task<IReadOnlyList<float[]>> EmbedBatchAsync(IReadOnlyList<string> texts, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<float[]>>(texts.Select(Embed).ToArray());
 
-    private static float[] Embed(string text)
+    private float[] Embed(string text)
     {
-        var random = new Random(StableSeed(text ?? string.Empty));
+        var random = new Random(StableSeed(ModelFingerprint + text));
         var vector = new float[Dim];
         double sumSquares = 0;
         for (var i = 0; i < Dim; i++)

@@ -261,8 +261,8 @@ public class DocumentAudienceTests
 
         AssertAudienceBound(sql, parameters, scope);
         sql.Should().MatchRegex(
-            @"FROM mcp_embeddings WHERE project_id = @\w+ AND owner_type = @\w+ AND embedding IS NOT NULL AND EXISTS \( SELECT 1 FROM mcp_doc_chunks c JOIN project_imported_documents d ON d\.id = c\.imported_document_id AND d\.archived_time IS NULL LEFT JOIN project_knowledge_sources s ON s\.id = d\.knowledge_source_id AND s\.archived_time IS NULL WHERE c\.id = mcp_embeddings\.owner_id AND c\.project_id = @\w+ AND c\.source_section_id = 0 AND \(\(d\.knowledge_source_id IS NULL AND d\.host_audience = ANY\(@\w+\)\) OR \(s\.id IS NOT NULL AND s\.disabled_time IS NULL AND s\.audience = ANY\(@\w+\)\)\)\) ORDER BY \(embedding <=> @\w+::vector\(384\)\) \+ 0 LIMIT @\w+");
-        parameters.Values.OfType<int>().Should().BeEquivalentTo([ProjectId, ProjectId, (int)McpEmbeddingOwnerType.DocChunk, 3]);
+            @"FROM mcp_embeddings WHERE project_id = @\w+ AND owner_type = @\w+ AND embedding IS NOT NULL AND model = @\w+ AND embedding_version = @\w+ AND model_fingerprint = @\w+ AND EXISTS \( SELECT 1 FROM mcp_doc_chunks c JOIN project_imported_documents d ON d\.id = c\.imported_document_id AND d\.archived_time IS NULL LEFT JOIN project_knowledge_sources s ON s\.id = d\.knowledge_source_id AND s\.archived_time IS NULL WHERE c\.id = mcp_embeddings\.owner_id AND c\.project_id = @\w+ AND c\.source_section_id = 0 AND \(\(d\.knowledge_source_id IS NULL AND d\.host_audience = ANY\(@\w+\)\) OR \(s\.id IS NOT NULL AND s\.disabled_time IS NULL AND s\.audience = ANY\(@\w+\)\)\)\) ORDER BY \(embedding <=> @\w+::vector\(384\)\) \+ 0 LIMIT @\w+");
+        parameters.Values.OfType<int>().Should().BeEquivalentTo([ProjectId, ProjectId, (int)McpEmbeddingOwnerType.DocChunk, CurrentEmbedding.Version, 3]);
     }
 
     [Test]
@@ -358,7 +358,7 @@ public class DocumentAudienceTests
         var method = typeof(KnowledgeGraphService).GetMethod(search, BindingFlags.NonPublic | BindingFlags.Static);
         var types = ownerTypes.Select(x => (int)x).ToArray();
 
-        return (Task)method!.Invoke(null, [context, new float[384], dataSourceIds, types, scope, 3, CancellationToken.None, projectId])!;
+        return (Task)method!.Invoke(null, [context, new float[384], string.Empty, dataSourceIds, types, scope, 3, CancellationToken.None, projectId])!;
     }
 
     // A host document (10 + audience) and a question-and-answer source's document (20 + audience) for each stored audience,

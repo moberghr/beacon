@@ -12,9 +12,17 @@ internal sealed class FakeVectorColumnWriter : IEmbeddingVectorColumnWriter
 {
     public List<(int Id, float[] Vector)> Writes { get; } = [];
 
-    public Task WriteAsync(BeaconContext context, IReadOnlyList<(int Id, float[] Vector)> writes, CancellationToken ct)
+    public List<int> Cleared { get; } = [];
+
+    public Task WriteAsync(BeaconContext context, IReadOnlyList<(int Id, float[] Vector)> writes, string modelFingerprint, CancellationToken ct)
     {
         Writes.AddRange(writes);
+        return Task.CompletedTask;
+    }
+
+    public Task ClearAsync(BeaconContext context, IReadOnlyList<int> ids, CancellationToken ct)
+    {
+        Cleared.AddRange(ids);
         return Task.CompletedTask;
     }
 }

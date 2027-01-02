@@ -465,6 +465,33 @@ public class DocChunkIndexingServiceTests
     }
 
     [Test]
+    public async Task ReindexAsync_AfterAChangeOfModel_TakesTheOldVectorsAway_AndStoresTheRunningModel()
+    {
+        var settings = new McpSettingsData { EnableSemanticRetrieval = true, EnableContextualRetrieval = false, DocChunkWindowSentences = 3, DocChunkOverlapSentences = 1 };
+        var term = new McpGlossaryTerm { Id = 30, ProjectId = ProjectId, Term = "churn", Definition = "Customers lost." };
+        var chunk = StoredChunks(settings, blurb: null)[0];
+        var ofTerm = NewExistingGlossaryEmbedding(id: 401, ownerId: term.Id);
+        var ofChunk = NewExistingDocChunkEmbedding(id: 501, ownerId: chunk.Id);
+        var added = new List<McpEmbedding>();
+        var vectors = new FakeVectorColumnWriter();
+
+        var service = BuildService(
+            settings, new FakeEmbeddingService { ModelFingerprint = "model-b" }, new Mock<ILlmProvider>().Object,
+            existingChunks: [chunk], existingEmbeddings: [ofTerm, ofChunk],
+            capturedChunks: [], added, removedChunks: [], removedEmbeddings: [],
+            vectorWriter: vectors, glossaryTerms: [term]);
+
+        await service.ReindexAsync(CancellationToken.None);
+
+        var running = CurrentEmbedding.StoredFingerprint("model-b");
+        service.StoredModelFingerprint.Should().Be(running);
+        vectors.Cleared.Should().Equal(401, 501);
+        ofTerm.ModelFingerprint.Should().Be(running);
+        ofChunk.ModelFingerprint.Should().Be(running);
+        added.Should().NotBeEmpty().And.OnlyContain(x => x.ModelFingerprint == running);
+    }
+
+    [Test]
     public async Task ReindexAsync_DuplicateImportedChunkVectors_AreRemoved_EvenWhenNothingIsToEmbed()
     {
         var settings = new McpSettingsData { EnableSemanticRetrieval = true, EnableContextualRetrieval = false, DocChunkWindowSentences = 3, DocChunkOverlapSentences = 1 };

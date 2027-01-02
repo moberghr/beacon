@@ -150,6 +150,21 @@ public class GlossaryInjectionTests
     }
 
     [Test]
+    public async Task BuildGlossaryBlock_AfterAChangeOfModel_MatchesByKeyword_UntilTheTermsAreEmbeddedAgain()
+    {
+        var running = new FakeEmbeddingService { ModelFingerprint = "model-b" };
+        var question = await running.EmbedAsync(EmbeddingMaskingHelper.Mask("what was the revenue?"), CancellationToken.None);
+        var terms = new List<McpGlossaryTerm> { NewTerm(1, "churn", "Customers lost", isActive: true), NewTerm(2, "revenue", "Total sales", isActive: true) };
+        var ofTheOldModel = NewGlossaryEmbedding(1, question);
+        ofTheOldModel.ModelFingerprint = CurrentEmbedding.StoredFingerprint("model-a");
+        var service = BuildService(running, terms, [ofTheOldModel], semanticEnabled: true, glossaryTopK: 5);
+
+        var block = await service.BuildGlossaryBlockAsync(ProjectId, "what was the revenue?", new McpSettingsData { EnableSemanticRetrieval = true, GlossaryTopK = 5 }, CancellationToken.None);
+
+        block.Should().Contain("- **revenue**").And.NotContain("churn");
+    }
+
+    [Test]
     public async Task BuildGlossaryBlock_TwoProjectsSharingADataSource_ReturnsOnlyTheCallersProjectsTerms()
     {
         // The leak this guards against (codex PR-11 R4): the block builder used to DERIVE the project

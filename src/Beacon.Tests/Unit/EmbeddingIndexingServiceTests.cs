@@ -396,7 +396,7 @@ public class EmbeddingIndexingServiceTests
         await using var context = NpgsqlTestContext.Create();
         var writer = new PgVectorColumnWriter();
 
-        var act = async () => await writer.WriteAsync(context, [(5, new float[3])], CancellationToken.None);
+        var act = async () => await writer.WriteAsync(context, [(5, new float[3])], string.Empty, CancellationToken.None);
 
         (await act.Should().ThrowAsync<InvalidOperationException>())
             .WithMessage("*id 5*3 dimension*384*");
@@ -520,8 +520,10 @@ public class EmbeddingIndexingServiceTests
 
     private sealed class FailingVectorColumnWriter : IEmbeddingVectorColumnWriter
     {
-        public Task WriteAsync(BeaconContext context, IReadOnlyList<(int Id, float[] Vector)> writes, CancellationToken ct) =>
+        public Task WriteAsync(BeaconContext context, IReadOnlyList<(int Id, float[] Vector)> writes, string modelFingerprint, CancellationToken ct) =>
             throw new InvalidOperationException("vector column unavailable");
+
+        public Task ClearAsync(BeaconContext context, IReadOnlyList<int> ids, CancellationToken ct) => Task.CompletedTask;
     }
 
     private sealed class CountingEmbeddingService : IBeaconEmbeddingService
@@ -629,6 +631,46 @@ public class EmbeddingIndexingServiceTests
             .ReindexDataSourceAsync(1, CancellationToken.None);
         embedder.Embedded.Should().BeEmpty("the same fingerprint skips unchanged rows");
 
+        added.Should().OnlyContain(x => x.ModelFingerprint == CurrentEmbedding.StoredFingerprint("model-a"));
+
+        var vectors = new FakeVectorColumnWriter();
+        for (var i = 0; i < added.Count; i++)
+        {
+            added[i].Id = 60 + i;
+        }
+
+        embedder.ModelFingerprint = "model-b";
+        await BuildService([OrdersTable("orders")], [], added, [], [], out _, vectors, embeddingService: embedder)
+            .ReindexDataSourceAsync(1, CancellationToken.None);
+
+        embedder.Embedded.Should().HaveCount(2);
+        added.Should().OnlyContain(x => x.ModelFingerprint == CurrentEmbedding.StoredFingerprint("model-b"));
+        vectors.Cleared.Should().BeEquivalentTo([60, 61], "the old model's vector goes before the row names the new one");
+
+        vectors.Cleared.Clear();
+        await BuildService([OrdersTable("customer orders")], [], added, [], [], out _, vectors, embeddingService: embedder)
+            .ReindexDataSourceAsync(1, CancellationToken.None);
+        vectors.Cleared.Should().BeEmpty("a changed text keeps its vector until the new one is written");
+    }
+
+    // A row from before fingerprints were stored: its content hash already says which model made it.
+    [Test]
+    public async Task ReindexDataSourceAsync_ARowWithoutAFingerprint_TakesTheRunningModels_OnlyWhenItsHashProvesIt()
+    {
+        var embedder = new CountingEmbeddingService { ModelFingerprint = "model-a" };
+        var added = new List<McpEmbedding>();
+        await BuildService([OrdersTable("orders")], [], [], added, [], out _, embeddingService: embedder)
+            .ReindexDataSourceAsync(1, CancellationToken.None);
+        added.ForEach(x => x.ModelFingerprint = string.Empty);
+
+        embedder.Embedded.Clear();
+        await BuildService([OrdersTable("orders")], [], added, [], [], out _, embeddingService: embedder)
+            .ReindexDataSourceAsync(1, CancellationToken.None);
+
+        embedder.Embedded.Should().BeEmpty();
+        added.Should().OnlyContain(x => x.ModelFingerprint == CurrentEmbedding.StoredFingerprint("model-a"));
+
+        added.ForEach(x => x.ModelFingerprint = string.Empty);
         embedder.ModelFingerprint = "model-b";
         await BuildService([OrdersTable("orders")], [], added, [], [], out _, embeddingService: embedder)
             .ReindexDataSourceAsync(1, CancellationToken.None);

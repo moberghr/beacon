@@ -391,6 +391,14 @@ Embeddings are produced **in-process by a local ONNX model**: a 384-dimension bg
 
 On PostgreSQL, vectors are additionally written to a **pgvector** column with an HNSW cosine index so nearest-neighbour search runs in the database. This requires the pgvector extension to be available on the server, since the migration that adds the column runs `CREATE EXTENSION IF NOT EXISTS vector`. On SQL Server the same vectors are compared in memory from their byte representation, with no extension required. Semantic retrieval works on both; PostgreSQL is just faster at it.
 
+#### Changing the model
+
+Each stored vector carries the name and a fingerprint (a hash of the model and tokenizer files) of the model that made it, and every nearest-neighbour search reads only the vectors of the model that is running. Vectors of two models are never compared, so after a change of model there are no wrong matches: what the new model has not embedded yet counts as not indexed, and retrieval uses keywords for it. Golden examples have no keyword path and are left out until then.
+
+To change the model, replace the files, restart every instance, then run the two re-index jobs (`mcp-embedding-reindex`, `mcp-docchunk-reindex`) instead of waiting up to 12 hours for their schedule. The new model must produce 384 dimensions. The same applies once after the upgrade that added the fingerprint: documentation, glossary and imported-document vectors stored before it do not say which files made them, so they are embedded again; table, column and example vectors are kept when their content hash shows the running model made them, as soon as `mcp-embedding-reindex` has run.
+
+A host with its own `IBeaconEmbeddingService` reports its model in `ModelFingerprint`. Without one, Beacon cannot tell that the model changed, and nothing is filtered or embedded again.
+
 ### Fusion
 
 Where a dense arm is available, its ranked results are merged with the keyword results using **reciprocal rank fusion**, with deterministic tie-breaks so paging stays stable. This drives:

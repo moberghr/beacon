@@ -668,7 +668,7 @@ internal sealed partial class KnowledgeGraphService
 
             // Same provider branch as the metadata dense arm, but scoped by project_id (not data_source_id)
             // and filtered to the DocChunk owner type.
-            var hits = await NearestDocChunksAsync(context, queryVector, projectId, audience, limit, withoutListedValues, ct);
+            var hits = await NearestDocChunksAsync(context, queryVector, StoredModelFingerprint, projectId, audience, limit, withoutListedValues, ct);
 
             if (hits.Count == 0)
             {
@@ -723,18 +723,18 @@ internal sealed partial class KnowledgeGraphService
     // The project's nearest served doc-chunk vectors. A call that leaves out the chunks that may list values reads its
     // candidates by an exact search: the index would hand back too few of them (GetNearestChunksExactPostgresAsync).
     private static Task<List<EmbeddingHit>> NearestDocChunksAsync(
-        BeaconContext context, float[] queryVector, int projectId, DocumentAudienceScope audience, int limit, bool withoutListedValues, CancellationToken ct)
+        BeaconContext context, float[] queryVector, string modelFingerprint, int projectId, DocumentAudienceScope audience, int limit, bool withoutListedValues, CancellationToken ct)
     {
         if (context.Database.ProviderName != NpgsqlProviderName)
         {
             var count = withoutListedValues ? WithoutListedValuesCandidates(limit) : limit;
 
-            return GetNearestInMemoryAsync(context, queryVector, dataSourceIds: [], DocChunkOwnerTypes, audience, count, ct, projectId: projectId);
+            return GetNearestInMemoryAsync(context, queryVector, modelFingerprint, dataSourceIds: [], DocChunkOwnerTypes, audience, count, ct, projectId: projectId);
         }
 
         return withoutListedValues
-            ? GetNearestChunksExactPostgresAsync(context, queryVector, projectId, audience, WithoutListedValuesCandidates(limit), ct)
-            : GetNearestPostgresAsync(context, queryVector, dataSourceIds: [], DocChunkOwnerTypes, audience, limit, ct, projectId: projectId);
+            ? GetNearestChunksExactPostgresAsync(context, queryVector, modelFingerprint, projectId, audience, WithoutListedValuesCandidates(limit), ct)
+            : GetNearestPostgresAsync(context, queryVector, modelFingerprint, dataSourceIds: [], DocChunkOwnerTypes, audience, limit, ct, projectId: projectId);
     }
 
     // DocChunk OwnerId == McpDocChunk.Id. Loads the hit chunks' text/blurb and re-projects them in the vector-similarity
@@ -935,12 +935,13 @@ internal sealed partial class KnowledgeGraphService
 
             // Same provider branch as the doc-chunk path, scoped by project_id and filtered to GlossaryTerm.
             var hits = context.Database.ProviderName == NpgsqlProviderName
-                ? await GetNearestPostgresAsync(context, maskedVector, dataSourceIds: [], GlossaryOwnerTypes, DocumentAudienceScope.Project, limit, ct, projectId: projectId)
-                : await GetNearestInMemoryAsync(context, maskedVector, dataSourceIds: [], GlossaryOwnerTypes, DocumentAudienceScope.Project, limit, ct, projectId: projectId);
+                ? await GetNearestPostgresAsync(context, maskedVector, StoredModelFingerprint, dataSourceIds: [], GlossaryOwnerTypes, DocumentAudienceScope.Project, limit, ct, projectId: projectId)
+                : await GetNearestInMemoryAsync(context, maskedVector, StoredModelFingerprint, dataSourceIds: [], GlossaryOwnerTypes, DocumentAudienceScope.Project, limit, ct, projectId: projectId);
 
+            // No term of the project has a vector of the running model yet (after a change of model, until the re-index).
             if (hits.Count == 0)
             {
-                return KnowledgeBlock.Empty;
+                return await KeywordGlossaryBlockAsync(projectId, question, settings, dialect, ct);
             }
 
             // GlossaryTerm OwnerId == McpGlossaryTerm.Id. Load the hit terms (ACTIVE only — a stale vector for a
@@ -1151,8 +1152,8 @@ internal sealed partial class KnowledgeGraphService
             // The data source AND the caller's project, so another project's cases on a shared data source never take
             // the top-k slots. A vector indexed before vectors carried their project is stamped by a migration (and by the re-index).
             var hits = context.Database.ProviderName == NpgsqlProviderName
-                ? await GetNearestPostgresAsync(context, maskedVector, [dataSourceId], GoldenCaseOwnerTypes, DocumentAudienceScope.Project, limit, ct, projectId: projectId)
-                : await GetNearestInMemoryAsync(context, maskedVector, [dataSourceId], GoldenCaseOwnerTypes, DocumentAudienceScope.Project, limit, ct, projectId: projectId);
+                ? await GetNearestPostgresAsync(context, maskedVector, StoredModelFingerprint, [dataSourceId], GoldenCaseOwnerTypes, DocumentAudienceScope.Project, limit, ct, projectId: projectId)
+                : await GetNearestInMemoryAsync(context, maskedVector, StoredModelFingerprint, [dataSourceId], GoldenCaseOwnerTypes, DocumentAudienceScope.Project, limit, ct, projectId: projectId);
 
             if (hits.Count == 0)
             {
@@ -1595,8 +1596,8 @@ internal sealed partial class KnowledgeGraphService
         var maskedVector = await questionVector.GetAsync(ct);
 
         var hits = context.Database.ProviderName == NpgsqlProviderName
-            ? await GetNearestPostgresAsync(context, maskedVector, [dataSourceId], ExemplarOwnerTypes, DocumentAudienceScope.Project, topK, ct, projectId: projectId)
-            : await GetNearestInMemoryAsync(context, maskedVector, [dataSourceId], ExemplarOwnerTypes, DocumentAudienceScope.Project, topK, ct, projectId: projectId);
+            ? await GetNearestPostgresAsync(context, maskedVector, StoredModelFingerprint, [dataSourceId], ExemplarOwnerTypes, DocumentAudienceScope.Project, topK, ct, projectId: projectId)
+            : await GetNearestInMemoryAsync(context, maskedVector, StoredModelFingerprint, [dataSourceId], ExemplarOwnerTypes, DocumentAudienceScope.Project, topK, ct, projectId: projectId);
 
         if (hits.Count == 0)
         {
@@ -1631,6 +1632,7 @@ internal sealed partial class KnowledgeGraphService
             .Where(x => x.DataSourceId == dataSourceId)
             .Where(x => x.ProjectId == projectId)
             .Where(x => x.OwnerType == McpEmbeddingOwnerType.Exemplar)
+            .WhereCurrent(StoredModelFingerprint)
             .Select(x => x.OwnerId)
             .ToListAsync(ct);
         var embeddedIdSet = embeddedIds.ToHashSet();

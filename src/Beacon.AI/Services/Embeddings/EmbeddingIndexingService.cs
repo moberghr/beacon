@@ -210,6 +210,7 @@ internal sealed class EmbeddingIndexingService(
         var existingByKey = existing.ToDictionary(x => (x.OwnerType, x.OwnerId));
         var dimensions = embeddingService.Dimensions;
         var fingerprint = embeddingService.ModelFingerprint;
+        var storedFingerprint = CurrentEmbedding.StoredFingerprint(fingerprint);
 
         var toAdd = new List<McpEmbedding>();
         // (Row, vector) pairs to push into the DB-managed pgvector column after SaveChanges assigns ids.
@@ -220,7 +221,7 @@ internal sealed class EmbeddingIndexingService(
 
         // Skip what is already indexed: same content hash (which covers the model's fingerprint), model, version and dimensions means the stored
         // vector is still the right one. A model or version change (or a row from before hashes were
-        // stored) still re-embeds.
+        // stored) still re-embeds. A row from before fingerprints were stored has none of its own: its hash names the model.
         var changedInputs = new List<(EmbeddingInput Input, string Hash)>();
         foreach (var input in inputs)
         {
@@ -229,8 +230,10 @@ internal sealed class EmbeddingIndexingService(
                 && current.ContentHash == hash
                 && current.Model == EmbeddingModelName
                 && current.EmbeddingVersion == CurrentEmbeddingVersion
+                && (current.ModelFingerprint == storedFingerprint || current.ModelFingerprint.Length == 0)
                 && current.Dimensions == dimensions)
             {
+                current.ModelFingerprint = storedFingerprint;
                 current.ProjectId = input.ProjectId;
                 unchanged++;
                 continue;
@@ -246,6 +249,14 @@ internal sealed class EmbeddingIndexingService(
                 .ToList();
             var vectors = await embeddingService.EmbedBatchAsync(texts, ct);
 
+            var otherModelIds = changedInputs
+                .Select(x => existingByKey.GetValueOrDefault((x.Input.OwnerType, x.Input.OwnerId)))
+                .OfType<McpEmbedding>()
+                .Where(x => !CurrentEmbedding.IsCurrent(x, storedFingerprint))
+                .Select(x => x.Id)
+                .ToList();
+            await vectorWriter.ClearAsync(context, otherModelIds, ct);
+
             for (var i = 0; i < changedInputs.Count; i++)
             {
                 var (input, hash) = changedInputs[i];
@@ -257,6 +268,7 @@ internal sealed class EmbeddingIndexingService(
                     row.Model = EmbeddingModelName;
                     row.Dimensions = dimensions;
                     row.EmbeddingVersion = CurrentEmbeddingVersion;
+                    row.ModelFingerprint = storedFingerprint;
                     row.ContentHash = null;
                     // R5/C1: keeps the project stamp current on every re-index — also heals exemplar
                     // and golden-case rows indexed before ProjectId stamping existed (metadata inputs carry null).
@@ -275,7 +287,8 @@ internal sealed class EmbeddingIndexingService(
                         EmbeddingBytes = bytes,
                         Model = EmbeddingModelName,
                         Dimensions = dimensions,
-                        EmbeddingVersion = CurrentEmbeddingVersion
+                        EmbeddingVersion = CurrentEmbeddingVersion,
+                        ModelFingerprint = storedFingerprint
                     };
                     toAdd.Add(newRow);
                     vectorWrites.Add((newRow, vectors[i]));
@@ -301,6 +314,7 @@ internal sealed class EmbeddingIndexingService(
         await vectorWriter.WriteAsync(
             context,
             vectorWrites.Select(x => (x.Row.Id, x.Vector)).ToList(),
+            storedFingerprint,
             ct);
 
         // The hash is stored last: a failed vector write leaves the rows without one, so the next run

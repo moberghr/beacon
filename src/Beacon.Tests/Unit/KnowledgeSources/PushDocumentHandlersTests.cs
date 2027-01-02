@@ -102,6 +102,7 @@ public class PushDocumentHandlersTests
     [Test]
     public async Task PushingTheSameDocumentAgain_SaysItIsStillPending_UntilItsChunksHaveVectors()
     {
+        _indexer.Setup(x => x.StoredModelFingerprint).Returns(string.Empty);
         _indexer.Setup(x => x.IndexesProjectAsync(ProjectId, It.IsAny<CancellationToken>())).ReturnsAsync(true);
         await PushAsync();
 
