@@ -6,6 +6,9 @@
         <Nullable>enable</Nullable>
         <IsPackable>false</IsPackable>
         <IsTestProject>true</IsTestProject>
+        <!-- Notaro: a pass counts although tests were skipped. Every skip follows from an input named in notaro.yaml
+             (an unset variable, the target framework, the configuration), so it is skipped wherever the evidence is reused. -->
+        <NotaroAllowSkippedTests>true</NotaroAllowSkippedTests>
         <InterceptorsNamespaces>$(InterceptorsNamespaces);Microsoft.AspNetCore.OpenApi.Generated</InterceptorsNamespaces>
     </PropertyGroup>
 
@@ -14,6 +17,7 @@
     </ItemGroup>
 
     <ItemGroup>
+        <PackageReference Include="Notaro.VSTest" PrivateAssets="all" />
         <PackageReference Include="NUnit" />
         <PackageReference Include="NUnit3TestAdapter" />
         <PackageReference Include="Microsoft.NET.Test.Sdk" />
