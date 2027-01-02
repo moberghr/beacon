@@ -48,28 +48,14 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
 
     private static readonly TimeSpan ErrorBodyTimeout = TimeSpan.FromSeconds(10);
 
-    private const decimal DefaultInputCostPerMillionTokens = 5.00m;
-
-    private const decimal DefaultOutputCostPerMillionTokens = 15.00m;
+    // What a model without a known price is recorded at, marked as an estimate (LlmResponse.PriceEstimated).
+    private static readonly TokenPrice DefaultPrice = new(5.00m, 15.00m);
 
     private static readonly Uri OpenAiChatCompletionsUri = new("https://api.openai.com/v1/chat/completions");
 
     private static readonly Uri OpenAiResponsesUri = new("https://api.openai.com/v1/responses");
 
     private static readonly TimeSpan BaseRetryDelay = TimeSpan.FromMilliseconds(800);
-
-    // Matched by prefix in this order.
-    private static readonly (string Prefix, decimal Input, decimal Output)[] OpenAiPricing =
-    [
-        ("gpt-6.2-astra", 8.00m, 40.00m),
-        ("gpt-6.2-sol", 2.00m, 10.00m),
-        ("gpt-6.1-terra", 1.00m, 5.00m),
-        ("gpt-6-luna", 0.10m, 0.50m),
-        ("gpt-4o-mini", 0.15m, 0.60m),
-        ("gpt-4o", 5.00m, 15.00m),
-        ("gpt-4-turbo", 10.00m, 30.00m),
-        ("gpt-3.5-turbo", 0.50m, 1.50m)
-    ];
 
     private readonly HttpClient _httpClient;
     private readonly bool _isAzure;
@@ -81,6 +67,7 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
     private readonly TimeProvider _timeProvider;
     private readonly TimeSpan _attemptTimeout;
     private readonly OpenAiToolMode _toolMode;
+    private readonly TokenPrice? _price;
 
     private OpenAiCompatibleProvider(
         HttpClient httpClient,
@@ -104,6 +91,9 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
         _apiKey = apiKey;
         _model = model;
         _toolMode = OpenAiTools.ModeOf(model, isAzure);
+
+        // Azure has a price list of its own, by region, and a deployment need not say its model.
+        _price = isAzure ? null : OpenAiPrices.Of(model);
         _timeProvider = timeProvider ?? TimeProvider.System;
         _attemptTimeout = attemptTimeout ?? LlmHttpClients.Timeout;
         _delay = delay ?? ((wait, cancellationToken) => Task.Delay(wait, _timeProvider, cancellationToken));
@@ -861,14 +851,15 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
         string? finishReason,
         List<LlmToolCall> calls)
     {
-        var (inputCostPerMillion, outputCostPerMillion) = Pricing();
+        var price = _price ?? DefaultPrice;
 
         return new Beacon.Core.Models.Ai.LlmResponse
         {
             Content = content,
             InputTokens = inputTokens,
             OutputTokens = outputTokens,
-            Cost = (inputTokens / 1_000_000m * inputCostPerMillion) + (outputTokens / 1_000_000m * outputCostPerMillion),
+            Cost = (inputTokens / 1_000_000m * price.Input) + (outputTokens / 1_000_000m * price.Output),
+            PriceEstimated = _price is null,
             Model = _model,
             PromptCacheHit = false,
             Truncated = calls.Count > 0 ? !FinishedReasons.Contains(finishReason) : finishReason == "length",
@@ -887,24 +878,6 @@ internal sealed partial class OpenAiCompatibleProvider : ILlmProvider
             // The parser's message can quote the body; none of it goes into the exception.
             throw new AiServiceException($"{DisplayName} returned a response that could not be read.");
         }
-    }
-
-    private (decimal Input, decimal Output) Pricing()
-    {
-        if (_isAzure)
-        {
-            return (DefaultInputCostPerMillionTokens, DefaultOutputCostPerMillionTokens);
-        }
-
-        foreach (var (prefix, input, output) in OpenAiPricing)
-        {
-            if (_model.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-            {
-                return (input, output);
-            }
-        }
-
-        return (DefaultInputCostPerMillionTokens, DefaultOutputCostPerMillionTokens);
     }
 
     private TimeSpan? RequestedDelay(HttpResponseMessage response)
