@@ -1,10 +1,8 @@
-using System.Security.Claims;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
-using Beacon.Core.Helpers;
 using Beacon.Core.HostDocs;
 using Beacon.Core.Mcp;
 using Beacon.Core.SecurityAudit;
@@ -22,8 +20,9 @@ namespace Beacon.MCP.Services;
 /// <para>
 /// A request refused here for the caller's scope is recorded in the security audit trail (§1.7) as
 /// <see cref="SecurityAuditActions.McpRequestRefused"/>: the caller, the reason as a code and the method as one of
-/// <see cref="AuditedMethods"/> or <c>other</c> — the method is the caller's text and never reaches the trail. How often
-/// is bounded by <see cref="McpScopeRefusalAuditLimiter"/>. The refusal never depends on its record. A request refused
+/// <see cref="McpScopeRefusalAudit.AuditedMethods"/> or <c>other</c> — the method is the caller's text and never reaches
+/// the trail. How often is bounded by <see cref="McpScopeRefusalAuditLimiter"/>. The refusal never depends on its record.
+/// A request the route's policy refused never gets here; <see cref="McpRouteRefusalPolicyEvaluator"/> records it. One refused
 /// for the document audience is recorded by <see cref="DocumentAudienceRefusals"/> instead, never as both.
 /// </para>
 /// </summary>
@@ -43,32 +42,6 @@ internal static class McpScopeMessageFilter
         RequestMethods.ServerDiscover,
         RequestMethods.LoggingSetLevel,
         RequestMethods.ToolsList
-    };
-
-    public const string NoExecuteScopeReason = "no_execute_scope";
-
-    public const string BrowserSessionReason = "browser_session";
-
-    public const string NotSignedInReason = "not_signed_in";
-
-    public const string OtherMethod = "other";
-
-    // The methods an event names, by the code it carries (a code holds no slash).
-    internal static readonly IReadOnlyDictionary<string, string> AuditedMethods = new Dictionary<string, string>(StringComparer.Ordinal)
-    {
-        [RequestMethods.ToolsList] = "tools_list",
-        [RequestMethods.ResourcesList] = "resources_list",
-        [RequestMethods.ResourcesTemplatesList] = "resources_templates_list",
-        [RequestMethods.ResourcesRead] = "resources_read",
-        [RequestMethods.ResourcesSubscribe] = "resources_subscribe",
-        [RequestMethods.ResourcesUnsubscribe] = "resources_unsubscribe",
-        [RequestMethods.PromptsList] = "prompts_list",
-        [RequestMethods.PromptsGet] = "prompts_get",
-        [RequestMethods.CompletionComplete] = "completion_complete",
-        [RequestMethods.LoggingSetLevel] = "logging_set_level",
-
-        // The discovery request of a client on the stateless protocol revision.
-        [RequestMethods.ServerDiscover] = "server_discover"
     };
 
     public static McpMessageFilter Create()
@@ -107,7 +80,7 @@ internal static class McpScopeMessageFilter
             // A scope refusal is recorded here; an audience refusal by its own recorder below, never as both.
             if (!isRefusedByAudience)
             {
-                await AuditRefusalAsync(context, request.Method, refusal, logger);
+                await McpScopeRefusalAudit.RecordAsync(context.Services, context.User, request.Method, refusal, logger);
             }
 
             // No tool call, so the MCP audit has no row for it: the security audit records it, as it does over REST.
@@ -118,72 +91,6 @@ internal static class McpScopeMessageFilter
 
             throw new McpProtocolException(refusal, McpErrorCode.InvalidRequest);
         };
-    }
-
-    internal static string ReasonCode(string refusal)
-    {
-        return refusal switch
-        {
-            McpScopeCallToolFilter.MissingScopeMessage => NoExecuteScopeReason,
-            McpScopeCallToolFilter.SessionMessage => BrowserSessionReason,
-            _ => NotSignedInReason
-        };
-    }
-
-    // One event per caller, reason and method code in the limiter's window; nothing here changes the refusal, and it
-    // is delayed by no more than the recorder's own bounded write. Written with CancellationToken.None: a client that
-    // disconnects right after the refusal must not take its event with it.
-    private static async Task AuditRefusalAsync(MessageContext context, string method, string refusal, ILogger? logger)
-    {
-        try
-        {
-            var limiter = context.Services?.GetService<McpScopeRefusalAuditLimiter>();
-            var recorder = context.Services?.GetService<ISecurityAuditRecorder>();
-            if (limiter == null || recorder == null)
-            {
-                return;
-            }
-
-            var user = context.User;
-            var signedIn = user?.Identity?.IsAuthenticated == true;
-            var reason = ReasonCode(refusal);
-            var methodCode = AuditedMethods.GetValueOrDefault(method, OtherMethod);
-            if (!limiter.TryAcquire(signedIn ? CallerKey(user!) : "anonymous", reason, methodCode))
-            {
-                return;
-            }
-
-            var entry = new SecurityAuditEntry(SecurityAuditActions.McpRequestRefused)
-                .Ending(SecurityAuditOutcomes.Refused)
-                .With(new SecurityAuditDetails()
-                    .AddCode("reason", reason)
-                    .AddCode("method", methodCode));
-
-            // A signed-in caller is the request's caller, as the recorder reads it; anyone else is nobody.
-            await recorder.RecordAsync(signedIn ? entry : entry.By(SecurityAuditActor.Anonymous), CancellationToken.None);
-        }
-        catch (Exception ex)
-        {
-            logger?.LogWarning("MCP request refusal not recorded in the security audit trail: {Failure}", FailureCodes.Describe(ex));
-        }
-    }
-
-    // Who the limiter counts a refusal against; held in memory only, never logged or stored.
-    private static string CallerKey(ClaimsPrincipal user)
-    {
-        var apiKeyId = user.FindFirst(McpCallerClaimTypes.ApiKeyId)?.Value;
-        if (!string.IsNullOrEmpty(apiKeyId))
-        {
-            return "key:" + apiKeyId;
-        }
-
-        var callerHash = user.FindFirst(McpCallerClaimTypes.CallerHash)?.Value;
-        if (!string.IsNullOrEmpty(callerHash))
-        {
-            return "caller:" + callerHash;
-        }
-
-        return "user:" + (user.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? string.Empty);
     }
 
     private static string BoundedMethod(string method)

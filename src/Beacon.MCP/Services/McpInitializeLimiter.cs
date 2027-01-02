@@ -1,12 +1,12 @@
 using System.Collections.Concurrent;
 using System.Linq;
 using System.Security.Claims;
-using System.Text.Json;
 using Beacon.Core.Configuration;
 using Beacon.Core.Mcp;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using ModelContextProtocol.Protocol;
 
 namespace Beacon.MCP.Services;
 
@@ -22,8 +22,6 @@ internal sealed class McpInitializeLimiter(
 {
     private const int MaxTrackedCallers = 10_000;
     private const string OverflowKey = "overflow";
-    // The method of a JSON-RPC request is read from this much of the body; the rest is never buffered or parsed here.
-    private const int PeekBytes = 8 * 1024;
 
     private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
     private readonly ConcurrentDictionary<string, Bucket> _attempts = new(StringComparer.Ordinal);
@@ -140,93 +138,19 @@ internal sealed class McpInitializeLimiter(
 
     private static async Task<bool> IsInitializeAsync(HttpRequest request, CancellationToken cancellationToken)
     {
-        request.EnableBuffering();
-        var buffer = new byte[PeekBytes];
-        var read = 0;
-        try
-        {
-            while (read < buffer.Length)
-            {
-                var count = await request.Body.ReadAsync(buffer.AsMemory(read), cancellationToken);
-                if (count == 0)
-                {
-                    break;
-                }
-
-                read += count;
-            }
-        }
-        finally
-        {
-            request.Body.Position = 0;
-        }
-
-        return MayBeInitialize(buffer.AsSpan(0, read), complete: read < buffer.Length);
+        return IsInitialize(await McpRequestMethodPeek.ReadAsync(request, cancellationToken));
     }
 
-    // Reads the top-level "method" from the prefix. A method that cannot be read because the prefix ends first counts as an
-    // initialize: a request that hides its method behind a large body is not a normal client's.
     internal static bool MayBeInitialize(ReadOnlySpan<byte> prefix, bool complete)
     {
-        var reader = new Utf8JsonReader(prefix, isFinalBlock: complete, default);
-        try
-        {
-            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
-            {
-                return false;
-            }
-
-            while (reader.Read())
-            {
-                if (reader.TokenType == JsonTokenType.EndObject)
-                {
-                    return false;
-                }
-
-                var isMethod = reader.ValueTextEquals("method"u8);
-                if (!reader.Read())
-                {
-                    break;
-                }
-
-                if (isMethod)
-                {
-                    return reader.TokenType == JsonTokenType.String && reader.ValueTextEquals("initialize"u8);
-                }
-
-                if (reader.TokenType is JsonTokenType.StartObject or JsonTokenType.StartArray && !SkipValue(ref reader))
-                {
-                    break;
-                }
-            }
-        }
-        catch (JsonException)
-        {
-            return false;
-        }
-
-        return !complete;
+        return IsInitialize(McpRequestMethodPeek.Of(prefix, complete));
     }
 
-    private static bool SkipValue(ref Utf8JsonReader reader)
+    // A method that cannot be read because the prefix ends first counts as an initialize: a request that hides its method
+    // behind a large body is not a normal client's.
+    private static bool IsInitialize(McpPeekedMethod peeked)
     {
-        var depth = 1;
-        while (depth > 0)
-        {
-            if (!reader.Read())
-            {
-                return false;
-            }
-
-            depth += reader.TokenType switch
-            {
-                JsonTokenType.StartObject or JsonTokenType.StartArray => 1,
-                JsonTokenType.EndObject or JsonTokenType.EndArray => -1,
-                _ => 0
-            };
-        }
-
-        return true;
+        return peeked.CutOff || peeked.Method == RequestMethods.Initialize;
     }
 
     private void Sweep(long now, long window)

@@ -6,10 +6,12 @@ description: Every MCP tool call is auditable, correlated to a W3C trace, and op
 Every tool call through the [MCP server](/mcp/server/) (the built-in tools, saved-query tools and
 [host endpoint tools](/mcp/host-endpoint-tools/)) writes one `McpAuditLog` row and emits one structured log
 event. That includes calls that fail: a tool's own validation errors (an unresolvable `project_id`, a bad `format`,
-an `offset` out of range), project-access refusals, calls refused for a missing `Execute` scope (audited by the scope
-filter, before any tool runs) and calls whose project access could not be determined. An unknown `q_<name>` is
+an `offset` out of range), project-access refusals, calls refused inside the MCP server for a missing `Execute` scope (audited by the
+scope filter, before any tool runs) and calls whose project access could not be determined. An unknown `q_<name>` is
 audited by the saved-query tools. A tool name that belongs to no tool family is answered as a JSON-RPC error
-(`Unknown tool`) and writes no row.
+(`Unknown tool`) and writes no row. Neither does a call the route's policy refuses with `403` before it reaches the
+MCP server, as `app.MapBeaconMcp()` does for a caller without `Execute`: the
+[security audit trail](/security/audit-trail/) records it as `auth.mcp_request_refused`.
 
 With `Beacon:Mcp:Audit:Required = true`, a result whose row could not be written, or a successful result that
 produced no row, is withheld rather than returned; see [Fail-closed audit](#fail-closed-audit). Beacon never picks

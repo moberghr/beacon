@@ -66,7 +66,8 @@ internal sealed class HostEndpointTestHost : IAsyncDisposable
         Action<WebApplication>? beforeMcp = null,
         bool retainContent = true,
         bool fallbackPolicy = false,
-        bool requireAuthorizationOnMcp = false)
+        bool requireAuthorizationOnMcp = false,
+        Action<WebApplication>? mapMcp = null)
     {
         var auditLogs = new List<McpAuditLog>();
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
@@ -162,7 +163,11 @@ internal sealed class HostEndpointTestHost : IAsyncDisposable
 
         map?.Invoke(app);
 
-        if (withMcpServer)
+        if (mapMcp != null)
+        {
+            mapMcp(app);
+        }
+        else if (withMcpServer)
         {
             // A host that maps the route itself: with no policy, or the bare default policy, not MapBeaconMcp().
             var mcp = app.MapMcp("/beacon/mcp");
