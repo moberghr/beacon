@@ -1,5 +1,13 @@
 {
   "version": 1,
   "isRoot": true,
-  "tools": {}
+  "tools": {
+    "notaro.cli": {
+      "version": "1.0.0-alpha.2",
+      "commands": [
+        "notaro"
+      ],
+      "rollForward": false
+    }
+  }
 }

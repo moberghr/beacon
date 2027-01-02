@@ -1,0 +1,63 @@
+# Notaro (https://github.com/Kralizek/notaro): a test project and target framework whose inputs already passed is not
+# executed again. This file replaces Notaro's defaults, so everything that can change a test result is named here.
+# A change of this file is a changed input: every validation runs once more.
+version: 1
+root: true
+
+inputs:
+  # Every tracked file and every other file that is not ignored, as it is on disk.
+  source: { kind: git }
+
+  # A pass on macOS says nothing about Linux (culture, paths, native libraries), so each system keeps its own evidence.
+  platform: { kind: platform }
+
+  # No global.json pins the SDK, so the installed one counts.
+  sdk:
+    kind: executable
+    settings:
+      command: [dotnet, --version]
+      workingDirectory: root
+
+  # What the build reads from the environment. Values are compared exactly, names as MSBuild reads them.
+  build:
+    kind: environment
+    settings:
+      variables: [Configuration, DefineConstants, BuildReactInDebug, DOTNET_SYSTEM_GLOBALIZATION_INVARIANT]
+      ignoreCase: true
+
+  # Tests that need a database, a live model or a recording switch are skipped without their variable. Which of them
+  # are set is an input; their values (connection strings, keys) are not, so no digest of a secret is ever stored.
+  test-switches:
+    kind: executable
+    settings:
+      command:
+        - sh
+        - -c
+        - >-
+          for v in
+          BEACON_REQUIRE_HOST_TESTS
+          BEACON_TEST_CONNECTION_STRING
+          BEACON_TEST_PGVECTOR_ADMIN_CONNECTION_STRING
+          BEACON_TEST_SQLSERVER_CONNECTION_STRING
+          BEACON_TEST_MYSQL_CONNECTION_STRING
+          BEACON_LIVE_LLM_OPENAI_KEY
+          BEACON_LIVE_LLM_CLAUDE_KEY
+          BEACON_LIVE_LLM_BEDROCK_MODEL
+          BEACON_LIVE_LLM_AZURE_KEY
+          BEACON_LIVE_LLM_AZURE_ENDPOINT
+          BEACON_LIVE_LLM_AZURE_DEPLOYMENT
+          BEACON_LIVE_LLM_AZURE_FAST_DEPLOYMENT
+          AWS_REGION
+          BEACON_RECORD_OPENAPI
+          BEACON_RECORD_FASTPATH_GOLDEN
+          BEACON_RECORD_PROMPT_GOLDEN
+          BEACON_RECORD_SCHEMA_PROMPT_GOLDEN
+          BEACON_RECORD_ASK_CONTEXT_GOLDEN
+          BEACON_RECORD_TYPED_MARKUP
+          BEACON_MARKDOWN_FUZZ
+          BEACON_MARKDOWN_FUZZ_SEED;
+          do if [ -n "$(printenv "$v")" ]; then echo "$v"; fi; done
+      workingDirectory: root
+
+store:
+  kind: git

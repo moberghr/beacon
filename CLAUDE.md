@@ -27,7 +27,7 @@
 
 - **Active stack:** dotnet
 - **Build:** `dotnet build --property WarningLevel=0`
-- **Test:** `dotnet test`
+- **Test:** `dotnet test` (a target framework whose inputs already passed is reused, not executed: Notaro, §7.2.1; `NOTARO_FORCE=true dotnet test` to execute anyway)
 - **Format:** `dotnet format --verbosity quiet`
 
 Framework details in `.claude/skills/tech-stack-dotnet/SKILL.md`.

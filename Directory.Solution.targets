@@ -1,0 +1,5 @@
+<Project>
+  <!-- Notaro's solution hook: observes the validation inputs before `dotnet test` builds, so a test project and target
+       framework whose inputs already passed is not executed again. Same version as Notaro.VSTest and the Notaro.Cli tool. -->
+  <Import Project="Sdk.targets" Sdk="Notaro.Build" Version="1.0.0-alpha.2" />
+</Project>

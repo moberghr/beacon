@@ -71,6 +71,12 @@
           "Castle.Core": "5.2.1"
         }
       },
+      "Notaro.VSTest": {
+        "type": "Direct",
+        "requested": "[1.0.0-alpha.2, )",
+        "resolved": "1.0.0-alpha.2",
+        "contentHash": "fLokvobfVIe1lAbGHRLEO+gQvF3DoHGG+xrb4hfWU3JA8j56ZdszPrXAyD6/mMGTeEBkWdMAnlNuzQIAMM8r5g=="
+      },
       "Npgsql.EntityFrameworkCore.PostgreSQL": {
         "type": "Direct",
         "requested": "[10.0.3, )",
@@ -1296,6 +1302,12 @@
         "dependencies": {
           "Castle.Core": "5.2.1"
         }
+      },
+      "Notaro.VSTest": {
+        "type": "Direct",
+        "requested": "[1.0.0-alpha.2, )",
+        "resolved": "1.0.0-alpha.2",
+        "contentHash": "fLokvobfVIe1lAbGHRLEO+gQvF3DoHGG+xrb4hfWU3JA8j56ZdszPrXAyD6/mMGTeEBkWdMAnlNuzQIAMM8r5g=="
       },
       "Npgsql.EntityFrameworkCore.PostgreSQL": {
         "type": "Direct",
