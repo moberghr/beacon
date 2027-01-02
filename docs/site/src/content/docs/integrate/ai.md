@@ -70,6 +70,13 @@ Each attempt holds a slot only while it runs. For Claude and Bedrock the queue i
 
 `TokensPerMinute` and `RequestsPerMinute` apply only while `Limits:RateLimitsEnabled` (Admin Settings: **Enforce requests/tokens per minute**) is on; it is off by default. Each is then a token bucket holding a minute's allowance and refilling evenly over the minute: every attempt reserves one request and an estimate of its tokens (prompt characters / 4 plus `MaxTokens`) before it is sent, waits for them within its queue wait (or fails with `LlmQueueSaturatedException` when they cannot come in time), holds them while it waits for a slot (an attempt that is never sent gives them back), and settles the tokens with every count the response reports (input, cached and output) when it reports input or cached tokens (otherwise the estimate stands). Calls wait for the buckets in arrival order, so a large call is never overtaken by smaller ones; an interactive call may pass waiting background work, and background work leaves a quarter of each bucket for interactive calls. `0` or less is unlimited. `MonthlyBudget` is recorded, not enforced; use your provider's own spend limits for a hard cap.
 
+### What a call is recorded to cost
+
+`LlmResponse.Cost` is the call's token counts at the model's published price, from a table built into Beacon. Reasoning tokens are part of the output tokens and cost the same. Use the provider's own usage reporting for billing:
+
+- A model the table does not know is recorded at a default rate, which can be far from its real price. So is every Azure OpenAI deployment, because Azure has its own prices by region and a deployment's name need not say its model. The response then has `PriceEstimated` set, and the log has one warning per model: *Beacon has no price for the model …*
+- For OpenAI, every input token counts at the standard input price: the discount for cached input, the surcharge for writing the cache (GPT-5.6 and later) and the higher prices of requests over 272,000 input tokens are not applied, nor are the surcharges for regional processing.
+
 ### Streaming an answer
 
 `ILlmProvider.StreamAsync` returns the answer as it is written: updates carrying text (`Delta`), then one last update carrying the `Completion`, the same `LlmResponse` that `CompleteAsync` returns (whole text, token counts, cost, truncation). OpenAI, Azure OpenAI, Claude and Bedrock stream; a provider that does not implement `StreamAsync` delivers its whole answer as one text update, so a caller never checks which provider is active.

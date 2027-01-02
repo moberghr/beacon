@@ -23,15 +23,16 @@ internal enum OpenAiToolMode
 /// reasons. Azure takes them on Chat Completions for its GPT-5 models with their reasoning, and for GPT-6 as OpenAI does.
 /// The pro and codex models answer on the Responses API alone. The deep research and search preview models take no tools of
 /// a caller's. A model that is not known to take tools is reported as taking none. An Azure deployment has a free name: one
-/// that does not say its model is taken to support tools on Chat Completions.
+/// that does not say its model is taken to support tools on Chat Completions. A model added here needs its price in
+/// <see cref="OpenAiPrices"/>.
 /// </summary>
 internal static class OpenAiTools
 {
     private const string FineTunePrefix = "ft:";
 
-    private static readonly string[] ReasoningModels = ["o1", "o3", "o4"];
+    internal static readonly string[] ReasoningModels = ["o1", "o3", "o4"];
 
-    private static readonly string[] Gpt6Flavors = ["astra", "sol", "terra", "luna"];
+    internal static readonly string[] Gpt6Flavors = ["astra", "sol", "terra", "luna"];
 
     private static readonly char[] Separators = ['-', '_', ' ', '/', ':'];
 

@@ -167,7 +167,9 @@ only through a project that links it, and never mix in another project's materia
 ## Usage and cost records
 
 Beacon records token counts and estimated cost where a feature stores them: AI actor think cycles and plans (and the
-actor's totals). Documentation generation records no cost. Use your provider's own usage reporting for billing.
+actor's totals). Documentation generation records no cost. Use your provider's own usage reporting for billing. A model
+Beacon has no price for is recorded at a default rate, with a warning in the log; see
+[What a call is recorded to cost](/integrate/ai/#what-a-call-is-recorded-to-cost).
 
 ## Troubleshooting
 
