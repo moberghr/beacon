@@ -23,11 +23,17 @@ public sealed class ExternalLoginOptions
 
     internal void Validate()
     {
-        if (LogoutUrl != null && !IsLocalPath(LogoutUrl) && !IsHttpUrl(LogoutUrl))
+        if (!IsValidLogoutUrl(LogoutUrl))
         {
             throw new InvalidOperationException(
                 "ExternalLogin.LogoutUrl must be a path that starts with a single '/', such as /Account/Logout, or an absolute http or https URL.");
         }
+    }
+
+    /// <summary>Whether the shell may be sent there to sign out: unset, a path of this origin or an absolute http(s) URL.</summary>
+    internal static bool IsValidLogoutUrl(string? url)
+    {
+        return url == null || IsLocalPath(url) || IsHttpUrl(url);
     }
 
     // "//host" and "/\host" are other origins to a browser, not paths.
