@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Microsoft.Extensions.Configuration;
+using Beacon.Api;
 using Beacon.Core;
 using Beacon.Core.Configuration;
 using Beacon.Core.HostDocs;
@@ -349,11 +350,24 @@ public sealed class BeaconMcpGatewayAdminOptions
     /// <summary>The query parameter the host's sign-in page reads the return address from. Default <c>returnUrl</c>.</summary>
     public string ReturnUrlParameter { get; set; } = "returnUrl";
 
+    /// <summary>
+    /// The host's sign-out page, e.g. <c>/Account/SignOut</c>: a path of this origin or an absolute http(s) URL. When set,
+    /// the admin UI shows Sign out and sends the browser there with a full-page GET; ending the session is the host's.
+    /// <c>null</c> (the default) shows no Sign out.
+    /// </summary>
+    public string? SignOutPath { get; set; }
+
     internal void Validate()
     {
         if (string.IsNullOrWhiteSpace(HostPolicy) || HostUserId == null || string.IsNullOrWhiteSpace(SignInPath))
         {
             throw new InvalidOperationException("AddBeaconMcpGateway: AdminUi needs HostPolicy, HostUserId and SignInPath.");
+        }
+
+        if (!ExternalLoginOptions.IsValidLogoutUrl(SignOutPath))
+        {
+            throw new InvalidOperationException(
+                "AddBeaconMcpGateway: AdminUi's SignOutPath must be a path that starts with a single '/', such as /Account/SignOut, or an absolute http or https URL.");
         }
     }
 }

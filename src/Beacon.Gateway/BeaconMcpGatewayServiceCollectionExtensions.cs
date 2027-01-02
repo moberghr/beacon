@@ -113,7 +113,12 @@ public static class BeaconMcpGatewayServiceCollectionExtensions
             x.GatewayMode = true;
             if (admin != null)
             {
-                x.ExternalLogin = new ExternalLoginOptions { LoginUrl = admin.SignInPath, ReturnUrlParameter = admin.ReturnUrlParameter };
+                x.ExternalLogin = new ExternalLoginOptions
+                {
+                    LoginUrl = admin.SignInPath,
+                    ReturnUrlParameter = admin.ReturnUrlParameter,
+                    LogoutUrl = admin.SignOutPath
+                };
             }
         });
         if (admin != null)

@@ -395,6 +395,9 @@ default, and then no **Sign out** is shown, as before. **Sign out everywhere** i
 with your app's session, for themselves or for other users: it never ended such a session.
 → [Ending your app's session](/integrate/authentication/#ending-your-apps-session)
 
+On an MCP gateway the same setting is `SignOutPath` in `AdminUi(...)`, also unset by default.
+→ [MCP gateway for your application](/mcp/gateway/#3-programcs)
+
 ### Beacon's requests run on Warp's mediator, not MediatR
 
 Beacon's packages no longer reference MediatR. Their in-memory requests run on the mediator of

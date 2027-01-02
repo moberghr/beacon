@@ -105,6 +105,7 @@ builder.Services.AddBeaconMcpGateway(builder.Configuration, x =>
         y.HostPolicy = "beacon.admin";                                            // one of YOUR authorization policies
         y.HostUserId = z => z.FindFirst("app_user_id")?.Value;
         y.SignInPath = "/Account/SignIn";
+        y.SignOutPath = "/Account/SignOut";                                       // optional: shows Sign out
     });
 });
 
@@ -144,6 +145,10 @@ What you get, and what you do not have to write:
   then. No hosted service, no startup step.
 - **Admin UI** at `/beacon`: the MCP audit, the MCP settings, the learning views and your project, for holders of
   `HostPolicy`, signed in with your own sign-in. Every other Beacon endpoint answers 404.
+  - Set `SignOutPath` to your sign-out page and the UI shows **Sign out**, which opens that page with a full-page `GET`.
+    Your page ends the session; Beacon cannot. If signing out needs a `POST`, name a page that asks for it. The value is a
+    path that starts with a single `/`, or an absolute `http`/`https` URL; anything else fails startup. Without it the UI
+    shows no **Sign out**.
 
 ## 4. Migrations
 

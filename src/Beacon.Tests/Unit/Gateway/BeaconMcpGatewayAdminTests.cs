@@ -2,6 +2,7 @@ using System.Net;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text.Encodings.Web;
+using System.Text.Json;
 using FluentAssertions;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
@@ -98,6 +99,48 @@ public class BeaconMcpGatewayAdminTests
         api.ExternalLogin!.LoginUrl.Should().Be("/Account/SignIn");
     }
 
+    [TestCase(null, "/Account/SignOut")]
+    [TestCase("admin", "/Account/SignOut")]
+    [TestCase(null, null)]
+    [TestCase("admin", null)]
+    public async Task TheShell_IsToldTheHostsSignOutPage_OnlyWhenTheHostNamesOne(string? session, string? signOutPath)
+    {
+        await using var app = await StartAsync(signOutPath: signOutPath);
+
+        var response = await SendAsync(app, HttpMethod.Get, "/beacon/api/auth/me", session);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        body.RootElement.GetProperty("isAuthenticated").GetBoolean().Should().Be(session != null);
+        var externalLogin = body.RootElement.GetProperty("externalLogin");
+        externalLogin.GetProperty("loginUrl").GetString().Should().Be("/Account/SignIn");
+        externalLogin.GetProperty("logoutUrl").GetString().Should().Be(signOutPath, "the shell shows Sign out only with an address");
+    }
+
+    [TestCase("/")]
+    [TestCase("/Account/SignOut?all=true")]
+    [TestCase("https://id.example.com/logout")]
+    public void AUsableSignOutPath_IsAccepted(string signOutPath)
+    {
+        using var provider = Services(signOutPath: signOutPath).BuildServiceProvider();
+
+        provider.GetRequiredService<BeaconApiOptions>().ExternalLogin!.LogoutUrl.Should().Be(signOutPath);
+    }
+
+    [TestCase("")]
+    [TestCase(" ")]
+    [TestCase("Account/SignOut")]
+    [TestCase("//other.example.com/logout")]
+    [TestCase("/\\other.example.com/logout")]
+    [TestCase("javascript:alert(1)")]
+    [TestCase("ftp://example.com/logout")]
+    public void AnyOtherSignOutPath_IsRefused_NamingTheGatewaysOption(string signOutPath)
+    {
+        var register = () => Services(signOutPath: signOutPath);
+
+        register.Should().Throw<InvalidOperationException>().WithMessage("AddBeaconMcpGateway: AdminUi's SignOutPath must be*");
+    }
+
     [Test]
     public void TheToolCatalogue_ListsOnlyTheBuiltInToolsTheGatewayServes()
     {
@@ -170,7 +213,7 @@ public class BeaconMcpGatewayAdminTests
             })
             .Build();
 
-    private static void Configure(BeaconMcpGatewayOptions options, IConfiguration configuration)
+    private static void Configure(BeaconMcpGatewayOptions options, IConfiguration configuration, string? signOutPath)
     {
         options.ProjectName = "inventhor";
         options.Database(db => db.UsePostgreSql(NpgsqlDataSource.Create("Host=localhost;Database=unused")));
@@ -181,10 +224,11 @@ public class BeaconMcpGatewayAdminTests
             x.HostPolicy = AdminPolicy;
             x.HostUserId = y => y.FindFirst("app_user_id")?.Value;
             x.SignInPath = "/Account/SignIn";
+            x.SignOutPath = signOutPath;
         });
     }
 
-    private static ServiceCollection Services(Mock<IUserManagementService>? users = null)
+    private static ServiceCollection Services(Mock<IUserManagementService>? users = null, string? signOutPath = null)
     {
         var services = new ServiceCollection();
         services.AddLogging();
@@ -193,7 +237,7 @@ public class BeaconMcpGatewayAdminTests
         services.AddHttpContextAccessor();
         services.AddAuthorization(x => x.AddPolicy(AdminPolicy, y => y.RequireClaim("perm", "beacon.admin")));
         services.AddScoped<IClaimsTransformation, HostTransformation>();
-        services.AddBeaconMcpGateway(configuration, x => Configure(x, configuration));
+        services.AddBeaconMcpGateway(configuration, x => Configure(x, configuration, signOutPath));
         if (users != null)
         {
             services.Replace(ServiceDescriptor.Scoped(_ => users.Object));
@@ -240,7 +284,7 @@ public class BeaconMcpGatewayAdminTests
         return new ClaimsPrincipal(new ClaimsIdentity(claims, "HostSession"));
     }
 
-    private static async Task<WebApplication> StartAsync(bool registerLateTransformation = false)
+    private static async Task<WebApplication> StartAsync(bool registerLateTransformation = false, string? signOutPath = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
         builder.WebHost.UseTestServer();
@@ -248,7 +292,7 @@ public class BeaconMcpGatewayAdminTests
         builder.Configuration.AddConfiguration(Configuration());
         builder.Services.AddAuthentication("HostSession").AddScheme<AuthenticationSchemeOptions, HostSessionHandler>("HostSession", _ => { });
         builder.Services.AddAuthorization(x => x.AddPolicy(AdminPolicy, y => y.RequireClaim("perm", "beacon.admin")));
-        builder.Services.AddBeaconMcpGateway(builder.Configuration, x => Configure(x, builder.Configuration));
+        builder.Services.AddBeaconMcpGateway(builder.Configuration, x => Configure(x, builder.Configuration, signOutPath));
         if (registerLateTransformation)
         {
             builder.Services.AddScoped<IClaimsTransformation, HostTransformation>();
