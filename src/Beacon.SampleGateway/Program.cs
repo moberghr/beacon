@@ -35,6 +35,7 @@ builder.Services.AddBeaconMcpGateway(builder.Configuration, x =>
         y.HostPolicy = SampleAuthorization.GatewayAdmin;
         y.HostUserId = z => z.FindFirst(SampleAuthorization.CustomerIdClaim)?.Value;
         y.SignInPath = "/signin";
+        y.SignOutPath = "/signout";                                // the admin UI's Sign out opens it
     });
 });
 
@@ -84,6 +85,14 @@ if (app.Environment.IsDevelopment())
         await context.SignInAsync(new ClaimsPrincipal(new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme)));
 
         return Results.LocalRedirect(returnUrl is { Length: > 0 } && returnUrl.StartsWith('/') ? returnUrl : "/beacon");
+    }).AllowAnonymous();
+
+    // Ends the application's own session. It does not go back to /beacon, which would sign the demo person in again.
+    app.MapGet("/signout", async (HttpContext context) =>
+    {
+        await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+
+        return Results.Text("You are signed out.");
     }).AllowAnonymous();
 }
 
