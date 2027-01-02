@@ -116,6 +116,28 @@ public class LlmStreamQueueTests
         log.Entries.Should().NotContain(x => x.Level == LogLevel.Warning);
     }
 
+    [Test]
+    public async Task AModelWithoutAPrice_IsWarnedAboutOnce_WholeAndStreamed()
+    {
+        var log = new LogRecorder();
+        var queue = CreateQueue(TokensPerMinute(1000), log);
+        foreach (var model in new[] { "next-model", "next-model", "other-model" })
+        {
+            var provider = Streaming("a");
+            provider.Usage = (5, 5);
+            provider.ModelWithoutPrice = model;
+            await queue.EnqueueRequestAsync(provider, Estimated(10));
+            await ReadAsync(queue.EnqueueStreamAsync(provider, Estimated(10)));
+        }
+
+        log.Entries
+            .Where(x => x.Level == LogLevel.Warning)
+            .Select(x => x.Message)
+            .Should().Equal(
+                "Beacon has no price for the model next-model: the cost of its calls is recorded at a default rate and is only an estimate.",
+                "Beacon has no price for the model other-model: the cost of its calls is recorded at a default rate and is only an estimate.");
+    }
+
     // A prompt served whole from the provider's cache reports no input tokens beside its cached ones: that is its usage.
     [TestCase(300, 0)]
     [TestCase(0, 300)]
@@ -456,11 +478,13 @@ public class LlmStreamQueueTests
 
         public bool CutShort { get; set; }
 
+        public string? ModelWithoutPrice { get; set; }
+
         public Func<int, CancellationToken, Task> BeforeUpdate { get; set; } = (_, _) => Task.CompletedTask;
 
         public Task<LlmResponse> CompleteAsync(LlmRequest request, CancellationToken cancellationToken = default)
         {
-            return Task.FromResult(new LlmResponse { Content = "whole" });
+            return Task.FromResult(new LlmResponse { Content = "whole", Model = ModelWithoutPrice!, PriceEstimated = ModelWithoutPrice is not null });
         }
 
         public async IAsyncEnumerable<LlmStreamUpdate> StreamAsync(
@@ -487,6 +511,8 @@ public class LlmStreamQueueTests
                     Completion = new LlmResponse
                     {
                         Content = string.Concat(deltas),
+                        Model = ModelWithoutPrice!,
+                        PriceEstimated = ModelWithoutPrice is not null,
                         InputTokens = Usage.Input,
                         OutputTokens = Usage.Output,
                         CacheReadInputTokens = Cached.Read,

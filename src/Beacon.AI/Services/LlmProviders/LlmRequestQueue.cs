@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using Beacon.AI.Models.Configuration;
 using Beacon.Core.Exceptions;
@@ -56,6 +57,7 @@ public class LlmRequestQueue
     private readonly TimeProvider _timeProvider;
     private readonly Func<double> _jitter;
     private readonly ILogger<LlmRequestQueue> _logger;
+    private readonly ConcurrentDictionary<string, bool> _modelsWithoutPrice = new();
     private int _waiters;
     private int _backgroundWaiters;
     private ProviderLimits _appliedLimits;
@@ -161,6 +163,7 @@ public class LlmRequestQueue
             {
                 var response = await provider.CompleteAsync(request, cancellationToken);
                 _rateLimiter.Settle(reservation, UsedTokens(response));
+                WarnOfAnEstimatedPrice(response);
 
                 return response;
             }
@@ -415,7 +418,20 @@ public class LlmRequestQueue
             _logger.LogWarning("An LLM stream completed without reporting its usage: its tokens are estimated.");
         }
 
+        WarnOfAnEstimatedPrice(completion);
+
         return completion;
+    }
+
+    // Once per model: the price stays unknown until Beacon is updated.
+    private void WarnOfAnEstimatedPrice(LlmResponse response)
+    {
+        if (response.PriceEstimated && _modelsWithoutPrice.TryAdd(response.Model ?? string.Empty, true))
+        {
+            _logger.LogWarning(
+                "Beacon has no price for the model {Model}: the cost of its calls is recorded at a default rate and is only an estimate.",
+                response.Model);
+        }
     }
 
     // What an unfinished stream has used: its prompt and the text it sent, estimated as the reservation was. At

@@ -42,6 +42,9 @@ public class BedrockProvider : ILlmProvider, IDisposable
     private int _callsInFlight;
     private bool _retired;
     private bool _clientDisposed;
+    // What a model without a price below is recorded at, marked as an estimate (LlmResponse.PriceEstimated).
+    private static readonly (decimal Input, decimal Output) DefaultPrice = (3.00m, 15.00m);
+
     private readonly Dictionary<string, (decimal input, decimal output)> _pricing = new()
     {
         // Claude 5.x pricing (per million tokens), matched whatever the geo prefix
@@ -756,7 +759,8 @@ public class BedrockProvider : ILlmProvider, IDisposable
 
     private Beacon.Core.Models.Ai.LlmResponse Response(string content, int inputTokens, int outputTokens, bool truncated)
     {
-        var (inputCostPerMillion, outputCostPerMillion) = GetPricing(_modelId);
+        var price = GetPricing(_modelId);
+        var (inputCostPerMillion, outputCostPerMillion) = price ?? DefaultPrice;
 
         return new Beacon.Core.Models.Ai.LlmResponse
         {
@@ -764,6 +768,7 @@ public class BedrockProvider : ILlmProvider, IDisposable
             InputTokens = inputTokens,
             OutputTokens = outputTokens,
             Cost = (inputTokens / 1_000_000m) * inputCostPerMillion + (outputTokens / 1_000_000m) * outputCostPerMillion,
+            PriceEstimated = price is null,
             Model = _modelId,
             PromptCacheHit = false,
             Truncated = truncated
@@ -880,7 +885,7 @@ public class BedrockProvider : ILlmProvider, IDisposable
         int cacheWriteTokens)
     {
         var response = Response(content, inputTokens, outputTokens, stopReason == "max_tokens");
-        var inputCostPerMillion = GetPricing(_modelId).input;
+        var inputCostPerMillion = (GetPricing(_modelId) ?? DefaultPrice).Input;
 
         return response with
         {
@@ -1035,7 +1040,7 @@ public class BedrockProvider : ILlmProvider, IDisposable
         return new AiServiceException($"AWS Bedrock returned a response larger than {MaxResponseBytes} bytes.");
     }
 
-    private (decimal input, decimal output) GetPricing(string modelId)
+    private (decimal Input, decimal Output)? GetPricing(string modelId)
     {
         // Try to find exact match or closest match
         foreach (var key in _pricing.Keys)
@@ -1046,8 +1051,7 @@ public class BedrockProvider : ILlmProvider, IDisposable
             }
         }
 
-        // Default to Claude 3.5 Sonnet pricing if unknown
-        return (3.00m, 15.00m);
+        return null;
     }
 
     // Response models for Claude

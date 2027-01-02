@@ -52,6 +52,7 @@ public class ClaudeResponseTextTests
         var response = await ClaudeResponse(Million, model);
 
         response.Cost.Should().Be(EfVersionSql.Decimal(expected));
+        response.PriceEstimated.Should().Be(model == "claude-sonnet-4-6", "only that model has no price");
     }
 
     [TestCase("eu.anthropic.claude-opus-5-5", 24.00)]
@@ -59,11 +60,13 @@ public class ClaudeResponseTextTests
     [TestCase("eu.anthropic.claude-haiku-5-5", 0.60)]
     [TestCase("global.anthropic.claude-fable-5-2", 48.00)]
     [TestCase("eu.anthropic.claude-sonnet-4-5-20250929-v1:0", 18.00)]
+    [TestCase("eu.anthropic.claude-next", 18.00)]
     public async Task Bedrock_CostsAClaudeResponse_AtTheModelsPrices(string model, double expected)
     {
         var response = await BedrockResponse(Million, model);
 
         response.Cost.Should().Be(EfVersionSql.Decimal(expected));
+        response.PriceEstimated.Should().Be(model == "eu.anthropic.claude-next", "only that model has no price");
     }
 
     private static async Task<Beacon.Core.Models.Ai.LlmResponse> ClaudeResponse(string completion, string model)
