@@ -122,8 +122,9 @@ public static class SecurityAuditActions
     public const string McpCallerRefused = "auth.mcp_caller_refused";
 
     /// <summary>
-    /// An MCP request other than a tool call refused because the caller lacks the Execute scope, is a browser session or
-    /// is not signed in, with the reason and the method as codes. A refused tool call is a row of the MCP audit instead.
+    /// An MCP request refused because the caller lacks the Execute scope, is a browser session or is not signed in, with
+    /// the reason and the method as codes: by the policy of the <c>/beacon/mcp</c> route (403), whatever the request, or
+    /// inside the MCP server, where a refused tool call is a row of the MCP audit instead.
     /// </summary>
     public const string McpRequestRefused = "auth.mcp_request_refused";
     public const string SetupTokenRefused = "auth.setup_token_refused";
