@@ -32,6 +32,12 @@ public record LlmResponse
     public bool UsageEstimated { get; init; }
 
     /// <summary>
+    /// True when Beacon has no price for the model, so <see cref="Cost"/> is the tokens at the provider's default rate: an
+    /// estimate that can be far too low or too high.
+    /// </summary>
+    public bool PriceEstimated { get; init; }
+
+    /// <summary>
     /// The tools the model asks to have run before it goes on, in order; empty when it answered. Run none of them when the
     /// response is <see cref="Truncated"/>: the last one may be cut off.
     /// </summary>

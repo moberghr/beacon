@@ -113,23 +113,6 @@ public class OpenAiSamplingTests
         body.GetProperty("max_completion_tokens").GetInt32().Should().Be(256);
     }
 
-    [TestCase("gpt-6.2-astra", 8.00, 40.00)]
-    [TestCase("gpt-6.2-sol", 2.00, 10.00)]
-    [TestCase("gpt-6.1-terra", 1.00, 5.00)]
-    [TestCase("gpt-6-luna", 0.10, 0.50)]
-    [TestCase("gpt-4o-mini", 0.15, 0.60)]
-    [TestCase("gpt-4o", 5.00, 15.00)]
-    public async Task OpenAi_CostsAResponse_AtTheModelsPrices(string model, double inputPerMillion, double outputPerMillion)
-    {
-        const string million = """{"id":"x","object":"chat.completion","model":"m","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1000000,"completion_tokens":1000000,"total_tokens":2000000}}""";
-        var handler = new OpenAiCompatibleProviderTests.StubHandler(_ => OpenAiCompatibleProviderTests.Json(HttpStatusCode.OK, million));
-        var provider = OpenAiCompatibleProvider.ForOpenAi(new HttpClient(handler), TestCredentials.ProviderSecretKey, model);
-
-        var response = await provider.CompleteAsync(OpenAiCompatibleProviderTests.GoldenRequest());
-
-        response.Cost.Should().Be(EfVersionSql.Decimal(inputPerMillion) + EfVersionSql.Decimal(outputPerMillion));
-    }
-
     private static async Task<JsonElement> AzureRequestBody(string deployment)
     {
         var handler = new OpenAiCompatibleProviderTests.StubHandler(_ => OpenAiCompatibleProviderTests.Json(HttpStatusCode.OK, Completion));

@@ -17,7 +17,8 @@ public class ClaudeProvider : ILlmProvider
     private const decimal DefaultInputCostPerMillionTokens = 3.00m;
     private const decimal DefaultOutputCostPerMillionTokens = 15.00m;
 
-    // Per million tokens, matched by the model id containing the name. Any other model is costed at the default.
+    // Per million tokens, matched by the model id containing the name. Any other model is costed at the default,
+    // marked as an estimate.
     private static readonly (string Name, decimal Input, decimal Output)[] ModelPricing =
     [
         ("claude-opus-5-5", 4.00m, 20.00m),
@@ -262,7 +263,8 @@ public class ClaudeProvider : ILlmProvider
         int cacheReadTokens,
         int cacheWriteTokens)
     {
-        var (inputCostPerMillion, outputCostPerMillion) = Pricing(_model);
+        var price = Pricing(_model);
+        var (inputCostPerMillion, outputCostPerMillion) = price ?? (DefaultInputCostPerMillionTokens, DefaultOutputCostPerMillionTokens);
         var cost = (inputTokens / 1_000_000m) * inputCostPerMillion
             + (outputTokens / 1_000_000m) * outputCostPerMillion
             + (cacheReadTokens / 1_000_000m) * inputCostPerMillion * 0.1m
@@ -274,6 +276,7 @@ public class ClaudeProvider : ILlmProvider
             InputTokens = inputTokens,
             OutputTokens = outputTokens,
             Cost = cost,
+            PriceEstimated = price is null,
             Model = model,
             PromptCacheHit = cacheReadTokens > 0,
             Truncated = stopReason == "max_tokens",
@@ -319,7 +322,7 @@ public class ClaudeProvider : ILlmProvider
         return null;
     }
 
-    private static (decimal Input, decimal Output) Pricing(string model)
+    private static (decimal Input, decimal Output)? Pricing(string model)
     {
         foreach (var (name, input, output) in ModelPricing)
         {
@@ -329,7 +332,7 @@ public class ClaudeProvider : ILlmProvider
             }
         }
 
-        return (DefaultInputCostPerMillionTokens, DefaultOutputCostPerMillionTokens);
+        return null;
     }
 
     private class ClaudeResponse
